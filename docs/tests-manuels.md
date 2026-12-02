@@ -101,6 +101,13 @@ Android) quand on touche la zone concernée. Les tests automatisés
   que pour le créateur du groupe ; « Retirer » passe par une Confirm
   danger, purge la liste et le pool ; un non-créateur ne voit PAS le
   panneau (et le serveur refuse de toute façon).
+- **Amis — réinstallation** : créateur d'un groupe → copier sa clé
+  (Paramètres › Partage › Clé de récupération) → désinstaller la PWA →
+  réinstaller → onglet Amis › Activer › « J'avais déjà un compte » → coller
+  la clé : groupe retrouvé, panneau d'administration présent, l'ancien
+  « fantôme » a disparu de la liste chez les amis. Variante : réinstaller
+  puis importer une sauvegarde (Paramètres › Importer) → même résultat,
+  sans rien saisir.
 - **Sheets** : chaque fermeture (X, Annuler, succès, backdrop, Escape,
   Retour système) glisse vers sa sortie au lieu de disparaître sec ;
   aucune interaction possible pendant la sortie.

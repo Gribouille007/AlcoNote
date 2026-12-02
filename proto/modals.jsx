@@ -1528,6 +1528,9 @@ function SettingsDrawer({ open, onClose }) {
       const text = await f.text();
       await window.dbManager.importData(text);
       window.dataBus && window.dataBus.bump();
+      // La sauvegarde contient l'identité de partage (clé de récupération,
+      // groupe) : le moteur la relit et retrouve groupe et rôle.
+      if (window.shareEngine && shareEngine.reload) shareEngine.reload();
       Toast.show('Données importées');
     } catch (e) { Toast.show('Erreur d\'import'); }
     ev.target.value = '';
@@ -1766,7 +1769,6 @@ function ToggleRow({ label, sub, on, onToggle, last }) {
 // Section « Partage entre amis » du tiroir Paramètres.
 function SharingSection() {
   const s = useShare();
-  const recoveryRef = React.useRef(null);
   if (!s.available) return null;
 
   const onToggleEnabled = async () => {
@@ -1819,26 +1821,17 @@ function SharingSection() {
     try { await navigator.clipboard.writeText(code); Toast.show('Code copié'); }
     catch (e) { Toast.show(code); }
   };
-  const onExportKey = async () => {
-    try {
-      const blob = await shareEngine.exportRecovery();
-      const b = new Blob([JSON.stringify(blob)], { type: 'application/json' });
-      const url = URL.createObjectURL(b);
-      const a = document.createElement('a');
-      a.href = url; a.download = 'alconote-cle-recup.json';
-      document.body.appendChild(a); a.click(); a.remove();
-      URL.revokeObjectURL(url);
-      Toast.show('Clé de récupération exportée');
-    } catch (e) { Toast.show('Erreur'); }
+  // Clé de récupération : la SEULE chose à garder pour retrouver groupe et
+  // rôle après une désinstallation (elle est aussi incluse dans l'export des
+  // données). Un tap la copie.
+  const onCopyKey = async () => {
+    let key = s.recoveryKey;
+    if (!key) { try { key = await shareEngine.getRecoveryKey(); } catch (e) { key = null; } }
+    if (!key) { Toast.show('Clé indisponible — réessaie'); return; }
+    try { await navigator.clipboard.writeText(key); Toast.show('Clé copiée — garde-la en lieu sûr'); }
+    catch (e) { Toast.show(key); }
   };
-  const onImportKey = () => recoveryRef.current && recoveryRef.current.click();
-  const onKeyFile = async (ev) => {
-    const f = ev.target.files && ev.target.files[0];
-    if (!f) return;
-    try { await shareEngine.importRecovery(JSON.parse(await f.text())); Toast.show('Identité restaurée'); }
-    catch (e) { Toast.show('Clé invalide'); }
-    ev.target.value = '';
-  };
+  const [restoreOpen, setRestoreOpen] = React.useState(false);
 
   const memberCount = (s.members || []).filter(m => m.userId !== s.userId).length;
 
@@ -1852,20 +1845,22 @@ function SharingSection() {
           <ToggleRow label="Partager mon alcoolémie" sub="Partage poids + sexe (modèle Widmark)"
             on={s.shareBac} onToggle={onToggleBac} />
           {!s.groupId ? (
-            <SettingRow label="Créer un groupe" icon={Ic.users} onClick={onCreate} last />
+            <SettingRow label="Créer un groupe" icon={Ic.users} onClick={onCreate} />
           ) : (
             <>
               <SettingRow label="Code d'invitation" value={s.inviteCode || '—'} onClick={onCopyCode} />
               <SettingRow label="Membres" value={String(memberCount)} />
-              <SettingRow label="Exporter la clé de récup." icon={Ic.download} onClick={onExportKey} />
-              <SettingRow label="Restaurer une identité" icon={Ic.upload} onClick={onImportKey} />
-              <SettingRow label="Quitter le groupe" danger onClick={onLeave} last />
+              <SettingRow label="Quitter le groupe" danger onClick={onLeave} />
             </>
+          )}
+          <SettingRow label="Clé de récupération" value={s.recoveryKey || '—'} icon={Ic.copy} onClick={onCopyKey} />
+          <SettingRow label="Restaurer avec une clé" icon={Ic.upload}
+            onClick={() => setRestoreOpen(o => !o)} last={!restoreOpen} />
+          {restoreOpen && (
+            <div style={{ padding: '10px 14px' }}><RecoveryKeyForm /></div>
           )}
         </>
       )}
-      <input ref={recoveryRef} type="file" accept=".json,application/json"
-        style={{ display: 'none' }} onChange={onKeyFile} />
     </SettingsGroup>
   );
 }

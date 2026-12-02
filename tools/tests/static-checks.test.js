@@ -266,6 +266,23 @@ test('partage : toute RPC appelée par le client est définie ET grantée', () =
   }
 });
 
+test('partage : administration et clé de récupération hors d’atteinte des clients', () => {
+  // Le schéma admin (purge, fusion d'identités, vue des membres) ne doit
+  // JAMAIS être appelable avec la clé anon/publishable.
+  assert.match(schemaSql, /revoke all on schema admin from public, anon, authenticated;/);
+  assert.match(schemaSql, /revoke all on all functions in schema admin from public, anon, authenticated;/);
+  assert.match(schemaSql, /revoke all on all tables\s+in schema admin from public, anon, authenticated;/);
+  assert.doesNotMatch(schemaSql, /grant [^;]* on function admin\./, 'aucune fonction admin grantée');
+  // Les hash de clés : RLS sans policy + aucun privilège client.
+  assert.match(schemaSql, /alter table public\.member_recovery enable row level security;/);
+  assert.match(schemaSql, /revoke all on public\.member_recovery from anon, authenticated;/);
+  assert.doesNotMatch(schemaSql, /create policy [^;]* on public\.member_recovery/, 'aucune policy sur member_recovery');
+  assert.ok(!/public\.member_recovery,/.test(schemaSql.split('-- ── Helper')[0]),
+    'member_recovery absente du GRANT global des tables');
+  // Seul le HASH de la clé est stocké.
+  assert.match(schemaSql, /sha256\(convert_to\(public\.normalize_invite_code\(p_key\)/);
+});
+
 // ── Service worker ─────────────────────────────────────────────────
 
 const sw = read('sw.js');

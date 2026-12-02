@@ -22,6 +22,10 @@ create table if not exists public.group_members (
   joined_at    timestamptz not null default now(),
   primary key (group_id, user_id)
 );
+-- Dernière activité connue du membre (posée par touch_member, au plus une
+-- fois par heure) : sert UNIQUEMENT à l'administration (vue admin.members,
+-- purge des inactifs). Jamais lue par l'app.
+alter table public.group_members add column if not exists last_seen_at timestamptz;
 
 create table if not exists public.invites (
   token       text primary key,
@@ -204,6 +208,185 @@ update public.invites
        max_uses   = greatest(max_uses, 1000000000)
  where expires_at is not null or max_uses < 1000000000;
 
+-- ── Schéma admin (invisible depuis l'app) ──────────────────────────────────
+-- PostgREST n'expose que le schéma `public` : rien de ce qui vit dans `admin`
+-- n'est appelable avec la clé anon. On révoque en plus explicitement tous les
+-- droits (défense en profondeur). Usage : Supabase › SQL Editor (rôle
+-- postgres) — cf. docs/PARTAGE-SETUP.md § Administration.
+create schema if not exists admin;
+revoke all on schema admin from public, anon, authenticated;
+
+-- ── Clé de récupération (identité qui survit à une réinstallation) ─────────
+-- L'identité d'un membre est un compte Supabase ANONYME, dont la session vit
+-- dans le stockage du navigateur : désinstaller la PWA la détruit, et la
+-- réinstallation crée un AUTRE compte — qui perdait le groupe, son rôle de
+-- créateur et son historique partagé (ses anciennes lignes restaient sous
+-- l'ancien uid, en « fantôme »). Chaque appareil génère donc une clé secrète
+-- (≈ 100 bits, alphabet des codes d'invitation), dont seul le HASH est stocké
+-- ici. Présenter la clé depuis une nouvelle identité (saisie, ou import d'une
+-- sauvegarde de l'app qui la contient) transfère TOUT à cette identité :
+-- appartenance, rôle de créateur, profil, boissons partagées.
+create table if not exists public.member_recovery (
+  key_hash      text primary key,
+  user_id       uuid not null unique,
+  created_at    timestamptz not null default now(),
+  last_claim_at timestamptz
+);
+-- RLS sans AUCUNE policy + aucun privilège : table illisible et
+-- inscriptible uniquement via les fonctions SECURITY DEFINER ci-dessous.
+alter table public.member_recovery enable row level security;
+revoke all on public.member_recovery from anon, authenticated;
+
+-- Hash d'une clé : SHA-256 de sa forme CANONIQUE (mêmes règles que les codes
+-- d'invitation : casse, tirets, espaces indifférents).
+create or replace function public.recovery_key_hash(p_key text)
+returns text language sql immutable as $$
+  select encode(sha256(convert_to(public.normalize_invite_code(p_key), 'UTF8')), 'hex');
+$$;
+
+-- Rôle de créateur toujours tenu par un MEMBRE : si `created_by` désigne
+-- quelqu'un qui n'est plus dans le groupe, le rôle passe au membre le plus
+-- ancien parmi les actifs des 30 derniers jours (à défaut, le plus ancien).
+-- `created_by` NULL (groupe historique, « tout membre peut retirer ») et
+-- groupe vide : inchangés.
+create or replace function admin.ensure_group_creator(p_group_id uuid)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+declare v_creator uuid; v_next uuid;
+begin
+  select created_by into v_creator from public.groups where id = p_group_id;
+  if v_creator is null then return; end if;
+  if exists (select 1 from public.group_members
+              where group_id = p_group_id and user_id = v_creator) then
+    return;
+  end if;
+  select user_id into v_next from public.group_members
+   where group_id = p_group_id
+   order by (last_seen_at > now() - interval '30 days') desc nulls last,
+            joined_at asc
+   limit 1;
+  if v_next is not null then
+    update public.groups set created_by = v_next where id = p_group_id;
+  end if;
+end;
+$$;
+
+-- Fusionne l'identité `p_old` dans `p_new` : appartenances (date d'arrivée
+-- d'origine conservée), rôle de créateur, invitations, profil (pseudo/BAC de
+-- l'ancienne identité), boissons partagées, clé de récupération. Le trigger
+-- shared_drinks_stamp ré-horodate les boissons transférées : les autres
+-- membres les re-tirent sous le nouvel auteur, et purgent l'ancien (parti de
+-- la liste des membres). Appelée par claim_identity, ou à la main depuis le
+-- SQL Editor pour réparer un ami qui a réinstallé SANS sa clé :
+--   select admin.merge_user('<ancien uuid>', '<nouvel uuid>');
+create or replace function admin.merge_user(p_old uuid, p_new uuid)
+returns int
+language plpgsql security definer
+set search_path = public
+as $$
+declare r record; n int := 0;
+begin
+  if p_old is null or p_new is null or p_old = p_new then return 0; end if;
+  for r in select * from public.group_members where user_id = p_old loop
+    insert into public.group_members (group_id, user_id, display_name, joined_at, last_seen_at)
+      values (r.group_id, p_new, r.display_name, r.joined_at, now())
+      on conflict (group_id, user_id) do update
+        set joined_at    = least(public.group_members.joined_at, excluded.joined_at),
+            last_seen_at = now();
+    -- Le profil de l'ancienne identité (pseudo, partage BAC) remplace celui,
+    -- souvent vide, créé par la nouvelle ; l'app republie ensuite le sien.
+    if exists (select 1 from public.shared_profiles
+                where group_id = r.group_id and user_id = p_old) then
+      delete from public.shared_profiles where group_id = r.group_id and user_id = p_new;
+      update public.shared_profiles set user_id = p_new
+       where group_id = r.group_id and user_id = p_old;
+    end if;
+    n := n + 1;
+  end loop;
+  update public.shared_drinks set author_id  = p_new where author_id  = p_old;
+  update public.groups        set created_by = p_new where created_by = p_old;
+  update public.invites       set created_by = p_new where created_by = p_old;
+  delete from public.shared_profiles where user_id = p_old;
+  delete from public.group_members   where user_id = p_old;
+  if exists (select 1 from public.member_recovery where user_id = p_old) then
+    delete from public.member_recovery where user_id = p_new;
+    update public.member_recovery set user_id = p_new where user_id = p_old;
+  end if;
+  return n;
+end;
+$$;
+
+-- Enregistre (p_register) ou présente une clé de récupération.
+--   · clé inconnue  → enregistrée pour moi (remplace mon ancienne clé)
+--                     → status 'registered' ; refusée si p_register = false
+--                     (saisie manuelle : une faute de frappe ne doit pas
+--                     créer une nouvelle clé en silence) ;
+--   · clé à moi     → 'same' ;
+--   · clé d'un AUTRE uid (= moi avant réinstallation) → fusion → 'restored'.
+-- Renvoie aussi mes groupes (après fusion) pour que l'app les ré-adopte.
+create or replace function public.claim_identity(p_key text, p_register boolean default true)
+returns json
+language plpgsql security definer
+set search_path = public
+as $$
+declare v_hash text; v_old uuid; v_status text; v_groups json;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if length(public.normalize_invite_code(p_key)) < 16 then
+    raise exception 'invalid recovery key';
+  end if;
+  v_hash := public.recovery_key_hash(p_key);
+  select user_id into v_old from public.member_recovery where key_hash = v_hash;
+  if v_old is null then
+    if not p_register then raise exception 'unknown recovery key'; end if;
+    delete from public.member_recovery where user_id = auth.uid();
+    insert into public.member_recovery (key_hash, user_id) values (v_hash, auth.uid());
+    v_status := 'registered';
+  elsif v_old = auth.uid() then
+    v_status := 'same';
+  else
+    perform admin.merge_user(v_old, auth.uid());
+    v_status := 'restored';
+  end if;
+  update public.member_recovery set last_claim_at = now() where key_hash = v_hash;
+  select coalesce(json_agg(json_build_object(
+           'group_id',     gm.group_id,
+           'created_by',   g.created_by,
+           'display_name', sp.display_name,
+           'share_bac',    sp.share_bac,
+           'invite_code',  (select i.token from public.invites i
+                             where i.group_id = gm.group_id
+                               and (i.expires_at is null or i.expires_at > now())
+                               and i.uses < i.max_uses
+                             order by i.created_at desc limit 1)
+         ) order by gm.joined_at), '[]'::json)
+    into v_groups
+    from public.group_members gm
+    join public.groups g on g.id = gm.group_id
+    left join public.shared_profiles sp
+      on sp.group_id = gm.group_id and sp.user_id = gm.user_id
+   where gm.user_id = auth.uid();
+  return json_build_object(
+    'status', v_status,
+    'previous_user_id', case when v_status = 'restored' then v_old end,
+    'groups', v_groups);
+end;
+$$;
+
+-- « Je suis encore là » : horodate ma dernière activité dans le groupe, au
+-- plus une fois par heure (l'app l'appelle elle-même au plus toutes les 6 h).
+create or replace function public.touch_member(p_group_id uuid)
+returns void
+language sql security definer
+set search_path = public
+as $$
+  update public.group_members set last_seen_at = now()
+   where group_id = p_group_id and user_id = auth.uid()
+     and (last_seen_at is null or last_seen_at < now() - interval '1 hour');
+$$;
+
 -- ── RPC : créer / rejoindre / quitter un groupe ────────────────────────────
 
 create or replace function public.create_group()
@@ -257,6 +440,11 @@ begin
   if v_rows > 0 then
     update public.invites set uses = uses + 1 where token = inv.token;
   end if;
+  update public.group_members set last_seen_at = now()
+   where group_id = inv.group_id and user_id = auth.uid();
+  -- Groupe sans créateur présent (il est parti, groupe vidé) : le rôle
+  -- revient au membre le plus ancien — éventuellement celui qui arrive.
+  perform admin.ensure_group_creator(inv.group_id);
   return json_build_object('group_id', inv.group_id, 'invite_code', inv.token);
 end;
 $$;
@@ -301,6 +489,9 @@ begin
   delete from public.shared_drinks   where group_id = p_group_id and author_id = auth.uid();
   delete from public.shared_profiles where group_id = p_group_id and user_id   = auth.uid();
   delete from public.group_members   where group_id = p_group_id and user_id   = auth.uid();
+  -- Le créateur s'en va : le rôle passe au membre restant le plus ancien
+  -- (sinon plus personne ne pourrait administrer le groupe).
+  perform admin.ensure_group_creator(p_group_id);
 end;
 $$;
 
@@ -326,6 +517,9 @@ begin
   delete from public.shared_drinks   where group_id = p_group_id and author_id = p_user_id;
   delete from public.shared_profiles where group_id = p_group_id and user_id   = p_user_id;
   delete from public.group_members   where group_id = p_group_id and user_id   = p_user_id;
+  delete from public.member_recovery where user_id = p_user_id
+     and not exists (select 1 from public.group_members where user_id = p_user_id);
+  perform admin.ensure_group_creator(p_group_id);
 end;
 $$;
 
@@ -335,3 +529,112 @@ grant execute on function public.join_group(text)            to anon, authentica
 grant execute on function public.ensure_invite(uuid)         to anon, authenticated;
 grant execute on function public.leave_group(uuid)           to anon, authenticated;
 grant execute on function public.remove_member(uuid, uuid)   to anon, authenticated;
+grant execute on function public.claim_identity(text, boolean) to anon, authenticated;
+grant execute on function public.touch_member(uuid)          to anon, authenticated;
+
+-- ══ Administration (SQL Editor uniquement) ═════════════════════════════════
+-- Vue d'ensemble : une ligne par (groupe, membre), avec sa dernière activité.
+--   select * from admin.members order by last_activity_at nulls first;
+-- `last_activity_at` = le plus récent de : dernier passage dans l'app
+-- (touch_member), dernière boisson publiée, dernière mise à jour du profil,
+-- dernière connexion du compte.
+create or replace view admin.members as
+select
+  gm.group_id,
+  (g.created_by = gm.user_id)                          as is_creator,
+  gm.user_id,
+  coalesce(nullif(sp.display_name, ''), nullif(gm.display_name, ''), '(sans pseudo)') as pseudo,
+  gm.joined_at,
+  gm.last_seen_at,
+  coalesce(d.drinks_count, 0)                          as drinks_count,
+  to_timestamp(d.last_drink_ms / 1000.0)               as last_drink_at,
+  greatest(gm.last_seen_at,
+           to_timestamp(d.last_push_ms / 1000.0),
+           to_timestamp(sp.updated_at / 1000.0),
+           u.last_sign_in_at)                          as last_activity_at,
+  date_part('day', now() - greatest(gm.last_seen_at,
+           to_timestamp(d.last_push_ms / 1000.0),
+           to_timestamp(sp.updated_at / 1000.0),
+           u.last_sign_in_at, gm.joined_at))::int      as days_inactive,
+  (r.user_id is not null)                              as has_recovery_key,
+  u.created_at                                         as account_created_at
+from public.group_members gm
+join public.groups g on g.id = gm.group_id
+left join public.shared_profiles sp
+  on sp.group_id = gm.group_id and sp.user_id = gm.user_id
+left join lateral (
+  select count(*) filter (where not sd.deleted)       as drinks_count,
+         max(sd.ts_utc) filter (where not sd.deleted) as last_drink_ms,
+         max(sd.updated_at)                            as last_push_ms
+    from public.shared_drinks sd
+   where sd.group_id = gm.group_id and sd.author_id = gm.user_id
+) d on true
+left join auth.users u on u.id = gm.user_id
+left join public.member_recovery r on r.user_id = gm.user_id;
+
+-- Comptes anonymes qui ne sont membres d'AUCUN groupe (réinstallations
+-- abandonnées, partage activé puis jamais utilisé…).
+create or replace view admin.orphan_accounts as
+select u.id as user_id, u.created_at, u.last_sign_in_at, u.is_anonymous
+  from auth.users u
+ where not exists (select 1 from public.group_members gm where gm.user_id = u.id);
+
+-- Supprime un utilisateur de PARTOUT : boissons partagées, profils,
+-- appartenances (le rôle de créateur passe au membre suivant), clé de
+-- récupération et — par défaut — son compte d'authentification.
+--   select admin.remove_user('<uuid>');
+create or replace function admin.remove_user(p_user_id uuid, p_delete_account boolean default true)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+declare r record;
+begin
+  for r in select group_id from public.group_members where user_id = p_user_id loop
+    delete from public.group_members where group_id = r.group_id and user_id = p_user_id;
+    perform admin.ensure_group_creator(r.group_id);
+  end loop;
+  delete from public.shared_drinks   where author_id = p_user_id;
+  delete from public.shared_profiles where user_id   = p_user_id;
+  delete from public.member_recovery where user_id   = p_user_id;
+  if p_delete_account then
+    -- Selon les droits du projet sur le schéma auth, la suppression du
+    -- compte peut être refusée : les données partagées sont déjà purgées,
+    -- le compte se supprime alors à la main (Authentication › Users).
+    begin
+      delete from auth.users where id = p_user_id;
+    exception when insufficient_privilege then
+      raise notice 'Compte % non supprimé (droits) : Authentication › Users', p_user_id;
+    end;
+  end if;
+end;
+$$;
+
+-- Purge des membres inactifs depuis `p_days` jours. SIMULATION par défaut :
+-- liste sans rien supprimer ; repasser avec p_dry_run => false pour agir.
+--   select * from admin.purge_inactive(90);                       -- aperçu
+--   select * from admin.purge_inactive(90, p_dry_run => false);   -- suppression
+create or replace function admin.purge_inactive(p_days int default 90, p_dry_run boolean default true)
+returns table (user_id uuid, pseudo text, group_id uuid, is_creator boolean, last_activity_at timestamptz)
+language plpgsql security definer
+set search_path = public
+as $$
+declare r record;
+begin
+  for r in
+    select m.user_id, m.pseudo, m.group_id, m.is_creator, m.last_activity_at
+      from admin.members m
+     where coalesce(m.last_activity_at, m.joined_at) < now() - make_interval(days => p_days)
+     order by m.last_activity_at nulls first
+  loop
+    user_id := r.user_id; pseudo := r.pseudo; group_id := r.group_id;
+    is_creator := r.is_creator; last_activity_at := r.last_activity_at;
+    return next;
+    if not p_dry_run then perform admin.remove_user(r.user_id); end if;
+  end loop;
+end;
+$$;
+
+-- Rien dans `admin` n'est accessible avec les clés anon/publishable.
+revoke all on all tables    in schema admin from public, anon, authenticated;
+revoke all on all functions in schema admin from public, anon, authenticated;

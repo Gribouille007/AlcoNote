@@ -133,39 +133,70 @@ function GroupAdminPanel({ members }) {
 // groupe ». Le champ affiche/normalise le code en direct (XXXX-XXXX) : casse,
 // tirets et espaces d'un copier-coller n'ont aucune importance, et le bouton
 // ne s'active qu'avec un code plausible.
-function JoinGroupForm({ label = 'Rejoindre' }) {
+// Champ de code + bouton (code d'invitation, clé de récupération) : la
+// saisie est re-formatée à la volée (casse, tirets) et validée par `isReady`.
+function CodeForm({ label, busyLabel = '…', placeholder, ariaLabel, format, isReady, onSubmit }) {
   const [code, setCode] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const norm = normalizeInviteCode(code);
-  const ready = norm.length >= 4 && !busy;
+  const ready = isReady(code) && !busy;
 
-  const join = async () => {
+  const submit = async () => {
     if (!ready) return;
     setBusy(true);
-    try { await shareEngine.joinGroup(code); Toast.show('Groupe rejoint'); setCode(''); }
-    catch (e) { Toast.show(shareErrorMessage(e)); }
+    try { if ((await onSubmit(code)) !== false) setCode(''); }
     finally { setBusy(false); }
   };
 
   return (
     <div style={{ display: 'flex', gap: 8 }}>
       <input value={code}
-        onChange={e => setCode(formatInviteCode(e.target.value))}
-        onKeyDown={e => { if (e.key === 'Enter') join(); }}
-        placeholder="ABCD-EFGH" aria-label="Code d'invitation"
+        onChange={e => setCode(format(e.target.value))}
+        onKeyDown={e => { if (e.key === 'Enter') submit(); }}
+        placeholder={placeholder} aria-label={ariaLabel}
         autoCapitalize="characters" autoCorrect="off" spellCheck={false}
         style={{
           flex: 1, minWidth: 0, padding: '12px 14px', borderRadius: 12,
           background: T.surface3, border: `1px solid ${T.rule}`, color: T.ink,
           fontFamily: fontNum, fontSize: 14, letterSpacing: 1, textTransform: 'uppercase',
         }} />
-      <button type="button" onClick={join} disabled={!ready} style={{
+      <button type="button" onClick={submit} disabled={!ready} style={{
         padding: '12px 18px', borderRadius: 12, fontSize: 14, fontWeight: 600,
         background: T.surface2, color: T.ink, border: `1px solid ${T.rule}`,
         cursor: ready ? 'pointer' : 'default', fontFamily: 'inherit',
         opacity: ready ? 1 : 0.5, flexShrink: 0,
-      }}>{busy ? '…' : label}</button>
+      }}>{busy ? busyLabel : label}</button>
     </div>
+  );
+}
+
+function JoinGroupForm({ label = 'Rejoindre' }) {
+  return (
+    <CodeForm label={label} placeholder="ABCD-EFGH" ariaLabel="Code d'invitation"
+      format={formatInviteCode}
+      isReady={(c) => normalizeInviteCode(c).length >= 4}
+      onSubmit={async (code) => {
+        try { await shareEngine.joinGroup(code); Toast.show('Groupe rejoint'); return true; }
+        catch (e) { Toast.show(shareErrorMessage(e)); return false; }
+      }} />
+  );
+}
+
+// Restauration après réinstallation : la clé de récupération ramène groupe,
+// rôle (créateur) et historique partagé de l'ancienne identité.
+function RecoveryKeyForm() {
+  return (
+    <CodeForm label="Restaurer" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
+      ariaLabel="Clé de récupération"
+      format={formatRecoveryKey} isReady={isRecoveryKeyComplete}
+      onSubmit={async (key) => {
+        try {
+          const r = await shareEngine.restoreWithKey(key);
+          Toast.show(r.groupId
+            ? (r.isCreator ? 'Compte restauré — tu es toujours admin du groupe' : 'Compte restauré — groupe retrouvé')
+            : 'Clé reconnue');
+          return true;
+        } catch (e) { Toast.show(shareErrorMessage(e)); return false; }
+      }} />
   );
 }
 
@@ -325,7 +356,31 @@ function FriendsEmpty() {
       </div>
 
       <JoinGroupForm />
+      <RestoreAccountLink />
     </div>
+  );
+}
+
+// Lien replié « J'avais déjà un compte » sous l'écran d'amorçage : c'est là
+// qu'arrive quelqu'un qui vient de réinstaller l'app.
+function RestoreAccountLink() {
+  const [open, setOpen] = React.useState(false);
+  if (open) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ fontSize: 12, color: T.muted, lineHeight: 1.5 }}>
+          Saisis la clé de récupération de ton ancienne installation
+          (Paramètres › Partage) : tu retrouves ton groupe, ton rôle et ton historique.
+        </div>
+        <RecoveryKeyForm />
+      </div>
+    );
+  }
+  return (
+    <button type="button" onClick={() => setOpen(true)} style={{
+      ...ghostButton, padding: '10px 12px', cursor: 'pointer',
+      color: T.ink2, fontSize: 13, alignSelf: 'center',
+    }}>J'avais déjà un compte — restaurer avec ma clé</button>
   );
 }
 
@@ -789,6 +844,6 @@ function HeaderBacStack({ onOpenMine, onOpenFriend } = {}) {
 
 Object.assign(window, {
   FriendsTab, FriendStatsView, friendCategoriesFromDrinks, FRIEND_VIEWS, FriendRow, GroupFooter, GroupAdminPanel,
-  HeaderBacStack, JoinGroupForm, SyncStatusLabel, CompareEntry, LeaderboardEntry,
+  HeaderBacStack, JoinGroupForm, RecoveryKeyForm, SyncStatusLabel, CompareEntry, LeaderboardEntry,
   FriendsEntryCard, fmtRelTime,
 });
