@@ -1,0 +1,193 @@
+# Tests manuels avant push
+
+Parcours à vérifier à la main (idéalement sur téléphone réel, iOS ET
+Android) quand on touche la zone concernée. Les tests automatisés
+(`npm test`) restent obligatoires dans tous les cas.
+
+- Add drink avec / sans prefill, chaque unité, chaque catégorie.
+- **Recherche Catégories** : taper le « + » sur un résultat de recherche
+  ajoute bien la boisson (régression historique).
+- **Recherche tolérante** : « BIERE », « biere » et « Bière » donnent la même
+  chose ; « chardonay » trouve Chardonnay (section « Résultats approchants »
+  à la racine, mention « Aucune correspondance exacte » dans l'Historique et
+  dans une catégorie) ; « jup 50 » trouve la Jupiler 50 cL ; le nom d'un bar
+  retrouve les entrées bues là-bas (Historique) ; « vin » ne propose pas le Gin.
+- **Historique rapide** : avec un gros historique, l'onglet s'ouvre sans
+  délai ; en défilant, les jours suivants arrivent avant d'atteindre le bas ;
+  une recherche ramène en haut de liste.
+- **Champs numériques** : qty, degré et poids ouvrent le pavé numérique ;
+  la virgule **et** le point sont acceptés ; vider le champ ne laisse pas
+  un « 0 » fantôme.
+- **Créer une catégorie** (nom + icône) ; renommer ; doublon (casse /
+  accent) refusé avec message avant mutation.
+- **Premier lancement** (données effacées / nouvel appareil) : aucune
+  catégorie n'apparaît ; « + » propose de nommer la première catégorie,
+  créée à l'enregistrement de la boisson.
+- **Renommer une session** (iPhone ET Android) : dialogue en haut de l'écran,
+  qui ne bouge PAS quand le clavier s'ouvre/se ferme ; glisser le doigt sur le
+  dialogue ou le voile ne déplace rien ; sans texte d'exemple dans le champ.
+- **Sheets + clavier** (ajout, édition de catégorie) : la sheet remonte
+  au-dessus du clavier en glissant ; la page derrière ne défile jamais.
+- **Stats › Personnaliser** : l'œil masque une section (barrée dans la
+  liste), « N sections masquées » en bas de l'onglet ; ré-afficher la remet.
+- **Amis — taux identique** : mon taux sur mon appareil = celui que voit un
+  ami (même après un verre noté juste avant de fermer l'app, ≤ 2 min en
+  soirée) ; ré-exécuter `supabase/schema.sql` après mise à jour.
+- **Déplacer une famille** via « Déplacer vers… » (fiche détail) et via
+  « Modifier la boisson » : elle quitte l'ancienne catégorie et apparaît
+  dans la nouvelle ; la fiche reste ouverte avec la nouvelle couleur.
+- Edit d'une entrée : la famille doit rester (autres entrées
+  intactes).
+- Edit d'une famille : toutes les entrées migrées d'un coup.
+- Suppression d'une entrée depuis le détail : si dernière, sheet se
+  ferme ; sinon timeline mise à jour.
+- Swipe gauche dans Historique → suppression.
+- BAC : ajouter une bière maintenant et vérifier que la pilule
+  d'en-tête monte, que la projection se courbe, que le scrubber suit
+  le doigt.
+- **BAC — deux épisodes** : une boisson la veille + une maintenant →
+  le taux courant et la sobriété ne dépendent QUE de l'épisode en
+  cours ; la projection démarre à l'épisode du soir. « Sobriété »
+  juste après une boisson > `taux/150` (montée d'absorption comptée).
+- **BAC — cellules** : sous « Sobriété » / « Conduite » l'heure cible
+  « → HH:MM » s'affiche (et « — » quand déjà sobre/légal).
+- **BAC — prévision de session** : juste après un verre, la courbe
+  pointillée MONTE d'abord (absorption en vol) puis redescend ; toute la
+  courbe (jusqu'à 0) rentre dans le graphe, sans fin coupée au bord droit.
+- **Calendrier / Sessions** : le calendrier occupe toute la largeur sur
+  chaque période (Semaine = 7 jours, Mois/Jour = mois en 7 colonnes,
+  Année = 12 grandes cases mois, Tout = années × 2 lignes de 6 mois) ; 1er tap → infobulle + « Voir … »,
+  2e tap → ouvre ce jour/mois ; la liste Sessions montre date, durée, pic ;
+  une soirée qui passe minuit a le même pic sur les deux jours.
+- **Badges Δ%** : jamais par-dessus la valeur ; sur une période en cours,
+  la comparaison est « à date » (pas de fausse baisse en début de mois).
+- **Période vide** : seule l'Alcoolémie s'affiche, puis « Pas de données
+  disponibles » en bas ; les records d'alcoolémie suivent la période.
+- **Heure (natif)** : le champ Heure ouvre le sélecteur DU SYSTÈME ; choisir
+  une heure la pose ; vider le champ n'enregistre jamais d'heure vide.
+- **Thème** : basculer Clair ↔ Sombre repeint TOUT du premier coup — cartes
+  de catégories, lignes d'historique, figures, ET les widgets natifs
+  (champs date/heure, barres de défilement) ; aucun élément ne reste sur
+  l'ancien thème, dans les deux sens.
+- **Paysage** : coucher le téléphone n'affiche jamais l'UI en horizontal
+  (verrou d'orientation en PWA installée, voile « Tourne ton appareil »
+  ailleurs) ; en portrait tout revient normalement.
+- **Rejoindre un groupe** : saisir le code en minuscules, sans tiret ou avec
+  des espaces fonctionne ; un mauvais code donne un message distinct d'une
+  invitation expirée ; « Rejoindre un autre groupe » (pied de l'onglet Amis)
+  bascule proprement de groupe (les amis de l'ancien disparaissent).
+- **Couleur de catégorie** : « Modifier » → slider Teinte ; la pastille/
+  l'icône se recolorent en direct ; « Auto » revient au défaut ; la
+  couleur persiste au reload et survit à un renommage. **Changer
+  UNIQUEMENT la couleur** (sans toucher au nom) : la carte de la grille,
+  les lignes de familles ET les pilules de l'Historique se recolorent
+  immédiatement, sans reload ni autre action.
+- **Prix intelligent** : saisir un prix sur Jupiler 25 cL, rouvrir
+  l'ajout avec Jupiler 50 cL → champ prérempli au double (hint €/L
+  affiché) ; modifier la quantité re-calcule ; taper un prix manuel
+  puis changer la quantité ne l'écrase plus ; après la saisie manuelle
+  le bouton « Suggestion : X € — appliquer » ré-active l'auto d'un tap.
+- **Hors-ligne / réseau lent** : couper le réseau → l'app boote depuis
+  le cache (installée) ; ajouter une boisson avec géoloc consentie →
+  les coordonnées sont enregistrées sans adresse, et l'adresse se
+  complète toute seule au retour du réseau. En wifi très faible (PWA
+  déjà visitée), le lancement est immédiat : le shell vient du cache, sans
+  attendre le réseau.
+- **Permissions** : le dialogue de consentement géoloc n'apparaît
+  qu'UNE fois (puis plus jamais, quel que soit le choix) ; refuser la
+  permission navigateur ne redéclenche plus aucune invite ; le scanner
+  ne demande la caméra qu'à sa première ouverture.
+- **Amis — admin** : le panneau « Administration du groupe » n'apparaît
+  que pour le créateur du groupe ; « Retirer » passe par une Confirm
+  danger, purge la liste et le pool ; un non-créateur ne voit PAS le
+  panneau (et le serveur refuse de toute façon).
+- **Sheets** : chaque fermeture (X, Annuler, succès, backdrop, Escape,
+  Retour système) glisse vers sa sortie au lieu de disparaître sec ;
+  aucune interaction possible pendant la sortie.
+- **Sheets — glisser** (téléphone réel, iOS ET Android) : une sheet monte
+  depuis le bas de l'écran sur toute sa hauteur ; la tirer par l'en-tête la
+  fait suivre le doigt (le voile s'éclaircit) ; petit glisser relâché =
+  retour en place, coup sec vers le bas = fermeture ; faire défiler un
+  formulaire long ne ferme jamais la sheet ; le tiroir Paramètres se
+  repousse vers la gauche.
+- **Historique — balayage** : la ligne suit le doigt ; relâchée au-delà du
+  seuil (ou d'un coup sec) elle sort par la gauche puis la liste se
+  referme ; « Annuler » la restaure ; un petit balayage la remet en place.
+- **Thème** : la bascule Clair ↔ Sombre est un fondu enchaîné (pas de
+  flash), et tout est repeint à la fin du fondu.
+- **Confirmation** : « Annuler » / « Confirmer » font sortir le dialogue
+  en fondu-réduction, sans disparition sèche.
+- **Re-tap onglet** : dans Bière avec une recherche, re-taper « Catégories »
+  ramène à la grille, recherche vidée ; re-taper Historique/Stats remonte en
+  haut.
+- **« + » dans une catégorie** : pas de sélecteur, étiquette de la catégorie ;
+  la boisson y est enregistrée. Depuis la racine : dernière catégorie utilisée
+  pré-cochée. Taper « jup » propose les variantes connues ; un tap remplit.
+- **Ajout en un tap** (« + », favori, « Ajouter » de la fiche) : toast
+  « Annuler » qui retire bien la boisson.
+- **Favoris** : étoile dans la fiche → carte dans « Favoris » en tête de
+  Catégories ; tap = ajout ; renommer la boisson garde l'épingle.
+- **Pastille BAC** : tap → Stats › Alcoolémie (période Jour).
+- **Sessions — Historique** : « Par session » sépare l'historique en
+  cartes (nom ou date, heures, consos, pic) ; le crayon nomme/renomme ; le
+  nom tient après l'ajout d'une boisson (même avant la 1re) ; « anniv »
+  dans la recherche retrouve toute la session « Anniv… » ; une bière sans
+  alcool bue à jeun forme une session « sans alcoolémie » et ne fusionne rien.
+- **Sessions — page** : taper une session (Historique ou Stats › Sessions)
+  ouvre sa page : résumé avec écarts vs la session moyenne, courbe de la
+  session (rejouable au doigt), boissons, rythme heure par heure,
+  catégories, top, dépenses, carte ; Retour système la referme ; une
+  session en cours affiche « Écoulé » et la descente prévue en pointillés.
+- **Sessions — amis** : dans la fiche d'un ami qui partage son BAC, ses
+  sessions s'ouvrent aussi (sans crayon, ni carte ni dépenses).
+- Carte : un drink avec coordonnées doit apparaître ; sans coords,
+  message vide. Aucune tuile filigranée « API KEY REQUIRED », en clair
+  comme en sombre. Sur téléphone, UN doigt déplace la carte, pinch zoome ;
+  la page défile en touchant hors de la carte. Taper un rond de plusieurs
+  boissons : la liste défile au doigt jusqu'en bas.
+- **Bière sans alcool / très peu alcoolisée** bue seule : une session
+  « N conso · sans alcoolémie » apparaît (Historique « Par session », Stats ›
+  Sessions) ; le temps bourré n'augmente pas.
+- **Correction partagée** : corriger une boisson (ex. 20 EcoCup → 20 cL) ;
+  après le prochain pull de l'ami, son appareil affiche le taux corrigé.
+- **Graphe BAC** : avec un taux très élevé (> 1500 mg/L) la courbe garde sa
+  forme (pas de plateau) ; en-tête « Pic de la session » avec la valeur et
+  « prévu à / atteint à HH:MM ».
+- **Records** : taper un record ouvre la page de sa session.
+- **Calendrier** : Année = 12 grandes cases mois, Tout = 6 mois par ligne ;
+  toutes se tapent facilement au doigt.
+- **Historique d'un ami** : fiche ami › « Historique » : ses jours, ses
+  sessions (si BAC partagé), recherche et filtres ; aucune action
+  d'écriture ; mon propre mode « Par jour / Par session » n'est pas touché.
+- Tiroir paramètres : ouvre depuis la gauche, slide animé.
+- FAB : à environ ~14 px du bord droit, ne déborde pas.
+- **Amis — favori** : l'étoile n'apparaît que sur un ami qui partage son
+  BAC ; la mettre affiche une pastille **verte compacte** sous la mienne
+  dans la pile à droite du titre, **sans changer la hauteur du header**
+  (slot fixe 38 px) ; un seul favori à la fois ; persiste au reload ;
+  disparaît au « Quitter le groupe ».
+- **Amis — stats** : ouvrir un ami recalcule ses stats via le même
+  `StatsTab` ; un ami qui ne partage pas son BAC masque Sessions / Temps
+  bourré / % bourré (pas de poids → pas de chiffre inventé).
+- **Amis — comparer** : carte « Comparer » → Toi (gauche) vs ami favori ou
+  premier ami ; chaque ligne affiche les deux valeurs, le badge d'écart pointé
+  vers le plus grand et la barre de parts ; inverser / changer une personne ;
+  un ami sans BAC partagé masque l'Alcoolémie (message, aucun taux inventé) ;
+  depuis la fiche ami, le bouton de comparaison met cet ami à droite et
+  Retour revient à la fiche.
+- **Amis — comparer (catégories)** : « Vin » chez l'un et « Vins » chez
+  l'autre sont comparés sur une même ligne (« ≈ Vins » sous le nom) ; une
+  catégorie que seule une personne a n'apparaît pas.
+- **Amis — classement** : carte « Classement » → podium + liste, moi inclus ;
+  famille Alcoolémie : un ami sans BAC partagé est en bas, « BAC non
+  partagé », sans rang ; taper un ami ouvre sa fiche, Retour revient au
+  classement ; « Fréquence » absente sur « Jour ».
+- **Latence** : taper « Comparer » / « Classement » fait glisser la page
+  immédiatement (le contenu arrive pendant l'animation), même avec l'onglet
+  Stats déjà visité.
+- **iPhone (PWA ré-installée)** : plus aucun flou sur le titre, la pastille
+  BAC ni le bouton menu ; la barre d'état prend la couleur du thème.
+- **Amis — retour** : la fiche ami pousse depuis la droite ; le geste
+  retour système la referme (sortie vers la droite) ; un autre geste
+  retour ramène à l'onglet Catégories ; répétable à volonté (jamais de
+  rechargement de page ni de geste « mort »).

@@ -191,7 +191,7 @@ function peakIndex(arr) {
 }
 
 // Gate de pertinence : une card/section ne se rend que pour les périodes
-// où elle a du sens (cf. matrice « Pertinence par période », CLAUDE.md).
+// où elle a du sens (cf. matrice « Pertinence par période », docs/stats.md).
 function inPeriods(period, list) {
   return list.includes(period);
 }
@@ -1047,7 +1047,7 @@ function StatSection({ id, title, action, children, sub, collapsed, toggleSectio
 // Les déclarations `function` plus bas sont hoistées : les références
 // sont valides dès l'évaluation du module.
 //
-// Pertinence par période (cf. CLAUDE.md § « Pertinence par période ») :
+// Pertinence par période (cf. docs/stats.md § « Pertinence par période ») :
 // - `periods`  : périodes où la section se rend (absent = toutes).
 // - `keepWhenEmpty` : périodes où la section reste rendue MÊME quand la
 //   période sélectionnée est vide. Seul le BAC en direct le fait : sur une

@@ -315,6 +315,14 @@ test('sw.js : tous les bundles proto/dist/*.js sont précachés', () => {
   }
 });
 
+test('index.html : chaque bundle proto/dist/*.js est chargé (sinon ses globaux n’existent pas)', () => {
+  const html = read('index.html');
+  const dist = fs.readdirSync(path.join(ROOT, 'proto', 'dist')).filter((f) => f.endsWith('.js'));
+  for (const d of dist) {
+    assert.ok(html.includes(`src="proto/dist/${d}"`), `proto/dist/${d} n’est pas chargé par index.html`);
+  }
+});
+
 test('sw.js : lancement depuis le shell en CACHE (jamais bloqué par un wifi faible)', () => {
   assert.match(sw, /function shellFirst\(/, 'stratégie shellFirst présente');
   assert.match(sw, /isShellNavigation\(url\) \? shellFirst\(request\)/,
@@ -375,7 +383,7 @@ test('gel — déclarations littérales des constantes de formules', () => {
 });
 
 // ── Tokens de figures : géométrie/typo des charts via CHART uniquement ──
-// (cf. CLAUDE.md § « Construire une figure ») : dans stats-charts.jsx, les
+// (cf. docs/stats.md § « Charts — construire une figure parfaite ») : dans stats-charts.jsx, les
 // tailles de police et les pointillés sont des tokens `CHART.*` — un
 // littéral `fontSize={9}` ou `strokeDasharray="2 3"` hors du bloc CHART est
 // une régression du système de figures.
@@ -419,4 +427,30 @@ test('iOS : barre d’état non translucide (pas de flou Liquid Glass sur l’en
   assert.ok(/name="apple-mobile-web-app-status-bar-style" content="default"/.test(html),
     'status-bar-style = default');
   assert.ok(!/content="black-translucent"/.test(html), 'jamais black-translucent');
+});
+
+// ── Documentation : CLAUDE.md = noyau court + index des docs ─────────
+// CLAUDE.md est chargé à CHAQUE session d'agent : le détail vit dans docs/,
+// routé par la table d'index en tête de CLAUDE.md.
+test('docs : tout docs/*.md cité existe, et tout docs/*.md est indexé par CLAUDE.md', () => {
+  const claude = read('CLAUDE.md');
+  const sources = ['CLAUDE.md', 'DESIGN.md', 'README.md',
+    ...fs.readdirSync(path.join(ROOT, 'docs')).map((f) => `docs/${f}`),
+    ...jsxFiles.map((f) => `proto/${f}`),
+    ...fs.readdirSync(path.join(ROOT, 'tools', 'tests')).filter((f) => f.endsWith('.js')).map((f) => `tools/tests/${f}`)];
+  for (const src of sources) {
+    for (const [, ref] of read(src).matchAll(/\b(docs\/[A-Za-z0-9_-]+\.md)\b/g)) {
+      assert.ok(fs.existsSync(path.join(ROOT, ref)), `${src} cite ${ref}, introuvable`);
+    }
+  }
+  const docs = fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => f.endsWith('.md'));
+  for (const d of docs) {
+    assert.ok(claude.includes('`docs/' + d + '`'), `docs/${d} n’est pas indexé dans CLAUDE.md (doc orphelin)`);
+  }
+});
+
+test('docs : CLAUDE.md reste un noyau court (le détail va dans docs/)', () => {
+  const bytes = Buffer.byteLength(read('CLAUDE.md'), 'utf8');
+  assert.ok(bytes <= 26000,
+    `CLAUDE.md fait ${bytes} octets (> 26 000) : déplacer le détail d’un domaine dans docs/ au lieu de l’ajouter ici`);
 });

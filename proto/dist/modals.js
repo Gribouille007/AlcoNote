@@ -12,7 +12,7 @@ function _now() {
 
 // `inputS` (input base style), `FieldGroup`, `NumberField`, `CategoryChips`,
 // `UnitToggle` and `RatingField` now live in shared.jsx (loaded first) and are
-// available as globals here — see CLAUDE.md › Form primitives.
+// available as globals here — see docs/ui.md › Formulaires.
 
 function ImpactStat({
   big,
