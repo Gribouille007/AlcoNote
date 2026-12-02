@@ -210,22 +210,25 @@ function GroupAdminPanel({
 // groupe ». Le champ affiche/normalise le code en direct (XXXX-XXXX) : casse,
 // tirets et espaces d'un copier-coller n'ont aucune importance, et le bouton
 // ne s'active qu'avec un code plausible.
-function JoinGroupForm({
-  label = 'Rejoindre'
+// Champ de code + bouton (code d'invitation, clé de récupération) : la
+// saisie est re-formatée à la volée (casse, tirets) et validée par `isReady`.
+function CodeForm({
+  label,
+  busyLabel = '…',
+  placeholder,
+  ariaLabel,
+  format,
+  isReady,
+  onSubmit
 }) {
   const [code, setCode] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const norm = normalizeInviteCode(code);
-  const ready = norm.length >= 4 && !busy;
-  const join = async () => {
+  const ready = isReady(code) && !busy;
+  const submit = async () => {
     if (!ready) return;
     setBusy(true);
     try {
-      await shareEngine.joinGroup(code);
-      Toast.show('Groupe rejoint');
-      setCode('');
-    } catch (e) {
-      Toast.show(shareErrorMessage(e));
+      if ((await onSubmit(code)) !== false) setCode('');
     } finally {
       setBusy(false);
     }
@@ -237,12 +240,12 @@ function JoinGroupForm({
     }
   }, /*#__PURE__*/React.createElement("input", {
     value: code,
-    onChange: e => setCode(formatInviteCode(e.target.value)),
+    onChange: e => setCode(format(e.target.value)),
     onKeyDown: e => {
-      if (e.key === 'Enter') join();
+      if (e.key === 'Enter') submit();
     },
-    placeholder: "ABCD-EFGH",
-    "aria-label": "Code d'invitation",
+    placeholder: placeholder,
+    "aria-label": ariaLabel,
     autoCapitalize: "characters",
     autoCorrect: "off",
     spellCheck: false,
@@ -261,7 +264,7 @@ function JoinGroupForm({
     }
   }), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    onClick: join,
+    onClick: submit,
     disabled: !ready,
     style: {
       padding: '12px 18px',
@@ -276,7 +279,50 @@ function JoinGroupForm({
       opacity: ready ? 1 : 0.5,
       flexShrink: 0
     }
-  }, busy ? '…' : label));
+  }, busy ? busyLabel : label));
+}
+function JoinGroupForm({
+  label = 'Rejoindre'
+}) {
+  return /*#__PURE__*/React.createElement(CodeForm, {
+    label: label,
+    placeholder: "ABCD-EFGH",
+    ariaLabel: "Code d'invitation",
+    format: formatInviteCode,
+    isReady: c => normalizeInviteCode(c).length >= 4,
+    onSubmit: async code => {
+      try {
+        await shareEngine.joinGroup(code);
+        Toast.show('Groupe rejoint');
+        return true;
+      } catch (e) {
+        Toast.show(shareErrorMessage(e));
+        return false;
+      }
+    }
+  });
+}
+
+// Restauration après réinstallation : la clé de récupération ramène groupe,
+// rôle (créateur) et historique partagé de l'ancienne identité.
+function RecoveryKeyForm() {
+  return /*#__PURE__*/React.createElement(CodeForm, {
+    label: "Restaurer",
+    placeholder: "XXXXX-XXXXX-XXXXX-XXXXX",
+    ariaLabel: "Cl\xE9 de r\xE9cup\xE9ration",
+    format: formatRecoveryKey,
+    isReady: isRecoveryKeyComplete,
+    onSubmit: async key => {
+      try {
+        const r = await shareEngine.restoreWithKey(key);
+        Toast.show(r.groupId ? r.isCreator ? 'Compte restauré — tu es toujours admin du groupe' : 'Compte restauré — groupe retrouvé' : 'Clé reconnue');
+        return true;
+      } catch (e) {
+        Toast.show(shareErrorMessage(e));
+        return false;
+      }
+    }
+  });
 }
 
 // Pied de l'onglet quand on est dans un groupe : « Quitter le groupe » et,
@@ -559,7 +605,40 @@ function FriendsEmpty() {
       height: 1,
       background: T.rule
     }
-  })), /*#__PURE__*/React.createElement(JoinGroupForm, null));
+  })), /*#__PURE__*/React.createElement(JoinGroupForm, null), /*#__PURE__*/React.createElement(RestoreAccountLink, null));
+}
+
+// Lien replié « J'avais déjà un compte » sous l'écran d'amorçage : c'est là
+// qu'arrive quelqu'un qui vient de réinstaller l'app.
+function RestoreAccountLink() {
+  const [open, setOpen] = React.useState(false);
+  if (open) {
+    return /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 12,
+        color: T.muted,
+        lineHeight: 1.5
+      }
+    }, "Saisis la cl\xE9 de r\xE9cup\xE9ration de ton ancienne installation (Param\xE8tres \u203A Partage) : tu retrouves ton groupe, ton r\xF4le et ton historique."), /*#__PURE__*/React.createElement(RecoveryKeyForm, null));
+  }
+  return /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setOpen(true),
+    style: {
+      ...ghostButton,
+      padding: '10px 12px',
+      cursor: 'pointer',
+      color: T.ink2,
+      fontSize: 13,
+      alignSelf: 'center'
+    }
+  }, "J'avais d\xE9j\xE0 un compte \u2014 restaurer avec ma cl\xE9");
 }
 
 // Libellé d'état de synchro. Isolé pour porter son PROPRE tick (30 s) : sans
@@ -1266,6 +1345,7 @@ Object.assign(window, {
   GroupAdminPanel,
   HeaderBacStack,
   JoinGroupForm,
+  RecoveryKeyForm,
   SyncStatusLabel,
   CompareEntry,
   LeaderboardEntry,

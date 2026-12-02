@@ -275,3 +275,58 @@ test('sharedFingerprint / sharedNeedsPublish — toute correction publiée chang
   assert.equal(sharedNeedsPublish({ u: 1, h, r: 0 }, h, 0), false, 'à jour');
   assert.equal(sharedNeedsPublish({ u: 1, h, r: 0 }, h, 4), true, 'note changée');
 });
+
+// ── Clé de récupération (identité qui survit à une réinstallation) ─────────
+test('genRecoveryKey — 20 caractères de l’alphabet, XXXXX-XXXXX-XXXXX-XXXXX', () => {
+  const { genRecoveryKey, INVITE_ALPHABET, RECOVERY_KEY_LEN, isRecoveryKeyComplete } = global;
+  for (let i = 0; i < 50; i++) {
+    const k = genRecoveryKey();
+    assert.match(k, /^[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}$/);
+    const raw = k.replace(/-/g, '');
+    assert.equal(raw.length, RECOVERY_KEY_LEN);
+    for (const ch of raw) assert.ok(INVITE_ALPHABET.includes(ch), `caractère ambigu ${ch}`);
+    assert.ok(isRecoveryKeyComplete(k));
+  }
+  // Source d'aléa injectable → déterministe.
+  assert.equal(genRecoveryKey(() => 0), 'AAAAA-AAAAA-AAAAA-AAAAA');
+  assert.notEqual(genRecoveryKey(), genRecoveryKey(), 'deux clés différentes');
+});
+
+test('formatRecoveryKey / isRecoveryKeyComplete — casse, espaces et tirets indifférents', () => {
+  const { formatRecoveryKey, isRecoveryKeyComplete } = global;
+  assert.equal(formatRecoveryKey('abcde fghjk-lmnpq rstuv'), 'ABCDE-FGHJK-LMNPQ-RSTUV');
+  assert.equal(formatRecoveryKey('abcdefg'), 'ABCDE-FG');
+  assert.equal(formatRecoveryKey(''), '');
+  assert.ok(isRecoveryKeyComplete('abcde-fghjk-lmnpq-rstuv'));
+  assert.ok(!isRecoveryKeyComplete('ABCDE-FGHJK-LMNPQ-RSTU'), 'clé tronquée');
+  assert.ok(!isRecoveryKeyComplete('ABCD-EFGH'), 'un code d’invitation n’est pas une clé');
+});
+
+test('parseClaimResult — réponse RPC (snake_case) → forme moteur', () => {
+  const { parseClaimResult } = global;
+  const r = parseClaimResult({
+    status: 'restored', previous_user_id: 'old',
+    groups: [
+      { group_id: 'g1', created_by: 'me', invite_code: 'ABCD-EFGH', display_name: 'Bob', share_bac: true },
+      { group_id: null }, null,
+    ],
+  });
+  assert.equal(r.status, 'restored');
+  assert.equal(r.previousUserId, 'old');
+  assert.deepEqual(r.groups, [
+    { groupId: 'g1', createdBy: 'me', inviteCode: 'ABCD-EFGH', displayName: 'Bob', shareBac: true },
+  ]);
+  const empty = parseClaimResult(null);
+  assert.equal(empty.status, 'registered');
+  assert.deepEqual(empty.groups, []);
+});
+
+test('pickRestoredGroup — garde le groupe courant s’il en fait partie, sinon le plus ancien', () => {
+  const { pickRestoredGroup } = global;
+  const gs = [{ groupId: 'old' }, { groupId: 'cur' }];
+  assert.equal(pickRestoredGroup(gs, 'cur').groupId, 'cur');
+  assert.equal(pickRestoredGroup(gs, 'autre').groupId, 'old');
+  assert.equal(pickRestoredGroup(gs, null).groupId, 'old');
+  assert.equal(pickRestoredGroup([], 'cur'), null);
+  assert.equal(pickRestoredGroup(null, 'cur'), null);
+});

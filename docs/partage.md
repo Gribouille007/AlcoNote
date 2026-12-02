@@ -127,6 +127,48 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
     une erreur réseau n'est pas une exclusion.
   - Toute modification des droits/RPC passe par `supabase/schema.sql`
     (idempotent, à ré-exécuter intégralement dans SQL Editor).
+- **Identité et réinstallation (clé de récupération)** : l'identité est un
+  compte Supabase ANONYME dont la session vit dans le stockage du
+  navigateur — désinstaller la PWA la détruit et la réinstallation en crée
+  une autre. Sans parade, la personne perdait groupe, rôle de créateur et
+  historique partagé, et laissait un membre « fantôme ». Parade :
+  - chaque appareil génère une **clé de récupération** (`genRecoveryKey`,
+    20 caractères de `INVITE_ALPHABET`, ≈ 100 bits, `XXXXX-XXXXX-…`), en
+    setting `share.recoveryKey` — donc **incluse dans l'export de données**.
+    Le serveur n'en garde que le SHA-256 (`member_recovery`, RLS sans
+    policy, aucun privilège client) ;
+  - `claim_identity(key, register)` (RPC) : clé inconnue → enregistrée
+    (`registered`) ; à moi → `same` ; à un AUTRE uid → `admin.merge_user`
+    transfère appartenances (date d'arrivée conservée), `created_by`,
+    invitations, profil et boissons à l'identité courante → `restored`.
+    Renvoie les groupes ; `_adoptRestored` ré-adopte le bon
+    (`pickRestoredGroup` : le courant s'il en fait partie, sinon le plus
+    ancien), reprend pseudo/BAC si l'appareil n'en a pas, remet curseur et
+    `pubindex` à zéro (republication sous le nouvel uid) ;
+  - **automatique** dans `ensureIdentityNow` quand `share.recoveryKeyUid`
+    (uid pour lequel la clé a été présentée) ≠ identité courante — c'est le
+    cas après import d'une sauvegarde (`shareEngine.reload()` est appelé
+    après `importData`). Un appareil dont l'identité n'a pas changé ne
+    re-présente JAMAIS sa clé : deux téléphones porteurs de la même clé ne
+    se volent pas l'identité en boucle ;
+  - **manuelle** : `shareEngine.restoreWithKey(key)` (`register: false` —
+    une faute de frappe ne crée rien) depuis « J'avais déjà un compte »
+    (écran d'amorçage de l'onglet Amis) ou Paramètres › Partage ;
+  - le pull ne traite JAMAIS « je ne suis pas dans la liste » comme une
+    exclusion tant que la clé n'a pas été présentée pour l'identité
+    courante (`_recoveryPending`) — il la présente d'abord ; seule une
+    erreur réseau reporte, toute autre issue = vraie exclusion.
+  - Une personne qui a réinstallé SANS sa clé se répare côté serveur :
+    `select admin.merge_user('<ancien uuid>', '<nouvel uuid>');`
+    (cf. `docs/PARTAGE-SETUP.md` § Administration).
+- **Rôle de créateur toujours tenu** : `admin.ensure_group_creator` (appelé
+  par `leave_group`, `remove_member`, `join_group`, `admin.remove_user`)
+  passe le rôle au membre le plus ancien parmi les actifs des 30 derniers
+  jours quand `created_by` n'est plus membre (le créateur part, est purgé).
+  `created_by` NULL (groupe historique) reste inchangé.
+- **Activité des membres** : `group_members.last_seen_at`, posé par la RPC
+  `touch_member` (au plus 1×/6 h par appareil, après un pull sain ; 1×/h
+  côté serveur). Lu UNIQUEMENT par l'administration (`admin.members`).
 - **Pull sérialisé** : un seul `pull()` en vol (`_pullPromise`) ; un appel
   concurrent demande une passe de plus et attend la MÊME promesse (jamais de
   retour à vide ni de pulls parallèles). `pullFullHistory` attend le pull en

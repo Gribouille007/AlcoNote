@@ -2386,6 +2386,9 @@ function SettingsDrawer({
       const text = await f.text();
       await window.dbManager.importData(text);
       window.dataBus && window.dataBus.bump();
+      // La sauvegarde contient l'identité de partage (clé de récupération,
+      // groupe) : le moteur la relit et retrouve groupe et rôle.
+      if (window.shareEngine && shareEngine.reload) shareEngine.reload();
       Toast.show('Données importées');
     } catch (e) {
       Toast.show('Erreur d\'import');
@@ -2827,7 +2830,6 @@ function ToggleRow({
 // Section « Partage entre amis » du tiroir Paramètres.
 function SharingSection() {
   const s = useShare();
-  const recoveryRef = React.useRef(null);
   if (!s.available) return null;
   const onToggleEnabled = async () => {
     if (!s.enabled) {
@@ -2900,37 +2902,30 @@ function SharingSection() {
       Toast.show(code);
     }
   };
-  const onExportKey = async () => {
+  // Clé de récupération : la SEULE chose à garder pour retrouver groupe et
+  // rôle après une désinstallation (elle est aussi incluse dans l'export des
+  // données). Un tap la copie.
+  const onCopyKey = async () => {
+    let key = s.recoveryKey;
+    if (!key) {
+      try {
+        key = await shareEngine.getRecoveryKey();
+      } catch (e) {
+        key = null;
+      }
+    }
+    if (!key) {
+      Toast.show('Clé indisponible — réessaie');
+      return;
+    }
     try {
-      const blob = await shareEngine.exportRecovery();
-      const b = new Blob([JSON.stringify(blob)], {
-        type: 'application/json'
-      });
-      const url = URL.createObjectURL(b);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'alconote-cle-recup.json';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      Toast.show('Clé de récupération exportée');
+      await navigator.clipboard.writeText(key);
+      Toast.show('Clé copiée — garde-la en lieu sûr');
     } catch (e) {
-      Toast.show('Erreur');
+      Toast.show(key);
     }
   };
-  const onImportKey = () => recoveryRef.current && recoveryRef.current.click();
-  const onKeyFile = async ev => {
-    const f = ev.target.files && ev.target.files[0];
-    if (!f) return;
-    try {
-      await shareEngine.importRecovery(JSON.parse(await f.text()));
-      Toast.show('Identité restaurée');
-    } catch (e) {
-      Toast.show('Clé invalide');
-    }
-    ev.target.value = '';
-  };
+  const [restoreOpen, setRestoreOpen] = React.useState(false);
   const memberCount = (s.members || []).filter(m => m.userId !== s.userId).length;
   return /*#__PURE__*/React.createElement(SettingsGroup, {
     label: "Partage entre amis"
@@ -2952,8 +2947,7 @@ function SharingSection() {
   }), !s.groupId ? /*#__PURE__*/React.createElement(SettingRow, {
     label: "Cr\xE9er un groupe",
     icon: Ic.users,
-    onClick: onCreate,
-    last: true
+    onClick: onCreate
   }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SettingRow, {
     label: "Code d'invitation",
     value: s.inviteCode || '—',
@@ -2962,27 +2956,24 @@ function SharingSection() {
     label: "Membres",
     value: String(memberCount)
   }), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Exporter la cl\xE9 de r\xE9cup.",
-    icon: Ic.download,
-    onClick: onExportKey
-  }), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Restaurer une identit\xE9",
-    icon: Ic.upload,
-    onClick: onImportKey
-  }), /*#__PURE__*/React.createElement(SettingRow, {
     label: "Quitter le groupe",
     danger: true,
-    onClick: onLeave,
-    last: true
-  }))), /*#__PURE__*/React.createElement("input", {
-    ref: recoveryRef,
-    type: "file",
-    accept: ".json,application/json",
+    onClick: onLeave
+  })), /*#__PURE__*/React.createElement(SettingRow, {
+    label: "Cl\xE9 de r\xE9cup\xE9ration",
+    value: s.recoveryKey || '—',
+    icon: Ic.copy,
+    onClick: onCopyKey
+  }), /*#__PURE__*/React.createElement(SettingRow, {
+    label: "Restaurer avec une cl\xE9",
+    icon: Ic.upload,
+    onClick: () => setRestoreOpen(o => !o),
+    last: !restoreOpen
+  }), restoreOpen && /*#__PURE__*/React.createElement("div", {
     style: {
-      display: 'none'
-    },
-    onChange: onKeyFile
-  }));
+      padding: '10px 14px'
+    }
+  }, /*#__PURE__*/React.createElement(RecoveryKeyForm, null))));
 }
 Object.assign(window, {
   AddDrinkSheet,
