@@ -1,0 +1,333 @@
+# Stats, charts, BAC et sessions
+
+Moteur d'alcoolémie, figures et onglet Stats. Les constantes de calcul sont
+gelées : cf. `CLAUDE.md` § « Formules gelées ».
+
+## Charts — construire une figure parfaite
+
+`proto/stats-charts.jsx` expose des SVG primitives :
+`SvgBarChart`, `SvgDonut`, `SvgLineChart`, `SvgBACProjection`,
+`SvgBACForecast`, `SvgHistogram`, `SvgCalendarHeatmap` (calendrier —
+bandes d'intensité via `heatmapBand` + `withAlpha(T.accent, …)`, légende
+`HeatmapLegend`). Le radar et l'horloge polaire ont été RETIRÉS (lecture
+difficile / doublon du bar chart horaire) : une distribution par
+catégorie ordonnée (jours, heures) = `SvgBarChart`.
+
+**Calendrier** : `buildCalendarModel(drinks, period, range, anchor)`
+(stats.jsx, pur) choisit une disposition PLEINE LARGEUR par période —
+`month` (Jour/Mois : vrai calendrier 7 colonnes, n° du jour, jour affiché
+`selected` sur « Jour » + ScopeChip du mois), `week` (une ligne de 7),
+`months` (Année/A. scol. : 12 GRANDES cases mois en 4 × 3, nom + nombre de
+boissons dedans), `years` (Tout : par année DEUX lignes de 6 mois,
+`groupSize: 2`, nom du mois dans la case). **Cible tactile** : aucune case
+sous ~40 px sur téléphone (testé) — l'ancienne grille 12 × 31 jours (cases
+de 9 px) et la ligne de 12 mois (24 px) étaient intapables ; le détail par
+jour est à un tap (2e tap = ouvrir le mois). `calendarGeometry(model,
+width)` garantit que la dernière colonne touche le bord droit et expose
+`rowY`/`rowAt` (écart `groupGap` entre années) — testé. Interaction : 1er tap =
+case active (infobulle collante + lien « Voir … ») ; 2e tap sur la même
+case (ou le lien) = `onPickPeriod` → ouvre ce jour (ou ce mois). Jamais
+de pick sur une case future ; un geste annulé (défilement) ne choisit rien.
+
+**Le spec `CHART`** (stats-charts.jsx, `Object.freeze`) est la SOURCE
+UNIQUE de toute géométrie/typo/trait de la famille : tailles de police
+(`font.tick/ref/tooltip/center*`), paddings (`pad.cartesian/bar`), grille (`grid`), pointillés sémantiques (`dash.future/
+threshold/reference/marker/now/truncation/hair/secondary`), traits
+(`stroke`), géométrie de barres (`bar`), boule de scrub (`focus`),
+métriques de tooltip (`tooltip`), heatmap (`heatmap`), tailles donut/
+jauge, `anim`, `touchAction`. **Aucun littéral `fontSize={9}` ni
+`strokeDasharray="2 3"` dans une primitive** — static-checks échoue.
+Les COULEURS ne vivent pas dans `CHART` : toujours `T.*` lues au render
+(le proxy suit le thème). Zones BAC : `T.bacWarn`/`T.bacDanger` via
+`bacZoneColor(bac)` ; seuils nommés `BAC_ZONE_LIGHT`/`BAC_ZONE_LEGAL` ;
+pleine échelle de la JAUGE `BAC_CHART_CAP`. **Les charts BAC ne sont
+JAMAIS plafonnés** : `bacChartRange` cadre sur le pic réel, arrondi fin par
+`bacNiceMax` (crans ≤ +25 %). Bug historique : au-delà de 1500 mg/L la
+courbe devenait un plateau collé au bord haut (et le pas 1-2-5 de
+`chartNiceMax` triplait parfois le cadre, écrasant la courbe en bas).
+
+**Anti-collision — deux textes ne se chevauchent JAMAIS.** Aucun
+`<text>` de chart ne se positionne « à la main » ; trois helpers purs
+(testés, invariants property-testés dans unit-charts) couvrent tous les
+cas :
+- `thinnedAxisLabels(labels, xs, { lo, hi })` : SEULE voie pour des
+  labels d'axe X — sélectionne les indices à rendre (espacement ≥
+  `CHART.label.minGapX`, ancres rabattues aux bords, dernier label
+  toujours rendu). `''` dans `labels` = jamais rendu.
+- `resolveLaneLabels(items, { minGap, lo, hi })` : annotations sur une
+  dimension (seuils BAC, ETA, « … » de troncature) — allocation par
+  priorité, décalage minimal, ABANDON si pas de place (un label absent
+  vaut mieux que deux illisibles).
+- `fitLabel(text, maxPx)` : troncature « … » de tout texte libre dans
+  un espace borné (centre du donut…).
+
+**Recette pour une nouvelle figure** :
+1. Données via un **helper pur exporté** (`Object.assign(window,…)`),
+   testable sous stub-globals — jamais de calcul enfoui dans le JSX.
+2. Monture : `<ChartAutoWidth minHeight={…}>{(w) => …}` (pleine
+   largeur, pixels réels) ; `maxWidth` pour les charts carrés. Seule
+   exception : le donut, glyphe carré à taille fixe posé à côté de sa
+   légende.
+3. Échelle Y : `chartTicks(max, 2)` + labels des `values` EXACTES via
+   `fmtTick` (jamais `Math.round(max × fraction)`). Labels X via
+   `thinnedAxisLabels` ; annotations via `resolveLaneLabels` ; texte
+   libre via `fitLabel`. **Un seul axe Y — jamais de double échelle**
+   (deux mesures d'échelles différentes = deux charts, pas un).
+4. Scrub : `useRef` sur le `<svg>` + `useChartScrubber(svgRef, _,
+   onChange)` (projette le pointeur en coordonnées viewBox) ; tooltip
+   via `<ChartTooltip>` avec TOUJOURS `width` ET `height` (clamp +
+   flip aux quatre bords). Jamais d'overlay HTML.
+5. Racine `<svg>` : `role="img"` + `aria-label` français +
+   `className={CHART.anim.className}` (entrée fondu/montée, CSS pur,
+   `prefers-reduced-motion` respecté — pas d'animation de tracé, elle
+   brouillerait les pointillés sémantiques) + `style.touchAction =
+   CHART.touchAction`.
+6. Légende : `<ChartLegend items={[{ label, color, dashed?, dot? }]}/>`
+   dès 2 séries — une série seule n'a PAS de légende (le titre de la
+   card la nomme). Le texte d'une légende reste en encre (`T.ink2`),
+   jamais teinté par la série. Pas de valeur posée sur chaque
+   barre/point : les valeurs exactes vivent dans la tooltip.
+7. États vides : gérés AVANT le rendu (retour `null` ou message stylé
+   `T.muted` italique serif) — jamais un chart NaN ni un faux total.
+8. Export : `React.memo` au boundary + `Object.assign(window, …)` ;
+   tests unitaires du helper de données + des cas limites (0 point,
+   1 point, tout-zéro, valeurs énormes).
+
+## BAC
+
+`computeBacOverTime(drinks, weight, gender)` retourne :
+- `points: { t (heures relatives à maintenant), bac (mg/L) }[]` —
+  la courbe affichée démarre au **dernier épisode** (dernier passage
+  0 → >0), pas à la première boisson de la fenêtre, et s'arrête ~30 min
+  après le retour à 0 (sans s'étirer jusqu'à « maintenant » si la
+  sobriété date de plus d'une heure).
+- `current: number` (mg/L arrondi)
+- `drinks: drinks pris en compte (≤ 48 h)` — **fenêtre 48 h** (et non 24)
+  pour qu'une session marathon à cheval sur plus d'une journée garde ses
+  premières boissons (sinon taux/sobriété faux).
+- **Pic de la session** : `bacCurvePeak(points)` (pur) → le maximum de la
+courbe affichée (qui démarre au dernier épisode), atteint ou ENCORE À VENIR
+(absorption en cours). Affiché par `BacPeakBadge` dans l'EN-TÊTE de la card
+« Projection d'alcoolémie » (chiffre serif + « prévu à / atteint à HH:MM »,
+hors du graphe) + un anneau pointillé discret au pic sur la courbe (prop
+`peakT` de `SvgBACProjection`, sans texte).
+- `soberInH` / `legalInH` : heures avant le retour **final** à 0 /
+  sous `BAC_LEGAL_LIMIT` (500 mg/L). Calculées sur la courbe exacte —
+  elles intègrent l'absorption en cours (le taux peut encore monter).
+  C'est la SEULE source des cellules « Sobriété » / « Conduite » de
+  `BACSection` ; ne jamais re-diviser `current / élimination`. Les cellules
+  affichent la durée (`fmtDurationHM`) **et** l'heure d'horloge cible
+  (« → 23:45 ») pour lever l'ambiguïté durée/heure.
+
+Modèle : Widmark avec absorption linéaire sur `BAC_ABSORPTION_H`
+(0,5 h), élimination constante `BAC_ELIM_RATE` (150 mg/L/h), intégré
+par **marche exacte des points de rupture avec clamp à zéro** — le
+MÊME schéma que `computeBACSessions`. L'élimination s'arrête quand le
+taux touche 0 : ne jamais revenir à une forme fermée
+`max(0, Σ absorbé − elim·Δt)`, qui accumule une « dette » virtuelle
+pendant les creux à zéro et écrase l'épisode suivant (bug historique :
+boire la veille + ce soir → taux du soir affiché 0).
+
+**Prévision de session** (`computeBacForecast(currentBac, allSessions,
+weight, gender, nowMs, futurePoints)`) : projette la courbe par la **même
+marche exacte** en partant de `currentBac` à t=0, alimentée par (a)
+l'absorption ENCORE en cours des verres déjà bus — la courbe monte donc
+après un verre récent au lieu de plonger — et (b) une injection constante
+au rythme courant jusqu'à `estStopMs` (durée moyenne des sessions
+passées), puis élimination jusqu'à 0. Toute la courbe (jusqu'à 0) est
+rendue ; `FORECAST_HORIZON_H` n'est qu'un garde-fou (`truncated`). Ne pas
+re-tronquer le graphe avec `keepRiseFocus`.
+
+**Unité d'affichage : mg/L partout** (seuil légal 500 mg/L = 0,5 g/L).
+Formateur de durée unique pour le BAC : `fmtDurationHM(h)` (« 2h16 »,
+« — » si ≤ 0) — distinct de `fmtH` (TemporalSection) et `fmtBourreTime`
+(jours).
+
+## Sessions (Historique « Par session » + page d'une session)
+
+`proto/sessions.jsx`. Une **session** = un épisode d'alcoolémie, de la sortie
+de 0 au retour à 0 — c'est `computeBACSessions` (moteur UNIQUE, cf. § BAC),
+lu via le cache partagé **`cachedBACSessions(drinks, weight, gender)`**
+(compare.jsx, WeakMap clé = tableau de boissons) : Stats, l'Historique et la
+page d'une session lisent les MÊMES objets. Ne jamais recalculer les sessions
+sur un sous-ensemble de boissons.
+- **Moteur** : une boisson sans alcool (ou trop faible pour dépasser
+  l'élimination) bue à jeun ouvre une session **« légère »** (`light: true`,
+  `peakBac` 0) qui couvre la fenêtre d'absorption de ses boissons
+  (`absorbEndTs`, 30 min après la dernière) puis se clôt. Elle COMPTE comme
+  session (liste, Historique « Par session », nombre de sessions, libellé
+  « N consos · sans alcoolémie », page de session avec une phrase au lieu
+  d'une courbe plate) mais JAMAIS dans le temps/% bourré, la session moyenne
+  (`sessionBaseline`) ni la prévision (`computeBacForecast`) ;
+  `bacSessionsOnly()` filtre les sessions à taux > 0. Bugs historiques :
+  (1) elle restait ouverte et avalait la session suivante, même des jours
+  plus tard ; (2) elle était écartée (« Hors session ») — signalé comme bug
+  par l'utilisateur. Chaque session porte `curve` : les sommets EXACTS
+  `{ ts, bac }` de sa courbe affine par morceaux (début à 0, pic, retour à 0)
+  — la page d'une session la rejoue sans second moteur.
+- **Nom** : accroché aux BOISSONS, jamais à l'id (`sess::<startTs>` bouge
+  quand une boisson s'insère avant). Setting Dexie **`session.names`** = JSON
+  `{ uid de boisson → nom }` (suit l'export/import, purement local, jamais
+  publié). Renommer écrit le nom sur TOUTES les boissons de la session
+  (`applySessionName`, pur) ; `resolveSessionName` prend celui de la boisson
+  la plus ANCIENNE qui en porte un ⇒ boisson ajoutée = hérite, fusion = le
+  nom de la plus ancienne gagne, scission = les deux morceaux le gardent.
+  `''` retire le nom ; plus aucun nom ⇒ setting supprimé. `useSessionNames()`
+  lit `useSettings()` : dans la vue d'un ami (SettingsContext surchargé),
+  ses sessions s'affichent par leur date et ne sont pas renommables.
+- **Libellés** : `sessionTitle` = le nom, sinon la date (« Samedi 12
+  octobre », + année hors année courante) ; sous-titre sur DEUX lignes
+  explicites (`[date courte ·] 21:30 → 03:10` puis `N consos · pic X mg/L`)
+  — une ligne unique se tronquait au milieu des chiffres. « → en cours »
+  pour une session non revenue à 0 (`isSessionOngoing` ; badge rafraîchi
+  pile à la fin projetée par `useSessionEndTick`, pas de tick périodique).
+- **Historique** : bascule « Par jour / Par session » (tablist, mode
+  mémorisé en localStorage `alconote.hist.mode`). `groupEntriesBySession`
+  (pur) → une carte `SessionGroup` (React.memo) par session : toute la ligne
+  ouvre la page de la session, le crayon (bouton FRÈRE) ouvre
+  `RenameSessionSheet`. Les boissons hors session forment des groupes
+  consécutifs « Hors session ». Mêmes règles de perf que le mode jour
+  (rendu au défilement, `content-visibility`, références stables via
+  `stabilizeSessionGroups`). La recherche y trouve aussi le NOM de la
+  session (`filterHistoryEntries(…, { extraWords })` ajoute les mots du nom
+  aux mots de chaque boisson) ; l'en-tête garde les chiffres de la session
+  ENTIÈRE même filtrée.
+- **Stats › Sessions** : TOUTES les sessions de la période (8 puis « Voir
+  tout »), chacune par son nom (`SessionListRow`), tap ⇒ page de la session
+  (state `openSessionId` de `StatsTab`, donc aussi dans la fiche d'un ami).
+- **Stats › Alcoolémie › Records** : chaque record (`BACRecordRow`) est un
+  bouton ⇒ page de SA session (même `onOpenSession` du bag `sp`).
+- **Page d'une session** (`SessionStatsView`, montée en PORTAIL sur `<body>`
+  via `SessionStatsPortal`, zIndex 61 > fiche ami 60 ; transition
+  `pageIn`/`pageOut` + `useBackButton`) : registre
+  **`SESSION_PAGE_SECTIONS`** — têtes fixes `SessionSummarySection`
+  (résumé, Δ% vs **la session moyenne** = moyenne des AUTRES sessions
+  terminées, `sessionBaseline`), `SessionBacSection` (courbe de la session
+  via `SvgBACProjection showNow={false}` en rejeu, ou en direct si en
+  cours), `SessionDrinksSection` (boissons ; tap = `EditEntrySheet` pour mes
+  sessions) ; puis les sections de Stats RÉUTILISÉES telles quelles avec un
+  bag `sp` scopé (`period: 'session'`, `session`, `drinks` = ses boissons),
+  dans l'ordre perso de Stats. Les sections réutilisées gèrent
+  `period === 'session'` (TemporalSection : heures chronologiques de la
+  session ; Dépenses : pas de barres temporelles ; Carte : pas de bascule
+  « Tout »). **Toute section de `STATS_SECTIONS` doit être déclarée dans
+  `SESSION_PAGE_SECTIONS` OU `SESSION_EXCLUDED_SECTIONS`** (testé).
+- Tests : `unit-sessions.test.js` (nom qui suit les boissons, libellés,
+  courbe, moyenne, regroupement, recherche, registre),
+  `app-history-sessions.test.js` (bascule, renommage, recherche, page depuis
+  l'Historique et Stats, session en cours), `app-friends.test.js` (sessions
+  d'un ami en lecture seule).
+
+## Sections statistiques
+
+Chaque section reçoit le bag `sp` depuis `StatsTab` :
+```js
+{ collapsed, toggleSection, period, drinks, allDrinks,
+  prevDrinks, prevRange, prevFullDrinks, prevFullRange,
+  settings, range, anchor, onPickPeriod, hasPeriodData,
+  agg, prevAgg, sessions, prevSessions, allSessions, … }
+```
+- `drinks` est filtré sur la période courante (`range`).
+- `prevDrinks`/`prevRange` = plage de comparaison **« à date »** des
+  badges Δ% (`comparisonRange`) : période en cours → période précédente
+  TRONQUÉE au même nombre de jours écoulés (10 premiers jours d'août vs
+  10 premiers de septembre) ; période passée → précédente complète.
+  `null` sur `'all'`. `prevFullDrinks`/`prevFullRange` = précédente
+  COMPLÈTE (courbe « Cumul vs période précédente » uniquement).
+- Moyennes « /jour », « /sem. » : diviser par `elapsedDays(range)` (jours
+  écoulés, jamais la durée totale d'une période entamée).
+- **Sessions** : `allSessions` est calculé UNE fois sur tout l'historique,
+  puis `sessions = sessionsForRange(allSessions, range)` (sessions
+  complètes ayant ≥ 1 boisson dans la période). Ne jamais recalculer
+  `computeBACSessions` sur les seules boissons d'une période : une soirée
+  à cheval sur minuit était coupée (pic/durée faux). Temps bourré =
+  `computeBourreTime(allSessions, range)` (clampé aux bornes). Les
+  records d'alcoolémie sont ceux de la PÉRIODE (« Tout » = absolus).
+- `allDrinks` pour les sections qui veulent toute la chronologie
+  (Tendances, BAC, Calendrier en mode « Jour »).
+- `onPickPeriod(period, date)` : ouvre une période (tap du Calendrier).
+- Badges Δ% (`DeltaBadge`) : TOUJOURS dans le flux (sous le libellé),
+  jamais en position absolue — ils recouvraient la valeur.
+
+Pour ajouter une section :
+1. Écrire un composant `MaSection({ drinks, ..., collapsed,
+   toggleSection })`.
+2. Appeler `<StatSection id="ma-section" title=... collapsed={...}
+   toggleSection={...}>` autour du contenu.
+3. L'ajouter au **registry `STATS_SECTIONS`** (stats.jsx) — id stable
+   (= clé du collapse, ne jamais renommer), titre (affiché en mode
+   « Réorganiser »), `Comp`, éventuel `hide(flags)` pour la vue ami,
+   et sa **pertinence par période** (`periods`/`keepWhenEmpty`,
+   cf. ci-dessous) — puis l'`Object.assign` global. **Ne pas insérer
+   de JSX en dur dans `StatsTab`** : le rendu suit le registry.
+
+**Pertinence par période** : l'onglet est période-scopé, chaque section
+déclare dans le registry où elle a du sens.
+- `periods: [...]` (absent = toutes) : périodes où la section se rend.
+  Les charts globaux (`trends`) excluent `'today'` — un
+  chart « 6 derniers mois » sous le libellé « Vendredi 3 juillet » est
+  contre-intuitif.
+- `keepWhenEmpty: [...]` : périodes où la section reste rendue MÊME
+  quand la période est vide — **seul le BAC en direct** le déclare (ni
+  la carte ni les charts globaux : une période vide n'affiche QUE
+  l'Alcoolémie).
+- Gating par card à l'INTÉRIEUR d'une section : `inPeriods(period,
+  [...])` (ex. cumul masqué sur `'today'`, moyenne mobile réservée à
+  `GLOBAL_CHART_PERIODS`, barres hebdo/« Jour de pointe »/« Entre
+  sessions » masqués sur un seul jour).
+- Toute card dont le contenu IGNORE la période sélectionnée porte un
+  `<ScopeChip label="…"/>` qui le dit (« En direct », « 6 derniers
+  mois », « 30 derniers jours », mois du calendrier sur « Jour ») — jamais de
+  contenu hors-période non étiqueté.
+- La matrice est exportée (`STATS_PERIOD_MATRIX`) et testée
+  (unit-stats) : toute nouvelle section doit y déclarer ses périodes
+  en conscience.
+
+**Ordre personnalisé** : l'utilisateur réordonne les sections (bouton
+« Réorganiser » → drag par poignée ou flèches clavier). Persisté en
+setting Dexie **`stats.sectionOrder`** (JSON array — suit l'export/
+import, contrairement au collapse en localStorage), lu par
+`useSectionOrder()` (hook DB direct + dataBus, PAS `useSettings()` car
+FriendStatsView surcharge SettingsContext). `normalizeSectionOrder`
+réconcilie un ordre sauvegardé avec le registry : ids inconnus ignorés,
+nouvelles sections appendées en fin — une nouvelle section apparaît donc
+automatiquement, en dernier, chez un utilisateur qui a déjà réordonné.
+La vue ami suit l'ordre perso sans pouvoir l'éditer.
+
+**Sections masquées** : le même mode (bouton « Personnaliser » au-dessus de
+la barre d'onglets) porte un œil par ligne. Setting Dexie
+**`stats.hiddenSections`** (JSON array, suit l'export/import) lu par
+`useHiddenSections()` ; helpers purs `normalizeHiddenSections`,
+`toggleHiddenSection`, `visibleStatsSections(sections, hidden, forcedId)`.
+Une section masquée n'est plus rendue (vue ami et sections réutilisées de la
+page d'une session comprises — jamais les têtes fixes de celle-ci), SAUF
+la section demandée par un `focusRequest` (tap sur la pastille BAC). Les
+lignes masquées restent dans la liste (barrées, « Masquée ») ; en bas de
+l'onglet, `HiddenSectionsNote` rappelle « N sections masquées » (lien vers
+Personnaliser sur ma vue) — une section ne disparaît jamais sans le dire.
+
+**États vides** : aucune boisson au global → `StatsEmptyState` seul
+(pas de sélecteur de période) ; période vide → sélecteur + navigation
+conservés, seules les sections `keepWhenEmpty` (le BAC en direct) sont
+rendues, puis le message « Pas de données disponibles » EN BAS de page.
+Une nouvelle section n'a plus besoin de gérer
+le cas « période vide » globale (mais garde ses états partiels
+internes, ex. « Aucun prix saisi »).
+
+**Carte — gestes** : la carte Leaflet se déplace à UN doigt (`dragging:
+true`, demande utilisateur — l'ancien mode « deux doigts » est retiré),
+pinch pour zoomer, `scrollWheelZoom: false` partout. Garde-fou : sa hauteur
+reste ≤ `min(60vh, 440px)` — il reste toujours de la page à toucher pour
+défiler (ne jamais la passer en plein écran). La carte est la DERNIÈRE
+section par défaut. La liste d'un rond (`MapDrinksSheet`) défile : sa zone
+interne porte `flex: 1` + `minHeight: 0` (sans eux elle débordait sous
+l'`overflow: hidden` de la sheet et le verrou de défilement avalait le
+glisser — bug « impossible de faire défiler la liste »).
+
+**Carte — tuiles sans clé** : `tile.openstreetmap.org` (`MAP_TILE_URL`),
+attribution OSM visible. JAMAIS les fonds CARTO (`basemaps.cartocdn.com`) :
+sans clé d'API chaque tuile arrive filigranée « API KEY REQUIRED » (vérifié
+par static-checks). OSM n'a qu'un style clair : le thème sombre est un
+filtre CSS (`.alco-tiles-dark`, shared.jsx) posé sur la SEULE couche de
+tuiles par `applyTileTheme` — marqueurs et contrôles gardent leurs couleurs,
+bascule de thème sans reconstruire la carte.

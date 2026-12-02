@@ -1,0 +1,191 @@
+# UI — formulaires, navigation, sheets, onglets
+
+Comportements d'interface détaillés. Les règles transverses (DA, tokens,
+animations, gestes) sont dans `CLAUDE.md` § « Direction artistique » ; les
+valeurs visuelles dans `DESIGN.md`.
+
+## Formulaires (primitives partagées)
+
+Définies dans `shared.jsx` (chargé en premier, donc disponibles partout) :
+
+- `NumberField({ value, onChange, placeholder='—', step, allowDecimal=true,
+  style, ariaLabel, suffix, onBlur })` : input numérique
+  (`type="text"` + `inputMode`) acceptant `,` ou `.`. State = string ;
+  `onChange` reçoit la string sanitisée. `suffix` (ex. `'%'`) rend le
+  conteneur bordé avec unité. Parser avec `parseDecimal` au submit.
+- `parseDecimal(str)` : `→ Number | NaN` (trim, virgule→point).
+- `CategoryChips({ categories, value, onChange, allowCreate })` —
+  `allowCreate` (formulaire d'ajout) : chip « + Nouvelle » + champ en ligne
+  (ouvert d'emblée sans aucune catégorie, validé aussi au blur) ; le nom
+  devient la valeur (chip « · nouvelle ») et n'est écrit en base qu'à
+  l'enregistrement de la boisson via `ensureCategory(name)` (data.jsx :
+  rend l'existante si même nom à la casse/NFC/espaces près).
+  `UnitToggle({ value, onChange, units })`,
+  `RatingField({ value, onChange, size })`, `FieldGroup({ label, children })`.
+- `TimeField({ value, onChange, ariaLabel })` : champ « Heure » (state
+  `'HH:MM'`) = **`<input type="time">` natif**, donc le sélecteur d'heure
+  **du système** (roue iOS, horloge Material sur Android, spinner desktop) —
+  celui que l'utilisateur connaît, qui suit ses réglages (12 h/24 h, langue)
+  et son accessibilité. **Ne jamais le remplacer par un picker maison** (une
+  roue custom a été retirée pour cette raison). La **date** est de même un
+  `<input type="date">` natif. Les deux peuvent remonter `''` quand on vide
+  le champ : les submits retombent sur l'instant courant (ajout) ou la valeur
+  d'origine (édition), jamais sur une date/heure fantôme.
+
+Les sheets d'add/édition (`AddDrinkSheet`, `EditEntrySheet`,
+`EditFamilySheet`) et le poids (Paramètres › `ProfileRow numeric`)
+composent uniquement avec ces primitives. Les sheets montées dans
+`app.jsx` / `history.jsx` portent un `key={…id}` pour un remount propre
+quand la cible change (évite des champs figés sur l'ancienne cible).
+
+## Navigation & ajout — comportements attendus
+
+Revue UX (comparée à DrinkControl, Less, Untappd et aux guidelines iOS/
+Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
+
+- **Re-tap sur l'onglet actif** = retour à la racine de l'onglet
+  (`onTabPress`, app.jsx) : Catégories referme le drill-down ET vide la
+  recherche, puis chaque zone `data-tab-scroll` de l'onglet remonte en haut
+  (`scrollTabToTop`). Tap sur un AUTRE onglet : bascule simple, l'état de
+  chaque onglet est conservé. Toute nouvelle zone défilante d'un onglet
+  porte `data-tab-scroll`.
+- **Retour depuis une catégorie** vide aussi la recherche (sinon « Rechercher
+  dans Bière » devient une recherche globale fantôme à la racine).
+- **« + » contextuel** : pressé DANS une catégorie, `AddDrinkSheet` reçoit
+  `lockedCategory` — le sélecteur est remplacé par une étiquette, la boisson
+  y va d'office (le scan ne la change pas) et l'autocomplétion est
+  restreinte à cette catégorie. Ailleurs, catégorie par défaut =
+  **dernière utilisée** (`lastUsedCategory` : catégorie du drink au plus
+  grand id, repli sur la première). Une catégorie vide propose ce même
+  ajout imposé (« Ajouter une boisson »).
+- **Autocomplétion du nom** : `suggestFamiliesForName(families, q,
+  { category })` (accents/casse ignorés, préfixe avant « contient », puis la
+  plus bue). Un tap remplit nom/catégorie/contenance/degré/note et remet le
+  prix en auto (prix habituel exact). Masquée après le choix, ré-affichée à
+  la frappe suivante.
+- **Tout ajout en UN tap est réversible** : `directAdd` (AppShell) — « + »
+  des listes, favoris, bouton « Ajouter » de la fiche — affiche un toast avec
+  « Annuler » (supprime le drink créé). Ne jamais ajouter un chemin
+  d'ajout instantané qui n'y passe pas.
+- **Fiche détail** : « Ajouter » = ajout direct (la fiche reste ouverte, la
+  timeline se met à jour) ; « Personnaliser l'ajout » = formulaire
+  prérempli (`onAddAgain`). Taper une ligne de l'historique de la fiche ouvre
+  `EditEntrySheet` pour CETTE entrée (portail vers `<body>`, empilé). La
+  cellule « cL » n'apparaît que si l'unité n'est pas déjà le cL.
+- **Favoris** : une VARIANTE (nom+qté+unité+degré) s'épingle via l'étoile de
+  la fiche ; setting Dexie `fav.families` (JSON array de `familyKey`, suit
+  l'export/import) ; helpers `parseFavorites` / `resolveFavorites` /
+  `toggleFavoriteFamily` / `renameFavoriteFamily` (data.jsx). Bandeau
+  `FavoritesStrip` en tête de la grille (tap = ajout). Déplacer une famille
+  garde l'épingle (catégorie hors clé) ; `EditFamilySheet` la migre au
+  renommage. Une épingle orpheline est ignorée, pas effacée.
+- **Pastilles BAC de l'en-tête tapables** : la mienne → onglet Stats,
+  période Jour, section Alcoolémie dépliée et amenée à l'écran (prop
+  `focusRequest` de `StatsTab`, sections repérées par `data-stats-section`) ;
+  celle du favori → sa fiche ami.
+- **Périodes Stats** : jamais de navigation vers le futur
+  (`canShiftForward`) ; hors période courante (`isCurrentPeriod`), lien
+  « Revenir à aujourd'hui ».
+- **Échap** ne ferme que l'overlay du DESSUS (pile `_overlayStack` de
+  `SheetOverlay`).
+- Onglet Amis hors partage : bouton « Activer le partage » direct (même
+  confirmation que le switch des Paramètres).
+
+## Sheets / overlays
+
+- `SheetOverlay` accepte `side: 'bottom' | 'left' | 'right' | 'top'` et porte
+  lui-même l'animation d'ENTRÉE (`sheetInUp`/`sheetInLeft`/`sheetInRight` :
+  la surface parcourt TOUTE sa dimension, comme une feuille native) sur le
+  wrapper du dialog — **ne plus poser d'`animation:` sur la racine d'une
+  sheet**. Le voile est une couche SÉPARÉE (frère du dialog) qui fond
+  pendant que la sheet glisse.
+- **Glisser pour fermer** (`useSheetDrag`, intégré à `SheetOverlay` — toute
+  sheet en profite sans code) : tirer une sheet vers le bas / repousser le
+  tiroir vers son bord la referme. Le geste ne démarre PAS depuis un champ
+  de saisie, une carte, une figure, une zone défilante qui n'est pas en
+  haut, ni clavier ouvert ; marquer `data-sheet-nodrag` tout sous-arbre qui
+  doit garder ses gestes (ex. le scanner). Relâché sous le seuil : retour
+  en place ; au-delà (position ou élan) : `onClose`, dont la sortie repart
+  de la position du doigt. Événements TOUCH natifs non passifs (seul un
+  `preventDefault` sur `touchmove` empêche le navigateur de réclamer le
+  pan) — ne pas migrer vers les pointer events.
+- **Fermeture animée** : chaque sheet fait
+  `const [closing, close] = useSheetClose(onClose)` (passer `open` en
+  2ᵉ argument pour les sheets montées en continu : AddDrinkSheet,
+  SettingsDrawer), passe `onClose={close} closing={closing}` à
+  `SheetOverlay` et appelle `close()` partout en interne (X, Annuler,
+  succès de submit…). `close()` joue la sortie (`MOTION.fast`) puis
+  appelle le vrai `onClose` ; idempotent ; immédiat en
+  prefers-reduced-motion. Exception : remplacer une sheet par une autre
+  (ex. `onAddAgain`) reste un swap instantané via le parent.
+- **`side="top"` = dialogue de saisie courte** (un seul champ texte :
+  `RenameSessionSheet`) : carte compacte posée dans le HAUT de l'écran
+  (`SHEET_TOP_OFFSET`, en `vh`), entrée `scaleIn` / sortie `dialogOut`. Elle
+  est déjà au-dessus du clavier, donc **rien ne bouge** quand il s'ouvre,
+  change de hauteur ou se ferme. Bug historique : en sheet ancrée en bas, tout
+  le bloc sautait à chaque mouvement du clavier. Tout nouveau « prompt » à un
+  champ prend cette variante — jamais une sheet du bas avec `autoFocus`.
+- **Voile fixe + verrou de défilement** : le scrim reste `inset: 0` ; le
+  clavier ne fait que repousser le contenu par `padding`
+  (`keyboardInsets`, pur, glissement `MOTION.fast`). Un glisser qui ne peut
+  rien faire défiler DANS l'overlay est avalé (`touchCanScrollWithin`, pur ;
+  listener `touchmove` non passif) : clavier ouvert, iOS laissait le doigt
+  promener toute la page sous la sheet. Exemptés : `input`/`textarea`/
+  `select`, `.leaflet-container`, et toute zone marquée `data-allow-touch`
+  (à poser sur un futur geste tactile custom dans une sheet).
+- **Clavier virtuel** : sur mobile le clavier ne rétrécit que le
+  `visualViewport` (iOS, Chrome `resizes-visual`) — une sheet ancrée en bas
+  restait SOUS le clavier (bug : nom de session tapé à l'aveugle).
+  `SheetOverlay` lit `useKeyboardViewport()` (`keyboardViewportBox`, pur) et
+  s'épingle alors au viewport VISIBLE ; le dialog est plafonné
+  (`maxHeight: 100%`), sa racine peut rétrécir (`.alco-sheet-dialog > *
+  { min-height: 0 }`) et le champ actif est ramené à l'écran
+  (`scrollIntoView`). Toute sheet en profite sans code : garder une zone
+  interne `overflow: auto` + `flex: 1` entre en-tête et pied. Pas de
+  `placeholder` d'exemple dans un champ de nom (confondu avec une valeur).
+- `FriendStatsView` suit le même hook avec les keyframes `pageIn`/
+  `pageOut` (transition de page, pousse depuis la droite) et possède
+  son `useBackButton(true, close)` — comme une sheet, montée = piège
+  Retour posé.
+- **Back système** : les pièges d'historique portent le state
+  `__alcoBack` ; au boot, `shared.jsx` consomme un piège resté courant
+  (app tuée avec un overlay ouvert) sinon le premier geste retour
+  recharge la page puis devient inopérant. Au niveau du shell, Retour
+  depuis un onglet secondaire ramène à l'onglet Catégories (un seul
+  piège « onglet » à la fois, cf. AppShell).
+
+## Onglets persistants
+
+Les 4 onglets (Catégories / Historique / Stats / Amis) ne sont **pas**
+démontés au switch : ils restent dans le DOM avec
+`display: none`. Seul le premier tab actif au lancement est monté
+(le tab persisté en localStorage). Chaque tab visité ensuite reste
+monté pour la session. Cela évite le coût de re-mount du StatsTab
+(10 sections, plusieurs SVG charts) lors des allers-retours.
+
+**Revers : chaque retour sur un onglet (display:none → flex) re-layoute TOUT
+son DOM et relance TOUTES ses animations CSS.** La taille du DOM d'un onglet
+est donc un budget — bug historique : l'Historique pré-monté finissait par
+rendre tous les jours (40 000 nœuds pour 1 500 boissons → ~9 s pour ouvrir
+l'onglet à CPU ×6). Règles :
+- **Historique = rendu au défilement** : `HIST_INITIAL_DAYS` jours au montage,
+  puis `HIST_PAGE_DAYS` de plus quand la sentinelle de fin de liste entre
+  dans la marge `HIST_PREFETCH_PX` (IntersectionObserver recréé à chaque
+  extension ; extension en `startTransition` → rendu découpé, défilement
+  fluide). Recherche/filtre changé → retour aux premiers jours, en haut.
+  Chaque `DayGroup` porte `content-visibility: auto` (+ `contain-intrinsic-
+  size: auto …`) : les jours hors écran ne sont ni layoutés ni peints.
+  Ne JAMAIS revenir à « tout monter en idle ».
+- **Références stables** : `stabilizeEntries` / `stabilizeDayGroups` (data.jsx)
+  réutilisent les objets d'entrée / de jour ÉGAUX EN VALEUR d'un rendu à
+  l'autre → après un ajout, seules les lignes changées se re-rendent (les
+  `DayGroup`/`EntryRow` sont `React.memo`). L'égalité (`sameHistoryEntry`)
+  couvre tout ce que la ligne affiche et transmet (famille, prix de réf.,
+  note, drink brut entier) : une entrée réutilisée n'est jamais périmée.
+- `staggerStyle` n'anime QUE les `max` premiers items (12) : au-delà, aucune
+  animation (hors écran de toute façon, et relancée à chaque bascule).
+- Mesures de référence (Chromium, CPU ×6, 1 500 boissons ; script de bench
+  Playwright hors dépôt) : ouvrir l'Historique 9,4 s → ~0,1 s ; revenir aux
+  Catégories 0,64 s → ~0,04 s ; boot jusqu'à la grille 0,98 s → 0,46 s ;
+  ajout avec l'Historique affiché 1,37 s → ~0,55 s. Identique à 5 000
+  boissons (DOM initial constant ≈ 1 360 nœuds).

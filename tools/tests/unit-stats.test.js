@@ -869,7 +869,7 @@ test('computeBacForecast — pas de session en cours → vide', () => {
 });
 
 // ── Matrice de pertinence par période ────────────────────────────────
-// (cf. CLAUDE.md § « Pertinence par période ») : chaque section déclare où
+// (cf. docs/stats.md § « Pertinence par période ») : chaque section déclare où
 // elle se rend (`periods`) et où elle survit à une période vide
 // (`keepWhenEmpty`). Ce test fige les décisions structurantes.
 test('STATS_PERIOD_MATRIX — couverture, validité et décisions clés', () => {
