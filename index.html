@@ -18,9 +18,10 @@
        SOUS la barre d'état, et depuis iOS 26 le système y superpose un flou
        « Liquid Glass » qui déborde d'environ 35–40 pt sous la barre — il
        floutait le titre, la pastille BAC et le bouton menu (aucun CSS ne le
-       désactive). En `default`, la vue web démarre SOUS une barre d'état
-       opaque teintée par `theme-color` (synchronisé sur le thème actif par
-       syncThemeToDocument) et `env(safe-area-inset-top)` vaut 0. iOS lit ce
+       désactive). En `default`, la vue web démarre SOUS la barre d'état et
+       `env(safe-area-inset-top)` vaut 0 ; sa couleur opaque est donnée par
+       <StatusBarEdge/> (shared.jsx), PAS par theme-color (ignoré par iOS
+       26+, gardé pour Android) — cf. docs/plateforme.md. iOS lit ce
        meta à l'installation : une PWA déjà installée doit être ré-ajoutée à
        l'écran d'accueil pour en profiter. -->
   <meta name="apple-mobile-web-app-status-bar-style" content="default">

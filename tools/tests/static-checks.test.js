@@ -446,6 +446,21 @@ test('iOS : barre d’état non translucide (pas de flou Liquid Glass sur l’en
   assert.ok(!/content="black-translucent"/.test(html), 'jamais black-translucent');
 });
 
+test('iOS : barre d’état teintée par <StatusBarEdge/> (sinon flou Liquid Glass)', () => {
+  // iOS 26+ floute la barre d'état tant qu'aucun élément fixe pleine largeur
+  // ne lui donne sa couleur (theme-color n'y fait rien) — docs/plateforme.md.
+  const app = read('proto/app.jsx');
+  const shared = read('proto/shared.jsx');
+  const modals = read('proto/modals.jsx');
+  assert.ok(/<StatusBarEdge \/>/.test(app), 'StatusBarEdge monté dans AppShell');
+  const sheet = shared.slice(shared.indexOf('function SheetOverlay('));
+  assert.ok(/useStatusBarTint\(/.test(sheet.slice(0, sheet.indexOf('\n}\n'))), 'SheetOverlay teinte la barre');
+  const confirm = shared.slice(shared.indexOf('function ConfirmHost('));
+  assert.ok(/useStatusBarTint\(/.test(confirm.slice(0, confirm.indexOf('\n}\n'))), 'Confirm teinte la barre');
+  const scan = modals.slice(modals.indexOf('function ScannerSheet('));
+  assert.ok(/useStatusBarTint\(/.test(scan.slice(0, scan.indexOf('\n}\n'))), 'Scanner teinte la barre');
+});
+
 // ── Documentation : CLAUDE.md = noyau court + index des docs ─────────
 // CLAUDE.md est chargé à CHAQUE session d'agent : le détail vit dans docs/,
 // routé par la table d'index en tête de CLAUDE.md.

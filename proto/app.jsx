@@ -396,6 +396,8 @@ function AppShell() {
       )}
 
       <ConfirmHost />
+      {/* Teinte de la barre d'état iOS (cf. shared.jsx § Barre d'état iOS). */}
+      <StatusBarEdge />
 
       {toast && (
         <div style={{

@@ -486,6 +486,8 @@ function ScannerSheet({ onClose, onScanned }) {
   // Scanner doesn't use SheetOverlay, so register its own back handler
   // (it layers on top of AddDrinkSheet → Back closes the scanner first).
   useBackButton(true, onClose);
+  // Barre d'état iOS noire, dans la continuité du viseur plein écran.
+  useStatusBarTint(VIEWFINDER_BG);
 
   React.useEffect(() => {
     let cancelled = false;

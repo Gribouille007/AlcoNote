@@ -322,3 +322,14 @@ test('touchCanScrollWithin — un glisser sans zone défilante sous le doigt est
     assert.equal(touchCanScrollWithin(root, root), false);
   } finally { global.getComputedStyle = prevGCS; }
 });
+
+test('scrimEdgeColor — voile composé opaque sur le fond (barre d’état iOS)', () => {
+  const { T, scrimEdgeColor, statusTintColor, STATUS_EDGE_HEIGHT } = global;
+  const c = scrimEdgeColor();
+  assert.match(c, /^color-mix\(in srgb, rgb\(\d+ \d+ \d+\) [\d.]+%, /);
+  assert.ok(c.endsWith(`, ${T.bg})`), 'composé sur le fond du thème');
+  const a = /rgba?\([^)]*,\s*([\d.]+)\s*\)/.exec(T.scrim);
+  assert.ok(c.includes(` ${Math.round(parseFloat(a[1]) * 1000) / 10}%`), 'alpha du voile repris');
+  assert.equal(statusTintColor(), T.bg, 'pile vide → fond de l’app');
+  assert.ok(STATUS_EDGE_HEIGHT > 10, '> 10 px : WebKit lit le fond calculé');
+});
