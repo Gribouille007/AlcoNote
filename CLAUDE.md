@@ -2,6 +2,9 @@
 
 Ce fichier est le briefing rapide pour développer sur AlcoNote. Lire
 aussi `README.md` pour la vue produit.
+`DESIGN.md` résume la DA (tokens, typo, composants, motion) au format
+DESIGN.md pour les agents ; la source de vérité reste `proto/shared.jsx`
+— toute évolution d'un token y est reportée dans le même commit.
 
 ## En 30 secondes
 
