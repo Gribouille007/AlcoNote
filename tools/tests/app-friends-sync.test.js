@@ -171,3 +171,51 @@ test('RÉGRESSION : boisson publiée « dans le passé » (horloge en retard / e
   const pool = await dbm().getAllSharedDrinks();
   assert.ok(pool.some((r) => r.uid === 'late-1'), 'boisson tardive présente dans le pool');
 });
+
+// ── Correction d'une boisson : republiée, et vue corrigée par les amis ──────
+// Bug signalé : « 20 EcoCup » saisi au lieu de « 20 cL », corrigé — mais les
+// amis gardaient le taux énorme. Cause : le hook Dexie `updating` ne posait
+// jamais updatedAt, donc reconcile() (delta sur updatedAt) ne republiait pas.
+test('RÉGRESSION : corriger une boisson (EcoCup → cL) la republie au groupe', async () => {
+  let id;
+  await ctx.act(async () => {
+    const d = await ctx.window.addDrink({
+      name: 'Erreur EcoCup', category: 'Bière', quantity: 20, unit: 'EcoCup', alcoholContent: 5,
+      date: ctx.window.localDate(new Date()), time: ctx.window.localTime(new Date()),
+    });
+    id = d.id;
+    await ctx.sleep(900); // debounce reconcile (600 ms) + flush
+  });
+  const mineOf = () => readSrv().mine.find((r) => r.name === 'Erreur EcoCup');
+  assert.ok(mineOf(), 'boisson publiée');
+  assert.equal(mineOf().unit, 'EcoCup');
+  const before = await dbm().getDrinkById(id);
+  await ctx.act(async () => {
+    await ctx.sleep(5);
+    await ctx.window.updateDrink(id, { unit: 'cL' });
+    await ctx.sleep(900);
+  });
+  const after = await dbm().getDrinkById(id);
+  assert.ok(+new Date(after.updatedAt) > +new Date(before.updatedAt), 'updatedAt avancé par la modification');
+  const pub = mineOf();
+  assert.equal(pub.unit, 'cL', 'la correction est republiée');
+  assert.equal(pub.quantityInCL, 20, 'quantité recalculée publiée');
+});
+
+test('auto-réparation : une entrée de pubindex sans empreinte (ancien format) est republiée', async () => {
+  const idx = JSON.parse((await dbm().getSetting('share.pubindex')) || '{}');
+  const uid = Object.keys(idx)[0];
+  assert.ok(uid, 'au moins une boisson publiée');
+  // Ancien format { u, r } : la version publiée a pu rater une correction.
+  idx[uid] = { u: idx[uid].u, r: idx[uid].r };
+  await dbm().setSetting('share.pubindex', JSON.stringify(idx));
+  const tr = ctx.window.getTransport();
+  const real = tr.pushUpserts.bind(tr);
+  const pushed = [];
+  tr.pushUpserts = async (records) => { pushed.push(...records.map((r) => r.uid)); return real(records); };
+  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(200); });
+  tr.pushUpserts = real;
+  assert.ok(pushed.includes(uid), 'republiée');
+  const healed = JSON.parse(await dbm().getSetting('share.pubindex'));
+  assert.ok(healed[uid].h, 'empreinte désormais connue');
+});

@@ -346,9 +346,14 @@ catégorie ordonnée (jours, heures) = `SvgBarChart`.
 (stats.jsx, pur) choisit une disposition PLEINE LARGEUR par période —
 `month` (Jour/Mois : vrai calendrier 7 colonnes, n° du jour, jour affiché
 `selected` sur « Jour » + ScopeChip du mois), `week` (une ligne de 7),
-`year` (Année/A. scol. : 12 mois × 31 jours), `years` (Tout : années × 12
-mois, une case = un mois). `calendarGeometry(model, width)` garantit que
-la dernière colonne touche le bord droit (testé). Interaction : 1er tap =
+`months` (Année/A. scol. : 12 GRANDES cases mois en 4 × 3, nom + nombre de
+boissons dedans), `years` (Tout : par année DEUX lignes de 6 mois,
+`groupSize: 2`, nom du mois dans la case). **Cible tactile** : aucune case
+sous ~40 px sur téléphone (testé) — l'ancienne grille 12 × 31 jours (cases
+de 9 px) et la ligne de 12 mois (24 px) étaient intapables ; le détail par
+jour est à un tap (2e tap = ouvrir le mois). `calendarGeometry(model,
+width)` garantit que la dernière colonne touche le bord droit et expose
+`rowY`/`rowAt` (écart `groupGap` entre années) — testé. Interaction : 1er tap =
 case active (infobulle collante + lien « Voir … ») ; 2e tap sur la même
 case (ou le lien) = `onPickPeriod` → ouvre ce jour (ou ce mois). Jamais
 de pick sur une case future ; un geste annulé (défilement) ne choisit rien.
@@ -364,7 +369,11 @@ jauge, `anim`, `touchAction`. **Aucun littéral `fontSize={9}` ni
 Les COULEURS ne vivent pas dans `CHART` : toujours `T.*` lues au render
 (le proxy suit le thème). Zones BAC : `T.bacWarn`/`T.bacDanger` via
 `bacZoneColor(bac)` ; seuils nommés `BAC_ZONE_LIGHT`/`BAC_ZONE_LEGAL` ;
-plafond commun jauge+charts `BAC_CHART_CAP`.
+pleine échelle de la JAUGE `BAC_CHART_CAP`. **Les charts BAC ne sont
+JAMAIS plafonnés** : `bacChartRange` cadre sur le pic réel, arrondi fin par
+`bacNiceMax` (crans ≤ +25 %). Bug historique : au-delà de 1500 mg/L la
+courbe devenait un plateau collé au bord haut (et le pas 1-2-5 de
+`chartNiceMax` triplait parfois le cadre, écrasant la courbe en bas).
 
 **Anti-collision — deux textes ne se chevauchent JAMAIS.** Aucun
 `<text>` de chart ne se positionne « à la main » ; trois helpers purs
@@ -425,6 +434,12 @@ cas :
 - `drinks: drinks pris en compte (≤ 48 h)` — **fenêtre 48 h** (et non 24)
   pour qu'une session marathon à cheval sur plus d'une journée garde ses
   premières boissons (sinon taux/sobriété faux).
+- **Pic de la session** : `bacCurvePeak(points)` (pur) → le maximum de la
+courbe affichée (qui démarre au dernier épisode), atteint ou ENCORE À VENIR
+(absorption en cours). Affiché par `BacPeakBadge` dans l'EN-TÊTE de la card
+« Projection d'alcoolémie » (chiffre serif + « prévu à / atteint à HH:MM »,
+hors du graphe) + un anneau pointillé discret au pic sur la courbe (prop
+`peakT` de `SvgBACProjection`, sans texte).
 - `soberInH` / `legalInH` : heures avant le retour **final** à 0 /
   sous `BAC_LEGAL_LIMIT` (500 mg/L). Calculées sur la courbe exacte —
   elles intègrent l'absorption en cours (le taux peut encore monter).
@@ -490,11 +505,17 @@ lu via le cache partagé **`cachedBACSessions(drinks, weight, gender)`**
 page d'une session lisent les MÊMES objets. Ne jamais recalculer les sessions
 sur un sous-ensemble de boissons.
 - **Moteur** : une boisson sans alcool (ou trop faible pour dépasser
-  l'élimination) bue à jeun n'ouvre PAS de session — la session se clôt dès
-  que le taux est à 0 sans remonter, et une « session » dont le pic est resté
-  à 0 est écartée (ses boissons sont « hors session »). Bug historique : elle
-  restait ouverte et avalait la session suivante, même des jours plus tard
-  (temps bourré gonflé). Chaque session porte `curve` : les sommets EXACTS
+  l'élimination) bue à jeun ouvre une session **« légère »** (`light: true`,
+  `peakBac` 0) qui couvre la fenêtre d'absorption de ses boissons
+  (`absorbEndTs`, 30 min après la dernière) puis se clôt. Elle COMPTE comme
+  session (liste, Historique « Par session », nombre de sessions, libellé
+  « N consos · sans alcoolémie », page de session avec une phrase au lieu
+  d'une courbe plate) mais JAMAIS dans le temps/% bourré, la session moyenne
+  (`sessionBaseline`) ni la prévision (`computeBacForecast`) ;
+  `bacSessionsOnly()` filtre les sessions à taux > 0. Bugs historiques :
+  (1) elle restait ouverte et avalait la session suivante, même des jours
+  plus tard ; (2) elle était écartée (« Hors session ») — signalé comme bug
+  par l'utilisateur. Chaque session porte `curve` : les sommets EXACTS
   `{ ts, bac }` de sa courbe affine par morceaux (début à 0, pic, retour à 0)
   — la page d'une session la rejoue sans second moteur.
 - **Nom** : accroché aux BOISSONS, jamais à l'id (`sess::<startTs>` bouge
@@ -527,6 +548,8 @@ sur un sous-ensemble de boissons.
 - **Stats › Sessions** : TOUTES les sessions de la période (8 puis « Voir
   tout »), chacune par son nom (`SessionListRow`), tap ⇒ page de la session
   (state `openSessionId` de `StatsTab`, donc aussi dans la fiche d'un ami).
+- **Stats › Alcoolémie › Records** : chaque record (`BACRecordRow`) est un
+  bouton ⇒ page de SA session (même `onOpenSession` du bag `sp`).
 - **Page d'une session** (`SessionStatsView`, montée en PORTAIL sur `<body>`
   via `SessionStatsPortal`, zIndex 61 > fiche ami 60 ; transition
   `pageIn`/`pageOut` + `useBackButton`) : registre
@@ -650,13 +673,15 @@ double-tap / Ctrl+molette dans `installZoomGuards()`, shared.jsx). Ne
 jamais réintroduire un mécanisme qui en dépend ; le zoom interne de la
 carte Leaflet reste fonctionnel.
 
-**Carte — gestes coopératifs** : sur écran tactile (`pointer: coarse`),
-la carte Leaflet a `dragging: false` — UN doigt fait défiler la page,
-DEUX doigts déplacent/zooment la carte (un indice « Utilisez deux doigts »
-s'affiche au glisser à un doigt) ; `scrollWheelZoom: false` partout. Une
-carte qui capte le glisser à un doigt piégeait le défilement dès qu'elle
-remplissait l'écran (bug « bloqué en bas de la période Jour »). La carte
-est la DERNIÈRE section par défaut.
+**Carte — gestes** : la carte Leaflet se déplace à UN doigt (`dragging:
+true`, demande utilisateur — l'ancien mode « deux doigts » est retiré),
+pinch pour zoomer, `scrollWheelZoom: false` partout. Garde-fou : sa hauteur
+reste ≤ `min(60vh, 440px)` — il reste toujours de la page à toucher pour
+défiler (ne jamais la passer en plein écran). La carte est la DERNIÈRE
+section par défaut. La liste d'un rond (`MapDrinksSheet`) défile : sa zone
+interne porte `flex: 1` + `minHeight: 0` (sans eux elle débordait sous
+l'`overflow: hidden` de la sheet et le verrou de défilement avalait le
+glisser — bug « impossible de faire défiler la liste »).
 
 **Carte — tuiles sans clé** : `tile.openstreetmap.org` (`MAP_TILE_URL`),
 attribution OSM visible. JAMAIS les fonds CARTO (`basemaps.cartocdn.com`) :
@@ -907,6 +932,16 @@ locale (Dexie intact). `proto/share.jsx` :
   dans `drinks/categories/ratings/settings` — uniquement `sharedPool` et
   `shareOutbox` (file d'envoi).
 
+**Fiche d'un ami = son app en lecture seule** : onglets « Statistiques » /
+« Historique » (`FRIEND_VIEWS`, un onglet visité reste monté). L'historique
+est le MÊME `HistoryTab` que le mien (`readOnly`, `storageScope`
+`friend:<id>` pour ses jours repliés/son mode, `allowSessions` = l'ami
+partage son BAC) sous ses contextes : `FamiliesContext` =
+`buildFamilies(ses boissons, ses notes)`, `CategoriesContext` =
+`friendCategoriesFromDrinks` (dérivées de ses boissons). Mêmes vues (jour /
+session), recherche, filtres, pages de session ; ni balayage, ni édition, ni
+« + », ni renommage (`EntryRow` sans `onDelete`/`onOpenEntry`/`onDirectAdd`).
+
 Les stats / le BAC d'un ami sont **recalculés en local** depuis ce pool
 en **réutilisant le `StatsTab` existant** : `FriendStatsView` surcharge
 `DrinksContext` / `SettingsContext` / `RatingsContext` (boissons + profil
@@ -940,6 +975,14 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
   à chaque pull et republié s'il diffère (`profileNeedsRepublish`) — une
   publication échouée hors-ligne n'était jamais retentée. Le SDK Supabase
   passe par `_timedFetch` (20 s).
+- **Delta d'envoi = empreinte du CONTENU** : `reconcile()` republie une
+  boisson quand `sharedFingerprint(d)` (tous les champs publiés) diffère de
+  celle mémorisée dans `share.pubindex` (`{ u, h, r }`, `sharedNeedsPublish`)
+  — pas sur `updatedAt` seul. Bug historique : le hook Dexie `updating` ne
+  posait jamais `updatedAt` (cf. § Base de données), une correction (« 20
+  EcoCup » → « 20 cL ») n'était jamais republiée et les amis gardaient le
+  taux énorme. Une entrée sans `h` (ancien format) est republiée une fois :
+  auto-réparateur.
 - **Watermark d'envoi** : `localDrinkToShared` publie TOUJOURS
   `updatedAt = Date.now()` (jamais le `updatedAt` du drink) — sinon une
   republication au re-join reste sous le cursor des autres membres et
@@ -1137,6 +1180,10 @@ utilisateur.**
   date valide exclues — testé dans `db.test.js`) ; comptages/filtres de
   catégorie via `_drinksInCanonicalCategory`. Ces lectures tournent au boot
   et après CHAQUE écriture.
+- **Hooks Dexie `updating`** : RENVOYER les modifications additionnelles
+  (`return { updatedAt: new Date() }`) — Dexie 3 IGNORE toute mutation de
+  l'argument `modifications` (bug historique : `updatedAt` jamais avancé →
+  corrections jamais republiées au groupe). Testé dans `db.test.js`.
 - **`uid` stable par boisson** (`genUid`, rétro-rempli en v5) : identité
   globale pour le partage, indépendante de l'`++id` local.
 - **`setSetting(key, null)` SUPPRIME la clé** (pas de valeur `null`
@@ -1241,7 +1288,7 @@ l'onglet à CPU ×6). Règles :
   courbe (jusqu'à 0) rentre dans le graphe, sans fin coupée au bord droit.
 - **Calendrier / Sessions** : le calendrier occupe toute la largeur sur
   chaque période (Semaine = 7 jours, Mois/Jour = mois en 7 colonnes,
-  Année = 12 × 31, Tout = années × mois) ; 1er tap → infobulle + « Voir … »,
+  Année = 12 grandes cases mois, Tout = années × 2 lignes de 6 mois) ; 1er tap → infobulle + « Voir … »,
   2e tap → ouvre ce jour/mois ; la liste Sessions montre date, durée, pic ;
   une soirée qui passe minuit a le même pic sur les deux jours.
 - **Badges Δ%** : jamais par-dessus la valeur ; sur une période en cours,
@@ -1317,7 +1364,7 @@ l'onglet à CPU ×6). Règles :
   cartes (nom ou date, heures, consos, pic) ; le crayon nomme/renomme ; le
   nom tient après l'ajout d'une boisson (même avant la 1re) ; « anniv »
   dans la recherche retrouve toute la session « Anniv… » ; une bière sans
-  alcool bue à jeun apparaît « Hors session » et ne fusionne rien.
+  alcool bue à jeun forme une session « sans alcoolémie » et ne fusionne rien.
 - **Sessions — page** : taper une session (Historique ou Stats › Sessions)
   ouvre sa page : résumé avec écarts vs la session moyenne, courbe de la
   session (rejouable au doigt), boissons, rythme heure par heure,
@@ -1327,8 +1374,23 @@ l'onglet à CPU ×6). Règles :
   sessions s'ouvrent aussi (sans crayon, ni carte ni dépenses).
 - Carte : un drink avec coordonnées doit apparaître ; sans coords,
   message vide. Aucune tuile filigranée « API KEY REQUIRED », en clair
-  comme en sombre. Sur téléphone, un doigt sur la carte fait défiler la page
-  (jamais bloqué en bas de l'onglet) ; deux doigts la déplacent.
+  comme en sombre. Sur téléphone, UN doigt déplace la carte, pinch zoome ;
+  la page défile en touchant hors de la carte. Taper un rond de plusieurs
+  boissons : la liste défile au doigt jusqu'en bas.
+- **Bière sans alcool / très peu alcoolisée** bue seule : une session
+  « N conso · sans alcoolémie » apparaît (Historique « Par session », Stats ›
+  Sessions) ; le temps bourré n'augmente pas.
+- **Correction partagée** : corriger une boisson (ex. 20 EcoCup → 20 cL) ;
+  après le prochain pull de l'ami, son appareil affiche le taux corrigé.
+- **Graphe BAC** : avec un taux très élevé (> 1500 mg/L) la courbe garde sa
+  forme (pas de plateau) ; en-tête « Pic de la session » avec la valeur et
+  « prévu à / atteint à HH:MM ».
+- **Records** : taper un record ouvre la page de sa session.
+- **Calendrier** : Année = 12 grandes cases mois, Tout = 6 mois par ligne ;
+  toutes se tapent facilement au doigt.
+- **Historique d'un ami** : fiche ami › « Historique » : ses jours, ses
+  sessions (si BAC partagé), recherche et filtres ; aucune action
+  d'écriture ; mon propre mode « Par jour / Par session » n'est pas touché.
 - Tiroir paramètres : ouvre depuis la gauche, slide animé.
 - FAB : à environ ~14 px du bord droit, ne déborde pas.
 - **Amis — favori** : l'étoile n'apparaît que sur un ami qui partage son

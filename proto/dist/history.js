@@ -15,23 +15,30 @@ const HIST_MODES = [{
   label: 'Par session',
   icon: 'hourglass'
 }];
-function loadHistMode() {
+
+// Clés localStorage « scopées » : l'historique d'un ami (storageScope
+// 'friend:<id>') garde ses propres jours repliés / son mode, sans toucher aux
+// miens. Scope vide = mes clés historiques, inchangées.
+function _histKey(base, scope) {
+  return scope ? `${base}.${scope}` : base;
+}
+function loadHistMode(scope = '') {
   try {
-    return localStorage.getItem(HIST_MODE_KEY) === 'session' ? 'session' : 'day';
+    return localStorage.getItem(_histKey(HIST_MODE_KEY, scope)) === 'session' ? 'session' : 'day';
   } catch {
     return 'day';
   }
 }
-function loadCollapsedDays() {
+function loadCollapsedDays(scope = '') {
   try {
-    return new Set(JSON.parse(localStorage.getItem(HIST_COLLAPSED_KEY) || '[]'));
+    return new Set(JSON.parse(localStorage.getItem(_histKey(HIST_COLLAPSED_KEY, scope)) || '[]'));
   } catch {
     return new Set();
   }
 }
-function saveCollapsedDays(set) {
+function saveCollapsedDays(set, scope = '') {
   try {
-    localStorage.setItem(HIST_COLLAPSED_KEY, JSON.stringify([...set]));
+    localStorage.setItem(_histKey(HIST_COLLAPSED_KEY, scope), JSON.stringify([...set]));
   } catch {}
 }
 
@@ -45,23 +52,33 @@ function saveCollapsedDays(set) {
 const HIST_INITIAL_DAYS = 8;
 const HIST_PAGE_DAYS = 12;
 const HIST_PREFETCH_PX = 1200;
+
+// `readOnly` (historique d'un ami, monté dans FriendStatsView sous ses
+// contextes de données) : mêmes vues, recherche, filtres et sessions, mais
+// aucune écriture — ni suppression (balayage), ni édition, ni ajout rapide,
+// ni renommage de session. `allowSessions={false}` masque « Par session »
+// (ami qui ne partage pas son BAC : pas de poids → pas de session inventée).
 function HistoryTab({
   onOpenEntry,
-  onDirectAdd
+  onDirectAdd,
+  readOnly = false,
+  storageScope = '',
+  allowSessions = true
 }) {
   const [query, setQuery] = React.useState('');
   const [filter, setFilter] = React.useState('all');
-  const [collapsed, setCollapsed] = React.useState(loadCollapsedDays);
+  const [collapsed, setCollapsed] = React.useState(() => loadCollapsedDays(storageScope));
   const [editEntry, setEditEntry] = React.useState(null);
   const [visibleCount, setVisibleCount] = React.useState(HIST_INITIAL_DAYS);
-  const [mode, setModeState] = React.useState(loadHistMode);
+  const [modeState, setModeState] = React.useState(() => loadHistMode(storageScope));
+  const mode = allowSessions ? modeState : 'day';
   const bySession = mode === 'session';
   const setMode = React.useCallback(m => {
     setModeState(m);
     try {
-      localStorage.setItem(HIST_MODE_KEY, m);
+      localStorage.setItem(_histKey(HIST_MODE_KEY, storageScope), m);
     } catch {}
-  }, []);
+  }, [storageScope]);
   // Page de stats d'une session / sheet de renommage (mode « Par session »).
   const [openSessionId, setOpenSessionId] = React.useState(null);
   const [renameTarget, setRenameTarget] = React.useState(null);
@@ -131,10 +148,10 @@ function HistoryTab({
     setCollapsed(prev => {
       const next = new Set(prev);
       if (next.has(day)) next.delete(day);else next.add(day);
-      saveCollapsedDays(next);
+      saveCollapsedDays(next, storageScope);
       return next;
     });
-  }, []);
+  }, [storageScope]);
 
   // Sessions (mode « Par session » uniquement) : moteur Widmark UNIQUE via le
   // cache partagé avec Stats et la page d'une session (même tableau de
@@ -261,7 +278,7 @@ function HistoryTab({
     value: query,
     onChange: setQuery,
     placeholder: bySession ? 'Boisson, lieu ou nom de session…' : "Rechercher dans l'historique…"
-  })), /*#__PURE__*/React.createElement("div", {
+  })), allowSessions && /*#__PURE__*/React.createElement("div", {
     style: {
       padding: '0 18px 10px'
     }
@@ -353,10 +370,10 @@ function HistoryTab({
     name: g.name,
     ongoing: g.ongoing,
     onOpenSession: openSession,
-    onRenameSession: renameSession,
-    onOpenEntry: setEditEntry,
-    onDirectAdd: onDirectAdd,
-    onDelete: onDeleteEntry,
+    onRenameSession: readOnly ? null : renameSession,
+    onOpenEntry: readOnly ? null : setEditEntry,
+    onDirectAdd: readOnly ? null : onDirectAdd,
+    onDelete: readOnly ? null : onDeleteEntry,
     index: i,
     first: i === 0
   })) : dayGroups.slice(0, visibleCount).map((g, i) => /*#__PURE__*/React.createElement(DayGroup, {
@@ -366,9 +383,9 @@ function HistoryTab({
     totalCl: g.totalCl,
     isCollapsed: collapsed.has(g.day),
     onToggle: toggleDay,
-    onOpenEntry: setEditEntry,
-    onDirectAdd: onDirectAdd,
-    onDelete: onDeleteEntry,
+    onOpenEntry: readOnly ? null : setEditEntry,
+    onDirectAdd: readOnly ? null : onDirectAdd,
+    onDelete: readOnly ? null : onDeleteEntry,
     index: i,
     first: i === 0
   })), hasMore && /*#__PURE__*/React.createElement("div", {
@@ -377,11 +394,11 @@ function HistoryTab({
     style: {
       height: 1
     }
-  })), editEntry && /*#__PURE__*/React.createElement(EditEntrySheet, {
+  })), editEntry && !readOnly && /*#__PURE__*/React.createElement(EditEntrySheet, {
     key: editEntry.id,
     entry: editEntry,
     onClose: () => setEditEntry(null)
-  }), renameTarget && /*#__PURE__*/React.createElement(RenameSessionSheet, {
+  }), renameTarget && !readOnly && /*#__PURE__*/React.createElement(RenameSessionSheet, {
     key: renameTarget.session.id,
     session: renameTarget.session,
     name: renameTarget.name,
@@ -389,7 +406,9 @@ function HistoryTab({
   }), openSessionId && /*#__PURE__*/React.createElement(SessionStatsPortal, {
     key: openSessionId,
     sessionId: openSessionId,
-    canEdit: true,
+    canEdit: !readOnly,
+    hideMap: readOnly,
+    hidePrice: readOnly,
     onClose: () => setOpenSessionId(null)
   }));
 }
@@ -542,13 +561,33 @@ const EntryRow = React.memo(function EntryRow({
   const color = catColor(e.family.category, 70);
   const t = e.ts.slice(11, 16);
   const swipe = useSwipeToDelete(() => onDelete && onDelete(e));
+  // Lecture seule (historique d'un ami) : ni balayage, ni édition, ni « + ».
+  const canDelete = !!onDelete;
+  const label = /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: T.ink,
+      fontWeight: 500,
+      letterSpacing: -0.1,
+      whiteSpace: 'nowrap',
+      overflow: 'hidden',
+      textOverflow: 'ellipsis'
+    }
+  }, e.family.name), /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      fontSize: 11.5,
+      marginTop: 2,
+      letterSpacing: 0.1
+    }
+  }, e.family.quantity, " ", e.family.unit, " \xB7 ", e.family.alcohol, "\xB0", e.place && /*#__PURE__*/React.createElement("span", null, " \xB7 ", e.place)));
   return /*#__PURE__*/React.createElement("div", {
     style: {
       position: 'relative',
       overflow: 'hidden',
       borderBottom: last ? 'none' : `1px solid ${T.rule}`
     }
-  }, /*#__PURE__*/React.createElement("div", {
+  }, canDelete && /*#__PURE__*/React.createElement("div", {
     style: {
       position: 'absolute',
       inset: 0,
@@ -567,7 +606,7 @@ const EntryRow = React.memo(function EntryRow({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.trash,
     size: 15
-  }), /*#__PURE__*/React.createElement("span", null, "Supprimer")), /*#__PURE__*/React.createElement("div", _extends({}, swipe.handlers, {
+  }), /*#__PURE__*/React.createElement("span", null, "Supprimer")), /*#__PURE__*/React.createElement("div", _extends({}, canDelete ? swipe.handlers : null, {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -604,9 +643,9 @@ const EntryRow = React.memo(function EntryRow({
       boxShadow: `0 0 0 3px ${T.surface}`,
       zIndex: 1
     }
-  }), /*#__PURE__*/React.createElement("button", {
+  }), onOpenEntry ? /*#__PURE__*/React.createElement("button", {
     type: "button",
-    onClick: () => onOpenEntry && onOpenEntry(e),
+    onClick: () => onOpenEntry(e),
     "aria-label": `Modifier ${e.family.name}, ${e.family.quantity} ${e.family.unit}, ${e.family.alcohol}°${e.place ? `, ${e.place}` : ''}`,
     style: {
       ...ghostButton,
@@ -616,32 +655,20 @@ const EntryRow = React.memo(function EntryRow({
       display: 'block',
       textAlign: 'left'
     }
-  }, /*#__PURE__*/React.createElement("div", {
+  }, label) : /*#__PURE__*/React.createElement("div", {
     style: {
-      fontSize: 14,
-      color: T.ink,
-      fontWeight: 500,
-      letterSpacing: -0.1,
-      whiteSpace: 'nowrap',
-      overflow: 'hidden',
-      textOverflow: 'ellipsis'
+      flex: 1,
+      minWidth: 0
     }
-  }, e.family.name), /*#__PURE__*/React.createElement("div", {
-    style: {
-      color: T.muted,
-      fontSize: 11.5,
-      marginTop: 2,
-      letterSpacing: 0.1
-    }
-  }, e.family.quantity, " ", e.family.unit, " \xB7 ", e.family.alcohol, "\xB0", e.place && /*#__PURE__*/React.createElement("span", null, " \xB7 ", e.place))), /*#__PURE__*/React.createElement("div", {
+  }, label), /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: fontNum,
       fontSize: 11,
       color: T.ink2
     }
-  }, t), /*#__PURE__*/React.createElement(QuickAddButton, {
+  }, t), onDirectAdd && /*#__PURE__*/React.createElement(QuickAddButton, {
     size: 30,
-    onAdd: () => onDirectAdd && onDirectAdd(e.family),
+    onAdd: () => onDirectAdd(e.family),
     label: `Ajouter ${e.family.name} à nouveau`
   })));
 });

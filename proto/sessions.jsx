@@ -55,6 +55,7 @@ function sessionTimeRange(s, { ongoing = false } = {}) {
 
 function sessionCountsLabel(s) {
   const n = (s.drinks || []).length;
+  if (s.light) return `${n} conso${n > 1 ? 's' : ''} · sans alcoolémie`;
   return `${n} conso${n > 1 ? 's' : ''} · pic ${Math.round(s.peakBac || 0)} mg/L`;
 }
 
@@ -137,8 +138,10 @@ function sessionMetrics(s, nowMs = Date.now()) {
 const SESSION_BASELINE_KEYS = ['durationMs', 'peakBac', 'avgBac', 'count', 'volumeCl',
   'grams', 'uniqueCount', 'aboveLegalMs', 'spend'];
 function sessionBaseline(allSessions, excludeId, nowMs = Date.now()) {
+  // Sessions « légères » (taux resté à 0) exclues : la session moyenne est
+  // celle d'un épisode d'alcoolémie.
   const others = (allSessions || []).filter(s =>
-    s.id !== excludeId && s.startTs <= nowMs && !isSessionOngoing(s, nowMs));
+    s.id !== excludeId && !s.light && s.startTs <= nowMs && !isSessionOngoing(s, nowMs));
   if (!others.length) return null;
   const sums = {}, ns = {};
   for (const s of others) {
@@ -626,21 +629,30 @@ function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
             <ScopeChip label="En cours" />
           </div>
         )}
-        <ChartAutoWidth minHeight={180}>
-          {(width) => (
-            <SvgBACProjection points={points} width={width} height={bacChartHeight(width)}
-              nowMs={refMs} showNow={ongoing} focusDefaultT={ongoing ? 0 : peakT}
-              ariaLabel="Alcoolémie au cours de la session" />
-          )}
-        </ChartAutoWidth>
-        <div style={{
+        {s.light ? (
+          // Session « légère » (sans alcool / très peu alcoolisée) : le taux
+          // est resté à 0 — pas de courbe plate trompeuse, une phrase.
+          <div style={{
+            color: T.muted, fontSize: 12, padding: '14px 4px', textAlign: 'center',
+            fontStyle: 'italic', fontFamily: fontSerif, lineHeight: 1.45,
+          }}>Taux d’alcoolémie resté à 0 mg/L : boisson sans alcool ou trop peu alcoolisée pour dépasser l’élimination.</div>
+        ) : (
+          <ChartAutoWidth minHeight={180}>
+            {(width) => (
+              <SvgBACProjection points={points} width={width} height={bacChartHeight(width)}
+                nowMs={refMs} showNow={ongoing} focusDefaultT={ongoing ? 0 : peakT}
+                ariaLabel="Alcoolémie au cours de la session" />
+            )}
+          </ChartAutoWidth>
+        )}
+        {!s.light && <div style={{
           display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px 14px', marginTop: 12,
         }}>
           <StatRow label="Début" value={clock(s.startTs)} />
           <StatRow label="Pic" value={`${clock(s.peakTs)}${s.peakTs > Date.now() ? ' (prévu)' : ''}`} />
           <StatRow label="Sous 0,5 g/L" value={legalTs == null ? 'Jamais au-delà' : clock(legalTs)} />
           <StatRow label="Retour à 0" value={`${clock(s.endTs)}${ongoing ? ' (prévu)' : ''}`} />
-        </div>
+        </div>}
       </Card>
     </StatSection>
   );

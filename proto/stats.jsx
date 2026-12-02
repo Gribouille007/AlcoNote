@@ -312,11 +312,20 @@ function computeBACSessions(drinks, weight = DEFAULT_WEIGHT_KG, gender = 'male')
       const dh = (bp.t - t) / hour;
       if (bac <= 1e-9) {
         if (net <= 0) {
-          // À zéro et sans montée : la session ouverte se clôt ICI. C'est le
-          // cas d'une boisson sans alcool (ou trop faible pour dépasser
-          // l'élimination) bue à jeun — sans cette clôture, la session
-          // restait ouverte et avalait la suivante, même des jours plus tard
-          // (une « session » de 4 jours, temps bourré gonflé d'autant).
+          // Session « légère » : une boisson sans alcool (ou trop faible pour
+          // dépasser l'élimination) bue à jeun n'élève JAMAIS le taux, mais
+          // c'est bien une session (l'utilisateur a bu) — elle reste ouverte
+          // pendant la fenêtre d'absorption de ses boissons (`absorbEndTs`),
+          // puis se clôt. Sans clôture, elle restait ouverte et avalait la
+          // suivante, même des jours plus tard (bug historique) ; avec une
+          // clôture immédiate, elle était écartée (« Hors session », bug
+          // signalé : bière sans alcool / très peu alcoolisée sans session).
+          if (cur && cur.peakBac <= 1e-6 && bp.t <= cur.absorbEndTs) {
+            bac = 0;
+            t = bp.t;
+            break;
+          }
+          // À zéro et sans montée : la session ouverte se clôt ICI.
           if (cur) close(t);
           bac = 0;
           t = bp.t;
@@ -363,6 +372,7 @@ function computeBACSessions(drinks, weight = DEFAULT_WEIGHT_KG, gender = 'male')
           lastDrinkTs: bp.d._ts,
           drinks: [bp.d],
           grams: bp.d._grams,
+          absorbEndTs: bp.d._ts + T * hour, // fin d'absorption de la dernière boisson
           peakBac: bac,
           peakTs: bp.d._ts,
           area: 0,                // ∫ bac dt sur la session (mg/L·h)
@@ -375,6 +385,7 @@ function computeBACSessions(drinks, weight = DEFAULT_WEIGHT_KG, gender = 'male')
         cur.drinks.push(bp.d);
         cur.lastDrinkTs = bp.d._ts;
         cur.grams += bp.d._grams;
+        cur.absorbEndTs = Math.max(cur.absorbEndTs, bp.d._ts + T * hour);
       }
     }
 
@@ -389,10 +400,20 @@ function computeBACSessions(drinks, weight = DEFAULT_WEIGHT_KG, gender = 'male')
     close(t + hZero * hour);
   }
 
-  // Une « session » dont le taux n'a jamais quitté 0 n'en est pas une (cf.
-  // définition : de la sortie de 0 au retour à 0). Ses boissons restent
-  // comptées partout ailleurs (volume, grammes…) mais hors session.
-  return sessions.filter(s => s.peakBac > 1e-6);
+  // Session dont le taux n'a jamais quitté 0 (boisson sans alcool ou très
+  // peu alcoolisée) : c'est une session « légère » (`light: true`) — elle
+  // compte comme session (liste, Historique, nombre de sessions) mais JAMAIS
+  // dans le temps bourré, les moyennes de pic/taux ni la prévision (taux 0).
+  for (const s of sessions) {
+    s.light = s.peakBac <= 1e-6;
+    if (s.light) { s.peakBac = 0; s.peakTs = s.startTs; s.avgBac = 0; }
+  }
+  return sessions;
+}
+
+// Sessions avec alcoolémie (taux > 0) — exclut les sessions « légères ».
+function bacSessionsOnly(sessions) {
+  return (sessions || []).filter(s => s && !s.light);
 }
 
 // Total time within `range` where BAC > 0 (= sum of session intervals
@@ -406,6 +427,7 @@ function computeBourreTime(sessions, range) {
   const endMs = range.end.getTime() + 86400_000;
   let total = 0;
   for (const s of sessions) {
+    if (s.light) continue; // taux resté à 0 : pas « bourré »
     const a = Math.max(s.startTs, startMs);
     const b = Math.min(s.endTs, endMs);
     if (b > a) total += b - a;
@@ -489,6 +511,7 @@ function pctBourreAllTime(sessions, firstTs, nowMs) {
   if (firstTs == null) return 0;
   let bourreToNow = 0;
   for (const s of (sessions || [])) {
+    if (s.light) continue; // taux resté à 0 : pas « bourré »
     const a = Math.max(s.startTs, firstTs);
     const b = Math.min(s.endTs, nowMs);
     if (b > a) bourreToNow += b - a;
@@ -1315,11 +1338,11 @@ function heatmapScaleMax(values) {
 //    (lun→dim), une ligne par semaine ; jours hors du mois = `blank`. Sur
 //    « Jour », le jour affiché est `selected` et la portée est le mois.
 //  - 'week'  (Semaine) : la semaine seule, une ligne de 7 jours.
-//  - 'year'  (Année, A. scol.) : 12 lignes (mois de la plage) × 31 colonnes
-//    (jour du mois) ; les jours inexistants (30 févr.) = `blank`.
-//  - 'years' (Tout) : une ligne par année × 12 mois, une case = un mois
-//    (lisible quelle que soit la profondeur d'historique — l'ancien mur
-//    GitHub débordait au-delà d'un an).
+//  - 'months' (Année, A. scol.) : 12 grandes cases (4 × 3), une par mois de
+//    la plage (nom + nombre de boissons dedans) ; 2e tap = ouvrir le mois.
+//  - 'years' (Tout) : par année, deux lignes de 6 mois (`groupSize: 2`), une
+//    case = un mois (cases assez grandes pour le doigt, nom du mois dedans).
+// Toutes les cases visent ≥ ~44 px de large sur un téléphone (cible tactile).
 // Cellule : { key, row, col, label, date (ISO jour ou 'YYYY-MM'), grams,
 // count, blank, future, selected, pick }. `pick` = { period, anchor } pour
 // ouvrir la cellule (null si future/vide de sens). `rowLabels`/`colLabels`
@@ -1347,25 +1370,28 @@ function buildCalendarModel(drinks, period, range, anchor, now = new Date()) {
     const curKey = todayIso.slice(0, 7);
     const y0 = firstKey ? Number(firstKey.slice(0, 4)) : today.getFullYear();
     const y1 = today.getFullYear();
+    // Une année = DEUX lignes de 6 mois (janv.→juin, juil.→déc.) : des cases
+    // ~2× plus larges que l'ancienne ligne de 12 (≈ 24 px, intapables), avec
+    // le nom du mois écrit dedans. L'année est libellée sur sa 1re ligne.
     const rowLabels = [];
     for (let y = y0; y <= y1; y++) {
-      const row = y - y0;
-      rowLabels.push(String(y));
+      const base = (y - y0) * 2;
+      rowLabels.push(String(y), '');
       for (let m = 0; m < 12; m++) {
         const key = `${y}-${String(m + 1).padStart(2, '0')}`;
         const rec = byMonth.get(key) || { grams: 0, count: 0 };
         const blank = firstKey != null && key < firstKey;
         const future = key > curKey;
         cells.push({
-          key, row, col: m, label: '', date: key,
+          key, row: base + Math.floor(m / 6), col: m % 6, label: FR_MONTHS_DOTTED[m], date: key,
           grams: rec.grams, count: rec.count, blank, future, selected: false,
           pick: (blank || future) ? null : { period: 'month', anchor: new Date(y, m, 1) },
         });
       }
     }
     return {
-      layout: 'years', rows: y1 - y0 + 1, cols: 12, cells,
-      rowLabels, colLabels: ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'],
+      layout: 'years', rows: (y1 - y0 + 1) * 2, cols: 6, groupSize: 2, cells,
+      rowLabels, colLabels: [],
       scaleMax: heatmapScaleMax(cells.filter(c => !c.blank).map(c => c.grams)),
       scopeLabel: null,
     };
@@ -1386,27 +1412,35 @@ function buildCalendarModel(drinks, period, range, anchor, now = new Date()) {
   };
 
   if (period === 'year' || period === 'school') {
+    // Année / A. scol. : 12 GRANDES cases (une par mois, 4 × 3), nom du mois
+    // et nombre de boissons écrits dedans. L'ancienne grille 12 × 31 jours
+    // donnait des cases de ~9 px, impossibles à viser au doigt ; le détail
+    // par jour est à un tap (2e tap = ouvrir le mois, en vrai calendrier).
     const start = midnight(range.start);
-    const rowLabels = [];
-    for (let row = 0; row < 12; row++) {
-      const y = start.getFullYear(), m = start.getMonth() + row;
-      const first = new Date(y, m, 1);
-      const nDays = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-      rowLabels.push(FR_MONTHS_SHORT[first.getMonth()]);
-      for (let day = 1; day <= 31; day++) {
-        if (day > nDays) {
-          cells.push({ key: `${row}-${day}`, row, col: day - 1, label: '', date: null,
-            grams: 0, count: 0, blank: true, future: false, selected: false, pick: null });
-          continue;
-        }
-        cells.push(dayCell(new Date(first.getFullYear(), first.getMonth(), day), row, day - 1, ''));
-      }
+    const curKey = todayIso.slice(0, 7);
+    const byMonth = new Map();
+    for (const d of (drinks || [])) {
+      if (!d.date) continue;
+      const k = d.date.slice(0, 7);
+      const cur = byMonth.get(k) || { grams: 0, count: 0 };
+      cur.grams += drinkAlcoholGrams(d);
+      cur.count += 1;
+      byMonth.set(k, cur);
     }
-    const colLabels = Array.from({ length: 31 }, (_, i) =>
-      (i === 0 || (i + 1) % 5 === 0) ? String(i + 1) : '');
+    for (let i = 0; i < 12; i++) {
+      const first = new Date(start.getFullYear(), start.getMonth() + i, 1);
+      const key = `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}`;
+      const rec = byMonth.get(key) || { grams: 0, count: 0 };
+      const future = key > curKey;
+      cells.push({
+        key, row: Math.floor(i / 4), col: i % 4, label: FR_MONTHS_DOTTED[first.getMonth()], date: key,
+        grams: rec.grams, count: rec.count, blank: false, future, selected: false,
+        pick: future ? null : { period: 'month', anchor: first },
+      });
+    }
     return {
-      layout: 'year', rows: 12, cols: 31, cells, rowLabels, colLabels,
-      scaleMax: heatmapScaleMax(cells.filter(c => !c.blank).map(c => c.grams)),
+      layout: 'months', rows: 3, cols: 4, cells, rowLabels: [], colLabels: [],
+      scaleMax: heatmapScaleMax(cells.map(c => c.grams)),
       scopeLabel: null,
     };
   }
@@ -1521,7 +1555,8 @@ function HeatmapSection({ drinks, allDrinks, period, range, anchor, collapsed, t
   // une grille courte (« Tout » avec peu d'années).
   const reserveH = Math.floor(calendarGeometry(model, 280).height);
   return (
-    <StatSection id="heatmap" title="Calendrier" collapsed={collapsed} toggleSection={toggleSection} sub="Grammes d'alcool pur par jour">
+    <StatSection id="heatmap" title="Calendrier" collapsed={collapsed} toggleSection={toggleSection}
+      sub={model.layout === 'months' || model.layout === 'years' ? "Grammes d'alcool pur par mois" : "Grammes d'alcool pur par jour"}>
       <Card>
         {model.scopeLabel && (
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
@@ -1551,7 +1586,7 @@ function HeatmapSection({ drinks, allDrinks, period, range, anchor, collapsed, t
                 </button>
               ) : (
                 <span style={{ color: T.muted, fontSize: 10, fontStyle: 'italic', fontFamily: fontSerif }}>
-                  {model.layout === 'years' ? 'Touchez un mois pour le détail' : 'Touchez un jour pour le détail'}
+                  {model.layout === 'years' || model.layout === 'months' ? 'Touchez un mois pour le détail' : 'Touchez un jour pour le détail'}
                 </span>
               )}
               <HeatmapLegend />
@@ -2430,7 +2465,9 @@ function computeBacForecast(currentBac, allSessions, weight, gender, nowMs, futu
   // the rest of the BAC tab: a stray drink earlier in the window no
   // longer drags the session start hours into the past and tanks the rate.
   const ongoing = sessions.find(s => s.startTs <= nowMs && s.endTs >= nowMs) || null;
-  const past = sessions.filter(s => s !== ongoing && s.endTs <= nowMs);
+  // Sessions « légères » (taux resté à 0) exclues des références : elles
+  // tireraient pic moyen et durée moyenne vers zéro.
+  const past = sessions.filter(s => s !== ongoing && s.endTs <= nowMs && !s.light);
   const hasHistory = past.length >= 1;
   const hasCurrentSession = !!ongoing && currentBac > 0;
 
@@ -2641,13 +2678,64 @@ function BacProvider({ children }) {
 // narrowest phone screens we support.
 const bacChartHeight = (width) => Math.max(180, Math.min(240, Math.round(width * 0.6)));
 
-function BACProjectionResponsive({ points }) {
+// Pic de la courbe affichée (helper pur, testable) : la courbe de
+// computeBacOverTime démarre au DERNIER épisode, son maximum est donc le pic
+// de la session en cours (ou de la dernière) — y compris un pic encore À
+// VENIR (absorption en cours des verres déjà bus). → { bac, t, ms, future }
+// (t en heures relatives à `nowMs`), ou null sans taux > 0.
+function bacCurvePeak(points, nowMs = Date.now()) {
+  let best = null;
+  for (const p of (points || [])) {
+    if (!p || !(p.bac > 0)) continue;
+    if (!best || p.bac > best.bac) best = p;
+  }
+  if (!best) return null;
+  return { bac: best.bac, t: best.t, ms: nowMs + best.t * 3600_000, future: best.t > 1 / 120 };
+}
+
+// En-tête du pic de session (carte « Projection d'alcoolémie ») : chiffre
+// serif + heure d'horloge, aligné à droite du titre — hors du graphe, il ne
+// masque jamais la courbe ni la tooltip.
+function BacPeakBadge({ peak, live }) {
+  if (!peak) return null;
+  const clock = localTime(new Date(peak.ms));
+  const lvl = bacLevel(Math.round(peak.bac));
+  const title = live || peak.future ? 'Pic de la session' : 'Pic de la dernière session';
+  const when = peak.future ? `prévu à ${clock}` : `atteint à ${clock}`;
+  return (
+    <div role="group" aria-label={`${title} : ${Math.round(peak.bac)} mg/L, ${when}`}
+      style={{ textAlign: 'right', flexShrink: 0, minWidth: 0 }}>
+      <div style={{
+        color: T.muted, fontSize: 9.5, letterSpacing: 0.3, textTransform: 'uppercase',
+        whiteSpace: 'nowrap',
+      }}>{title}</div>
+      <div style={{
+        display: 'flex', alignItems: 'baseline', justifyContent: 'flex-end', gap: 6, marginTop: 4,
+      }}>
+        <span aria-hidden="true" style={{
+          width: 8, height: 8, borderRadius: 99, background: lvl.color, alignSelf: 'center',
+        }} />
+        <span style={{
+          fontFamily: fontSerif, fontStyle: 'italic', fontSize: 22, color: T.ink,
+          letterSpacing: -0.4, lineHeight: 1,
+        }}>{Math.round(peak.bac)}</span>
+        <span style={{ fontSize: 10, color: T.ink2 }}>mg/L</span>
+      </div>
+      <div style={{
+        color: peak.future ? T.accent : T.muted, fontSize: 10.5, fontFamily: fontNum, marginTop: 4,
+        whiteSpace: 'nowrap',
+      }}>{when}</div>
+    </div>
+  );
+}
+
+function BACProjectionResponsive({ points, peak }) {
   return (
     <ChartAutoWidth minHeight={180}>
       {(width) => (
         <SvgBACProjection
           points={points} width={width} height={bacChartHeight(width)}
-          nowMs={Date.now()}
+          nowMs={Date.now()} peakT={peak ? peak.t : null}
         />
       )}
     </ChartAutoWidth>
@@ -2747,7 +2835,7 @@ function ForecastMiniStats({ forecast, fmtTime }) {
   );
 }
 
-function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessions, period, weight, gender }) {
+function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessions, period, weight, gender, onOpenSession }) {
   const bacInfo = useBacInfo();
   const currentBAC = bacInfo.current || 0;
   const level = bacLevel(currentBAC);
@@ -2797,6 +2885,10 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
     ? bacInfo.legalInH
     : Math.max(0, (currentBAC - BAC_LEGAL_LIMIT) / BAC_ELIM_RATE);
 
+  // Pic de la session en cours (ou de la dernière) et son heure — atteint
+  // ou encore à venir (absorption en cours).
+  const curvePeak = React.useMemo(() => bacCurvePeak(bacInfo.points), [bacInfo.points]);
+
   const fmtTime = fmtDurationHM;
   // Heure d'horloge cible (« → 23:45 ») sous la durée : lève l'ambiguïté entre
   // une DURÉE restante ("2h16") et une heure ("2h16" se lit comme 02:16).
@@ -2825,6 +2917,7 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
       .filter(s => s.peakBac >= BAC_RECORD_MIN)
       .map(s => ({
         id: s.id,
+        session: s,              // tap → page de CETTE session
         bacValue: Math.round(s.peakBac),
         timestamp: new Date(s.peakTs),
         date: _fmtIso(new Date(s.peakTs)),
@@ -2933,9 +3026,15 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
       {bacInfo.points.length > 0 && (
         <Card style={{ marginBottom: 10 }}>
           <div style={{
-            color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 8, letterSpacing: -0.1,
-          }}>Projection d'alcoolémie</div>
-          <BACProjectionResponsive points={bacInfo.points} />
+            display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
+            gap: 12, marginBottom: 10,
+          }}>
+            <div style={{
+              color: T.ink, fontSize: 12.5, fontWeight: 500, letterSpacing: -0.1, minWidth: 0,
+            }}>Projection d'alcoolémie</div>
+            <BacPeakBadge peak={curvePeak} live={currentBAC > 0} />
+          </div>
+          <BACProjectionResponsive points={bacInfo.points} peak={curvePeak} />
           <div style={{
             color: T.muted, fontSize: 10, marginTop: 6, fontStyle: 'italic', fontFamily: fontSerif,
           }}>Glissez le doigt sur le graphe pour voir le taux à un moment précis</div>
@@ -3019,8 +3118,8 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
             </div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {highest && <BACRecordRow record={highest} isHighest />}
-            {others.map(r => <BACRecordRow key={r.id} record={r} />)}
+            {highest && <BACRecordRow record={highest} isHighest onOpen={onOpenSession} />}
+            {others.map(r => <BACRecordRow key={r.id} record={r} onOpen={onOpenSession} />)}
           </div>
         </div>
       )}
@@ -3065,7 +3164,8 @@ function BACGauge({ bac, level }) {
 // Read-only record row. Records are derived automatically from the
 // Widmark sessions, so there's no manual delete — to remove a record
 // the user deletes the underlying drink in the Historique tab.
-function BACRecordRow({ record, isHighest }) {
+// Tap (si `onOpen`) → ouvre la page de la session du record.
+function BACRecordRow({ record, isHighest, onOpen }) {
   const level = bacLevel(record.bacValue);
   const d = new Date(record.timestamp || record.date);
   // Compare calendar days (midnight to midnight) so a peak logged late
@@ -3078,13 +3178,26 @@ function BACRecordRow({ record, isHighest }) {
                   : daysAgo < 7   ? `${daysAgo} jours · ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`
                                   : `${d.getDate()} ${FR_MONTHS_DOTTED[d.getMonth()]} · ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`;
 
+  const press = usePressScale();
+  const canOpen = !!(onOpen && record.session);
+  const Tag = canOpen ? 'button' : 'div';
+  const btnProps = canOpen ? {
+    type: 'button',
+    onClick: () => onOpen(record.session),
+    'aria-label': `Record ${record.bacValue} mg/L, ${dateLabel} — ouvrir la session`,
+    ...press.handlers,
+  } : {};
   return (
-    <div style={{
+    <Tag {...btnProps} style={{
       background: T.surface2, borderRadius: 14,
       border: `1px solid ${isHighest ? level.color : T.rule}`,
       padding: '10px 12px',
       display: 'flex', alignItems: 'center', gap: 12,
       boxShadow: isHighest ? `0 0 0 1px ${withAlpha(level.color, 0.25)}, 0 4px 12px ${withAlpha(level.color, 0.12)}` : 'none',
+      ...(canOpen ? {
+        width: '100%', textAlign: 'left', fontFamily: 'inherit', color: 'inherit',
+        cursor: 'pointer', margin: 0,
+      } : null),
     }}>
       <div style={{
         width: 10, height: 10, borderRadius: 99, background: level.color, flexShrink: 0,
@@ -3110,7 +3223,12 @@ function BACRecordRow({ record, isHighest }) {
           color: T.muted, fontSize: 10.5, letterSpacing: 0.1, fontFamily: fontNum,
         }}>{dateLabel} · {record.drinkCount || 0} conso{(record.drinkCount || 0) > 1 ? 's' : ''}</div>
       </div>
-    </div>
+      {canOpen && (
+        <span aria-hidden="true" style={{ display: 'flex', color: T.muted, flexShrink: 0 }}>
+          <SvgIcon icon={Ic.chevR} size={16} />
+        </span>
+      )}
+    </Tag>
   );
 }
 // ── 6. Carte des lieux ────────────────────────────────────────────
@@ -3230,7 +3348,17 @@ function MapDrinksSheet({ drinks, onClose }) {
           }}><SvgIcon icon={Ic.close} size={14} /></button>
         </div>
 
-        <div style={{ overflow: 'auto', padding: '14px 22px 20px' }}>
+        {/* Zone défilante : `flex: 1` + `minHeight: 0` OBLIGATOIRES. Sans
+            eux, l'enfant flex gardait la hauteur de son contenu (min-height
+            auto), débordait sous le `overflow: hidden` de la sheet et ne
+            pouvait PAS défiler — le verrou de défilement de SheetOverlay
+            avalait alors le glisser (bug : liste d'un rond de la carte
+            impossible à faire défiler). */}
+        <div style={{
+          flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain',
+          WebkitOverflowScrolling: 'touch', padding: '14px 22px 20px',
+          paddingBottom: 'calc(20px + env(safe-area-inset-bottom))',
+        }}>
           <div style={{
             background: T.surface, borderRadius: 14, border: `1px solid ${T.rule}`, overflow: 'hidden',
           }}>
@@ -3288,9 +3416,6 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
   const [mode, setMode] = React.useState('points');   // 'points' | 'heat'
   // Boissons du rond tapé (cluster ou point isolé) → liste déroulante.
   const [listDrinks, setListDrinks] = React.useState(null);
-  // Indice « deux doigts » affiché brièvement quand un doigt seul glisse sur
-  // la carte (écran tactile) — la page défile, la carte ne bouge pas.
-  const [gestureHint, setGestureHint] = React.useState(false);
 
   const source = scope === 'all' ? (allDrinks || drinks) : drinks;
   const heatReady = ready && typeof window !== 'undefined'
@@ -3362,17 +3487,15 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
     if (!L || typeof L.map !== 'function' || typeof L.markerClusterGroup !== 'function') return;
 
     applyMapThemeVars(containerRef.current);
-    // Gestes « coopératifs » (comme Google Maps sur mobile) : sur écran
-    // tactile, UN doigt fait défiler la PAGE et DEUX doigts déplacent/zooment
-    // la carte (le pinch de Leaflet panne aussi). Avant, un doigt pannait la
-    // carte : dès qu'elle remplissait l'écran (bas de la période « Jour »),
-    // l'onglet devenait impossible à remonter. La molette ne zoome plus non
-    // plus (elle piégeait le défilement desktop) — boutons +/− à la place.
-    const coarse = typeof window.matchMedia === 'function'
-      && window.matchMedia('(pointer: coarse)').matches;
+    // Déplacement à UN doigt (comme une carte native), pinch pour zoomer.
+    // L'ancien mode « coopératif » (un doigt = défilement de la page, deux
+    // doigts = carte) a été retiré à la demande des utilisateurs. La carte
+    // ne remplit jamais l'écran (hauteur ≤ 60 vh, cf. conteneur) : il reste
+    // toujours de la page à toucher pour défiler. La molette ne zoome pas
+    // (elle piégeait le défilement desktop) — boutons +/− à la place.
     const m = L.map(containerRef.current, {
       attributionControl: true, zoomControl: true,
-      dragging: !coarse, scrollWheelZoom: false,
+      dragging: true, touchZoom: true, scrollWheelZoom: false,
     });
     m.setView([46.6, 2.4], 5); // vue par défaut (France) avant le 1er cadrage
     tileRef.current = L.tileLayer(MAP_TILE_URL, {
@@ -3468,30 +3591,8 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
       ro.observe(containerRef.current);
     }
 
-    // Un doigt qui glisse sur la carte → indice « deux doigts » 1,5 s.
-    const el = containerRef.current;
-    let hintTimer = null, t0 = null;
-    const onTouchStart = (e) => {
-      t0 = e.touches && e.touches.length === 1
-        ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-    };
-    const onTouchMove = (e) => {
-      if (!coarse || !t0 || !e.touches || e.touches.length !== 1) return;
-      const dx = e.touches[0].clientX - t0.x, dy = e.touches[0].clientY - t0.y;
-      if (Math.hypot(dx, dy) < 12) return;
-      t0 = null;
-      setGestureHint(true);
-      clearTimeout(hintTimer);
-      hintTimer = setTimeout(() => setGestureHint(false), 1500);
-    };
-    el.addEventListener('touchstart', onTouchStart, { passive: true });
-    el.addEventListener('touchmove', onTouchMove, { passive: true });
-
     return () => {
       clearTimeout(kick);
-      clearTimeout(hintTimer);
-      el.removeEventListener('touchstart', onTouchStart);
-      el.removeEventListener('touchmove', onTouchMove);
       if (ro) { try { ro.disconnect(); } catch {} }
       try { m.remove(); } catch {}
       mapRef.current = null; clusterRef.current = null; heatRef.current = null;
@@ -3581,17 +3682,6 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
             ? 'Aucune consommation géolocalisée'
             : 'Aucune consommation géolocalisée sur cette période — essayez « Tout »',
           true)}
-        <div aria-hidden="true" style={{
-          position: 'absolute', inset: 0, zIndex: 1100, pointerEvents: 'none',
-          display: 'grid', placeItems: 'center', background: T.scrim, padding: 24,
-          opacity: gestureHint ? 1 : 0, transition: 'opacity 0.2s ease',
-        }}>
-          <span style={{
-            background: T.surface, color: T.ink, border: `1px solid ${T.rule}`,
-            borderRadius: 12, padding: '10px 14px', fontSize: 12.5, fontWeight: 500,
-            textAlign: 'center', letterSpacing: -0.1,
-          }}>Utilisez deux doigts pour déplacer la carte</span>
-        </div>
       </div>
     </StatSection>
     {listDrinks && (
@@ -4137,7 +4227,7 @@ Object.assign(window, {
   RollingChart, MiniStat, StatRow, Card, StatSection,
   DeltaBadge, StatCell, HeroStatCard,
   getPeriodRange, shiftAnchor, canShiftForward, isCurrentPeriod, periodLabel, computeBacOverTime,
-  computeBACSessions, computeBourreTime, computeStreak, fmtBourreTime, fmtDurationHM,
+  computeBACSessions, bacSessionsOnly, bacCurvePeak, BacPeakBadge, computeBourreTime, computeStreak, fmtBourreTime, fmtDurationHM,
   aggregateGeneral, computeStreakRecord, filterDrinksInRange,
   drinkNameKey, peakIndex, inPeriods, sessionGapStats, soberDaysInRange,
   pctBourreAllTime, meanSessionBac, isPricedDrink, computeSpendingSummary,

@@ -10,7 +10,7 @@ loadDist('shared', 'data', 'stats');
 
 const {
   getPeriodRange, shiftAnchor, periodLabel, filterDrinksInRange,
-  aggregateGeneral, computeBACSessions, computeBacOverTime, computeBacForecast,
+  aggregateGeneral, computeBACSessions, bacSessionsOnly, pctBourreAllTime, computeBacOverTime, computeBacForecast,
   computeBourreTime, computeStreak, computeStreakRecord, fmtBourreTime, fmtDurationHM,
   computeMonthlyTrends, computeRollingDaily, computeSessionDurationBuckets,
   bucketDailyAlcohol, buildCalendarModel, heatmapScaleMax, calendarCellTitle,
@@ -170,33 +170,56 @@ test('computeBACSessions — femme (r=0.55) > homme, entrées invalides exclues'
     'sans date/heure → exclu');
 });
 
-test('computeBACSessions — une boisson sans alcool à jeun n’ouvre pas de session qui avale la suivante', () => {
+test('computeBACSessions — une boisson sans alcool à jeun ouvre une session « légère » qui n’avale pas la suivante', () => {
   // Bug historique : la boisson à 0 % ouvrait une session jamais refermée
   // (taux bloqué à 0), qui absorbait la vraie session 4 jours plus tard.
+  // Puis : elle était écartée (« Hors session ») — bug signalé, une bière
+  // sans alcool est bien une session (légère, taux resté à 0).
   const zero = { ...beer('2026-06-01', '20:00'), name: 'Sans alcool', alcoholContent: 0 };
   const sessions = computeBACSessions([zero, beer('2026-06-05', '21:00')], 70, 'male');
-  assert.equal(sessions.length, 1, 'seule la vraie session existe');
-  const s = sessions[0];
+  assert.equal(sessions.length, 2, 'session légère + vraie session');
+  const [l, s] = sessions;
+  assert.equal(l.light, true);
+  assert.equal(l.peakBac, 0);
+  assert.equal(l.drinks.length, 1);
+  assert.equal(l.startTs, new Date('2026-06-01T20:00').getTime());
+  assert.equal(l.endTs - l.startTs, 0.5 * HOUR, 'dure la fenêtre d’absorption');
+  assert.equal(s.light, false);
   assert.equal(s.startTs, new Date('2026-06-05T21:00').getTime());
   assert.equal(s.drinks.length, 1);
   assert.ok(s.endTs - s.startTs < 4 * HOUR, 'durée d’une soirée, pas de 4 jours');
-  // Seule : aucune session (le taux ne quitte jamais 0).
-  assert.deepEqual(computeBACSessions([zero], 70, 'male'), []);
+  // Seule : une session légère.
+  const alone = computeBACSessions([zero], 70, 'male');
+  assert.equal(alone.length, 1);
+  assert.equal(alone[0].light, true);
   // Pendant une session : rattachée à cette session.
   const during = { ...zero, time: '20:20' };
   const inSess = computeBACSessions([beer('2026-06-01', '20:00'), during], 70, 'male');
   assert.equal(inSess.length, 1);
   assert.equal(inSess[0].drinks.length, 2);
+  assert.equal(inSess[0].light, false);
+  // Deux sans-alcool à 20 min d’écart : UNE session légère (fenêtres jointes).
+  const two = computeBACSessions([zero, { ...zero, time: '20:20' }], 70, 'male');
+  assert.equal(two.length, 1);
+  assert.equal(two[0].drinks.length, 2);
+  assert.equal(two[0].endTs, new Date('2026-06-01T20:50').getTime());
 });
 
-test('computeBACSessions — boisson trop faible pour dépasser l’élimination : hors session', () => {
+test('computeBACSessions — boisson trop faible pour dépasser l’élimination : session légère', () => {
   // 25 cL à 0,5 % : pic ≈ 20,7 mg/L, absorbé à 41 mg/L/h < 150 → taux à 0.
   const light = { name: 'Panaché', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 0.5,
     date: '2026-06-01', time: '19:00' };
   const sessions = computeBACSessions([light, beer('2026-06-02', '21:00')], 70, 'male');
-  assert.equal(sessions.length, 1);
+  assert.equal(sessions.length, 2);
+  assert.equal(sessions[0].light, true);
   assert.equal(sessions[0].drinks.length, 1);
-  assert.equal(sessions[0].startTs, new Date('2026-06-02T21:00').getTime());
+  assert.ok(sessions[0].grams > 0, 'ses grammes restent comptés');
+  assert.equal(sessions[1].startTs, new Date('2026-06-02T21:00').getTime());
+  assert.equal(bacSessionsOnly(sessions).length, 1);
+  // Jamais dans le temps « bourré » (taux resté à 0).
+  const range = { start: new Date('2026-06-01T00:00'), end: new Date('2026-06-02T00:00') };
+  assert.equal(computeBourreTime([sessions[0]], range), 0);
+  assert.equal(pctBourreAllTime([sessions[0]], sessions[0].startTs, sessions[0].startTs + 10 * HOUR), 0);
 });
 
 test('computeBACSessions — courbe exacte : sommets du début au retour à 0, pic inclus', () => {
@@ -649,21 +672,28 @@ test('buildCalendarModel — Semaine : une ligne de 7 jours, lundi → dimanche'
   assert.ok(m.cells[6].future);
 });
 
-test('buildCalendarModel — Année / A. scol. : 12 mois × 31 jours, jours inexistants blancs', () => {
+test('buildCalendarModel — Année / A. scol. : 12 grandes cases mois (4 × 3), ouvrables', () => {
   const anchor = new Date(2026, 5, 15);
-  const yr = buildCalendarModel([beer('2026-02-10', '20:00')], 'year', getPeriodRange('year', anchor), anchor, NOW_CAL);
-  assert.equal(yr.layout, 'year');
-  assert.equal(yr.rows, 12);
-  assert.equal(yr.cols, 31);
-  assert.equal(yr.cells.length, 12 * 31);
-  assert.equal(yr.rowLabels[0], 'jan');
-  assert.equal(yr.cells.filter(c => !c.blank).length, 365, '2026 : 365 jours');
-  const feb30 = yr.cells.find(c => c.row === 1 && c.col === 29);
-  assert.ok(feb30.blank, '30 février inexistant');
-  assert.equal(yr.cells.find(c => c.date === '2026-02-10').count, 1);
+  const yr = buildCalendarModel([beer('2026-02-10', '20:00'), beer('2026-02-11', '20:00')],
+    'year', getPeriodRange('year', anchor), anchor, NOW_CAL);
+  assert.equal(yr.layout, 'months');
+  assert.equal(yr.rows, 3);
+  assert.equal(yr.cols, 4);
+  assert.equal(yr.cells.length, 12);
+  assert.equal(yr.cells[0].date, '2026-01');
+  assert.equal(yr.cells[0].label, 'janv.');
+  const feb = yr.cells.find(c => c.date === '2026-02');
+  assert.equal(feb.count, 2, 'boissons du mois cumulées');
+  assert.equal(feb.row, 0);
+  assert.equal(feb.col, 1);
+  assert.equal(feb.pick.period, 'month', 'une case ouvre ce mois');
+  assert.equal(localDate(feb.pick.anchor), '2026-02-01');
+  const oct = yr.cells.find(c => c.date === '2026-10');
+  assert.ok(oct.future, 'octobre 2026 futur (maintenant = septembre)');
+  assert.equal(oct.pick, null, 'jamais de navigation vers le futur');
   const sc = buildCalendarModel([], 'school', getPeriodRange('school', anchor), anchor, NOW_CAL);
-  assert.equal(sc.rowLabels[0], 'sep', 'année scolaire : commence en septembre');
-  assert.equal(sc.rowLabels[11], 'aoû');
+  assert.equal(sc.cells[0].label, 'sept.', 'année scolaire : commence en septembre');
+  assert.equal(sc.cells[11].label, 'août');
 });
 
 test('buildCalendarModel — Tout : années × 12 mois, avant la 1re boisson = blanc', () => {
@@ -671,10 +701,20 @@ test('buildCalendarModel — Tout : années × 12 mois, avant la 1re boisson = b
   const drinks = [beer('2024-03-10', '20:00'), beer('2024-03-12', '20:00'), beer('2026-01-05', '20:00')];
   const m = buildCalendarModel(drinks, 'all', range, NOW_CAL, NOW_CAL);
   assert.equal(m.layout, 'years');
-  assert.deepEqual(m.rowLabels, ['2024', '2025', '2026']);
+  // Une année = deux lignes de 6 mois ; l'année libelle sa 1re ligne.
+  assert.deepEqual(m.rowLabels, ['2024', '', '2025', '', '2026', '']);
+  assert.equal(m.rows, 6);
+  assert.equal(m.cols, 6);
+  assert.equal(m.groupSize, 2);
   assert.equal(m.cells.length, 36);
   const mar24 = m.cells.find(c => c.date === '2024-03');
   assert.equal(mar24.count, 2, 'une case = un mois');
+  assert.equal(mar24.row, 0);
+  assert.equal(mar24.col, 2);
+  assert.equal(mar24.label, 'mars');
+  const jul25 = m.cells.find(c => c.date === '2025-07');
+  assert.equal(jul25.row, 3, '2e ligne de 2025');
+  assert.equal(jul25.col, 0);
   assert.equal(mar24.pick.period, 'month', 'une case ouvre ce mois');
   assert.ok(m.cells.find(c => c.date === '2024-02').blank, 'avant la 1re boisson');
   assert.ok(m.cells.find(c => c.date === '2026-10').future, 'mois futur');
@@ -905,4 +945,23 @@ test('visibleStatsSections — retire les masquées, garde l’ordre, focus expl
   const f = visibleStatsSections(all, ['map', 'bac'], 'bac');
   assert.ok(f.some(s => s.id === 'bac'));
   assert.ok(!f.some(s => s.id === 'map'));
+});
+
+// ── Pic de la session sur la courbe BAC ─────────────────────────────
+
+test('bacCurvePeak — pic atteint (passé) ou prévu (absorption en cours), null si 0', () => {
+  const { bacCurvePeak } = global;
+  const now = new Date(2026, 5, 1, 23, 0).getTime();
+  assert.equal(bacCurvePeak([], now), null);
+  assert.equal(bacCurvePeak([{ t: -1, bac: 0 }, { t: 0, bac: 0 }], now), null, 'taux nul → pas de pic');
+  const past = bacCurvePeak([{ t: -2, bac: 0 }, { t: -1, bac: 640 }, { t: 0, bac: 490 }, { t: 3, bac: 0 }], now);
+  assert.equal(past.bac, 640);
+  assert.equal(past.future, false);
+  assert.equal(past.ms, now - HOUR, 'heure d’horloge du pic');
+  const fut = bacCurvePeak([{ t: -0.2, bac: 0 }, { t: 0, bac: 100 }, { t: 0.3, bac: 180 }, { t: 1.5, bac: 0 }], now);
+  assert.equal(fut.bac, 180);
+  assert.equal(fut.future, true, 'pic encore à venir');
+  // Égalité : le PREMIER instant où le pic est atteint.
+  const tie = bacCurvePeak([{ t: -1, bac: 300 }, { t: -0.5, bac: 300 }], now);
+  assert.equal(tie.t, -1);
 });

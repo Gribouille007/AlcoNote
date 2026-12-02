@@ -138,14 +138,20 @@ class AlcoNoteDB extends Dexie {
             }
         });
 
-        // Add hooks for automatic timestamps
+        // Add hooks for automatic timestamps.
+        // Hooks 'updating' : Dexie 3 IGNORE toute mutation de l'argument
+        // `modifications` — il faut RENVOYER les modifications additionnelles.
+        // Bug historique : `modifications.updatedAt = …` ne faisait rien, une
+        // boisson modifiée gardait son updatedAt de création → le partage
+        // (delta sur updatedAt) ne republiait JAMAIS une correction (« 20
+        // EcoCup » corrigé en « 20 cL » : les amis gardaient le taux énorme).
         this.categories.hook('creating', function (primKey, obj, trans) {
             obj.createdAt = new Date();
             obj.updatedAt = new Date();
         });
 
         this.categories.hook('updating', function (modifications, primKey, obj, trans) {
-            modifications.updatedAt = new Date();
+            return { updatedAt: new Date() };
         });
 
         this.drinks.hook('creating', function (primKey, obj, trans) {
@@ -154,7 +160,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.drinks.hook('updating', function (modifications, primKey, obj, trans) {
-            modifications.updatedAt = new Date();
+            return { updatedAt: new Date() };
         });
 
         this.settings.hook('creating', function (primKey, obj, trans) {
@@ -162,7 +168,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.settings.hook('updating', function (modifications, primKey, obj, trans) {
-            modifications.updatedAt = new Date();
+            return { updatedAt: new Date() };
         });
 
         this.drinkRatings.hook('creating', function (primKey, obj, trans) {
@@ -170,7 +176,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.drinkRatings.hook('updating', function (modifications, primKey, obj, trans) {
-            modifications.updatedAt = new Date();
+            return { updatedAt: new Date() };
         });
     }
 }

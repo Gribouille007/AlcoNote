@@ -510,6 +510,27 @@ function fmtRelTime(ts) {
 // ressort vers la droite à la fermeture (pageOut) — cohérent avec le geste
 // système « revenir en arrière », qu'elle gère elle-même via useBackButton
 // (montée = piège posé, fermée = piège retiré, comme une sheet).
+// Onglets de la fiche d'un ami : ses statistiques et son historique.
+const FRIEND_VIEWS = [
+  { id: 'stats', label: 'Statistiques', icon: 'bars' },
+  { id: 'history', label: 'Historique', icon: 'clockArrow' },
+];
+
+// Catégories d'un ami (pur) : dérivées de SES boissons (il n'a pas de table
+// de catégories partagée) — une par nom canonique, la plus bue d'abord.
+function friendCategoriesFromDrinks(drinks) {
+  const byKey = new Map();
+  for (const d of (drinks || [])) {
+    const name = d.category || 'Autre';
+    const k = canonicalCat(name);
+    const cur = byKey.get(k);
+    if (cur) cur.drinkCount++;
+    else byKey.set(k, { id: 'fcat:' + k, name, drinkCount: 1 });
+  }
+  return Array.from(byKey.values())
+    .sort((a, b) => b.drinkCount - a.drinkCount || a.name.localeCompare(b.name, 'fr'));
+}
+
 function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
   const s = useShare();
   const reduced = useReducedMotion();
@@ -557,6 +578,20 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
     () => ({ drinks: friendDrinks, loading: pool.loading }),
     [friendDrinks, pool.loading]
   );
+  // Historique de l'ami : le MÊME HistoryTab que le mien (jours, sessions,
+  // recherche, filtres), en lecture seule, sous ses contextes de données —
+  // familles et catégories dérivées de ses boissons (aucun recalcul dupliqué).
+  const friendFamilies = React.useMemo(
+    () => buildFamilies(friendDrinks, friendRatings), [friendDrinks, friendRatings]);
+  const categoriesValue = React.useMemo(
+    () => ({ categories: friendCategoriesFromDrinks(friendDrinks), loading: pool.loading }),
+    [friendDrinks, pool.loading]
+  );
+  // Onglet de la fiche : 'stats' | 'history'. Un onglet visité reste monté
+  // (display:none), comme les onglets de l'app : retour instantané, état gardé.
+  const [view, setView] = React.useState('stats');
+  const [historyMounted, setHistoryMounted] = React.useState(false);
+  const pickView = (v) => { setView(v); if (v === 'history') setHistoryMounted(true); };
   const settingsValue = React.useMemo(() => ({
     userWeight: friend.bacWeight != null ? friend.bacWeight : undefined,
     userGender: friend.bacGender || undefined,
@@ -591,7 +626,7 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
             fontSize: 9.5, color: T.muted, letterSpacing: 0.5, textTransform: 'uppercase',
             marginTop: 2, fontWeight: 500,
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}>Statistiques partagées</div>
+          }}>{view === 'history' ? 'Historique partagé' : 'Statistiques partagées'}</div>
         </div>
         {onCompare && (
           <button type="button"
@@ -650,15 +685,58 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
         )}
       </div>
 
+      <div style={{ padding: '10px 16px 4px', flexShrink: 0 }}>
+        <div role="tablist" aria-label={`Vue de ${name}`} style={{
+          display: 'flex', gap: 2, padding: 3, background: T.surface2,
+          borderRadius: 12, border: `1px solid ${T.rule}`,
+        }}>
+          {FRIEND_VIEWS.map(v => {
+            const on = view === v.id;
+            return (
+              <button key={v.id} type="button" role="tab" aria-selected={on}
+                onClick={() => pickView(v.id)} style={{
+                  flex: 1, padding: '6px 10px', borderRadius: 9, cursor: 'pointer',
+                  background: on ? T.accent : 'transparent',
+                  color: on ? T.accentInk : T.ink2,
+                  fontSize: 12, fontWeight: on ? 600 : 400, letterSpacing: -0.1,
+                  whiteSpace: 'nowrap', border: 'none', fontFamily: 'inherit',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  transition: `background ${MOTION.fast}ms ${MOTION.ease}, color ${MOTION.fast}ms ${MOTION.ease}`,
+                }}>
+                <SvgIcon icon={Ic[v.icon]} size={13} />{v.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <DrinksContext.Provider value={drinksValue}>
           <SettingsContext.Provider value={settingsValue}>
             <RatingsContext.Provider value={friendRatings}>
-              <BacProvider>
-                <StatsTab storageScope={'friend:' + friend.userId} hideMap hidePrice
-                  hideBac={!friend.shareBac} bacAvailable={!!friend.shareBac}
-                  sessionOwnerName={name} />
-              </BacProvider>
+              <CategoriesContext.Provider value={categoriesValue}>
+                <FamiliesContext.Provider value={friendFamilies}>
+                  <BacProvider>
+                    <div style={{
+                      flex: 1, minHeight: 0, flexDirection: 'column',
+                      display: view === 'stats' ? 'flex' : 'none',
+                    }}>
+                      <StatsTab storageScope={'friend:' + friend.userId} hideMap hidePrice
+                        hideBac={!friend.shareBac} bacAvailable={!!friend.shareBac}
+                        sessionOwnerName={name} />
+                    </div>
+                    {historyMounted && (
+                      <div style={{
+                        flex: 1, minHeight: 0, flexDirection: 'column', paddingTop: 8,
+                        display: view === 'history' ? 'flex' : 'none',
+                      }}>
+                        <HistoryTab readOnly storageScope={'friend:' + friend.userId}
+                          allowSessions={!!friend.shareBac} />
+                      </div>
+                    )}
+                  </BacProvider>
+                </FamiliesContext.Provider>
+              </CategoriesContext.Provider>
             </RatingsContext.Provider>
           </SettingsContext.Provider>
         </DrinksContext.Provider>
@@ -710,7 +788,7 @@ function HeaderBacStack({ onOpenMine, onOpenFriend } = {}) {
 }
 
 Object.assign(window, {
-  FriendsTab, FriendStatsView, FriendRow, GroupFooter, GroupAdminPanel,
+  FriendsTab, FriendStatsView, friendCategoriesFromDrinks, FRIEND_VIEWS, FriendRow, GroupFooter, GroupAdminPanel,
   HeaderBacStack, JoinGroupForm, SyncStatusLabel, CompareEntry, LeaderboardEntry,
   FriendsEntryCard, fmtRelTime,
 });

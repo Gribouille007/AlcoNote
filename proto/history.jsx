@@ -9,18 +9,23 @@ const HIST_MODES = [
   { id: 'session', label: 'Par session', icon: 'hourglass' },
 ];
 
-function loadHistMode() {
-  try { return localStorage.getItem(HIST_MODE_KEY) === 'session' ? 'session' : 'day'; }
+// Clés localStorage « scopées » : l'historique d'un ami (storageScope
+// 'friend:<id>') garde ses propres jours repliés / son mode, sans toucher aux
+// miens. Scope vide = mes clés historiques, inchangées.
+function _histKey(base, scope) { return scope ? `${base}.${scope}` : base; }
+
+function loadHistMode(scope = '') {
+  try { return localStorage.getItem(_histKey(HIST_MODE_KEY, scope)) === 'session' ? 'session' : 'day'; }
   catch { return 'day'; }
 }
 
-function loadCollapsedDays() {
-  try { return new Set(JSON.parse(localStorage.getItem(HIST_COLLAPSED_KEY) || '[]')); }
+function loadCollapsedDays(scope = '') {
+  try { return new Set(JSON.parse(localStorage.getItem(_histKey(HIST_COLLAPSED_KEY, scope)) || '[]')); }
   catch { return new Set(); }
 }
 
-function saveCollapsedDays(set) {
-  try { localStorage.setItem(HIST_COLLAPSED_KEY, JSON.stringify([...set])); } catch {}
+function saveCollapsedDays(set, scope = '') {
+  try { localStorage.setItem(_histKey(HIST_COLLAPSED_KEY, scope), JSON.stringify([...set])); } catch {}
 }
 
 // Rendu au défilement : on ne monte que les jours proches de l'écran. Les
@@ -34,18 +39,24 @@ const HIST_INITIAL_DAYS = 8;
 const HIST_PAGE_DAYS = 12;
 const HIST_PREFETCH_PX = 1200;
 
-function HistoryTab({ onOpenEntry, onDirectAdd }) {
+// `readOnly` (historique d'un ami, monté dans FriendStatsView sous ses
+// contextes de données) : mêmes vues, recherche, filtres et sessions, mais
+// aucune écriture — ni suppression (balayage), ni édition, ni ajout rapide,
+// ni renommage de session. `allowSessions={false}` masque « Par session »
+// (ami qui ne partage pas son BAC : pas de poids → pas de session inventée).
+function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope = '', allowSessions = true }) {
   const [query, setQuery] = React.useState('');
   const [filter, setFilter] = React.useState('all');
-  const [collapsed, setCollapsed] = React.useState(loadCollapsedDays);
+  const [collapsed, setCollapsed] = React.useState(() => loadCollapsedDays(storageScope));
   const [editEntry, setEditEntry] = React.useState(null);
   const [visibleCount, setVisibleCount] = React.useState(HIST_INITIAL_DAYS);
-  const [mode, setModeState] = React.useState(loadHistMode);
+  const [modeState, setModeState] = React.useState(() => loadHistMode(storageScope));
+  const mode = allowSessions ? modeState : 'day';
   const bySession = mode === 'session';
   const setMode = React.useCallback((m) => {
     setModeState(m);
-    try { localStorage.setItem(HIST_MODE_KEY, m); } catch {}
-  }, []);
+    try { localStorage.setItem(_histKey(HIST_MODE_KEY, storageScope), m); } catch {}
+  }, [storageScope]);
   // Page de stats d'une session / sheet de renommage (mode « Par session »).
   const [openSessionId, setOpenSessionId] = React.useState(null);
   const [renameTarget, setRenameTarget] = React.useState(null);
@@ -113,10 +124,10 @@ function HistoryTab({ onOpenEntry, onDirectAdd }) {
     setCollapsed(prev => {
       const next = new Set(prev);
       if (next.has(day)) next.delete(day); else next.add(day);
-      saveCollapsedDays(next);
+      saveCollapsedDays(next, storageScope);
       return next;
     });
-  }, []);
+  }, [storageScope]);
 
   // Sessions (mode « Par session » uniquement) : moteur Widmark UNIQUE via le
   // cache partagé avec Stats et la page d'une session (même tableau de
@@ -224,7 +235,7 @@ function HistoryTab({ onOpenEntry, onDirectAdd }) {
           placeholder={bySession ? 'Boisson, lieu ou nom de session…' : "Rechercher dans l'historique…"} />
       </div>
 
-      <div style={{ padding: '0 18px 10px' }}>
+      {allowSessions && <div style={{ padding: '0 18px 10px' }}>
         <div role="tablist" aria-label="Affichage de l'historique" style={{
           display: 'flex', gap: 2, padding: 3, background: T.surface2,
           borderRadius: 12, border: `1px solid ${T.rule}`,
@@ -247,7 +258,7 @@ function HistoryTab({ onOpenEntry, onDirectAdd }) {
             );
           })}
         </div>
-      </div>
+      </div>}
 
       <div style={{
         display: 'flex', gap: 8, padding: '2px 18px 14px',
@@ -276,31 +287,32 @@ function HistoryTab({ onOpenEntry, onDirectAdd }) {
         )}
         {bySession ? sessionGroups.slice(0, visibleCount).map((g, i) => (
           <SessionGroup key={g.key} group={g} name={g.name} ongoing={g.ongoing}
-            onOpenSession={openSession} onRenameSession={renameSession}
-            onOpenEntry={setEditEntry}
-            onDirectAdd={onDirectAdd}
-            onDelete={onDeleteEntry}
+            onOpenSession={openSession} onRenameSession={readOnly ? null : renameSession}
+            onOpenEntry={readOnly ? null : setEditEntry}
+            onDirectAdd={readOnly ? null : onDirectAdd}
+            onDelete={readOnly ? null : onDeleteEntry}
             index={i} first={i === 0} />
         )) : dayGroups.slice(0, visibleCount).map((g, i) => (
           <DayGroup key={g.day} day={g.day} entries={g.entries} totalCl={g.totalCl}
             isCollapsed={collapsed.has(g.day)} onToggle={toggleDay}
-            onOpenEntry={setEditEntry}
-            onDirectAdd={onDirectAdd}
-            onDelete={onDeleteEntry}
+            onOpenEntry={readOnly ? null : setEditEntry}
+            onDirectAdd={readOnly ? null : onDirectAdd}
+            onDelete={readOnly ? null : onDeleteEntry}
             index={i} first={i === 0} />
         ))}
         {hasMore && <div ref={sentinelRef} aria-hidden="true" style={{ height: 1 }} />}
       </div>
 
-      {editEntry && (
+      {editEntry && !readOnly && (
         <EditEntrySheet key={editEntry.id} entry={editEntry} onClose={() => setEditEntry(null)} />
       )}
-      {renameTarget && (
+      {renameTarget && !readOnly && (
         <RenameSessionSheet key={renameTarget.session.id} session={renameTarget.session}
           name={renameTarget.name} onClose={() => setRenameTarget(null)} />
       )}
       {openSessionId && (
-        <SessionStatsPortal key={openSessionId} sessionId={openSessionId} canEdit
+        <SessionStatsPortal key={openSessionId} sessionId={openSessionId} canEdit={!readOnly}
+          hideMap={readOnly} hidePrice={readOnly}
           onClose={() => setOpenSessionId(null)} />
       )}
     </div>
@@ -401,12 +413,28 @@ const EntryRow = React.memo(function EntryRow({ entry: e, onOpenEntry, onDirectA
   const color = catColor(e.family.category, 70);
   const t = e.ts.slice(11, 16);
   const swipe = useSwipeToDelete(() => onDelete && onDelete(e));
+  // Lecture seule (historique d'un ami) : ni balayage, ni édition, ni « + ».
+  const canDelete = !!onDelete;
+  const label = (
+    <>
+      <div style={{
+        fontSize: 14, color: T.ink, fontWeight: 500, letterSpacing: -0.1,
+        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+      }}>{e.family.name}</div>
+      <div style={{
+        color: T.muted, fontSize: 11.5, marginTop: 2, letterSpacing: 0.1,
+      }}>
+        {e.family.quantity} {e.family.unit} · {e.family.alcohol}°
+        {e.place && <span> · {e.place}</span>}
+      </div>
+    </>
+  );
   return (
     <div style={{
       position: 'relative', overflow: 'hidden',
       borderBottom: last ? 'none' : `1px solid ${T.rule}`,
     }}>
-      <div style={{
+      {canDelete && <div style={{
         position: 'absolute', inset: 0, background: T.dangerBg,
         display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
         paddingRight: 18, color: T.dangerBtnInk, fontSize: 12, fontWeight: 500, gap: 8,
@@ -415,8 +443,8 @@ const EntryRow = React.memo(function EntryRow({ entry: e, onOpenEntry, onDirectA
         onClick={() => onDelete && onDelete(e)}>
         <SvgIcon icon={Ic.trash} size={15} />
         <span>Supprimer</span>
-      </div>
-      <div {...swipe.handlers} style={{
+      </div>}
+      <div {...(canDelete ? swipe.handlers : null)} style={{
         display: 'flex', alignItems: 'center', gap: 12,
         padding: '12px 10px 12px 18px',
         position: 'relative', background: T.surface,
@@ -436,31 +464,26 @@ const EntryRow = React.memo(function EntryRow({ entry: e, onOpenEntry, onDirectA
           flexShrink: 0, boxShadow: `0 0 0 3px ${T.surface}`,
           zIndex: 1,
         }}/>
-        <button type="button" onClick={() => onOpenEntry && onOpenEntry(e)} aria-label={`Modifier ${e.family.name}, ${e.family.quantity} ${e.family.unit}, ${e.family.alcohol}°${e.place ? `, ${e.place}` : ''}`}
-          style={{
-            ...ghostButton,
-            flex: 1, minWidth: 0, cursor: 'pointer',
-            display: 'block', textAlign: 'left',
-          }}>
-          <div style={{
-            fontSize: 14, color: T.ink, fontWeight: 500, letterSpacing: -0.1,
-            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-          }}>{e.family.name}</div>
-          <div style={{
-            color: T.muted, fontSize: 11.5, marginTop: 2, letterSpacing: 0.1,
-          }}>
-            {e.family.quantity} {e.family.unit} · {e.family.alcohol}°
-            {e.place && <span> · {e.place}</span>}
-          </div>
-        </button>
+        {onOpenEntry ? (
+          <button type="button" onClick={() => onOpenEntry(e)} aria-label={`Modifier ${e.family.name}, ${e.family.quantity} ${e.family.unit}, ${e.family.alcohol}°${e.place ? `, ${e.place}` : ''}`}
+            style={{
+              ...ghostButton,
+              flex: 1, minWidth: 0, cursor: 'pointer',
+              display: 'block', textAlign: 'left',
+            }}>{label}</button>
+        ) : (
+          <div style={{ flex: 1, minWidth: 0 }}>{label}</div>
+        )}
         <div style={{
           fontFamily: fontNum, fontSize: 11, color: T.ink2,
         }}>{t}</div>
-        <QuickAddButton
-          size={30}
-          onAdd={() => onDirectAdd && onDirectAdd(e.family)}
-          label={`Ajouter ${e.family.name} à nouveau`}
-        />
+        {onDirectAdd && (
+          <QuickAddButton
+            size={30}
+            onAdd={() => onDirectAdd(e.family)}
+            label={`Ajouter ${e.family.name} à nouveau`}
+          />
+        )}
       </div>
     </div>
   );
