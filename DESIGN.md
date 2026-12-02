@@ -7,8 +7,13 @@ How AlcoNote looks, moves and feels. Written for AI design/coding agents
 > `proto/shared.jsx` (`THEMES`, `MOTION`, `CAT_DEFAULT`, primitives),
 > `proto/stats.jsx` (`Card`, `MiniStat`, `StatSection`…) and
 > `proto/stats-charts.jsx` (`CHART`). If this file and the code disagree,
-> the code wins — fix this file. Engineering rules (hooks, tests, static
-> checks) live in `CLAUDE.md` § « Direction artistique ».
+> the code wins — fix this file. `tools/tests/unit-design-doc.test.js`
+> enforces it for `THEMES`, `MOTION`, the font stacks and `CAT_DEFAULT`
+> (every token documented, every full value identical).
+>
+> **Split of responsibilities.** This file = *what it looks like* (values,
+> scales, intent). `CLAUDE.md` § « Direction artistique » = *how to code it*
+> (hooks, primitives, static checks) — it does not repeat the values.
 >
 > **Never write a literal colour in a component.** The values below are here
 > so you can *understand* the system; in code, always go through `T.*`,
@@ -63,6 +68,7 @@ are read through the mutable proxy `T`.
 | `muted` | `oklch(55% 0.008 70)` | `oklch(52% 0.008 65)` | Micro-labels, hints, icons at rest |
 | `scrim` | `rgba(0,0,0,0.65)` | `rgba(40,30,20,0.35)` | Overlay veil behind sheets |
 | `metaColor` | `#100c0a` | `#faf8f4` | sRGB twin of `bg` for `<meta theme-color>` only |
+| `shadow` | `0 60px 120px rgba(0,0,0,0.5)` | `0 20px 60px rgba(60,40,20,0.12)` | Reserved — not consumed today; dialogs use `DIALOG_SHADOW` |
 
 Elevation is expressed by **stepping up the surface ladder**
 (`bg → surface → surface2 → surface3`), not by shadows.
@@ -80,10 +86,13 @@ Elevation is expressed by **stepping up the surface ladder**
 | `goodSoft` / `goodSoftBorder` | same L/C as `accentSoft`, hue 155 | idem | Friend pill background (same visual weight as amber) |
 | `deltaPos` / `deltaPosBg` | `78% 0.16 155` / `28% 0.05 155` | `42% 0.14 155` / `95% 0.04 155` | Δ% badge, increase |
 | `deltaNeg` / `deltaNegBg` | `74% 0.20 30` / `28% 0.06 30` | `48% 0.20 30` / `95% 0.04 30` | Δ% badge, decrease |
+| `dangerBg` | `oklch(45% 0.18 25)` | `oklch(45% 0.18 25)` | Red layer revealed behind a row swiped to delete (Historique) |
 | `dangerBtn` / `dangerBtnInk` | `oklch(55% 0.20 25)` / white | idem | Destructive confirm button |
 | `dangerSoftBg` / `dangerSoftBorder` | `35% 0.10 25 / 0.15` / `45% 0.15 25 / 0.4` | idem | Error notice, soft-danger button |
 | `bacWarn` / `bacDanger` | `72% 0.16 60` / `68% 0.20 25` | `58% 0.16 55` / `54% 0.20 25` | BAC chart zones (> 200 mg/L / > 500 mg/L) |
-| `medalGold/Silver/Bronze` (+`Soft`) | hue 85 / 250 / 50 | darkened for contrast | Leaderboard podium only |
+| `medalGold` / `medalGoldSoft` | `oklch(80% 0.14 85)` / `oklch(30% 0.05 85)` | `oklch(58% 0.13 85)` / `oklch(95% 0.05 90)` | Leaderboard podium, 1st (text/dot, soft background) |
+| `medalSilver` / `medalSilverSoft` | `oklch(80% 0.01 250)` / `oklch(30% 0.01 250)` | `oklch(55% 0.01 250)` / `oklch(94% 0.006 250)` | Podium, 2nd |
+| `medalBronze` / `medalBronzeSoft` | `oklch(70% 0.11 50)` / `oklch(29% 0.05 50)` | `oklch(52% 0.11 50)` / `oklch(94% 0.03 55)` | Podium, 3rd |
 
 Light-theme accents are **darkened** so they still pass WCAG AA (≥ 4.5:1)
 as text on cream.
@@ -272,7 +281,7 @@ Mostly **flat**: depth = surface step + 1 px `rule` border.
 | 2 Card / stat / input | `surface2` + rule border |
 | 3 Sub-block | `surface3` |
 | Floating (FAB, primary button) | coloured glow of the accent itself, not a grey shadow |
-| Overlay (sheet, dialog) | `scrim` veil + `T.shadow` / `DIALOG_SHADOW` |
+| Overlay (sheet, dialog) | `scrim` veil + `DIALOG_SHADOW` |
 
 "Live" things glow softly: the BAC dot (`0 0 8px`), the active-tab
 indicator. Use glow only for live state, not for decoration.

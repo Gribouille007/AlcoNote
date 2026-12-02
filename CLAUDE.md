@@ -1,10 +1,18 @@
 # CLAUDE.md — Notes pour les contributeurs (humains et IA)
 
-Ce fichier est le briefing rapide pour développer sur AlcoNote. Lire
-aussi `README.md` pour la vue produit.
-`DESIGN.md` résume la DA (tokens, typo, composants, motion) au format
-DESIGN.md pour les agents ; la source de vérité reste `proto/shared.jsx`
-— toute évolution d'un token y est reportée dans le même commit.
+Ce fichier est le briefing rapide pour développer sur AlcoNote : **comment**
+coder (architecture, conventions, règles vérifiées par les tests). Lire
+aussi :
+- `README.md` — la vue produit ;
+- `DESIGN.md` — **à quoi ça ressemble** : valeurs des tokens, échelles typo/
+  rayons/espacements, rôles des couleurs, intention visuelle. **À lire avant
+  tout travail d'UI.** Ce fichier-ci n'en recopie AUCUNE valeur.
+- `docs/PARTAGE-SETUP.md` — configuration Supabase du partage.
+
+Source de vérité unique de la DA : le code (`proto/shared.jsx` `THEMES`/
+`MOTION`/`CAT_DEFAULT`, `proto/stats-charts.jsx` `CHART`). `DESIGN.md` en est
+une copie commentée, verrouillée par `unit-design-doc.test.js` : changer un
+token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 
 ## En 30 secondes
 
@@ -14,18 +22,58 @@ DESIGN.md pour les agents ; la source de vérité reste `proto/shared.jsx`
 - Source UI : `proto/*.jsx` → build → `proto/dist/*.js` chargé par
   `index.html`.
 
+### Carte des fichiers
+
+| Fichier | Contenu |
+|---|---|
+| `proto/shared.jsx` | Tokens (`THEMES`/`T`, `MOTION`, `CAT`), `Ic`/`SvgIcon`, primitives de formulaire, `SheetOverlay` + gestes, `Confirm`/`Toast`, formatteurs, garde-fous (zoom, orientation, Retour) |
+| `proto/data.jsx` | Providers/hooks de données, mutations, familles, recherche tolérante, favoris, prix, géolocalisation |
+| `proto/stats-charts.jsx` | `CHART` + primitives SVG + helpers anti-collision |
+| `proto/stats.jsx` | Moteur BAC/sessions, agrégats, registre `STATS_SECTIONS`, `StatsTab`, `Card`/`MiniStat`/`StatSection`… |
+| `proto/categories.jsx` | Onglet Catégories (grille, drill-down, favoris, `EditCategorySheet`) |
+| `proto/history.jsx` | Onglet Historique (jours, balayage, rendu au défilement) |
+| `proto/sessions.jsx` | Historique « Par session », noms, page d'une session |
+| `proto/modals.jsx` | `AddDrinkSheet`, `ScannerSheet`, `DrinkDetailSheet`, `EditEntrySheet`, `EditFamilySheet`… |
+| `proto/share.jsx` | Moteur de partage (`shareEngine`, transports, `sharedPool`) |
+| `proto/friends.jsx` / `compare.jsx` / `leaderboard.jsx` | Onglet Amis, Comparer, Classement |
+| `proto/app.jsx` | `AppShell` (onglets, en-tête, FAB, tiroir Paramètres), boot |
+| `js/database.js` | Dexie : schéma, migrations, import/export, backups |
+| `js/scanner/` | Scan code-barres (Quagga injecté à la demande) + lookup produit (OpenFoodFacts) |
+| `js/share-config.js` | Choix du transport de partage (mock / Supabase) |
+| `supabase/schema.sql` | Tables, RLS et RPC du partage (idempotent) |
+| `sw.js` | Service worker (cache versionné) |
+
+**Ordre de chargement** (`index.html`, scripts `defer` exécutés dans
+l'ordre) : React/ReactDOM/Dexie → `js/*` → `shared` → `data` →
+`stats-charts` → `categories` → `history` → `stats` → `sessions` → `share` →
+`friends` → `compare` → `leaderboard` → `modals` → `app`. Un fichier ne peut
+utiliser AU CHARGEMENT (top-level) que les globaux des fichiers précédents ;
+dans un composant (exécuté après le boot), tout est disponible.
+
+**Ajouter un fichier `proto/x.jsx`** : `<script defer src="proto/dist/x.js">`
+à sa place dans `index.html` (après les fichiers dont il utilise les
+globaux au chargement) + entrée dans `STATIC_FILES` de `sw.js` + bump de
+version du SW. Les deux premiers sont vérifiés par static-checks ; le bump,
+non — ne pas l'oublier.
+
+**Ajouter un domaine externe** (API, CDN) : l'autoriser dans la CSP
+(`<meta http-equiv="Content-Security-Policy">` d'`index.html`, `connect-src`
+/ `script-src`…) — sinon l'appel est bloqué en silence — et, s'il est appelé
+en network-first par le SW, passer par `fetchWithTimeout` (cf. § Service
+worker).
+
 ## Direction artistique (DA) — règle absolue
 
-**Tout ce qui est implémenté DOIT respecter la DA existante.** Aucun
-nouveau composant, écran, card ou bouton ne doit s'écarter du système
-ci-dessous. Si une teinte, un token ou une primitive manque, on
-l'ajoute au système (`shared.jsx`) puis on l'utilise — jamais de
-valeur en dur.
+**Tout ce qui est implémenté DOIT respecter la DA existante** (valeurs et
+intention : `DESIGN.md`). Aucun nouveau composant, écran, card ou bouton ne
+doit s'en écarter. Si une teinte, un token ou une primitive manque, on
+l'ajoute au système (`shared.jsx`, + sa ligne dans `DESIGN.md`) puis on
+l'utilise — jamais de valeur en dur. Les règles d'implémentation :
 
 - **Couleurs** : exclusivement via `T.*`. Aucun littéral `#hex`,
-  `rgb()`, ni `oklch(...)` inline dans les composants. Les exceptions
-  (couleurs OKLCH dans `BAC_LEVELS`, `bacColor`, niveaux d'alerte) sont
-  centralisées et nommées.
+  `rgb()`, ni `oklch(...)` inline dans les composants (static-checks). Les
+  exceptions sont centralisées et nommées : `THEMES`, `CAT_DEFAULT`,
+  `BAC_LEVELS` (stats.jsx), `bacZoneColor` (stats-charts.jsx).
 - **Couleurs de catégorie** : `catColor`/`catBg`/`defaultCatHue`
   canonicalisent le nom en interne (`canonicalCat`) — jamais de lookup
   `CAT[nom brut]`. La palette vit dans le registre module `CAT` (muté
@@ -34,64 +82,60 @@ valeur en dur.
   OBLIGATOIRE pour un composant `React.memo` (sinon le memo bloque le
   repaint quand l'utilisateur change une teinte — bug historique) ;
   vérifié par static-checks.
-- **Surfaces** : `T.surface` pour les sections, `T.surface2` pour les
-  cards/stat blocks, `T.surface3` pour les sub-blocks ; bordure
-  toujours `1px solid ${T.rule}` ; radius 12 (mini stats), 14 (Card),
-  16 (StatSection).
-- **Typo** : `fontSerif` *italic* pour les chiffres clés et titres
-  expressifs ; `fontNum` (Geist Mono) pour tous les nombres
-  tabulaires (mesures, dates, pourcentages, durées) ; `fontSans` (par
-  défaut) pour le reste. Police montée à `font-family: 'inherit'` sur
-  les `<button>` et `<input>`.
-- **Labels secondaires** : `T.muted`, `fontSize: 9.5–10`,
-  `letterSpacing: 0.3`, `textTransform: 'uppercase'`.
+- **Bascule de thème** : `T` est un objet **muté en place** par `setTheme()`
+  — invisible pour React, exactement comme le registre `CAT`. **Tout
+  composant `React.memo` qui lit un token `T.*` appelle `useTheme()`**
+  (sinon ses props n'ayant pas bougé, il garde les couleurs de l'ancien
+  thème : le bug « le mode sombre laisse des éléments clairs ») ; vérifié
+  par static-checks. Les surfaces HORS React (fond `<html>`, widgets
+  natifs via `color-scheme`, `<meta name="theme-color">`) passent toutes
+  par `syncThemeToDocument()` — source unique.
+- **Surfaces, typo, rayons, espacements** : appliquer les échelles de
+  `DESIGN.md` (§ 3 typo, § 5 layout, § 6 profondeur) — pas de valeur hors
+  échelle (`padding: 13`, rayon inventé). Polices via `fontSans` (défaut),
+  `fontSerif` *italic* (chiffres clés, titres expressifs), `fontNum` (tout
+  nombre tabulaire) ; `fontFamily: 'inherit'` sur `<button>` et `<input>`.
+- **Composition** : réutiliser `Card`, `MiniStat`, `StatSection`,
+  `StatRow`, `DeltaBadge`, `Stars`, `Pill`, `BacPill`, `ScopeChip`,
+  `SvgIcon` plutôt que recréer un conteneur. Besoin d'une variante (ex. stat
+  card « iconifiée ») ⇒ ajouter une prop à la primitive, jamais un clone.
 - **Icônes** : toujours via `<SvgIcon icon={Ic.xxx} size={N} />`. Ne
   jamais inliner un `<svg>` ad-hoc — l'ajouter à `Ic` dans
-  `shared.jsx`.
+  `shared.jsx` (static-checks ; seuls `Ic`, les charts et la carte en
+  contiennent).
 - **Boutons** : `border: 'none'`, `fontFamily: 'inherit'`, `cursor:
   'pointer'`, `padding: 0` quand reset ; reset complet via le spread
   `...ghostButton` quand transparent.
-- **Espacements** : multiples pairs (4, 6, 8, 10, 12, 14, 16, 18, 22).
-  Pas de `padding: 13px`.
-- **Chiffres importants** (mini stat card) : `fontFamily: fontSerif`,
-  `fontSize: 22`, `letterSpacing: -0.3 à -0.4`, `lineHeight: 1`.
-- **Composition** : réutiliser `Card`, `MiniStat`, `StatSection`,
-  `StatRow`, `DeltaBadge`, `Stars`, `Pill`, `SvgIcon` plutôt que
-  recréer un conteneur. Pour une stat card "iconifiée", étendre
-  `MiniStat` (props `icon`/`accent`) au lieu de dupliquer.
-- **Formulaires** : réutiliser les primitives partagées de `shared.jsx`
-  au lieu de réinventer le markup : `FieldGroup` (label + champ),
-  `inputBaseStyle()` / `inputS()` (style d'input texte), `NumberField`
-  (champ numérique), `CategoryChips` (sélecteur de catégorie en chips),
-  `UnitToggle` (cL/L/EcoCup), `RatingField` (note + « Effacer »).
+- **Formulaires** : primitives partagées uniquement (cf. § Formulaires) :
+  `FieldGroup`, `inputBaseStyle()` / `inputS()`, `NumberField`,
+  `CategoryChips`, `UnitToggle`, `RatingField`, `TimeField`.
 - **Champs numériques** : TOUT champ attendant un nombre passe par
   `<NumberField>` — jamais un `<input type="number">` (qui rejette la
-  virgule sur de nombreux claviers). `NumberField` force le pavé
-  numérique mobile (`inputMode="decimal"`) et accepte le point **ou** la
-  virgule. Son state reste une *string* ; convertir avec
+  virgule sur de nombreux claviers ; static-checks). `NumberField` force le
+  pavé numérique mobile (`inputMode="decimal"`) et accepte le point **ou**
+  la virgule. Son state reste une *string* ; convertir avec
   `parseDecimal(str)` (virgule→point, `NaN` si vide/invalide) au submit.
-- **Animations** : utiliser celles déjà injectées dans `shared.jsx`
+- **Animations** : uniquement les keyframes déjà injectées dans `shared.jsx`
   (`fade`, `slideRight`, `slideLeft`, `scaleIn`/`dialogOut`, `pulse`,
   `alcoRise`, les trajets de sheet `sheetInUp`/`sheetInLeft`/`sheetInRight`
   et `sheetOutDown`/`sheetOutLeft`/`sheetOutRight`, le voile `scrimOut`,
-  les pages `pageIn`/`pageOut`, `toastIn`/`toastOut`). Tout passe par
-  **`MOTION`** : durées `fast` 180 ms (toute SORTIE), `base` 220 ms
-  (micro-entrées), `page` 300 ms et `sheet` 340 ms (trajets longs) ;
-  courbes `ease` (neutre), `easeOut` (ce qui ARRIVE : départ vif, pose
-  douce), `easeIn` (ce qui PART). Jamais de rebond. Seuls `transform` et
-  `opacity` s'animent (compositeur) — pas de `left`/`width`/`height` pour un
-  mouvement. Entrée de liste en cascade via `staggerStyle(index)` — n'anime
-  que les 12 premiers items (cf. § Onglets persistants). Toute fermeture de
-  sheet/vue passe par `useSheetClose` (cf. § Sheets) — jamais de
-  démontage sec d'un overlay. Vue « page » : `pageAnimation(closing,
-  reduced)`, jamais la chaîne recomposée à la main.
+  les pages `pageIn`/`pageOut`, `toastIn`/`toastOut`), et durées/courbes
+  **uniquement via `MOTION`** (`fast` = toute SORTIE, `base` =
+  micro-entrées, `page`/`sheet` = trajets longs ; `easeOut` pour ce qui
+  ARRIVE, `easeIn` pour ce qui PART) — jamais une durée en dur. Jamais de
+  rebond. Seuls `transform` et `opacity` s'animent (compositeur) — pas de
+  `left`/`width`/`height` pour un mouvement. Entrée de liste en cascade via
+  `staggerStyle(index)` — n'anime que les 12 premiers items (cf. § Onglets
+  persistants). Toute fermeture de sheet/vue passe par `useSheetClose`
+  (cf. § Sheets) — jamais de démontage sec d'un overlay. Vue « page » :
+  `pageAnimation(closing, reduced)`, jamais la chaîne recomposée à la main.
+  `prefers-reduced-motion` respecté partout.
 - **Retour tactile** : `usePressScale()` — spreader `{...press.handlers}`
   (pose `data-press` + les pointer handlers). Piloté par l'attribut
-  `data-pressed` + CSS : AUCUN state React (un tap ne re-rend rien),
-  enfoncement 90 ms / relâchement 260 ms, et un tap sur un contrôle
-  imbriqué n'enfonce pas son conteneur. Les `<button>` hors
-  `usePressScale` ont un retour d'opacité global (`:active`). Ne jamais
-  réintroduire un `useState(pressed)`.
+  `data-pressed` + CSS : AUCUN state React (un tap ne re-rend rien), et un
+  tap sur un contrôle imbriqué n'enfonce pas son conteneur. Les `<button>`
+  hors `usePressScale` ont un retour d'opacité global (`:active`). Ne
+  jamais réintroduire un `useState(pressed)`.
 - **Gestes** : tout geste suit le doigt en écrivant le `transform`
   directement dans le style (jamais un `setState` par `pointermove`),
   décide au LÂCHER sur la position ET l'élan (helpers purs testés :
@@ -106,20 +150,16 @@ valeur en dur.
   ne se chevauchent JAMAIS) ; toujours `useChartScrubber` +
   `<ChartTooltip>` pour la scrub/tooltip — jamais d'overlay HTML.
   Recette complète : § « Charts — construire une figure parfaite ».
-- **Confirmations** : `Confirm.ask({...})`, jamais `window.confirm`.
-- **Toasts** : `Toast.show(msg, { undo })`, jamais d'alerte custom.
-- **Bascule de thème** : `T` est un objet **muté en place** par `setTheme()`
-  — invisible pour React, exactement comme le registre `CAT`. **Tout
-  composant `React.memo` qui lit un token `T.*` appelle `useTheme()`**
-  (sinon ses props n'ayant pas bougé, il garde les couleurs de l'ancien
-  thème : le bug « le mode sombre laisse des éléments clairs ») ; vérifié
-  par static-checks. Les surfaces HORS React (fond `<html>`, widgets
-  natifs via `color-scheme`, `<meta name="theme-color">`) passent toutes
-  par `syncThemeToDocument()` — source unique.
+- **Confirmations** : `Confirm.ask({...})`, jamais `window.confirm`
+  (static-checks).
+- **Toasts** : `Toast.show(msg, { undo })`, jamais `alert` ni d'alerte
+  custom.
+- **Accessibilité** : tout contrôle reste clavier-accessible (`role`,
+  `aria-label` en français, `tabIndex` au besoin) ; cibles tactiles ≥ 40 px.
 
 Avant de pousser un nouveau composant : relire la liste ci-dessus en
-diagonale et vérifier chaque point. Une couleur en dur ou un
-`<svg>` inline est un bug DA.
+diagonale, vérifier les deux thèmes. Une couleur en dur ou un `<svg>`
+inline est un bug DA.
 
 ## Workflow build
 
@@ -157,10 +197,23 @@ Node ≥ 20, zéro framework) :
   L'app ne crée aucune catégorie : `bootApp()` crée Bière/Vin/Spiritueux/
   Cocktail/Autre AVANT le montage (option `categories`, `[]` = vrai
   premier lancement, cf. `app-first-run.test.js`).
-- **Checks statiques** (`static-checks.test.js`) : lint DA sur les
-  sources (couleurs en dur, `<input type="number">`, `<svg>` inline,
-  `window.confirm`), cohérence `sw.js` (triple version identique,
-  `STATIC_FILES` ⊇ scripts d'`index.html`).
+- **Checks statiques** (`static-checks.test.js`) : opérationnalisent les
+  règles de ce fichier — lint DA (couleurs en dur, `<input type="number">`,
+  `<svg>` inline, `window.confirm`/`alert`, `useTheme()`/`useCatPalette()`
+  dans les `React.memo`, aucune taille/dash en dur dans les charts,
+  `DeltaBadge` dans le flux), conventions (`Object.assign(window`, un
+  `dist` par `.jsx`, chaque bundle chargé par `index.html`), `sw.js`
+  (triple version identique, `STATIC_FILES` ⊇ scripts locaux et bundles,
+  shell en cache), plateforme (portrait, zoom, barre d'état iOS, tuiles sans
+  clé), partage (invitations sans expiration, RPC définies et grantées,
+  horodatage serveur), gel textuel des formules, onglets mémoïsés.
+- **DA documentée** (`unit-design-doc.test.js`) : `DESIGN.md` documente
+  chaque token de `THEMES` et ses valeurs complètes, `MOTION`, les polices
+  et `CAT_DEFAULT` sont identiques au code.
+
+Un check statique qui casse = une règle de ce fichier enfreinte : corriger
+le code, ne jamais assouplir le check pour passer (sauf changement de règle
+voulu, reporté ici dans le même commit).
 
 Toute nouvelle feature doit arriver avec ses tests ; `npm test` doit
 être vert avant de pousser.
@@ -176,8 +229,11 @@ Toute nouvelle feature doit arriver avec ses tests ; `npm test` doit
   pour exposer ses symboles (les autres fichiers les consomment via
   `window` puisqu'il n'y a pas de modules).
 - `React`, `ReactDOM` et tous les helpers exposés sont en globaux.
-- Pas de fonts, pas de styles externes (sauf `Leaflet` chargé à la
-  demande depuis `MapSection`).
+- Aucune dépendance externe nouvelle : les seules sont React/ReactDOM/Dexie
+  (unpkg), les polices Google (Geist, Geist Mono, Instrument Serif — dans
+  `index.html`), Leaflet chargé à la demande depuis `MapSection`, Quagga
+  injecté à la demande par `js/scanner/camera-scanner.js`, le SDK Supabase
+  (partage). Pas de framework CSS : styles inline + tokens.
 
 ### Formulaires (primitives partagées)
 
@@ -215,22 +271,25 @@ quand la cible change (évite des champs figés sur l'ancienne cible).
 
 ### Style
 
-- Thèmes dans `proto/shared.jsx` (`THEMES.dark` / `THEMES.light`),
-  accessibles via le proxy mutable `T`. Toute couleur passe par `T`,
-  jamais par un littéral.
-- `useTheme()` force-re-render quand le thème change.
-- Police : `fontSans`, `fontSerif` (titres et serif italique pour les
-  chiffres clés), `fontNum` (Geist Mono pour les nombres tabulaires).
+- Thèmes dans `proto/shared.jsx` (`THEMES.dark` / `THEMES.light`, valeurs
+  et rôles dans `DESIGN.md` § 2), lus via le proxy mutable `T`.
+- `useTheme()` force-re-render quand le thème change (cf. § DA, bascule de
+  thème).
 
 ### Données
 
-`proto/data.jsx` expose des hooks React qui s'abonnent à `dataBus` :
-- `useCategories()`, `useDrinks()`, `useRatings()`, `useSettings()`,
-  `useBacRecords()`, `useCategoryIcons()`.
-- Mutations : `addDrink`, `updateDrink`, `deleteDrink`, `addCategory`,
-  `renameCategory`, `deleteCategory(id, { reassignTo })`,
-  `updateFamily`, `deleteFamily`, `setCategoryIcon`. Toutes appellent
-  `dataBus.bump()` après écriture.
+`proto/data.jsx` expose les données via des contexts (cf. § Données
+partagées via Contexts) :
+- Lecture : `useCategories()`, `useDrinks()`, `useRatings()`,
+  `useSettings()`, `useFamilies()` ; icônes/couleurs de catégorie via
+  `CategoryIconsContext` / `CategoryColorsContext` (`<CategoryGlyph>`,
+  `useCatPalette()`). Abonnement fin à un canal : `useDataVersion([...])`.
+- Mutations : `addDrink`, `updateDrink`, `deleteDrink`,
+  `deleteDrinkWithSnapshot`, `addCategory`, `ensureCategory`,
+  `renameCategory`, `deleteCategory(id, { reassignTo })`, `updateFamily`,
+  `deleteFamily`, `setCategoryIcon`, `setCategoryColor`. Toutes appellent
+  `dataBus.bump(canal)` après écriture — une écriture qui ne bumpe pas
+  n'est vue par personne.
 - Une "famille" est un groupe de boissons partageant
   `(name, quantity, unit, alcoholContent)` — la **catégorie n'entre pas**
   dans la clé (cf. `buildFamilies`), donc l'`id` de famille est stable
@@ -908,7 +967,7 @@ nouveau SW. Sans SW (preview `file://`), le footer affiche `—`.
 
 ## Données partagées via Contexts
 
-Pour éviter que chaque tab refasse son propre `db.getAllX()` à
+Pour éviter que chaque tab refasse son propre `db.getAll*()` à
 chaque `dataBus.bump()`, les hooks de données sont **hoistés** au
 niveau racine de `<App/>` via 4 providers (`DrinksProvider`,
 `RatingsProvider`, `CategoriesProvider`, `SettingsProvider` dans
@@ -1203,12 +1262,12 @@ utilisateur.**
 
 ## Onglets persistants
 
-Les 3 tabs (Catégories / Historique / Stats) ne sont **pas**
+Les 4 onglets (Catégories / Historique / Stats / Amis) ne sont **pas**
 démontés au switch : ils restent dans le DOM avec
 `display: none`. Seul le premier tab actif au lancement est monté
 (le tab persisté en localStorage). Chaque tab visité ensuite reste
 monté pour la session. Cela évite le coût de re-mount du StatsTab
-(8 sections, plusieurs SVG charts) lors des allers-retours.
+(10 sections, plusieurs SVG charts) lors des allers-retours.
 
 **Revers : chaque retour sur un onglet (display:none → flex) re-layoute TOUT
 son DOM et relance TOUTES ses animations CSS.** La taille du DOM d'un onglet

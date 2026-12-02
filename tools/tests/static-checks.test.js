@@ -315,6 +315,14 @@ test('sw.js : tous les bundles proto/dist/*.js sont précachés', () => {
   }
 });
 
+test('index.html : chaque bundle proto/dist/*.js est chargé (sinon ses globaux n’existent pas)', () => {
+  const html = read('index.html');
+  const dist = fs.readdirSync(path.join(ROOT, 'proto', 'dist')).filter((f) => f.endsWith('.js'));
+  for (const d of dist) {
+    assert.ok(html.includes(`src="proto/dist/${d}"`), `proto/dist/${d} n’est pas chargé par index.html`);
+  }
+});
+
 test('sw.js : lancement depuis le shell en CACHE (jamais bloqué par un wifi faible)', () => {
   assert.match(sw, /function shellFirst\(/, 'stratégie shellFirst présente');
   assert.match(sw, /isShellNavigation\(url\) \? shellFirst\(request\)/,
