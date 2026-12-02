@@ -14,10 +14,10 @@ global.SHARE_CONFIG = { TRANSPORT: 'mock', PULL_INTERVAL_MS: 600000 };
 loadDist('shared', 'data', 'stats-charts', 'stats', 'share', 'compare', 'sessions');
 
 const {
-  computeBACSessions, buildFamilies, flattenEntries, filterHistoryEntries, searchTokens,
+  computeBACSessions, bacSessionsOnly, buildFamilies, flattenEntries, filterHistoryEntries, searchTokens,
   SESSION_NAMES_KEY, SESSION_NAME_MAX, normalizeSessionName, parseSessionNames,
   resolveSessionName, applySessionName, sessionDrinkKey,
-  isSessionOngoing, sessionDateLabel, sessionShortDate, sessionTimeRange, sessionTitle,
+  isSessionOngoing, sessionCountsLabel, sessionDateLabel, sessionShortDate, sessionTimeRange, sessionTitle,
   sessionSubtitle, curveTimeAbove, curveLastDropBelow, sessionMetrics, sessionBaseline,
   pctVsBaseline, sessionCurvePoints, sessionHourlyBuckets, sessionIndexByDrinkId,
   groupEntriesBySession, stabilizeSessionGroups, findSessionForView,
@@ -200,7 +200,13 @@ test('groupEntriesBySession — une carte par session, hors-session consécutifs
   const zeroAfter = beer('2026-06-02', '09:00', { name: 'Sans alcool', alcoholContent: 0 });
   const s2 = beer('2026-06-02', '20:00');
   const drinks = [zeroBefore, s1a, s1b, zeroAfter, s2];
-  const sessions = sessionsOf(drinks);
+  // Les sans-alcool forment des sessions « légères » (cf. unit-stats) ; on
+  // les écarte ici pour exercer le regroupement « Hors session » (boissons
+  // qu'aucune session fournie ne couvre).
+  const all = sessionsOf(drinks);
+  assert.equal(all.length, 4);
+  assert.equal(all.filter(x => x.light).length, 2);
+  const sessions = bacSessionsOnly(all);
   assert.equal(sessions.length, 2);
   const groups = groupEntriesBySession(entriesOf(drinks), sessions);
   assert.deepEqual(groups.map(g => (g.session ? g.session.id : 'hors')),
@@ -291,4 +297,17 @@ test('registre de la page session — chaque section de Stats est décidée', ()
   assert.ok(Math.abs(BAC_LEGAL_LIMIT - 500) < 1e-9);
   assert.deepEqual(widmarkParams({}), { weight: 70, gender: 'male' });
   assert.deepEqual(widmarkParams({ userWeight: '82', userGender: 'female' }), { weight: 82, gender: 'female' });
+});
+
+test('session légère (sans alcool) : libellé « sans alcoolémie », exclue de la session moyenne', () => {
+  const zero = beer('2026-06-01', '18:00', { name: 'Sans alcool', alcoholContent: 0 });
+  const all = sessionsOf([zero, beer('2026-06-02', '20:00'), beer('2026-06-03', '20:00')]);
+  assert.equal(all.length, 3);
+  const light = all[0];
+  assert.equal(light.light, true);
+  assert.ok(sessionSubtitle(light).endsWith('1 conso · sans alcoolémie'));
+  assert.equal(sessionCountsLabel(light), '1 conso · sans alcoolémie');
+  const base = sessionBaseline(all, all[2].id, Date.parse('2026-06-10T00:00'));
+  assert.equal(base.n, 1, 'seule l’autre VRAIE session sert de référence');
+  assert.ok(base.peakBac > 0);
 });

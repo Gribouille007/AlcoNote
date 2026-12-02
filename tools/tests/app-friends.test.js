@@ -103,6 +103,59 @@ test('sessions de Léa : cliquables, page en lecture seule (ni nom ni carte ni p
   await ctx.clickAria(/^Retour$/, 300);
 });
 
+test('historique de Léa : même Historique, par jour ET par session, en lecture seule', async () => {
+  await ctx.clickAria(/Voir les statistiques de Léa/, 450);
+  await ctx.waitFor(() => ctx.text().includes('Statistiques partagées'), { label: 'fiche de Léa' });
+  // Onglets DE LA FICHE (la barre d'onglets de l'app a aussi « Historique »).
+  const viewTab = (label) => ctx.qa('[aria-label="Vue de Léa"] [role="tab"]')
+    .find((t) => (t.textContent || '').trim() === label);
+  const histTab = viewTab('Historique');
+  assert.ok(histTab, 'onglet Historique dans la fiche ami');
+  await ctx.act(async () => { ctx.click(histTab); await ctx.sleep(350); });
+  assert.equal(histTab.getAttribute('aria-selected'), 'true');
+  await ctx.waitFor(() => ctx.text().includes('Historique partagé'), { label: 'en-tête historique' });
+  await ctx.waitFor(() => ctx.text().includes('La Chouffe'), { label: 'boissons de Léa listées' });
+  assert.ok(ctx.text().includes('Spritz'), 'toutes ses boissons');
+  // Lecture seule : ni « + », ni édition, ni suppression.
+  const overlay = ctx.q('[aria-label="Vue de Léa"]').closest('div[style*="position: fixed"]');
+  const btns = [...overlay.querySelectorAll('button')];
+  assert.ok(!btns.some((b) => /^Ajouter .* à nouveau$/.test(b.getAttribute('aria-label') || '')), 'pas d’ajout rapide');
+  assert.ok(!btns.some((b) => /^Modifier /.test(b.getAttribute('aria-label') || '')), 'pas d’édition');
+  assert.ok(!overlay.textContent.includes('Supprimer'), 'pas de balayage-suppression');
+  // Recherche : même moteur tolérant que le mien.
+  const search = [...overlay.querySelectorAll('input')].find((i) => /historique/i.test(i.placeholder || ''));
+  const histRoot = search.closest('div[style*="height: 100%"]');
+  await ctx.setInput(search, 'chouf', 300);
+  assert.ok(histRoot.textContent.includes('La Chouffe'));
+  assert.ok(!histRoot.textContent.includes('Mojito'), 'filtré');
+  await ctx.setInput(search, '', 300);
+  // Par session : cartes de sessions, ouvrables, sans crayon de renommage.
+  const bySess = [...overlay.querySelectorAll('[role="tab"]')].find((t) => (t.textContent || '').trim() === 'Par session');
+  assert.ok(bySess, 'mode « Par session » (Léa partage son BAC)');
+  await ctx.act(async () => { ctx.click(bySess); await ctx.sleep(350); });
+  assert.ok(overlay.querySelectorAll('[data-session-group]').length >= 2, 'sessions de Léa');
+  assert.ok(![...overlay.querySelectorAll('button')].some((b) => /^(Re)?[Nn]ommer la session/.test(b.getAttribute('aria-label') || '')),
+    'pas de renommage');
+  assert.equal(ctx.window.localStorage.getItem('alconote.hist.mode'), null, 'mon propre mode n’est pas touché');
+  const open = [...overlay.querySelectorAll('button')]
+    .find((b) => /^Statistiques de la session /.test(b.getAttribute('aria-label') || ''));
+  await ctx.act(async () => { ctx.click(open); await ctx.sleep(400); });
+  const page = await ctx.waitFor(() => ctx.qa('[role="dialog"]')
+    .find((d) => /^Session /.test(d.getAttribute('aria-label') || '')), { label: 'page session depuis l’historique ami' });
+  assert.ok(page.textContent.includes('Boissons de la session'));
+  await ctx.act(async () => {
+    ctx.click([...page.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Retour'));
+    await ctx.sleep(400);
+  });
+  await ctx.waitFor(() => !ctx.qa('[role="dialog"]').some((d) => /^Session /.test(d.getAttribute('aria-label') || '')),
+    { label: 'page refermée' });
+  // Retour aux statistiques : l'onglet est conservé (pas de remontage).
+  const statsTab = viewTab('Statistiques');
+  await ctx.act(async () => { ctx.click(statsTab); await ctx.sleep(250); });
+  assert.ok(ctx.text().includes('Statistiques générales'));
+  await ctx.clickAria(/^Retour$/, 300);
+});
+
 test('stats de Tom (BAC non partagé) : sections Widmark masquées', async () => {
   await ctx.clickAria(/Voir les statistiques de Tom/, 450);
   await ctx.waitFor(() => ctx.text().includes('Statistiques générales'), { label: 'vue de Tom' });
@@ -110,6 +163,14 @@ test('stats de Tom (BAC non partagé) : sections Widmark masquées', async () =>
   const t = ctx.text();
   assert.ok(t.includes('Statistiques partagées'));
   assert.ok(!t.includes('Temps bourré'), 'pas de poids partagé → pas de chiffre inventé');
+  // Son historique : par jour seulement (pas de session sans poids partagé).
+  const histTab = ctx.qa('[aria-label="Vue de Tom"] [role="tab"]')
+    .find((x) => (x.textContent || '').trim() === 'Historique');
+  await ctx.act(async () => { ctx.click(histTab); await ctx.sleep(350); });
+  const overlay = ctx.q('[aria-label="Vue de Tom"]').closest('div[style*="position: fixed"]');
+  await ctx.waitFor(() => overlay.textContent.includes('Historique partagé'), { label: 'historique de Tom' });
+  assert.ok(![...overlay.querySelectorAll('[role="tab"]')].some((x) => (x.textContent || '').trim() === 'Par session'),
+    'pas de mode « Par session »');
   await ctx.clickAria(/^Retour$/, 300);
 });
 

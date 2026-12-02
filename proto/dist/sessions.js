@@ -60,6 +60,7 @@ function sessionTimeRange(s, {
 }
 function sessionCountsLabel(s) {
   const n = (s.drinks || []).length;
+  if (s.light) return `${n} conso${n > 1 ? 's' : ''} · sans alcoolémie`;
   return `${n} conso${n > 1 ? 's' : ''} · pic ${Math.round(s.peakBac || 0)} mg/L`;
 }
 
@@ -148,7 +149,9 @@ function sessionMetrics(s, nowMs = Date.now()) {
 // null quand il n'y a aucune autre session.
 const SESSION_BASELINE_KEYS = ['durationMs', 'peakBac', 'avgBac', 'count', 'volumeCl', 'grams', 'uniqueCount', 'aboveLegalMs', 'spend'];
 function sessionBaseline(allSessions, excludeId, nowMs = Date.now()) {
-  const others = (allSessions || []).filter(s => s.id !== excludeId && s.startTs <= nowMs && !isSessionOngoing(s, nowMs));
+  // Sessions « légères » (taux resté à 0) exclues : la session moyenne est
+  // celle d'un épisode d'alcoolémie.
+  const others = (allSessions || []).filter(s => s.id !== excludeId && !s.light && s.startTs <= nowMs && !isSessionOngoing(s, nowMs));
   if (!others.length) return null;
   const sums = {},
     ns = {};
@@ -970,7 +973,21 @@ function SessionBacSection({
     }
   }, /*#__PURE__*/React.createElement(ScopeChip, {
     label: "En cours"
-  })), /*#__PURE__*/React.createElement(ChartAutoWidth, {
+  })), s.light ?
+  /*#__PURE__*/
+  // Session « légère » (sans alcool / très peu alcoolisée) : le taux
+  // est resté à 0 — pas de courbe plate trompeuse, une phrase.
+  React.createElement("div", {
+    style: {
+      color: T.muted,
+      fontSize: 12,
+      padding: '14px 4px',
+      textAlign: 'center',
+      fontStyle: 'italic',
+      fontFamily: fontSerif,
+      lineHeight: 1.45
+    }
+  }, "Taux d\u2019alcool\xE9mie rest\xE9 \xE0 0 mg/L : boisson sans alcool ou trop peu alcoolis\xE9e pour d\xE9passer l\u2019\xE9limination.") : /*#__PURE__*/React.createElement(ChartAutoWidth, {
     minHeight: 180
   }, width => /*#__PURE__*/React.createElement(SvgBACProjection, {
     points: points,
@@ -980,7 +997,7 @@ function SessionBacSection({
     showNow: ongoing,
     focusDefaultT: ongoing ? 0 : peakT,
     ariaLabel: "Alcool\xE9mie au cours de la session"
-  })), /*#__PURE__*/React.createElement("div", {
+  })), !s.light && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gridTemplateColumns: 'repeat(2, 1fr)',

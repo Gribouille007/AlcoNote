@@ -28,8 +28,8 @@ test.before(async () => {
     await add({ name: 'Sess Pils', date: daysAgo(1), time: '21:00', price: 5 });
     // Session B (il y a 3 jours) : une IPA.
     await add({ name: 'Sess IPA', date: daysAgo(3), time: '20:00' });
-    // Sans alcool à jeun (il y a 5 jours) : hors session — et ne doit PAS
-    // avaler la session B (bug historique).
+    // Sans alcool à jeun (il y a 5 jours) : session « légère » (taux resté à
+    // 0) — et ne doit PAS avaler la session B (bug historique).
     await add({ name: 'Sess Zéro', date: daysAgo(5), time: '19:00', alcoholContent: 0 });
     await ctx.sleep(350);
   });
@@ -38,15 +38,15 @@ test.before(async () => {
 });
 test.after(() => ctx && ctx.cleanup());
 
-test('bascule « Par session » : une carte par session + groupe hors session', async () => {
+test('bascule « Par session » : une carte par session, sans-alcool = session légère', async () => {
   const tab = ctx.tabs().find((t) => (t.textContent || '').trim() === 'Par session');
   assert.ok(tab, 'onglet de mode « Par session »');
   await ctx.act(async () => { ctx.click(tab); await ctx.sleep(300); });
   assert.equal(tab.getAttribute('aria-selected'), 'true');
   const groups = ctx.qa('[data-session-group]').map((g) => g.getAttribute('data-session-group'));
-  assert.equal(groups.length, 3, `2 sessions + 1 hors session (${groups.join(', ')})`);
-  assert.equal(groups.filter((g) => g === 'hors').length, 1);
-  assert.ok(ctx.text().includes('Hors session'), 'groupe hors session étiqueté');
+  assert.equal(groups.length, 3, `2 sessions + 1 session légère (${groups.join(', ')})`);
+  assert.equal(groups.filter((g) => g === 'hors').length, 0, 'plus de « Hors session » pour un sans-alcool');
+  assert.ok(ctx.text().includes('1 conso · sans alcoolémie'), 'session légère étiquetée');
   assert.ok(ctx.text().includes('2 consos · pic'), 'chiffres de la session A');
   assert.equal(ctx.window.localStorage.getItem('alconote.hist.mode'), 'session', 'mode mémorisé');
 });
@@ -115,7 +115,7 @@ test('Stats › Sessions : noms, et un tap ouvre la page de la session', async (
   await ctx.act(async () => { ctx.click(all); await ctx.sleep(350); });
   const section = await ctx.waitFor(() => ctx.q('[data-stats-section="sessions"]'), { label: 'section Sessions' });
   assert.ok(section.textContent.includes('Anniv de Lucas'), 'session nommée par son nom');
-  assert.ok(section.textContent.includes('2 sessions'), 'la boisson sans alcool n’a créé ni fusionné aucune session');
+  assert.ok(section.textContent.includes('3 sessions'), 'la boisson sans alcool est une session (légère) et n’a rien fusionné');
   const row = [...section.querySelectorAll('button')]
     .find((b) => /^Statistiques de la session Anniv de Lucas/.test(b.getAttribute('aria-label') || ''));
   assert.ok(row, 'ligne cliquable');

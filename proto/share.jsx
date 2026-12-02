@@ -137,7 +137,8 @@ function shareErrorMessage(e) {
 async function _sget(key) { const db = await waitForDb(); return db ? db.getSetting(key) : null; }
 async function _sset(key, val) { const db = await waitForDb(); if (db) await db.setSetting(key, val); }
 
-// Index des enregistrements déjà publiés : uid → { u: updatedAt(ms), r: rating }.
+// Index des enregistrements déjà publiés : uid → { u: updatedAt(ms), h: empreinte
+// du contenu publié (sharedFingerprint), r: rating }.
 // Permet de ne ré-émettre que ce qui a changé et de détecter les suppressions.
 async function _loadPubIndex() {
   try { return JSON.parse((await _sget('share.pubindex')) || '{}') || {}; } catch { return {}; }
@@ -185,6 +186,26 @@ function localDrinkToShared(d, rating) {
     updatedAt: Date.now(),
     deleted: false,
   };
+}
+
+// Empreinte du CONTENU publié d'une boisson (pur, testable) : tout ce que
+// `localDrinkToShared` envoie et qui change le calcul chez les amis. La
+// détection de delta de `reconcile` compare cette empreinte, PAS
+// `drink.updatedAt` seul : le hook Dexie `updating` ne posait pas updatedAt
+// (bug corrigé dans js/database.js), si bien qu'une correction (20 EcoCup →
+// 20 cL) n'était JAMAIS republiée — le taux énorme restait chez les amis.
+// Comparer le contenu rend le moteur auto-réparateur : toute boisson dont la
+// version publiée diffère (ou dont l'index ne connaît pas l'empreinte) part
+// au prochain reconcile.
+function sharedFingerprint(d) {
+  if (!d) return '';
+  return [d.date, d.time, d.name, d.quantity, d.unit, d.quantityInCL,
+    d.alcoholContent || 0, d.category || 'Autre'].map(v => (v == null ? '' : String(v))).join('\u001f');
+}
+
+// Faut-il (re)publier cette boisson ? (pur) — `prev` = entrée de pubindex.
+function sharedNeedsPublish(prev, fingerprint, rating) {
+  return !prev || prev.h !== fingerprint || prev.r !== rating;
 }
 
 // ── Pagination du pull ────────────────────────────────────────────────────
@@ -724,10 +745,11 @@ async function reconcile() {
       seen.add(d.uid);
       const rating = ratings[ratingKey(d.name)] || 0;
       const u = +new Date(d.updatedAt || d.createdAt || 0) || 0;
+      const h = sharedFingerprint(d);
       const prev = idx[d.uid];
-      if (!prev || prev.u !== u || prev.r !== rating) {
+      if (sharedNeedsPublish(prev, h, rating)) {
         upserts.push(localDrinkToShared(d, rating));
-        idx[d.uid] = { u, r: rating };
+        idx[d.uid] = { u, h, r: rating };
       }
     }
     shareState.lastLocalDrinkTs = lastTs;
@@ -1601,7 +1623,7 @@ function sortGroupMembers(members, favoriteId = null) {
 }
 
 Object.assign(window, {
-  localizeSharedDrink, pullIntervalMs, profileNeedsRepublish, PULL_OVERLAP_MS,
+  localizeSharedDrink, sharedFingerprint, sharedNeedsPublish, pullIntervalMs, profileNeedsRepublish, PULL_OVERLAP_MS,
   shareEngine, shareBus, getTransport,
   MockShareTransport, SupabaseShareTransport,
   useShare, useGroupMembers, useFavoriteFriend,

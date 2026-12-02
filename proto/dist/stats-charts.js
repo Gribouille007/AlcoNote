@@ -180,21 +180,24 @@ const CHART = Object.freeze({
   }),
   heatmap: Object.freeze({
     bandAlpha: Object.freeze([0, 0.28, 0.5, 0.72, 1]),
-    gapRatio: 0.14,
-    // espace inter-cases (fraction du pas) — grilles denses
     gap: 4,
-    // espace inter-cases (px) — calendriers 7 colonnes
+    // espace inter-cases (px)
+    groupGap: 10,
+    // espace supplémentaire entre deux années (« Tout »)
     headH: 16,
-    // bande des libellés de colonnes (L M M J…, 1 5 10…)
+    // bande des libellés de colonnes (L M M J…)
+    padT: 2,
+    // marge haute sans libellés de colonnes
     padB: 2,
     rowLabelGap: 6,
     // libellé de ligne ↔ 1ʳᵉ case
-    minRowStep: 11,
-    // pas vertical mini (lignes « mois » lisibles)
+    minCell: 44,
+    // cible tactile visée (px) — cf. calendarGeometry
     cellMaxH: Object.freeze({
-      month: 38,
-      week: 46,
-      years: 28
+      month: 44,
+      week: 52,
+      months: 56,
+      years: 44
     }),
     dayInsetX: 4,
     dayInsetY: 3,
@@ -216,8 +219,8 @@ const CHART = Object.freeze({
   touchAction: 'pan-y'
 });
 
-// Plafond d'affichage BAC (mg/L) : cadre des charts (bacChartRange) ET cap
-// de la jauge — un pic projeté pathologique ne doit jamais écraser le reste.
+// Pleine échelle de la JAUGE BAC (mg/L). Les charts, eux, ne sont plus
+// plafonnés (bacChartRange suit le pic réel).
 const BAC_CHART_CAP = 1500;
 // Seuils d'affichage BAC (mg/L) — mêmes valeurs que BAC_RECORD_MIN /
 // BAC_LEGAL_LIMIT (stats.jsx, chargé après ce fichier) ; le gel des
@@ -424,24 +427,39 @@ function ChartLegend({
 //   keepRiseFocus : trim the X window to [start .. peak + 1.5 h] so a long
 //                   elimination tail can't squeeze the rise into a sliver
 //                   (forecast only; the projection chart shows to sobriety)
-//   capRunaway    : clamp a pathological projected peak so it can't flatten
-//                   the rest of the curve — never below the `extras`
 // Returns { minT, maxT, maxB } with a true-zero baseline (BAC is absolute).
+// L'échelle Y suit TOUJOURS le pic réel : l'ancien plafond (`capRunaway`,
+// 1500 mg/L) aplatissait toute courbe au-delà — un taux de 3000 mg/L
+// (saisie « 20 EcoCup ») s'affichait comme un plateau collé au bord haut.
+// Maximum « rond » le plus proche AU-DESSUS de v, sur une échelle fine
+// (1 · 1,2 · 1,5 · 1,8 · 2 · 2,5 · 3 · 3,5 · 4 · 5 · 6 · 7 · 8 × 10ⁿ) : deux
+// crans consécutifs diffèrent d'au plus 25 %, donc le cadre colle au pic, et
+// la moitié (gridline médiane) reste un nombre rond.
+const BAC_NICE_STEPS = Object.freeze([1, 1.2, 1.5, 1.8, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10]);
+function bacNiceMax(v) {
+  if (!(v > 0)) return 1;
+  const mag = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of BAC_NICE_STEPS) {
+    const c = m * mag;
+    if (c >= v - 1e-9) return Math.round(c * 1e6) / 1e6;
+  }
+  return 10 * mag;
+}
 function bacChartRange(points, {
   extras = [],
-  keepRiseFocus = false,
-  capRunaway = false
+  keepRiseFocus = false
 } = {}) {
   const pts = points && points.length ? points : [];
   const safeExtras = extras.filter(v => v != null && v > 0);
 
-  // Y: peak of the data + any forced extras, with anti-runaway clamp.
+  // Y: peak of the data + any forced extras (jamais de plafond).
   const dataPeak = pts.length ? Math.max(...pts.map(p => p.bac)) : 0;
-  let peak = Math.max(0, dataPeak, ...safeExtras);
-  if (capRunaway) peak = Math.min(peak, Math.max(BAC_CHART_CAP, ...safeExtras));
+  const peak = Math.max(0, dataPeak, ...safeExtras);
   // 15 % headroom; 80 mg/L floor so a tiny curve fills the height instead
-  // of sitting as a flat line at the bottom.
-  const maxB = chartNiceMax(Math.max(80, peak * 1.15), 4);
+  // of sitting as a flat line at the bottom. Arrondi FIN (bacNiceMax) : le
+  // pas 1-2-5 de chartNiceMax pouvait presque tripler le cadre (pic 700 →
+  // cadre 2000) et écraser la courbe dans le bas du graphe.
+  const maxB = bacNiceMax(Math.max(80, peak * 1.15));
 
   // X: full span, or [start .. peak + 1.5 h] when focusing the rise.
   let minT = pts.length ? pts[0].t : 0;
@@ -1181,7 +1199,8 @@ function SvgBACProjection({
   nowMs = Date.now(),
   showNow = true,
   focusDefaultT = 0,
-  ariaLabel = "Projection d'alcoolémie dans le temps"
+  ariaLabel = "Projection d'alcoolémie dans le temps",
+  peakT = null
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   // Hooks always run first and unconditionally so React's hook order
@@ -1193,15 +1212,13 @@ function SvgBACProjection({
   const pad = CHART.pad.cartesian;
   const w = width - pad.l - pad.r;
   // Adaptive framing — full span to sobriety; a small curve still fills the
-  // height ; un pic pathologique est plafonné (BAC_CHART_CAP) comme sur la
-  // prévision. Computed before the scrubber, which closes over minT/maxT.
+  // height, a very high one fits entirely (no plateau). Computed before the
+  // scrubber, which closes over minT/maxT.
   const {
     minT,
     maxT,
     maxB
-  } = bacChartRange(safePoints, {
-    capRunaway: true
-  });
+  } = bacChartRange(safePoints);
 
   // The scrubber is a hook (uses useState internally), so it must be
   // called every render — even when `safePoints` is null. We close over
@@ -1234,8 +1251,7 @@ function SvgBACProjection({
   const h = height - pad.t - pad.b;
   const xs = t => pad.l + (t - minT) / Math.max(0.001, maxT - minT) * w;
   const ys = b => pad.t + h * (1 - b / maxB);
-  // Clamp rendu : un pic au-delà du cadre (capRunaway) longe le bord haut
-  // au lieu de sortir du viewBox (la tooltip garde la vraie valeur).
+  // Garde-fou rendu (le cadre contient déjà le pic) : jamais hors viewBox.
   const yc = b => ys(Math.min(b, maxB));
   const baseY = pad.t + h;
 
@@ -1444,7 +1460,18 @@ function SvgBACProjection({
     strokeDasharray: CHART.dash.future,
     strokeLinejoin: "round",
     strokeLinecap: "round"
-  }), showNow && 0 >= minT && 0 <= maxT && /*#__PURE__*/React.createElement("line", {
+  }), peakT != null && peakT >= minT && peakT <= maxT && (() => {
+    const pb = interpAt(peakT).bac;
+    return /*#__PURE__*/React.createElement("circle", {
+      cx: xs(peakT),
+      cy: yc(pb),
+      r: CHART.focus.ring,
+      fill: "none",
+      stroke: bacZoneColor(pb),
+      strokeWidth: CHART.stroke.reference,
+      strokeDasharray: CHART.dash.marker
+    });
+  })(), showNow && 0 >= minT && 0 <= maxT && /*#__PURE__*/React.createElement("line", {
     x1: xs(0),
     x2: xs(0),
     y1: pad.t,
@@ -1552,17 +1579,16 @@ function SvgBACForecast({
   const w = width - pad.l - pad.r;
   // Adaptive framing — show the WHOLE curve down to its return to 0 (no
   // keepRiseFocus trim: the projected tail must fit, not end mid-air at the
-  // right edge), keep the mean-peak line on-screen, and clamp a runaway
-  // projected peak on Y. Computed before the scrubber, which closes over
+  // right edge), keep the mean-peak line on-screen, and fit the projected
+  // peak on Y (no plateau). Computed before the scrubber, which closes over
   // minT/maxT. `computeBacForecast` already bounds the curve length (and
-  // sets `truncated` when its safety horizon clipped the tail).
+  // sets `truncated` when its safety horizon clipped the tail) and the pace.
   const {
     minT,
     maxT,
     maxB
   } = bacChartRange(merged, {
-    extras: [meanPeakBac],
-    capRunaway: true
+    extras: [meanPeakBac]
   });
   const scr = useChartScrubber(svgRef, null, p => {
     if (!p) {
@@ -2084,48 +2110,49 @@ function heatmapBand(grams, scaleMax) {
 const HEATMAP_BAND_ALPHA = CHART.heatmap.bandAlpha;
 
 // ── Calendrier (heatmap des grammes d'alcool) ────────────────────
-// Rend un modèle `buildCalendarModel` (stats.jsx) EN PLEINE LARGEUR :
-//  - 'month' / 'week' : 7 colonnes (lun→dim) qui remplissent la card, n° du
-//    jour dans chaque case, hauteur plafonnée (CHART.heatmap.cellMaxH) ;
-//  - 'year'  : 12 lignes (mois) × 31 colonnes (jour du mois) ;
-//  - 'years' : une ligne par année × 12 mois.
+// Rend un modèle `buildCalendarModel` (stats.jsx) EN PLEINE LARGEUR, avec
+// des cases toujours assez grandes pour le doigt :
+//  - 'month' / 'week' : 7 colonnes (lun→dim), n° du jour dans chaque case ;
+//  - 'months' : 12 mois en 4 × 3 (nom + nombre de boissons dans la case) ;
+//  - 'years'  : par année, deux lignes de 6 mois (nom du mois dans la case).
 // Intensité = bande de `withAlpha(T.accent, …)`, case vide en T.surface3,
-// jours futurs en contour estompé, `blank` non rendus. Libellés de colonnes
-// via thinnedAxisLabels, libellés de lignes via resolveLaneLabels.
+// futurs en contour estompé, `blank` non rendus. Libellés de colonnes via
+// thinnedAxisLabels, libellés de lignes via resolveLaneLabels.
 // Interaction : le scrub (useChartScrubber) suit le doigt ; au relâchement
 // la case reste ACTIVE (infobulle collante, `onActiveChange`) ; un second
 // tap sur la case active appelle `onPick(cell)` (ouvrir ce jour / ce mois).
 // Un geste annulé (le navigateur a pris la main pour défiler) ne choisit rien.
+// Géométrie pure (testée) : la dernière colonne touche le bord droit ; `rowY`
+// place chaque ligne (écart `groupGap` entre deux groupes de `groupSize`
+// lignes) ; `rowAt` est son inverse (tap → ligne).
 function calendarGeometry(model, width) {
   const H = CHART.heatmap;
   const {
     layout,
     rows,
-    cols,
-    rowLabels
+    cols
   } = model;
-  const dense = layout === 'year' || layout === 'years';
-  const labelW = dense ? Math.max(0, ...rowLabels.map(l => String(l).length)) * CHART.font.charW + H.rowLabelGap : 0;
+  const rowLabels = model.rowLabels || [];
+  const colLabels = model.colLabels || [];
+  const groupSize = model.groupSize || 0;
+  const labelW = rowLabels.some(Boolean) ? Math.max(0, ...rowLabels.map(l => String(l).length)) * CHART.font.charW + H.rowLabelGap : 0;
   const padL = labelW;
   const avail = Math.max(1, width - padL);
-  let stepX, cellW;
-  if (dense) {
-    stepX = avail / (cols - H.gapRatio);
-    cellW = stepX * (1 - H.gapRatio);
-  } else {
-    cellW = (avail - (cols - 1) * H.gap) / cols;
-    stepX = cellW + H.gap;
-  }
-  let cellH, stepY;
-  if (layout === 'year') {
-    stepY = Math.max(stepX, H.minRowStep);
-    cellH = stepY - stepX * H.gapRatio;
-  } else {
-    cellH = Math.min(cellW, H.cellMaxH[layout] || cellW);
-    stepY = cellH + (dense ? stepX * H.gapRatio : H.gap);
-  }
-  const padT = H.headH;
-  const height = padT + rows * stepY - (stepY - cellH) + H.padB;
+  const cellW = (avail - (cols - 1) * H.gap) / cols;
+  const stepX = cellW + H.gap;
+  const cellH = Math.min(cellW, H.cellMaxH[layout] || cellW);
+  const stepY = cellH + H.gap;
+  const padT = colLabels.some(Boolean) ? H.headH : H.padT;
+  const groupOf = r => groupSize ? Math.floor(r / groupSize) : 0;
+  const rowY = r => padT + r * stepY + groupOf(r) * H.groupGap;
+  const rowAt = y => {
+    for (let r = 0; r < rows; r++) {
+      const top = rowY(r);
+      if (y >= top && y < top + stepY) return r;
+    }
+    return -1;
+  };
+  const height = rowY(Math.max(0, rows - 1)) + cellH + H.padB;
   return {
     padL,
     padT,
@@ -2134,7 +2161,8 @@ function calendarGeometry(model, width) {
     stepX,
     stepY,
     height,
-    dense
+    rowY,
+    rowAt
   };
 }
 function SvgCalendarHeatmap({
@@ -2155,8 +2183,9 @@ function SvgCalendarHeatmap({
     cellW,
     cellH,
     stepX,
-    stepY,
-    height
+    height,
+    rowY,
+    rowAt
   } = g;
   const byPos = React.useMemo(() => {
     const m = new Map();
@@ -2170,7 +2199,7 @@ function SvgCalendarHeatmap({
   }, [model]);
   const cellAt = p => {
     const col = Math.floor((p.x - padL) / stepX);
-    const row = Math.floor((p.y - padT) / stepY);
+    const row = rowAt(p.y);
     const c = byPos.get(`${row},${col}`);
     return c && !c.blank && !c.future ? c : null;
   };
@@ -2228,25 +2257,26 @@ function SvgCalendarHeatmap({
     }
   };
   if (!model.cells.length) return null;
-  const colCenters = model.colLabels.map((_, i) => padL + i * stepX + cellW / 2);
-  const shownCols = thinnedAxisLabels(model.colLabels, colCenters, {
+  const colCenters = (model.colLabels || []).map((_, i) => padL + i * stepX + cellW / 2);
+  const shownCols = (model.colLabels || []).length ? thinnedAxisLabels(model.colLabels, colCenters, {
     lo: padL,
     hi: width
-  });
-  const rowItems = resolveLaneLabels(model.rowLabels.map((l, i) => ({
-    pos: padT + i * stepY + cellH / 2,
+  }) : [];
+  const rowItems = resolveLaneLabels((model.rowLabels || []).map((l, i) => ({
+    pos: rowY(i) + cellH / 2,
     size: CHART.font.ref,
     priority: -i,
     i,
     label: l
-  })), {
+  })).filter(it => it.label), {
     minGap: 1,
     lo: padT,
     hi: height
   });
   const shownKey = scrubKey || activeKey;
   const shown = shownKey ? byKey.get(shownKey) : null;
-  const withDay = model.layout === 'month' || model.layout === 'week';
+  // Nombre de boissons écrit dans la case (grandes cases « mois » seulement).
+  const withCount = model.layout === 'months';
   const fmtTipDate = iso => {
     const [y, m, d] = iso.split('-').map(Number);
     if (d == null) return `${FR_MONTHS_LONG[m - 1]} ${y}`;
@@ -2294,7 +2324,7 @@ function SvgCalendarHeatmap({
   }, it.label)), model.cells.map(c => {
     if (c.blank) return null;
     const x = padL + c.col * stepX,
-      y = padT + c.row * stepY;
+      y = rowY(c.row);
     const band = heatmapBand(c.grams, model.scaleMax);
     const isActive = shownKey === c.key;
     const r = Math.max(1.5, Math.min(cellW, cellH) * 0.18);
@@ -2311,7 +2341,7 @@ function SvgCalendarHeatmap({
         fill: "transparent",
         stroke: T.rule,
         strokeWidth: CHART.grid.width
-      }), withDay && /*#__PURE__*/React.createElement("text", {
+      }), c.label && /*#__PURE__*/React.createElement("text", {
         x: x + CHART.heatmap.dayInsetX,
         y: y + CHART.heatmap.dayInsetY + CHART.font.tick,
         fontSize: CHART.font.tick,
@@ -2331,17 +2361,24 @@ function SvgCalendarHeatmap({
       fill: fill,
       stroke: isActive ? T.accent : c.selected ? T.ink2 : T.rule,
       strokeWidth: isActive ? CHART.stroke.line : c.selected ? CHART.stroke.reference : CHART.grid.width
-    }), withDay && /*#__PURE__*/React.createElement("text", {
+    }), c.label && /*#__PURE__*/React.createElement("text", {
       x: x + CHART.heatmap.dayInsetX,
       y: y + CHART.heatmap.dayInsetY + CHART.font.tick,
       fontSize: CHART.font.tick,
       fontFamily: fontNum,
       fill: band >= 3 ? T.accentInk : c.selected ? T.ink : T.ink2,
       fontWeight: c.selected ? 600 : 400
-    }, c.label));
+    }, c.label), withCount && c.count > 0 && /*#__PURE__*/React.createElement("text", {
+      x: x + cellW - CHART.heatmap.dayInsetX,
+      y: y + cellH - CHART.heatmap.dayInsetY - 2,
+      fontSize: CHART.font.ref,
+      fontFamily: fontNum,
+      textAnchor: "end",
+      fill: band >= 3 ? T.accentInk : T.ink2
+    }, c.count));
   }), shown && !shown.blank && (() => {
     const tx = padL + shown.col * stepX + cellW / 2;
-    const ty = padT + shown.row * stepY;
+    const ty = rowY(shown.row);
     return /*#__PURE__*/React.createElement(ChartTooltip, {
       x: tx,
       y: ty,
@@ -2409,6 +2446,7 @@ Object.assign(window, {
   bacChartRange,
   CHART,
   BAC_CHART_CAP,
+  bacNiceMax,
   BAC_ZONE_LIGHT,
   BAC_ZONE_LEGAL,
   bacZoneColor,

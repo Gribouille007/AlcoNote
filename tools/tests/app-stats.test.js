@@ -212,7 +212,8 @@ test('calendrier : premier tap sélectionne un jour, second tap ouvre la périod
   const [, , vbW, vbH] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
   // jsdom ne mesure rien : on aligne la boîte rendue sur le viewBox.
   svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: vbW, height: vbH, right: vbW, bottom: vbH });
-  const g = ctx.window.calendarGeometry({ layout: 'week', rows: 1, cols: 7, rowLabels: [] }, vbW);
+  const g = ctx.window.calendarGeometry({ layout: 'week', rows: 1, cols: 7, rowLabels: [],
+    colLabels: ['L', 'M', 'M', 'J', 'V', 'S', 'D'] }, vbW);
   const col = (new Date().getDay() + 6) % 7; // aujourd'hui (lundi = 0)
   const x = g.padL + col * g.stepX + g.cellW / 2;
   const y = g.padT + g.cellH / 2;
@@ -234,5 +235,73 @@ test('calendrier : premier tap sélectionne un jour, second tap ouvre la périod
   assert.equal(jour.getAttribute('aria-selected'), 'true', 'période « Jour » ouverte');
   const days = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
   assert.ok(ctx.text().includes(`${days[d.getDay()]} ${d.getDate()}`), 'libellé de période = le jour tapé');
+  await ctx.clickText(/^Semaine$/, 350);
+});
+
+// ── Calendrier « Année » : 12 grandes cases mois, 2e tap = ouvrir le mois ──
+test('calendrier Année : cases mois tapables (≥ 40 px), 2e tap ouvre le mois', async () => {
+  await ctx.clickText(/^Année$/, 350);
+  const svg = await ctx.waitFor(() => ctx.q('svg[aria-label="Calendrier de consommation"]'), { label: 'calendrier année' });
+  const [, , vbW, vbH] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: vbW, height: vbH, right: vbW, bottom: vbH });
+  const model = { layout: 'months', rows: 3, cols: 4, rowLabels: [], colLabels: [] };
+  const g = ctx.window.calendarGeometry(model, vbW);
+  assert.ok(g.cellW >= 40, `case mois de ${g.cellW.toFixed(1)} px`);
+  const m = new Date().getMonth();
+  const x = g.padL + (m % 4) * g.stepX + g.cellW / 2;
+  const y = g.rowY(Math.floor(m / 4)) + g.cellH / 2;
+  const tap = async () => ctx.act(async () => {
+    svg.dispatchEvent(new ctx.window.MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }));
+    svg.dispatchEvent(new ctx.window.MouseEvent('pointerup', { bubbles: true, clientX: x, clientY: y }));
+    await ctx.sleep(120);
+  });
+  await tap();
+  const months = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+  const title = `${months[m]} ${new Date().getFullYear()}`;
+  assert.ok(ctx.text().includes(`Voir ${title}`), `lien « Voir ${title} »`);
+  await tap();
+  const mois = ctx.qa('[role="tab"]').find((b) => b.textContent === 'Mois');
+  assert.equal(mois.getAttribute('aria-selected'), 'true', 'période « Mois » ouverte');
+  await ctx.clickText(/^Semaine$/, 350);
+});
+
+// ── Alcoolémie : pic de la session + records qui ouvrent leur session ──────
+test('projection : pic de la session affiché avec son heure', async () => {
+  const now = new Date();
+  await ctx.act(async () => {
+    await ctx.window.addDrink({
+      name: 'Pic test', category: 'Bière', quantity: 50, unit: 'cL', alcoholContent: 8,
+      date: ctx.window.localDate(now), time: ctx.window.localTime(now),
+    });
+    await ctx.sleep(400);
+  });
+  const sec = await ctx.waitFor(() => {
+    const el = ctx.q('[data-stats-section="bac"]');
+    return el && el.textContent.includes('Pic de la session') ? el : null;
+  }, { label: 'badge pic de session' });
+  const badge = [...sec.querySelectorAll('[role="group"]')]
+    .find((el) => /^Pic de la session : \d+ mg\/L, (prévu|atteint) à \d\d:\d\d$/.test(el.getAttribute('aria-label') || ''));
+  assert.ok(badge, 'valeur + heure du pic');
+  // Juste après un verre, le pic est encore À VENIR (absorption en cours).
+  assert.ok(badge.textContent.includes('prévu à'), 'pic prévu');
+});
+
+test('records de la période : un tap ouvre la session du record', async () => {
+  await ctx.clickText(/^Tout$/, 350);
+  const sec = await ctx.waitFor(() => {
+    const el = ctx.q('[data-stats-section="bac"]');
+    return el && /Records d'alcoolémie/.test(el.textContent) ? el : null;
+  }, { label: 'records' });
+  const rec = [...sec.querySelectorAll('button')]
+    .find((b) => /^Record \d+ mg\/L, .* — ouvrir la session$/.test(b.getAttribute('aria-label') || ''));
+  assert.ok(rec, 'record cliquable');
+  await ctx.act(async () => { ctx.click(rec); await ctx.sleep(400); });
+  const page = await ctx.waitFor(() => ctx.qa('[role="dialog"]')
+    .find((d) => /^Session /.test(d.getAttribute('aria-label') || '')), { label: 'page de la session du record' });
+  assert.ok(page.textContent.includes('Pic test'), 'la session du record (boisson du pic)');
+  await ctx.act(async () => {
+    ctx.click([...page.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Retour'));
+    await ctx.sleep(400);
+  });
   await ctx.clickText(/^Semaine$/, 350);
 });

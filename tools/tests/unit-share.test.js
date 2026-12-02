@@ -257,3 +257,21 @@ test('profileNeedsRepublish — détecte un profil serveur périmé (poids/sexe/
     { shareBac: false, displayName: 'Moi', bacWeight: 80, bacGender: 'male' }), false);
   assert.equal(profileNeedsRepublish(null, exp), false);
 });
+
+test('sharedFingerprint / sharedNeedsPublish — toute correction publiée change l’empreinte', () => {
+  const { sharedFingerprint, sharedNeedsPublish } = global;
+  const d = { date: '2026-06-01', time: '20:00', name: 'Pils', quantity: 20, unit: 'EcoCup',
+    quantityInCL: 500, alcoholContent: 5, category: 'Bière', location: { lat: 1, lng: 2 }, price: 3 };
+  const h = sharedFingerprint(d);
+  assert.equal(sharedFingerprint({ ...d }), h, 'déterministe');
+  for (const [k, v] of [['unit', 'cL'], ['quantity', 2], ['quantityInCL', 20], ['alcoholContent', 0],
+    ['date', '2026-06-02'], ['time', '21:00'], ['name', 'IPA'], ['category', 'Vin']]) {
+    assert.notEqual(sharedFingerprint({ ...d, [k]: v }), h, `${k} change l’empreinte`);
+  }
+  // Champs JAMAIS publiés : sans effet (pas de republication inutile).
+  assert.equal(sharedFingerprint({ ...d, location: null, price: 9 }), h);
+  assert.equal(sharedNeedsPublish(undefined, h, 0), true, 'jamais publiée');
+  assert.equal(sharedNeedsPublish({ u: 1, r: 0 }, h, 0), true, 'ancien format sans empreinte → republiée');
+  assert.equal(sharedNeedsPublish({ u: 1, h, r: 0 }, h, 0), false, 'à jour');
+  assert.equal(sharedNeedsPublish({ u: 1, h, r: 0 }, h, 4), true, 'note changée');
+});

@@ -115,18 +115,13 @@ test('bacChartRange — headroom 15 %, plancher 80, extras toujours visibles', (
   assert.ok(empty.maxB >= 80 && empty.maxT > empty.minT, 'cas vide sain');
 });
 
-test('bacChartRange — capRunaway plafonne un pic pathologique sans écraser les extras', () => {
-  const runaway = bacChartRange(
-    [{ t: 0, bac: 0 }, { t: 2, bac: 9000 }],
-    { capRunaway: true, extras: [300] }
-  );
-  // peak clampé à 1500 → ×1.15 → arrondi « nice » (2000), loin des 9000 bruts.
-  assert.ok(runaway.maxB <= 2000, 'pic projeté clampé (~1500 → nice 2000)');
-  const keepExtras = bacChartRange(
-    [{ t: 0, bac: 9000 }],
-    { capRunaway: true, extras: [2000] }
-  );
-  assert.ok(keepExtras.maxB >= 2000, 'le cap ne descend jamais sous un extra');
+test('bacChartRange — jamais de plateau : un pic énorme tient entier dans le cadre', () => {
+  // Bug : au-delà de 1500 mg/L la courbe était plafonnée (plateau plat).
+  const huge = bacChartRange([{ t: 0, bac: 0 }, { t: 2, bac: 9000 }], { extras: [300] });
+  assert.ok(huge.maxB >= 9000, `le pic 9000 tient dans le cadre (maxB ${huge.maxB})`);
+  assert.ok(huge.maxB <= 9000 * 1.5, 'sans marge démesurée');
+  const mid = bacChartRange([{ t: 0, bac: 2400 }]);
+  assert.ok(mid.maxB >= 2400 && mid.maxB < 4000);
 });
 
 // keepRiseFocus reste supporté (utilisé ailleurs), mais SvgBACForecast ne le
@@ -280,10 +275,10 @@ test('donutSegments — vide → total 0 (plus de faux « 1 »), plein → angle
 test('calendarGeometry — chaque disposition occupe TOUTE la largeur', () => {
   const { calendarGeometry } = global;
   const cases = [
-    { layout: 'month', rows: 5, cols: 7, rowLabels: [] },
-    { layout: 'week', rows: 1, cols: 7, rowLabels: [] },
-    { layout: 'year', rows: 12, cols: 31, rowLabels: ['jan', 'fév', 'mars', 'sep'] },
-    { layout: 'years', rows: 3, cols: 12, rowLabels: ['2024', '2025', '2026'] },
+    { layout: 'month', rows: 5, cols: 7, rowLabels: [], colLabels: ['L', 'M', 'M', 'J', 'V', 'S', 'D'] },
+    { layout: 'week', rows: 1, cols: 7, rowLabels: [], colLabels: ['L', 'M', 'M', 'J', 'V', 'S', 'D'] },
+    { layout: 'months', rows: 3, cols: 4, rowLabels: [], colLabels: [] },
+    { layout: 'years', rows: 6, cols: 6, groupSize: 2, rowLabels: ['2024', '', '2025', '', '2026', ''], colLabels: [] },
   ];
   for (const width of [280, 330, 420]) {
     for (const m of cases) {
@@ -293,12 +288,35 @@ test('calendarGeometry — chaque disposition occupe TOUTE la largeur', () => {
         `${m.layout} @${width} : dernière colonne au bord droit (obtenu ${right.toFixed(2)})`);
       assert.ok(g.cellW > 0 && g.cellH > 0 && g.height > 0, `${m.layout} : géométrie positive`);
       assert.ok(g.cellH <= g.stepY + 1e-9, `${m.layout} : les lignes ne se chevauchent pas`);
+      // rowAt est l'inverse de rowY (tap au centre d'une case → sa ligne).
+      for (let r = 0; r < m.rows; r++) assert.equal(g.rowAt(g.rowY(r) + g.cellH / 2), r);
+      assert.equal(g.rowAt(g.height + 50), -1, 'hors grille → aucune ligne');
     }
   }
-  // Année : pas vertical ≥ minRowStep → libellés de mois jamais collés.
-  const y = calendarGeometry(cases[2], 280);
-  assert.ok(y.stepY >= global.CHART.heatmap.minRowStep);
+  // Cibles tactiles : sur un téléphone (≈ 300 px utiles), les cases des
+  // vues Année et Tout font au moins ~44 px de large (avant : 9 px / 24 px).
+  for (const m of [cases[2], cases[3]]) {
+    const g = calendarGeometry(m, 300);
+    assert.ok(g.cellW >= 40, `${m.layout} : case de ${g.cellW.toFixed(1)} px ≥ 40`);
+    assert.ok(g.cellH >= 40, `${m.layout} : hauteur ${g.cellH.toFixed(1)} px ≥ 40`);
+  }
+  // « Tout » : un écart en plus entre deux années.
+  const yrs = calendarGeometry(cases[3], 330);
+  assert.ok(yrs.rowY(2) - yrs.rowY(1) > yrs.stepY, 'écart entre années');
+  assert.equal(yrs.rowY(1) - yrs.rowY(0), yrs.stepY, 'pas d’écart DANS une année');
   // Mois / semaine : hauteur de case plafonnée (pas de cases géantes).
   const mo = calendarGeometry(cases[0], 420);
   assert.ok(mo.cellH <= global.CHART.heatmap.cellMaxH.month);
+});
+
+test('bacNiceMax — maximum rond au plus près (≤ +25 %), moitié ronde', () => {
+  const { bacNiceMax } = global;
+  for (const v of [80, 95, 230, 805, 1150, 1501, 2760, 3001, 3450, 6001, 10350]) {
+    const m = bacNiceMax(v);
+    assert.ok(m >= v, `${v} → ${m} contient la valeur`);
+    assert.ok(m <= v * 1.25 + 1e-9, `${v} → ${m} sans marge démesurée`);
+  }
+  assert.equal(bacNiceMax(805), 1000);
+  assert.equal(bacNiceMax(1150), 1200);
+  assert.equal(bacNiceMax(0), 1);
 });

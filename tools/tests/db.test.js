@@ -103,6 +103,24 @@ test('updateDrink — recalcul quantityInCL et drinkCounts croisés', async () =
   await assert.rejects(() => dbManager.updateDrink(99999, { quantity: 1 }), /non trouvée/);
 });
 
+test('RÉGRESSION : toute modification avance updatedAt (boissons, catégories)', async () => {
+  // Le hook Dexie 'updating' ne posait JAMAIS updatedAt (mutation de
+  // l'argument ignorée par Dexie 3) : une correction de boisson n'était pas
+  // republiée au groupe — les amis gardaient l'ancien taux.
+  const wait = () => new Promise((r) => setTimeout(r, 5));
+  const d0 = (await dbManager.getAllDrinks())[0];
+  await wait();
+  await dbManager.updateDrink(d0.id, { unit: 'EcoCup' });
+  const d1 = await dbManager.getDrinkById(d0.id);
+  assert.ok(+new Date(d1.updatedAt) > +new Date(d0.updatedAt), 'drink.updatedAt avancé');
+  const c0 = await dbManager.getCategoryByName('Bière');
+  await wait();
+  await dbManager.db.categories.update(c0.id, { drinkCount: c0.drinkCount + 1 });
+  const c1 = await dbManager.getCategoryByName('Bière');
+  assert.ok(+new Date(c1.updatedAt) > +new Date(c0.updatedAt), 'category.updatedAt avancé');
+  await dbManager.updateCategoryDrinkCount('Bière');
+});
+
 test('setSetting(key, null) — SUPPRIME la clé (pas de null fantôme)', async () => {
   await dbManager.setSetting('share.favoriteId', 'user-1');
   assert.equal(await dbManager.getSetting('share.favoriteId'), 'user-1');
