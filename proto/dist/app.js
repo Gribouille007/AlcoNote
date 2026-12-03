@@ -481,7 +481,7 @@ function AppShell() {
     initialA: openCompare.a,
     initialB: openCompare.b,
     onClose: () => setOpenCompare(null)
-  }), /*#__PURE__*/React.createElement(ConfirmHost, null), toast && /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement(ConfirmHost, null), /*#__PURE__*/React.createElement(StatusBarEdge, null), toast && /*#__PURE__*/React.createElement("div", {
     style: {
       position: 'fixed',
       bottom: 'calc(96px + env(safe-area-inset-bottom))',

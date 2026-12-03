@@ -193,7 +193,13 @@ Android) quand on touche la zone concernée. Les tests automatisés
   immédiatement (le contenu arrive pendant l'animation), même avec l'onglet
   Stats déjà visité.
 - **iPhone (PWA ré-installée)** : plus aucun flou sur le titre, la pastille
-  BAC ni le bouton menu ; la barre d'état prend la couleur du thème.
+  BAC ni le bouton menu ; la barre d'état est OPAQUE, de la couleur du fond
+  de l'app (aucune coupure visible entre elle et l'en-tête), dans les deux
+  thèmes et après une bascule. Paramètres ouverts : la barre prend le fond
+  du tiroir (le tiroir monte jusqu'en haut). Feuille du bas (ajout, détail)
+  ou confirmation : la barre s'assombrit avec le voile, et redevient claire
+  à la fermeture. Scanner : barre noire. Pages Comparer / Classement / ami /
+  session : barre = fond de la page.
 - **Amis — retour** : la fiche ami pousse depuis la droite ; le geste
   retour système la referme (sortie vers la droite) ; un autre geste
   retour ramène à l'onglet Catégories ; répétable à volonté (jamais de

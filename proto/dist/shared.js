@@ -157,6 +157,87 @@ function syncThemeToDocument() {
     document.documentElement.style.setProperty('--alco-focus', T.accent);
   } catch (e) {}
 }
+
+// ── Barre d'état iOS (PWA installée, iOS 26+) ─────────────────────────
+// Même en status-bar-style `default`, iOS 26+ voile la barre d'état d'un
+// flou « Liquid Glass » (qui déborde sous elle) TANT QUE la page n'expose pas
+// un élément `position: fixed` pleine largeur, sous le point (centre, 4 px),
+// avec une couleur de fond : WebKit en lit alors le `background-color`
+// calculé et peint la barre d'état de cette couleur, opaque, sans flou.
+// `theme-color` n'y joue AUCUN rôle. L'en-tête de l'app étant dans le flux,
+// rien ne qualifiait : barre floutée, coupée de l'app, et un tiroir ou un
+// voile s'y arrêtait net.
+// `<StatusBarEdge/>` est cet élément : une bande fixe tout en haut, au-dessus
+// de toutes les couches, INVISIBLE (`background-clip: text` sans texte — la
+// couleur est déclarée, rien n'est peint) et transparente aux pointeurs. Sa
+// couleur suit une pile : le fond de l'app (`T.bg`) par défaut, et chaque
+// overlay monté pousse la teinte de ce qui couvre le haut de l'écran
+// (`scrimEdgeColor()` sous un voile, `T.bg` sous un tiroir…). Cf.
+// docs/plateforme.md § Barre d'état iOS.
+const STATUS_EDGE_HEIGHT = 11; // > 10 px : WebKit lit alors le fond calculé (chemin rapide)
+const _statusTints = []; // pile de { color }
+const _statusListeners = new Set();
+function statusTintColor() {
+  const top = _statusTints[_statusTints.length - 1];
+  return top ? top.color : T.bg;
+}
+function _notifyStatusTint() {
+  _statusListeners.forEach(f => f());
+}
+// Teinte opaque du haut de l'écran sous le voile `T.scrim` : composite du
+// voile (rgba) sur le fond de l'app. Opaque = la barre d'état prend
+// exactement la teinte du voile au lieu de rester claire au-dessus.
+function scrimEdgeColor() {
+  const m = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)/.exec(T.scrim || '');
+  if (!m) return T.bg;
+  const a = m[4] == null ? 1 : Math.max(0, Math.min(1, parseFloat(m[4])));
+  const pct = Math.round(a * 1000) / 10;
+  return `color-mix(in srgb, rgb(${m[1]} ${m[2]} ${m[3]}) ${pct}%, ${T.bg})`;
+}
+// Pousse `color` sur la pile tant que `active` (le dernier monté gagne).
+function useStatusBarTint(color, active = true) {
+  const useLayout = React.useLayoutEffect || React.useEffect;
+  useLayout(() => {
+    if (!active || !color) return undefined;
+    const entry = {
+      color
+    };
+    _statusTints.push(entry);
+    _notifyStatusTint();
+    return () => {
+      const i = _statusTints.lastIndexOf(entry);
+      if (i >= 0) _statusTints.splice(i, 1);
+      _notifyStatusTint();
+    };
+  }, [color, active]);
+}
+function StatusBarEdge() {
+  useTheme(); // `T.bg` (teinte par défaut) suit la bascule de thème
+  const [, force] = React.useReducer(x => x + 1, 0);
+  React.useEffect(() => {
+    _statusListeners.add(force);
+    return () => {
+      _statusListeners.delete(force);
+    };
+  }, []);
+  return /*#__PURE__*/React.createElement("div", {
+    "aria-hidden": "true",
+    "data-status-edge": "",
+    style: {
+      position: 'fixed',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: STATUS_EDGE_HEIGHT,
+      zIndex: 2147483647,
+      pointerEvents: 'none',
+      backgroundColor: statusTintColor(),
+      backgroundClip: 'text',
+      WebkitBackgroundClip: 'text',
+      color: 'transparent'
+    }
+  });
+}
 function applyTheme(name) {
   const run = () => {
     setTheme(name);
@@ -2448,6 +2529,10 @@ function SheetOverlay({
     onDismiss: onClose,
     disabled: closing || !!kb || side === 'top'
   });
+  // Barre d'état iOS : un tiroir latéral couvre le haut de l'écran de son
+  // fond (`T.bg`), une feuille / un dialogue y laisse le voile. Relâchée dès
+  // le début de la sortie, en même temps que le voile s'efface.
+  useStatusBarTint(side === 'left' || side === 'right' ? T.bg : scrimEdgeColor(), !closing);
   const isSide = side === 'left' || side === 'right';
   const isTop = side === 'top';
   const enter = side === 'left' ? 'sheetInLeft' : side === 'right' ? 'sheetInRight' : isTop ? 'scaleIn' : 'sheetInUp';
@@ -2629,6 +2714,8 @@ function ConfirmHost() {
     Confirm._bind(bind);
     return () => Confirm._bind(null);
   }, [bind]);
+  // Barre d'état iOS teintée du voile tant que le dialogue est affiché.
+  useStatusBarTint(scrimEdgeColor(), !!state);
   // All hooks must be called unconditionally on every render —
   // putting `useCallback`/`useEffect` after the `if (!state) return null`
   // early-return below changes the hook count when the dialog opens
@@ -3800,6 +3887,11 @@ Object.assign(window, {
   applyTheme,
   useTheme,
   syncThemeToDocument,
+  StatusBarEdge,
+  useStatusBarTint,
+  statusTintColor,
+  scrimEdgeColor,
+  STATUS_EDGE_HEIGHT,
   fontSans,
   fontSerif,
   fontNum,
