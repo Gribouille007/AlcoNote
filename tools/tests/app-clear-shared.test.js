@@ -65,6 +65,21 @@ test('serveur injoignable : seconde confirmation ; Annuler ne touche à rien', a
   assert.ok((await db().getOutbox()).length >= 1, 'publications en attente conservées');
 });
 
+test('snapshot impossible (quota) : rien effacé, raison affichée, boissons republiées chez les amis', async () => {
+  const realAdd = db().db.backups.add;
+  db().db.backups.add = () => Promise.reject(new Error('QuotaExceededError'));
+  try {
+    await ctx.clickText(/^Tout effacer$/, 300);
+    await ctx.waitFor(() => /Effacer toutes les données \?/.test(ctx.text()), { label: 'Confirm' });
+    const btn = ctx.qa('button').filter((b) => /^Tout effacer$/.test((b.textContent || '').trim())).pop();
+    await ctx.act(async () => { ctx.click(btn); await ctx.sleep(600); });
+    await ctx.waitFor(() => /Sauvegarde de sécurité impossible/.test(ctx.text()), { label: 'toast explicite' });
+  } finally { db().db.backups.add = realAdd; }
+  assert.equal((await db().getAllDrinks()).length, 3, 'rien effacé');
+  await ctx.waitFor(() => srv().mine.filter((r) => !r.deleted).length === 3,
+    { label: 'republiées après l’échec', timeout: 8000 });
+});
+
 test('Tout effacer : le dialogue prévient que mes boissons seront retirées du groupe', async () => {
   await ctx.clickText(/^Tout effacer$/, 300);
   await ctx.waitFor(() => /Effacer toutes les données \?/.test(ctx.text()), { label: 'Confirm' });

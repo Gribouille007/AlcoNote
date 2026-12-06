@@ -1553,7 +1553,7 @@ function SettingsDrawer({ open, onClose }) {
       // groupe) : le moteur la relit et retrouve groupe et rôle.
       if (window.shareEngine && shareEngine.reload) shareEngine.reload();
       Toast.show('Données importées');
-    } catch (e) { Toast.show('Erreur d\'import'); }
+    } catch (e) { Toast.show(/Sauvegarde de sécurité/.test(e && e.message) ? e.message : 'Erreur d\'import'); }
   };
 
   const onClear = async () => {
@@ -1585,7 +1585,13 @@ function SettingsDrawer({ open, onClose }) {
       Toast.show('Données effacées');
       close();
     } catch (e) {
-      Toast.show('Erreur lors de l\'effacement');
+      // Boissons déjà retirées chez les amis mais rien d'effacé ici : index
+      // de publication vidé ⇒ le prochain reconcile les republie.
+      if (inGroup) {
+        await window.dbManager.setSetting('share.pubindex', null);
+        window.dataBus && window.dataBus.bump('drinks');
+      }
+      Toast.show(/Sauvegarde de sécurité/.test(e && e.message) ? e.message : 'Erreur lors de l\'effacement');
     }
   };
 

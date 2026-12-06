@@ -885,10 +885,12 @@ class DatabaseManager {
         }
     }
 
-    // Snapshot des tables perso dans `backups`, best-effort. Appelé AVANT
-    // toute étape destructive (import qui écrase tout, « Tout effacer ») —
-    // règle d'or « zéro perte » : même une action volontaire reste
-    // récupérable au niveau DB. N'échoue jamais l'opération appelante.
+    // Snapshot des tables perso dans `backups`. Appelé AVANT toute étape
+    // destructive (import qui écrase tout, « Tout effacer ») — règle d'or
+    // « zéro perte » : même une action volontaire reste récupérable au niveau
+    // DB. Rend false si l'écriture a échoué (ex. quota) : l'appelant DOIT
+    // alors renoncer (revue 2026-12-06, I3 — l'erreur était avalée et
+    // l'effacement partait sans filet).
     async _snapshotPersonalTables(label) {
         try {
             const [categories, drinks, settings, drinkRatings] = await Promise.all([
@@ -897,7 +899,7 @@ class DatabaseManager {
                 this.db.settings.toArray(),
                 this.db.drinkRatings.toArray()
             ]);
-            if (categories.length === 0 && drinks.length === 0) return; // rien à protéger
+            if (categories.length === 0 && drinks.length === 0) return true; // rien à protéger
             await this.db.backups.add({
                 createdAt: new Date(),
                 label,
@@ -908,8 +910,16 @@ class DatabaseManager {
                     categories, drinks, settings, drinkRatings
                 })
             });
+            return true;
         } catch (error) {
             console.error('Error snapshotting before destructive step:', error);
+            return false;
+        }
+    }
+
+    async _snapshotOrRefuse(label) {
+        if (!(await this._snapshotPersonalTables(label))) {
+            throw new Error('Sauvegarde de sécurité impossible (stockage plein ?) — rien n\'a été modifié');
         }
     }
 
@@ -922,7 +932,7 @@ class DatabaseManager {
             }
 
             // Un import ÉCRASE tout : snapshot de l'état courant d'abord.
-            await this._snapshotPersonalTables('pre-import');
+            await this._snapshotOrRefuse('pre-import');
 
             // Backfill a stable uid on drinks coming from a pre-v5 export:
             // without one the sharing engine silently skips the row forever
@@ -958,7 +968,7 @@ class DatabaseManager {
         try {
             // Dernier filet avant l'effacement volontaire : un snapshot dans
             // `backups` (non wipé ici) rend même « Tout effacer » récupérable.
-            await this._snapshotPersonalTables('pre-clear');
+            await this._snapshotOrRefuse('pre-clear');
 
             // Include drinkRatings in the wipe — leaving them behind orphaned
             // every star rating in the DB after a "Tout effacer", which then

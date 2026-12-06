@@ -418,3 +418,22 @@ test('drinkCount / getDrinksByCategory — comptage canonique inchangé (lecture
   assert.deepEqual(list.map((d) => d.name), ['Cid1', 'Cid2'], 'ordre des id conservé');
   await assert.rejects(dbManager.deleteCategory(cat.id), /contient des boissons/);
 });
+
+// Constat I3 (revue 2026-12-06) : le snapshot pre-import / pre-clear avalait
+// son erreur (ex. QuotaExceededError) et l'étape destructive s'exécutait sans
+// filet. Il doit maintenant BLOQUER l'opération.
+test('snapshot impossible (quota) : import et « Tout effacer » refusés, données intactes', async () => {
+  await dbManager.addDrink({ name: 'Témoin', category: 'Bière', quantity: 25, unit: 'cL',
+    alcoholContent: 5, date: '2026-12-01', time: '20:00' });
+  const before = (await dbManager.getAllDrinks()).length;
+  const realAdd = dbManager.db.backups.add;
+  dbManager.db.backups.add = () => Promise.reject(Object.assign(new Error('quota'), { name: 'QuotaExceededError' }));
+  try {
+    const json = JSON.stringify({ version: '1.0', categories: [], drinks: [], settings: [], drinkRatings: [] });
+    await assert.rejects(() => dbManager.importData(json), /sauvegarde de sécurité/i);
+    await assert.rejects(() => dbManager.clearAllData(), /sauvegarde de sécurité/i);
+  } finally {
+    dbManager.db.backups.add = realAdd;
+  }
+  assert.equal((await dbManager.getAllDrinks()).length, before, 'rien effacé');
+});

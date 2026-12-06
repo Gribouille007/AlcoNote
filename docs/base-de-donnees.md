@@ -17,7 +17,9 @@ utilisateur.**
   (pas d'état à moitié migré). Reproduire ce schéma pour toute future
   migration qui touche des données. Même règle hors migration :
   `importData` (écrase tout) et `clearAllData` (« Tout effacer ») passent
-  par `_snapshotPersonalTables('pre-import' | 'pre-clear')` AVANT d'agir,
+  par `_snapshotOrRefuse('pre-import' | 'pre-clear')` AVANT d'agir — si
+  le snapshot ne peut pas s'écrire (quota), l'opération est REFUSÉE
+  (« Sauvegarde de sécurité impossible… », affiché tel quel par l'UI),
   et `normalizeCategoryData` snapshotte avant de fusionner des lignes.
 - **Stockage persistant.** `ensurePersistentStorage()` (appelé au boot
   par le constructeur de `DatabaseManager`) demande
