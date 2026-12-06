@@ -467,7 +467,7 @@ test('iOS : barre d’état teintée par <StatusBarEdge/> (sinon flou Liquid Gla
 test('docs : tout docs/*.md cité existe, et tout docs/*.md est indexé par CLAUDE.md', () => {
   const claude = read('CLAUDE.md');
   const sources = ['CLAUDE.md', 'DESIGN.md', 'README.md',
-    ...fs.readdirSync(path.join(ROOT, 'docs')).map((f) => `docs/${f}`),
+    ...fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`),
     ...jsxFiles.map((f) => `proto/${f}`),
     ...fs.readdirSync(path.join(ROOT, 'tools', 'tests')).filter((f) => f.endsWith('.js')).map((f) => `tools/tests/${f}`)];
   for (const src of sources) {
