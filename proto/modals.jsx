@@ -1526,8 +1526,24 @@ function SettingsDrawer({ open, onClose }) {
   const onFile = async (ev) => {
     const f = ev.target.files && ev.target.files[0];
     if (!f) return;
+    ev.target.value = '';
     try {
       const text = await f.text();
+      // L'import ÉCRASE tout : on annonce ce qui sera remplacé et on demande.
+      let incoming = null;
+      try { incoming = JSON.parse(text); } catch {}
+      if (!incoming || !Array.isArray(incoming.drinks)) { Toast.show('Fichier de sauvegarde invalide'); return; }
+      const current = (await window.dbManager.getAllDrinks()).length;
+      const n = incoming.drinks.length;
+      const when = incoming.exportDate && !isNaN(new Date(incoming.exportDate))
+        ? ` (sauvegarde du ${new Date(incoming.exportDate).toLocaleDateString('fr-FR')})` : '';
+      const ok = await Confirm.ask({
+        title: 'Remplacer toutes les données ?',
+        message: `Tes ${current} boisson${current > 1 ? 's' : ''} actuelle${current > 1 ? 's' : ''} ${current > 1 ? 'seront remplacées' : 'sera remplacée'} par ${n} boisson${n > 1 ? 's' : ''} du fichier${when}, ainsi que catégories, notes et paramètres.`,
+        confirmText: 'Remplacer',
+        danger: true,
+      });
+      if (!ok) return;
       await window.dbManager.importData(text);
       window.dataBus && window.dataBus.bump();
       // La sauvegarde contient l'identité de partage (clé de récupération,
@@ -1535,7 +1551,6 @@ function SettingsDrawer({ open, onClose }) {
       if (window.shareEngine && shareEngine.reload) shareEngine.reload();
       Toast.show('Données importées');
     } catch (e) { Toast.show('Erreur d\'import'); }
-    ev.target.value = '';
   };
 
   const onClear = async () => {
