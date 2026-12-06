@@ -253,6 +253,13 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
   sinon un ex-membre re-pointe ses lignes vers un groupe quitté (gelé par
   static-checks). Après une modification de `schema.sql`, ré-exécuter le
   script dans le SQL Editor (idempotent).
+- **SDK Supabase** : chargé à la demande par `ensureSupabaseSdk` depuis
+  jsdelivr en version EXACTE (`@2.120.0/dist/umd/supabase.js`, le fichier
+  publié — le `.min.js` n'existe plus et serait minifié à la volée) avec
+  `integrity` sha384 + `crossOrigin` (check statique). Monter de version :
+  `npm pack @supabase/supabase-js@x.y.z`, hash
+  `openssl dgst -sha384 -binary package/dist/umd/supabase.js | openssl base64 -A`,
+  mettre à jour URL + hash, bump SW.
 - **Pastille favori** : un seul ami (qui partage son BAC) peut être mis
   en « favori » (étoile dans la liste / la fiche). Stocké en setting
   `share.favoriteId` ; `shareEngine.toggleFavorite(userId)` est une

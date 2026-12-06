@@ -217,6 +217,21 @@ test('build : chaque proto/X.jsx a son proto/dist/X.js', () => {
 
 const schemaSql = read('supabase/schema.sql');
 
+test('CDN : toute dépendance chargée porte une version EXACTE ; le SDK Supabase a son SRI', () => {
+  // Revue 2026-12-06, I5 : le SDK Supabase était chargé en `@2` (flottant) —
+  // chaque appareil exécutait la 2.x du jour de son premier téléchargement,
+  // avec accès à toutes les données locales.
+  const srcs = ['index.html', ...jsxFiles.map((f) => `proto/${f}`), 'js/scanner/camera-scanner.js'];
+  for (const src of srcs) {
+    for (const [url, , ver] of read(src).matchAll(/https:\/\/(?:unpkg\.com|cdn\.jsdelivr\.net\/npm)\/(@?[^@\s'"`]+)@([^/\s'"`]+)/g)) {
+      assert.match(ver, /^\d+\.\d+\.\d+$/, `${src} : ${url} — version non épinglée`);
+    }
+  }
+  const share = read('proto/share.jsx');
+  assert.match(share, /s\.integrity = 'sha384-[A-Za-z0-9+/=]{64}'/, 'SDK Supabase : integrity sha384');
+  assert.match(share, /s\.crossOrigin = 'anonymous'/, 'SDK Supabase : crossOrigin (requis par SRI)');
+});
+
 test('partage : toute écriture dans un groupe exige d’en être membre (RLS)', () => {
   // Revue 2026-12-06, I4 : les policies UPDATE ne testaient que l'auteur —
   // un ex-membre pouvait re-pointer ses lignes vers un groupe quitté (PATCH

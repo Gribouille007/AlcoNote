@@ -607,7 +607,13 @@ function ensureSupabaseSdk() {
   if (_sdkPromise) return _sdkPromise;
   _sdkPromise = new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
+    // Version EXACTE + SRI : ce script voit toutes les données locales. Fichier
+    // publié tel quel dans le paquet npm (le `.min.js` n'existe plus : jsdelivr
+    // le minifiait à la volée, octets non garantis). Monter de version = mettre
+    // à jour l'URL ET le hash (sha384 du fichier du tarball npm).
+    s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
+    s.integrity = 'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV';
+    s.crossOrigin = 'anonymous';
     s.async = true;
     s.onload = () => resolve();
     s.onerror = () => {
