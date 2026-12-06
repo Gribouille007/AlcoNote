@@ -1571,6 +1571,35 @@ const shareEngine = {
     _emit();
   },
 
+  // « Tout effacer » (choix produit, revue 2026-12-06 I1) : retire MES
+  // boissons chez les amis (tombes) SANS quitter le groupe côté serveur —
+  // adhésion et rôle de créateur restent, et restaurer une sauvegarde (qui
+  // contient groupe et clé) y ramène. Lève si le serveur est injoignable.
+  async retractAll() {
+    if (!shareState.enabled || !shareState.groupId) return;
+    const db = await waitForDb();
+    if (!db) return;
+    // Plus de rejeu programmé : un upsert en attente rejoué APRÈS les tombes
+    // ferait réapparaître la boisson chez les amis.
+    clearTimeout(_flushTimer);
+    const uids = new Set(Object.keys(await _loadPubIndex()));
+    for (const d of await db.getAllDrinks()) if (d.uid) uids.add(d.uid);
+    const list = [...uids];
+    // Par lots : `in.(…)` de PostgREST passe dans l'URL.
+    for (let i = 0; i < list.length; i += 200) await getTransport().pushTombstones(list.slice(i, i + 200));
+    // Seulement une fois les tombes parties : sur échec (l'utilisateur peut
+    // renoncer à effacer), la file garde les publications en attente.
+    const pending = await db.getOutbox();
+    if (pending.length) await db.clearOutbox(pending.map(it => it.id));
+  },
+
+  // Après « Tout effacer » (settings vidés) : pool des amis, file et état en
+  // mémoire remis à zéro, puis relecture — le partage est coupé.
+  async resetAfterClear() {
+    await _resetGroupLocal();
+    await initShare();
+  },
+
   // Ma clé de récupération (générée si besoin). Pas d'appel réseau.
   async getRecoveryKey() { return _ensureRecoveryKey(); },
 

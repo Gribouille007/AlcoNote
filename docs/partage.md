@@ -148,7 +148,8 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
   - **automatique** dans `ensureIdentityNow` quand `share.recoveryKeyUid`
     (uid pour lequel la clé a été présentée) ≠ identité courante — c'est le
     cas après import d'une sauvegarde (`shareEngine.reload()` est appelé
-    après `importData`). Un appareil dont l'identité n'a pas changé ne
+    après `importData`, qui supprime aussi `share.pubindex` : l'index importé
+    ne reflète pas l'état du serveur, tout est republié). Un appareil dont l'identité n'a pas changé ne
     re-présente JAMAIS sa clé : deux téléphones porteurs de la même clé ne
     se volent pas l'identité en boucle ;
   - **manuelle** : `shareEngine.restoreWithKey(key)` (`register: false` —
@@ -262,3 +263,16 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
   effacer le choix ; seul `leaveGroup` purge `favoriteId`. Réutiliser
   `BacPill` (props `tone`/`compact`) pour toute nouvelle pastille —
   jamais de couleur en dur.
+
+## « Tout effacer » en étant membre d'un groupe
+
+Choix produit (revue 2026-12-06, I1) : `shareEngine.retractAll()` publie une
+tombe pour chacune de MES boissons (index de publication ∪ boissons locales,
+par lots de 200), PUIS l'effacement local, puis `resetAfterClear()` (pool,
+file, état en mémoire) : le partage est coupé sur l'appareil. On ne quitte
+PAS le groupe côté serveur (`leave_group` transférerait le rôle de créateur) :
+adhésion, profil et rôle restent, et restaurer une sauvegarde (qui contient
+groupe et clé de récupération) ramène dans le groupe avec le rôle, boissons
+republiées. Serveur injoignable ⇒ seconde confirmation « Effacer quand
+même ? » ; la file d'envoi n'est vidée qu'après le succès des tombes.
+

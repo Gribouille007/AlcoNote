@@ -1545,6 +1545,9 @@ function SettingsDrawer({ open, onClose }) {
       });
       if (!ok) return;
       await window.dbManager.importData(text);
+      // L'index de publication importé ne dit rien de l'état du serveur (ex.
+      // boissons retirées par « Tout effacer ») : on republie tout.
+      await window.dbManager.setSetting('share.pubindex', null);
       window.dataBus && window.dataBus.bump();
       // La sauvegarde contient l'identité de partage (clé de récupération,
       // groupe) : le moteur la relit et retrouve groupe et rôle.
@@ -1554,15 +1557,31 @@ function SettingsDrawer({ open, onClose }) {
   };
 
   const onClear = async () => {
+    const st = window.shareEngine && shareEngine.state;
+    const inGroup = !!(st && st.enabled && st.groupId);
     const ok = await Confirm.ask({
       title: 'Effacer toutes les données ?',
-      message: 'Boissons, catégories, paramètres et records seront définitivement supprimés. Cette action est irréversible.',
+      message: 'Boissons, catégories, paramètres et records seront définitivement supprimés. Cette action est irréversible.'
+        + (inGroup ? ' Tes boissons seront aussi retirées chez tes amis et le partage coupé ; restaurer une sauvegarde te remettra dans le groupe.' : ''),
       confirmText: 'Tout effacer',
       danger: true,
     });
     if (!ok) return;
+    if (inGroup) {
+      try { await shareEngine.retractAll(); }
+      catch (e) {
+        const force = await Confirm.ask({
+          title: 'Groupe injoignable',
+          message: 'Tes boissons n\'ont pas pu être retirées chez tes amis (pas de connexion ?). Effacer quand même ? Elles y resteront visibles.',
+          confirmText: 'Effacer quand même',
+          danger: true,
+        });
+        if (!force) return;
+      }
+    }
     try {
       await clearAllData();
+      if (window.shareEngine && shareEngine.resetAfterClear) await shareEngine.resetAfterClear();
       Toast.show('Données effacées');
       close();
     } catch (e) {
