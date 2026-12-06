@@ -437,3 +437,29 @@ test('snapshot impossible (quota) : import et « Tout effacer » refusés, donn�
   }
   assert.equal((await dbManager.getAllDrinks()).length, before, 'rien effacé');
 });
+
+// Constat I7 (revue 2026-12-06) : les hooks Dexie `creating` écrasaient
+// createdAt/updatedAt pendant le bulkAdd de l'import — l'aller-retour
+// export → import n'était pas fidèle (départage des notes par updatedAt).
+test('export → import : createdAt / updatedAt conservés (boissons, notes)', async () => {
+  const d = await dbManager.addDrink({ name: 'Horodatée', category: 'Bière', quantity: 25, unit: 'cL',
+    alcoholContent: 5, date: '2026-01-01', time: '20:00' });
+  const old = new Date('2024-05-06T07:08:09.000Z');
+  await dbManager.db.drinks.where(':id').equals(d.id).modify((x) => { x.createdAt = old; });
+  await dbManager.setRating('Horodatée', 4);
+  const json = JSON.parse(await dbManager.exportData());
+  json.drinkRatings.find((r) => r.drinkName === 'Horodatée').updatedAt = old.toISOString();
+  const expUpd = json.drinks.find((x) => x.uid === d.uid).updatedAt;
+  await sleep(15);
+  await dbManager.importData(JSON.stringify(json));
+  const back = await dbManager.getDrinkByUid(d.uid);
+  assert.equal(+back.createdAt, +old, 'createdAt conservé');
+  assert.equal(+back.updatedAt, +new Date(expUpd), 'updatedAt conservé');
+  assert.ok(back.createdAt instanceof Date, 'redevenu une Date');
+  const r = (await dbManager.getAllRatings()).find((x) => x.drinkName === 'Horodatée');
+  assert.equal(+r.updatedAt, +old, 'updatedAt de la note conservé');
+  // Une création ordinaire reste horodatée maintenant.
+  const fresh = await dbManager.addDrink({ name: 'Neuve', category: 'Bière', quantity: 25, unit: 'cL',
+    alcoholContent: 5, date: '2026-01-02', time: '20:00' });
+  assert.ok(Date.now() - fresh.createdAt < 5000);
+});

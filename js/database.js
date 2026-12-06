@@ -54,6 +54,13 @@ function sortDrinksByDateDesc(drinks) {
         });
 }
 
+// Horodatage existant (Date, ou chaîne ISO venue d'un export JSON) ranimé en
+// Date ; absent ou invalide → maintenant.
+function keepDate(v) {
+    const d = v instanceof Date ? v : (v != null ? new Date(v) : null);
+    return d && Number.isFinite(d.getTime()) ? d : new Date();
+}
+
 // Quantité → cL. DOIT rester identique à `toCl` (shared.jsx) : EcoCup ×25,
 // L ×100, mL ÷10, sinon déjà en cL ; unité insensible à la casse.
 function quantityToCl(quantity, unit) {
@@ -155,9 +162,12 @@ class AlcoNoteDB extends Dexie {
         // boisson modifiée gardait son updatedAt de création → le partage
         // (delta sur updatedAt) ne republiait JAMAIS une correction (« 20
         // EcoCup » corrigé en « 20 cL » : les amis gardaient le taux énorme).
+        // Hooks 'creating' : un horodatage DÉJÀ présent (ligne importée d'une
+        // sauvegarde, date ISO après JSON) est conservé et ranimé en Date —
+        // l'aller-retour export → import reste fidèle (revue 2026-12-06, I7).
         this.categories.hook('creating', function (primKey, obj, trans) {
-            obj.createdAt = new Date();
-            obj.updatedAt = new Date();
+            obj.createdAt = keepDate(obj.createdAt);
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.categories.hook('updating', function (modifications, primKey, obj, trans) {
@@ -165,8 +175,8 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.drinks.hook('creating', function (primKey, obj, trans) {
-            obj.createdAt = new Date();
-            obj.updatedAt = new Date();
+            obj.createdAt = keepDate(obj.createdAt);
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.drinks.hook('updating', function (modifications, primKey, obj, trans) {
@@ -174,7 +184,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.settings.hook('creating', function (primKey, obj, trans) {
-            obj.updatedAt = new Date();
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.settings.hook('updating', function (modifications, primKey, obj, trans) {
@@ -182,7 +192,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.drinkRatings.hook('creating', function (primKey, obj, trans) {
-            obj.updatedAt = new Date();
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.drinkRatings.hook('updating', function (modifications, primKey, obj, trans) {

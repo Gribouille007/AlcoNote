@@ -51,6 +51,10 @@ utilisateur.**
   (`return { updatedAt: new Date() }`) — Dexie 3 IGNORE toute mutation de
   l'argument `modifications` (bug historique : `updatedAt` jamais avancé →
   corrections jamais republiées au groupe). Testé dans `db.test.js`.
+- **Hooks Dexie `creating`** : posent `createdAt`/`updatedAt` SEULEMENT
+  s'ils manquent (`keepDate`) — une ligne importée garde les siens (ISO du
+  JSON ranimé en `Date`). Pour forcer un horodatage neuf, ne pas passer le
+  champ (cf. l'annulation de suppression, qui le retire).
 - **`uid` stable par boisson** (`genUid`, rétro-rempli en v5) : identité
   globale pour le partage, indépendante de l'`++id` local.
 - **`setSetting(key, null)` SUPPRIME la clé** (pas de valeur `null`
