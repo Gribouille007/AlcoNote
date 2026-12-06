@@ -40,6 +40,11 @@ utilisateur.**
   date valide exclues — testé dans `db.test.js`) ; comptages/filtres de
   catégorie via `_drinksInCanonicalCategory`. Ces lectures tournent au boot
   et après CHAQUE écriture.
+- **`getAllDrinks` rend `[]` sur erreur** (l'UI affiche une liste vide
+  plutôt que de planter). Ne JAMAIS en déduire des suppressions : un code
+  qui compare à un état antérieur (ex. `reconcile` du partage, qui émet des
+  tombes) lit `sortDrinksByDateDesc(await db.db.drinks.toArray())`, qui
+  propage l'erreur (revue 2026-12-06, I2).
 - **Hooks Dexie `updating`** : RENVOYER les modifications additionnelles
   (`return { updatedAt: new Date() }`) — Dexie 3 IGNORE toute mutation de
   l'argument `modifications` (bug historique : `updatedAt` jamais avancé →

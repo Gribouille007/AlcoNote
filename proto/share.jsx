@@ -832,7 +832,10 @@ async function reconcile() {
   try {
     const db = await waitForDb();
     if (!db) return;
-    const drinks = await db.getAllDrinks();
+    // Lecture SANS repli silencieux : getAllDrinks rend [] sur erreur, ce que
+    // la détection de suppressions prendrait pour « tout supprimé » (tombes
+    // pour tout le catalogue). Une erreur ici fait sortir par le catch.
+    const drinks = sortDrinksByDateDesc(await db.db.drinks.toArray());
     const ratings = await _ratingsMap(db);
     const idx = await _loadPubIndex();
     const upserts = [];
