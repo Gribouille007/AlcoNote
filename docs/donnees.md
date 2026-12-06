@@ -5,7 +5,10 @@ Complète `CLAUDE.md` § « Données » (hooks, mutations, contexts).
 ## Familles : déplacer, prix
 
 - **Déplacer une famille** : `updateFamily(family, { category })` réassigne
-  toutes ses entrées. Exposé via l'action « Déplacer vers… » de
+  toutes ses entrées, en UNE transaction via `db.updateDrinks(ids, updates)`
+  (comme la réassignation de `deleteCategory`) : tout ou rien, compteurs
+  recalculés une fois par catégorie touchée — jamais une boucle
+  `updateDrink` (2 relectures de la table par boisson). Exposé via l'action « Déplacer vers… » de
   `DrinkDetailSheet` et via le sélecteur de catégorie d'`EditFamilySheet`.
 - **Prix** : le prix d'UNE entrée vit sur le drink (`drink.price`,
   `priceIsCustom`) ; le prix de **référence** d'une famille vit en setting

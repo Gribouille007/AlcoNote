@@ -54,6 +54,16 @@ function sortDrinksByDateDesc(drinks) {
         });
 }
 
+// Quantité → cL. DOIT rester identique à `toCl` (shared.jsx) : EcoCup ×25,
+// L ×100, mL ÷10, sinon déjà en cL ; unité insensible à la casse.
+function quantityToCl(quantity, unit) {
+    const u = String(unit || '').toLowerCase();
+    if (u === 'ecocup') return quantity * 25;
+    if (u === 'l') return quantity * 100;
+    if (u === 'ml') return quantity / 10;
+    return quantity;
+}
+
 class AlcoNoteDB extends Dexie {
     constructor() {
         super('AlcoNoteDB');
@@ -503,15 +513,7 @@ class DatabaseManager {
             // insensible à la casse comme `toCl` (les stats recalculent via
             // `toCl`, mais ce champ stocké est exporté/partagé : il doit dire
             // la même chose).
-            const unitLc = String(drinkData.unit || '').toLowerCase();
-            let quantityInCL = drinkData.quantity;
-            if (unitLc === 'ecocup') {
-                quantityInCL = drinkData.quantity * 25; // EcoCup = 25cL each
-            } else if (unitLc === 'l') {
-                quantityInCL = drinkData.quantity * 100; // Convert L to cL
-            } else if (unitLc === 'ml') {
-                quantityInCL = drinkData.quantity / 10; // Convert mL to cL
-            }
+            const quantityInCL = quantityToCl(drinkData.quantity, drinkData.unit);
 
             const drinkToAdd = {
                 uid: drinkData.uid || genUid(),
@@ -558,17 +560,7 @@ class DatabaseManager {
                 const quantity = updates.quantity !== undefined ? updates.quantity : oldDrink.quantity;
                 const unit = updates.unit !== undefined ? updates.unit : oldDrink.unit;
 
-                // Même conversion que addDrink / `toCl` (shared.jsx).
-                const unitLc = String(unit || '').toLowerCase();
-                let quantityInCL = quantity;
-                if (unitLc === 'ecocup') {
-                    quantityInCL = quantity * 25;
-                } else if (unitLc === 'l') {
-                    quantityInCL = quantity * 100;
-                } else if (unitLc === 'ml') {
-                    quantityInCL = quantity / 10;
-                }
-                updates.quantityInCL = quantityInCL;
+                updates.quantityInCL = quantityToCl(quantity, unit);
             }
 
             await this.db.drinks.update(id, updates);
@@ -584,6 +576,27 @@ class DatabaseManager {
             console.error('Error updating drink:', error);
             throw error;
         }
+    }
+
+    // Applique les MÊMES modifications à plusieurs boissons (déplacer une
+    // famille, réassigner une catégorie) en UNE transaction : tout ou rien.
+    // Les compteurs de catégorie sont recalculés une fois par catégorie
+    // touchée — un updateDrink par boisson relisait toute la table deux fois
+    // par boisson (88 s pour 500 boissons sur 2 000, revue 2026-12-06 B2).
+    async updateDrinks(ids, updates) {
+        const touched = new Set();
+        const recalc = updates.quantity !== undefined || updates.unit !== undefined;
+        // modify() = une seule passe, en transaction (rollback si un hook jette).
+        await this.db.drinks.where(':id').anyOf(ids).modify((d) => {
+            touched.add(d.category);
+            Object.assign(d, updates);
+            if (recalc) d.quantityInCL = quantityToCl(d.quantity, d.unit);
+        });
+        if (updates.category) {
+            touched.add(updates.category);
+            for (const c of touched) await this.updateCategoryDrinkCount(c);
+        }
+        return touched.size;
     }
 
     async deleteDrink(id) {

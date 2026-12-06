@@ -1015,11 +1015,8 @@ async function deleteCategory(id, options = {}) {
     if (!options.reassignTo) {
       throw new Error('Cette catégorie contient des boissons. Veuillez d\'abord les déplacer.');
     }
-    for (const d of drinksOfCat) {
-      await db.updateDrink(d.id, { category: options.reassignTo });
-    }
-    // Re-sync the cached counter so the legacy delete path sees zero.
-    await db.updateCategoryDrinkCount(cat.name);
+    // Une transaction (tout ou rien) ; recompte la source ET la cible.
+    await db.updateDrinks(drinksOfCat.map(d => d.id), { category: options.reassignTo });
   }
 
   await db.deleteCategory(id);
@@ -1262,9 +1259,7 @@ async function updateFamily(family, updates) {
   if (!db) return;
   const all = await db.getAllDrinks();
   const matches = all.filter(d => sameFamily(d, family));
-  for (const m of matches) {
-    await db.updateDrink(m.id, updates);
-  }
+  await db.updateDrinks(matches.map(m => m.id), updates);
   dataBus.bump('drinks');
   // Category drinkCount may shift when `category` is part of `updates`.
   dataBus.bump('categories');
