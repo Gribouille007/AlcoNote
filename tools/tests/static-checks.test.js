@@ -217,6 +217,19 @@ test('build : chaque proto/X.jsx a son proto/dist/X.js', () => {
 
 const schemaSql = read('supabase/schema.sql');
 
+test('partage : toute écriture dans un groupe exige d’en être membre (RLS)', () => {
+  // Revue 2026-12-06, I4 : les policies UPDATE ne testaient que l'auteur —
+  // un ex-membre pouvait re-pointer ses lignes vers un groupe quitté (PATCH
+  // group_id) et y réinjecter des boissons / un profil.
+  for (const [table, policy, owner] of [
+    ['shared_drinks', 'drinks_update', 'author_id'],
+    ['shared_profiles', 'profiles_update', 'user_id'],
+  ]) {
+    const re = new RegExp(`create policy ${policy} on public\\.${table}\\s+for update using \\(${owner} = auth\\.uid\\(\\)\\)\\s+with check \\(${owner} = auth\\.uid\\(\\) and public\\.is_member\\(group_id\\)\\);`);
+    assert.match(schemaSql, re, `${policy} : with check exige is_member(group_id)`);
+  }
+});
+
 test('partage : une invitation ne périme JAMAIS et ne s’épuise pas', () => {
   // Régression majeure : les invitations expiraient à 30 jours et l'app
   // n'offrait aucun moyen d'en régénérer une — passé ce délai, le groupe

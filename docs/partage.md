@@ -248,6 +248,11 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
   `SupabaseShareTransport`. Choix dans **`js/share-config.js`** (édité à
   la main). La clé `anon`/`publishable` est publique (protégée par RLS) :
   OK à committer ; **jamais** la clé `service_role`.
+  RLS : toute écriture (INSERT **et** UPDATE) sur `shared_drinks` /
+  `shared_profiles` exige `is_member(group_id)` dans son `with check` —
+  sinon un ex-membre re-pointe ses lignes vers un groupe quitté (gelé par
+  static-checks). Après une modification de `schema.sql`, ré-exécuter le
+  script dans le SQL Editor (idempotent).
 - **Pastille favori** : un seul ami (qui partage son BAC) peut être mis
   en « favori » (étoile dans la liste / la fiche). Stocké en setting
   `share.favoriteId` ; `shareEngine.toggleFavorite(userId)` est une

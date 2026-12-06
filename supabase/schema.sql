@@ -151,8 +151,12 @@ drop policy if exists drinks_insert on public.shared_drinks;
 create policy drinks_insert on public.shared_drinks
   for insert with check (author_id = auth.uid() and public.is_member(group_id));
 drop policy if exists drinks_update on public.shared_drinks;
+-- with check : la ligne APRÈS mise à jour doit viser un groupe dont je suis
+-- membre — sinon un ex-membre re-pointait ses lignes (PATCH group_id) vers un
+-- groupe quitté et y réinjectait des boissons.
 create policy drinks_update on public.shared_drinks
-  for update using (author_id = auth.uid()) with check (author_id = auth.uid());
+  for update using (author_id = auth.uid())
+  with check (author_id = auth.uid() and public.is_member(group_id));
 drop policy if exists drinks_delete on public.shared_drinks;
 create policy drinks_delete on public.shared_drinks
   for delete using (author_id = auth.uid());
@@ -166,7 +170,8 @@ create policy profiles_upsert on public.shared_profiles
   for insert with check (user_id = auth.uid() and public.is_member(group_id));
 drop policy if exists profiles_update on public.shared_profiles;
 create policy profiles_update on public.shared_profiles
-  for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+  for update using (user_id = auth.uid())
+  with check (user_id = auth.uid() and public.is_member(group_id));
 
 -- ── Codes d'invitation ─────────────────────────────────────────────────────
 -- Forme canonique d'un code : MAJUSCULES sans séparateur. Un code se transmet
