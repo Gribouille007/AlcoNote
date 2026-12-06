@@ -299,6 +299,7 @@ Single source: **`MOTION`**.
 | `page` | 300 ms | Page push (friend, session) |
 | `sheet` | 340 ms | Sheet / drawer travel |
 | `stagger` | 38 ms | Delay between list items (first 12 only) |
+| `scan` | 1800 ms | One pass of the scanner viewfinder sweep (looping, `alternate`; off with reduced motion) |
 | `ease` | `cubic-bezier(.2,.6,.2,1)` | Neutral |
 | `easeOut` | `cubic-bezier(.32,.72,0,1)` | What **arrives** (fast start, soft landing) |
 | `easeIn` | `cubic-bezier(.4,0,1,1)` | What **leaves** |

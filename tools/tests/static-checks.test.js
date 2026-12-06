@@ -63,6 +63,31 @@ test('DA : aucune couleur en dur hors tokens/constantes nommées', () => {
   assert.deepEqual(offenders, [], `Couleurs en dur hors système :\n${offenders.join('\n')}`);
 });
 
+test('DA motion : durées via MOTION seulement, aucune propriété de mise en page animée', () => {
+  // Revue 2026-12-06, I6 : durées en dur (`0.2s ease`) et transitions de
+  // width / flex-grow / padding / top échappaient aux checks. Règle CLAUDE.md :
+  // seuls transform et opacity s'animent ; durées/courbes uniquement via
+  // MOTION. Exception nommée : Collapse (grid-template-rows, shared.jsx).
+  const LAYOUT = /^(width|height|top|left|right|bottom|padding|margin|flex|flex-grow|flex-basis)\b/;
+  const bad = [];
+  for (const f of jsxFiles) {
+    const src = read(`proto/${f}`);
+    for (const [, , raw] of src.matchAll(/\b(transition|animation)\s*:\s*(['"`][^'"`]*['"`])/g)) {
+      const val = raw.slice(1, -1).replace(/\$\{[^}]*\}/g, '');
+      if (/(^|[\s,])\d*\.?\d+m?s\b/.test(val)) bad.push(`${f} : durée en dur dans « ${raw} » (utiliser MOTION)`);
+      for (const seg of raw.slice(1, -1).split(',')) {
+        if (LAYOUT.test(seg.trim())) bad.push(`${f} : propriété de mise en page animée « ${seg.trim()} »`);
+      }
+    }
+    for (const [, name, body] of src.matchAll(/@keyframes\s+(\w+)\s*\{([^]*?\})\s*\}/g)) {
+      if (/[{;\s](top|left|right|bottom|width|height|margin|padding)\s*:/.test(body)) {
+        bad.push(`${f} : @keyframes ${name} anime une propriété de mise en page`);
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
 test('DA : aucun <input type="number"> (rejette la virgule) — NumberField partout', () => {
   const offenders = [];
   for (const f of jsxFiles) {

@@ -318,7 +318,7 @@ function HistoryTab({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
-        transition: 'background 0.18s ease, color 0.18s ease'
+        transition: `background ${MOTION.fast}ms ${MOTION.ease}, color ${MOTION.fast}ms ${MOTION.ease}`
       }
     }, /*#__PURE__*/React.createElement(SvgIcon, {
       icon: Ic[m.icon],
@@ -474,9 +474,9 @@ const DayGroup = React.memo(function DayGroup({
       color: 'inherit'
     }
   }, /*#__PURE__*/React.createElement("span", {
+    className: "alco-turn",
     style: {
       color: T.muted,
-      transition: 'transform 0.2s ease',
       transform: isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)',
       display: 'flex'
     }

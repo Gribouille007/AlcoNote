@@ -223,7 +223,6 @@ function LeaderboardRow({ entry, max, first, onOpen }) {
             <span style={{
               display: 'block', height: '100%', width: `${pct * 100}%`, minWidth: pct > 0 ? 4 : 0,
               borderRadius: 99, background: entry.isMe ? T.accent : T.good,
-              transition: 'width 0.22s ease',
             }} />
           </span>
         )}

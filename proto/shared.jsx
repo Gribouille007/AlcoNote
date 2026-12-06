@@ -280,6 +280,7 @@ const MOTION = Object.freeze({
   // temps, sinon le mouvement « claque ». Les sorties restent à `fast`.
   sheet: 340, page: 300,
   stagger: 38,                          // ms entre deux items d'une liste
+  scan: 1800,                           // aller (ou retour) du balayage du viseur scanner
   ease: 'cubic-bezier(.2,.6,.2,1)',     // calme, sans overshoot
   // Décélération longue des surfaces qui ARRIVENT (sheets, tiroir, pages) :
   // départ vif, pose douce — la courbe des feuilles iOS, sans rebond.
@@ -1591,8 +1592,16 @@ function useSWVersion() {
        les keyframes, sinon l'animation de transform écrase le centrage). */
     @keyframes toastIn { from { transform: translate(-50%, 10px); opacity: 0 } to { transform: translate(-50%, 0); opacity: 1 } }
     @keyframes toastOut { from { transform: translate(-50%, 0); opacity: 1 } to { transform: translate(-50%, 8px); opacity: 0 } }
-    /* Balayage du viseur scanner (rapatrié de modals.jsx : plus aucun @keyframes inline). */
-    @keyframes scanSweep { 0%{top:0} 100%{top:100%} }
+    /* Balayage du viseur scanner : un calque pleine hauteur glisse (transform,
+       compositeur) ; la ligne est dessinée à son bord haut. */
+    @keyframes scanSweep { from { transform: translateY(0) } to { transform: translateY(100%) } }
+    .alco-scan-sweep { animation: scanSweep ${MOTION.scan}ms ${MOTION.ease} infinite alternate; }
+    /* Chevron qui pivote (ouvert / replié). */
+    .alco-turn { transition: transform ${MOTION.base}ms ${MOTION.ease}; }
+    @media (prefers-reduced-motion: reduce) {
+      .alco-scan-sweep { animation: none; }
+      .alco-turn { transition: none; }
+    }
 
     /* Entrée des figures (stats-charts) : fondu + légère montée, CSS pur —
        rejouée au (re)montage d'un chart (ouverture de section). Pas
@@ -2249,7 +2258,6 @@ function BacPill({ bac, ariaLabel, tone = 'accent', compact = false }) {
         background: bgSoft, border: `1px solid ${brdSoft}`,
         minWidth: 48, maxWidth: compact ? undefined : 86, justifyContent: 'center',
         opacity: known ? (active ? 1 : 0.7) : 0.45,
-        transition: 'padding 0.18s ease, border-radius 0.18s ease',
       }}>
       <div style={{
         width: compact ? 5 : 6, height: compact ? 5 : 6, borderRadius: 99, background: fg,

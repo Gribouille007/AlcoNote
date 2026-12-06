@@ -411,8 +411,7 @@ function LeaderboardRow({
       width: `${pct * 100}%`,
       minWidth: pct > 0 ? 4 : 0,
       borderRadius: 99,
-      background: entry.isMe ? T.accent : T.good,
-      transition: 'width 0.22s ease'
+      background: entry.isMe ? T.accent : T.good
     }
   }))), !unranked && /*#__PURE__*/React.createElement("span", {
     style: {

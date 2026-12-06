@@ -410,11 +410,9 @@ function CompareSplitBar({ a, b, height = 6 }) {
     }}>
       {va > 0 && <div style={{
         flex: `${va} 1 0`, minWidth: 4, background: T.accent,
-        transition: 'flex-grow 0.22s ease',
       }} />}
       {vb > 0 && <div style={{
         flex: `${vb} 1 0`, minWidth: 4, background: T.good,
-        transition: 'flex-grow 0.22s ease',
       }} />}
     </div>
   );
@@ -551,7 +549,7 @@ function CompareCategoryRow({ cat, names, first }) {
     }}>
       <div style={{
         width: `${Math.max(0, Math.min(100, share * 100))}%`, borderRadius: 99,
-        background: side === 'a' ? T.accent : T.good, transition: 'width 0.22s ease',
+        background: side === 'a' ? T.accent : T.good,
       }} />
     </div>
   );

@@ -1292,9 +1292,9 @@ function StatSection({
       color: 'inherit'
     }
   }, /*#__PURE__*/React.createElement("span", {
+    className: "alco-turn",
     style: {
       color: T.muted,
-      transition: 'transform 0.2s ease',
       transform: isOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
       display: 'flex',
       flexShrink: 0
@@ -1517,24 +1517,27 @@ function SectionReorderList({
   onToggleHidden
 }) {
   const ids = sections.map(s => s.id);
-  // L'état pilote le rendu ; la ref porte la valeur À JOUR pour les
-  // handlers (au pointerup, l'état peut accuser une frame de retard sur
-  // le dernier move — la ref non).
-  const [drag, setDrag] = React.useState(null); // { id, from, dy, pointerId }
-  const dragRef = React.useRef(null);
+  // Geste (règle CLAUDE.md « Gestes ») : la ligne tirée suit le doigt par
+  // écriture DIRECTE de son transform (rowEls) — aucun setState par
+  // pointermove. L'état React { id, from, to } ne change qu'au début, quand
+  // la place cible change (les autres lignes glissent alors) et à la fin.
+  // La ref porte dy et la cible À JOUR pour les handlers.
+  const reduced = useReducedMotion();
+  const [drag, setDrag] = React.useState(null); // { id, from, to }
+  const dragRef = React.useRef(null); // { id, from, to, dy, pointerId }
   const startYRef = React.useRef(0);
-  const setDragBoth = d => {
-    dragRef.current = d;
-    setDrag(d);
+  const rowEls = React.useRef({});
+  const draggedTransform = d => `translateY(${d.from * REORDER_STEP + d.dy}px) scale(1.02)`;
+  const displayIds = drag ? moveInArray(ids, drag.from, drag.to) : ids;
+  const endDrag = () => {
+    dragRef.current = null;
+    setDrag(null);
   };
-  const targetIndex = drag ? dragTargetIndex(drag.from, drag.dy, REORDER_STEP, ids.length) : -1;
-  const displayIds = drag ? moveInArray(ids, drag.from, targetIndex) : ids;
   const commit = () => {
     const d = dragRef.current;
     if (!d) return;
-    const to = dragTargetIndex(d.from, d.dy, REORDER_STEP, ids.length);
-    setDragBoth(null);
-    if (to !== d.from) onChange(moveInArray(ids, d.from, to));
+    endDrag();
+    if (d.to !== d.from) onChange(moveInArray(ids, d.from, d.to));
   };
   return /*#__PURE__*/React.createElement("div", {
     style: {
@@ -1544,16 +1547,19 @@ function SectionReorderList({
   }, sections.map((s, i) => {
     const isDragged = drag != null && drag.id === s.id;
     const isHidden = hidden.includes(s.id);
-    const y = isDragged ? drag.from * REORDER_STEP + drag.dy : displayIds.indexOf(s.id) * REORDER_STEP;
+    const transform = isDragged && dragRef.current ? draggedTransform(dragRef.current) : `translateY(${displayIds.indexOf(s.id) * REORDER_STEP}px) scale(1)`;
     return /*#__PURE__*/React.createElement("div", {
       key: s.id,
+      ref: el => {
+        rowEls.current[s.id] = el;
+      },
       style: {
         position: 'absolute',
         left: 0,
         right: 0,
         height: REORDER_ROW,
-        transform: `translateY(${y}px) scale(${isDragged ? 1.02 : 1})`,
-        transition: isDragged ? 'none' : 'transform 0.18s ease',
+        transform,
+        transition: isDragged || reduced ? 'none' : `transform ${MOTION.base}ms ${MOTION.ease}`,
         zIndex: isDragged ? 2 : 1,
         display: 'flex',
         alignItems: 'center',
@@ -1620,24 +1626,38 @@ function SectionReorderList({
           if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
         } catch {}
         startYRef.current = e.clientY;
-        setDragBoth({
+        dragRef.current = {
           id: s.id,
           from: i,
+          to: i,
           dy: 0,
           pointerId: e.pointerId
+        };
+        setDrag({
+          id: s.id,
+          from: i,
+          to: i
         });
       },
       onPointerMove: e => {
         const d = dragRef.current;
         if (!d || d.id !== s.id || e.pointerId !== d.pointerId) return;
         if (e.cancelable) e.preventDefault();
-        setDragBoth({
-          ...d,
-          dy: e.clientY - startYRef.current
-        });
+        d.dy = e.clientY - startYRef.current;
+        const el = rowEls.current[s.id];
+        if (el) el.style.transform = draggedTransform(d);
+        const to = dragTargetIndex(d.from, d.dy, REORDER_STEP, ids.length);
+        if (to !== d.to) {
+          d.to = to;
+          setDrag({
+            id: d.id,
+            from: d.from,
+            to
+          });
+        }
       },
       onPointerUp: commit,
-      onPointerCancel: () => setDragBoth(null),
+      onPointerCancel: endDrag,
       onKeyDown: e => {
         if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
         e.preventDefault();
@@ -2187,10 +2207,10 @@ function SessionsSection({
       borderTop: `1px solid ${T.rule}`
     }
   }, showAll ? 'Réduire' : `Voir tout (${total})`, /*#__PURE__*/React.createElement("span", {
+    className: "alco-turn",
     style: {
       display: 'flex',
-      transform: showAll ? 'rotate(180deg)' : 'none',
-      transition: 'transform 0.2s ease'
+      transform: showAll ? 'rotate(180deg)' : 'none'
     }
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.chev,
@@ -3814,7 +3834,7 @@ function ForecastToggle({
       letterSpacing: 0.3,
       textTransform: 'uppercase',
       fontWeight: active ? 600 : 500,
-      transition: 'background 0.18s ease, color 0.18s ease'
+      transition: `background ${MOTION.fast}ms ${MOTION.ease}, color ${MOTION.fast}ms ${MOTION.ease}`
     }
   }, label);
   return /*#__PURE__*/React.createElement("div", {

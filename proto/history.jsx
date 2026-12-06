@@ -251,7 +251,7 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
                   fontSize: 12, fontWeight: on ? 600 : 400, letterSpacing: -0.1,
                   whiteSpace: 'nowrap', border: 'none', fontFamily: 'inherit',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                  transition: 'background 0.18s ease, color 0.18s ease',
+                  transition: `background ${MOTION.fast}ms ${MOTION.ease}, color ${MOTION.fast}ms ${MOTION.ease}`,
                 }}>
                 <SvgIcon icon={Ic[m.icon]} size={13} />{m.label}
               </button>
@@ -354,8 +354,8 @@ const DayGroup = React.memo(function DayGroup({ day, entries, totalCl = 0, isCol
         cursor: 'pointer', position: 'relative', zIndex: 2,
         fontFamily: 'inherit', color: 'inherit',
       }}>
-        <span style={{
-          color: T.muted, transition: 'transform 0.2s ease',
+        <span className="alco-turn" style={{
+          color: T.muted,
           transform: isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)',
           display: 'flex',
         }}>

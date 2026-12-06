@@ -1251,7 +1251,7 @@ function EditCategorySheet({
         cursor: 'pointer',
         padding: 0,
         fontFamily: 'inherit',
-        transition: 'background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease',
+        transition: `background ${MOTION.fast}ms ${MOTION.ease}, border-color ${MOTION.fast}ms ${MOTION.ease}, box-shadow ${MOTION.fast}ms ${MOTION.ease}`,
         boxShadow: selected ? `0 0 0 3px ${withAlpha(catColor(g, T.isDark ? 75 : 55), 0.18)}` : 'none'
       }
     }, /*#__PURE__*/React.createElement(CategoryGlyph, {
@@ -1277,7 +1277,7 @@ function EditCategorySheet({
       cursor: 'pointer',
       padding: 0,
       fontFamily: 'inherit',
-      transition: 'background 0.15s ease, border-color 0.15s ease'
+      transition: `background ${MOTION.fast}ms ${MOTION.ease}, border-color ${MOTION.fast}ms ${MOTION.ease}`
     }
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.refresh,

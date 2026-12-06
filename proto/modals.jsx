@@ -597,12 +597,15 @@ function ScannerSheet({ onClose, onScanned }) {
             }}/>
           ))}
           {status === 'scanning' && (
-            <div style={{
-              position: 'absolute', left: 0, right: 0, height: 2,
-              background: `linear-gradient(90deg, transparent, ${T.accent}, transparent)`,
-              animation: 'scanSweep 1.8s ease-in-out infinite alternate',
-              boxShadow: `0 0 14px ${T.accent}`,
-            }}/>
+            <div className="alco-scan-sweep" aria-hidden="true" style={{
+              position: 'absolute', inset: 0, pointerEvents: 'none',
+            }}>
+              <div style={{
+                height: 2,
+                background: `linear-gradient(90deg, transparent, ${T.accent}, transparent)`,
+                boxShadow: `0 0 14px ${T.accent}`,
+              }}/>
+            </div>
           )}
         </div>
 

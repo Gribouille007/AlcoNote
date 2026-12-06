@@ -929,16 +929,20 @@ function ScannerSheet({
       borderRightWidth: i % 2 === 1 ? 3 : 0
     }
   })), status === 'scanning' && /*#__PURE__*/React.createElement("div", {
+    className: "alco-scan-sweep",
+    "aria-hidden": "true",
     style: {
       position: 'absolute',
-      left: 0,
-      right: 0,
+      inset: 0,
+      pointerEvents: 'none'
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
       height: 2,
       background: `linear-gradient(90deg, transparent, ${T.accent}, transparent)`,
-      animation: 'scanSweep 1.8s ease-in-out infinite alternate',
       boxShadow: `0 0 14px ${T.accent}`
     }
-  })), /*#__PURE__*/React.createElement("div", {
+  }))), /*#__PURE__*/React.createElement("div", {
     style: {
       position: 'absolute',
       bottom: 50,
