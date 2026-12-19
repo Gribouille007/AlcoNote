@@ -98,7 +98,7 @@ function FriendRow({
       marginTop: 2,
       fontWeight: 500
     }
-  }, member.shareBac ? 'Alcoolémie en direct' : 'BAC non partagé')), /*#__PURE__*/React.createElement(BacPill, {
+  }, member.shareHistory === false ? 'Historique non partagé' : member.shareBac ? 'Alcoolémie en direct' : 'BAC non partagé')), /*#__PURE__*/React.createElement(BacPill, {
     bac: bac,
     ariaLabel: `Alcoolémie de ${name}`
   }), /*#__PURE__*/React.createElement("span", {
@@ -1231,7 +1231,18 @@ function FriendStatsView({
       icon: Ic[v.icon],
       size: 13
     }), v.label);
-  }))), /*#__PURE__*/React.createElement("div", {
+  }))), friend.shareHistory === false && /*#__PURE__*/React.createElement("div", {
+    role: "note",
+    style: {
+      margin: '10px 16px 0',
+      color: T.muted,
+      fontSize: 12,
+      lineHeight: 1.5,
+      fontStyle: 'italic',
+      fontFamily: fontSerif,
+      textAlign: 'center'
+    }
+  }, name, " ne partage pas son historique d\xE9taill\xE9 : ni statistiques, ni historique, ni Comparer, ni classement pour ce membre."), /*#__PURE__*/React.createElement("div", {
     style: {
       flex: 1,
       minHeight: 0,

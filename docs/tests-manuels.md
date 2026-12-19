@@ -192,6 +192,11 @@ Android) quand on touche la zone concernée. Les tests automatisés
   dans la pile à droite du titre, **sans changer la hauteur du header**
   (slot fixe 38 px) ; un seul favori à la fois ; persiste au reload ;
   disparaît au « Quitter le groupe ».
+- **Amis — données partagées** (transport mock d’abord) : couper « Notes »
+  puis rafraîchir chez un autre membre → plus d’étoiles ; couper « Historique
+  détaillé » en mode avion, revenir en ligne → les boissons disparaissent
+  chez l’autre, qui voit « Historique non partagé » (liste, fiche, Comparer,
+  classement) ; réactiver → tout revient, le choix BAC aussi.
 - **Amis — stats** : ouvrir un ami recalcule ses stats via le même
   `StatsTab` ; un ami qui ne partage pas son BAC masque Sessions / Temps
   bourré / % bourré (pas de poids → pas de chiffre inventé).

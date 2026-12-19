@@ -2,7 +2,7 @@
 
 Ce document est la liste des évolutions **validées par le propriétaire** et qui restent à faire, chacune sous forme d’une fiche prête à confier à un agent de code (Claude Code, Codex ou autre). Il ne contient que du travail à faire : une fiche livrée en sort.
 
-Version de référence : **3.46.5** (lue dans `sw.js`). Dernière revue du propriétaire : décembre 2026.
+Version de référence : **3.47.0** (lue dans `sw.js`). Dernière revue du propriétaire : décembre 2026.
 
 ## Sommaire
 
@@ -11,13 +11,12 @@ Version de référence : **3.46.5** (lue dans `sw.js`). Dernière revue du propr
 - [Tenue de ce document](#tenue-de-ce-document)
 - [Décisions du propriétaire](#décisions-du-propriétaire)
 - [Fiches à réaliser](#fiches-à-réaliser)
-  - [D. Partage](#d-partage) — fiche 1
-  - [E. AlcoNote Wrapped](#e-alconote-wrapped) — fiches 2 à 9
-  - [F. Technique](#f-technique) — fiches 10 à 13
+  - [E. AlcoNote Wrapped](#e-alconote-wrapped) — fiches 1 à 8
+  - [F. Technique](#f-technique) — fiches 9 à 12
 - [Fiches abandonnées](#fiches-abandonnées)
 - [Journal](#journal)
 
-Les fiches sont numérotées dans l’ordre conseillé de réalisation. Les fiches 11 à 13 ne se font que si le besoin apparaît.
+Les fiches sont numérotées dans l’ordre conseillé de réalisation. Les fiches 10 à 12 ne se font que si le besoin apparaît.
 
 ## Lancer une fiche
 
@@ -25,11 +24,11 @@ Ouvre le dépôt AlcoNote sur une branche à jour de `main`, puis copie l’un d
 
 **Réaliser une fiche**
 
-> Dans le dépôt AlcoNote, lis `docs/AlcoNote-prompts.md` et réalise uniquement la fiche 1 « Choisir les données partagées », en appliquant les règles pour l’agent. Vérifie d’abord ce qui existe déjà dans le code. Implémente ce qui manque, ajoute les tests, lance `npm test`, puis mets ce document à jour comme indiqué dans « Tenue de ce document ». Résume en français ce que tu as vérifié et ce qui reste à tester sur un vrai téléphone.
+> Dans le dépôt AlcoNote, lis `docs/AlcoNote-prompts.md` et réalise uniquement la fiche 1 « Écran Wrapped mensuel ou annuel », en appliquant les règles pour l’agent. Vérifie d’abord ce qui existe déjà dans le code. Implémente ce qui manque, ajoute les tests, lance `npm test`, puis mets ce document à jour comme indiqué dans « Tenue de ce document ». Résume en français ce que tu as vérifié et ce qui reste à tester sur un vrai téléphone.
 
 **Reprendre une fiche interrompue**
 
-> Reprends la fiche 1 « Choisir les données partagées » de `docs/AlcoNote-prompts.md`. Avant de modifier le code, inspecte l’état Git, les derniers commits, les changements non enregistrés et le résultat des tests. Préserve le travail en cours, termine les étapes restantes et vérifie le résultat. Si une partie annoncée comme faite est absente de la branche, dis-le au lieu de la supposer livrée.
+> Reprends la fiche 1 « Écran Wrapped mensuel ou annuel » de `docs/AlcoNote-prompts.md`. Avant de modifier le code, inspecte l’état Git, les derniers commits, les changements non enregistrés et le résultat des tests. Préserve le travail en cours, termine les étapes restantes et vérifie le résultat. Si une partie annoncée comme faite est absente de la branche, dis-le au lieu de la supposer livrée.
 
 **Enchaîner un groupe de fiches**
 
@@ -70,67 +69,59 @@ L’audit proposait de retirer les médailles du classement pour « Pic d’alco
 
 ## Fiches à réaliser
 
-### D. Partage
-
-#### 1 · Choisir les données partagées
-
-État vérifié en 3.45.2 : un seul réglage existe, « partager l’alcoolémie » (`shareBac`). Les prix et la position ne sont jamais envoyés (`localDrinkToShared` dans `proto/share.jsx`) et doivent le rester. Les notes et le détail de chaque boisson sont toujours envoyés.
-
-> Dans Paramètres › Partage, ajoute deux réglages séparés : « Notes » et « Historique détaillé ». Ne rends pas les prix ni la position partageables. Documente les dépendances : sans historique détaillé, Comparer et le classement n’ont plus de données pour ce membre, il faut donc l’indiquer chez les autres ou envoyer des agrégats à la place. Vérifie ce qui est réellement envoyé, conservé côté serveur et mis en cache chez les autres membres. Un retrait doit s’appliquer à la synchronisation, y compris après une période hors ligne. Commence avec le transport simulé.
-
 ### E. AlcoNote Wrapped
 
-La fiche 2 crée l’écran ; les fiches 3 à 9 y ajoutent chacune une carte.
+La fiche 1 crée l’écran ; les fiches 2 à 8 y ajoutent chacune une carte.
 
-#### 2 · Écran Wrapped mensuel ou annuel
+#### 1 · Écran Wrapped mensuel ou annuel
 
 > Crée un bilan AlcoNote Wrapped accessible depuis Statistiques, pour un mois ou une année. Utilise des cartes plein écran avec une navigation de type stories : progression, précédent, suivant, pause et fermeture. Réutilise les données calculées sur la période choisie, les thèmes et les animations existantes. Respecte la réduction des animations, le clavier et le bouton Retour. Teste une période vide et une période incomplète.
 
-#### 3 · Carte « Boisson favorite »
+#### 2 · Carte « Boisson favorite »
 
 > Dans Wrapped, crée une carte présentant la boisson la plus souvent enregistrée sur la période. Distingue ce résultat des favoris épinglés à la main. Réutilise les règles de regroupement par famille, explique le critère retenu, et gère les ex æquo, les variantes et les noms longs. Vérifie que le résultat concorde avec la section Top boissons.
 
-#### 4 · Carte « Découvertes »
+#### 3 · Carte « Découvertes »
 
 > Dans Wrapped, crée une carte des boissons découvertes pendant la période. Une découverte est la première apparition connue dans tout le journal. Gère les variantes de casse, les accents et les historiques importés, et évite les doublons. Présente le résultat comme une « première saisie connue ». Masque la carte si la période ne contient aucune découverte.
 
-#### 5 · Carte « Budget »
+#### 4 · Carte « Budget »
 
 > Dans Wrapped, présente le total des dépenses de la période et le nombre d’entrées sans prix. Réutilise le calcul de la section Dépenses et le format monétaire de l’app. Teste les prix de référence, les tarifs personnels, les consommations gratuites et un historique sans aucun prix. Permets de masquer ce montant avant l’export en image.
 
-#### 6 · Carte « Lieux préférés »
+#### 5 · Carte « Lieux préférés »
 
 > Dans Wrapped, ajoute une carte facultative des lieux les plus fréquents, calculée localement à partir des entrées déjà géolocalisées. Utilise des libellés de zone larges, jamais une adresse précise. Ne demande aucune nouvelle position. Masque lieux et coordonnées dans l’export par défaut. Teste des positions proches, un refus de permission et un journal sans localisation.
 
-#### 7 · Carte « Évolution des habitudes »
+#### 6 · Carte « Évolution des habitudes »
 
 > Dans Wrapped, montre une seule évolution lisible par carte : répartition par mois, par jour de semaine ou par horaire. Réutilise les graphiques et la logique des périodes complètes. Affiche les unités ainsi que les valeurs de départ et d’arrivée. Teste un historique court et une période de référence à zéro.
 
-#### 8 · Carte « Jours sans alcool »
+#### 7 · Carte « Jours sans alcool »
 
 > Dans Wrapped, présente les jours sans alcool et les plus longues suites de jours consécutifs. Réutilise `alcoholDates` : seul un degré positif rend une journée alcoolisée, et une journée sans saisie n’est pas une journée confirmée. Limite le calcul à la période observée. Teste une boisson à 0 %, une journée mixte, une suite qui traverse le 31 décembre et une période en cours.
 
-#### 9 · Export des cartes en image
+#### 8 · Export des cartes en image
 
 > Dans Wrapped, crée un export local en image verticale, avec aperçu. Dessine l’image sur un `<canvas>` sans nouvelle dépendance. Permets de choisir les cartes et de masquer les éléments sensibles avant la génération. Vérifie que l’image ne contient ni clé, ni identifiant technique, ni coordonnées précises. Propose le téléchargement et le partage système quand il est disponible, uniquement sur action explicite. Teste les deux thèmes, les accents, les noms longs et le mode hors ligne.
 
 ### F. Technique
 
-#### 10 · Tests dans un vrai navigateur
+#### 9 · Tests dans un vrai navigateur
 
 > Ajoute une petite suite Playwright reproductible, lancée par une commande documentée, sans remplacer les tests Node. Limite-la à quatre parcours : premier lancement, ajout puis édition d’une boisson, Statistiques, export chiffré puis import. Exécute-les en contextes isolés, aux largeurs 320 et 430 px, dans les deux thèmes, avec des données fictives. Vérifie aussi que le zoom reste verrouillé. Dans le compte rendu, distingue émulation mobile et vrai téléphone.
 
-#### 11 · Mesurer les performances (si lenteur ressentie)
+#### 10 · Mesurer les performances (si lenteur ressentie)
 
 > Mesure les performances d’AlcoNote sur des journaux synthétiques de 1 000, 10 000 et 50 000 entrées : démarrage, Historique, recherche, sessions et changement de période, sur plusieurs exécutions. Identifie les opérations coûteuses avant d’optimiser. Compare avant et après sur les mêmes données et vérifie que les chiffres affichés sont identiques. Documente les mesures, la machine et les limites, sans livrer les données de test dans la PWA.
 
-#### 12 · Découper `stats.jsx` (au fil des modifications)
+#### 11 · Découper `stats.jsx` (au fil des modifications)
 
 `proto/stats.jsx` dépasse 4 000 lignes. Ne le découpe pas d’un bloc : une extraction à la fois, quand une zone est touchée pour une autre raison.
 
 > En travaillant sur une zone de `proto/stats.jsx`, extrais-la dans un fichier `proto/*.jsx` cohérent (périodes, agrégats, alcoolémie, sections ou carte). Inventorie d’abord ses dépendances globales et ses tests. Préserve les interfaces exposées sur `window`, les valeurs de référence et le rendu. Mets à jour l’ordre des scripts dans `index.html`, `STATIC_FILES` et la version de `sw.js`, et les outils de test. Vérifie l’extraction avec les tests concernés dans un commit à part.
 
-#### 13 · Héberger les dépendances restantes (si besoin)
+#### 12 · Héberger les dépendances restantes (si besoin)
 
 React, ReactDOM et Dexie sont déjà hébergés dans `assets/vendor/`. Restent les polices Google, Leaflet et le SDK Supabase.
 
@@ -173,3 +164,4 @@ Une ligne par intervention : version (lue dans `sw.js`), fiche par son titre, r�
 | 3.46.3 | Temps écoulé depuis la dernière consommation | Résumé de la session en cours : « Dernière boisson alcoolisée HH:MM · il y a N min » ; 0 % et saisies futures ignorés, « Aucune » sinon ; recalcul au retour au premier plan. Testé : helper pur + page en cours avec horloge avancée (jsdom). Retour de veille réel à vérifier sur téléphone. |
 | 3.46.4 | Prix manquants dans la session | Résumé de session : ligne « Prix » (N sans prix · N gratuites, ou « aucun prix ») sous la dépense ; Dépenses rappelle les boissons non comptées (aussi dans l’onglet Stats). Helper priceCoverage testé ; ajout, édition, prix de référence de famille, suppression puis annulation testés (jsdom). |
 | 3.46.5 | Résumé du lendemain | Bandeau « Dernière session » sous l’en-tête (horaires, consos, alcool pur, dépense), ouvre la page de session ; vu = uid des boissons (setting session.recapSeen), limité aux sessions terminées de moins de 48 h. Testé : session après minuit, session ouverte, correction avant et après fermeture (jsdom). Affichage au réveil réel à vérifier sur téléphone. |
+| 3.47.0 | Choisir les données partagées | Paramètres › Partage : « Historique détaillé » et « Notes » séparés ; prix et lieu jamais publiés. Retrait par la file d’envoi (testé hors ligne puis en ligne), tombstones vidées de leur contenu côté serveur, profil share_history (schema.sql, client compatible sans la colonne). Chez les autres : « Historique non partagé » (liste, fiche, Comparer, classement non classé). Testé en transport mock ; Supabase réel non testé, schema.sql à ré-exécuter. |

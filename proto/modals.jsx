@@ -1980,6 +1980,17 @@ function SharingSection() {
     }
     await shareEngine.setShareBac(!s.shareBac);
   };
+  const onToggleHistory = async () => {
+    if (s.shareHistory) {
+      const ok = await Confirm.ask({
+        title: 'Ne plus partager ton historique ?',
+        message: 'Tes boissons seront retirées du serveur du groupe et de l’appareil de tes amis à la prochaine synchronisation, même si tu es hors ligne maintenant. Ton alcoolémie, Comparer et le classement n’auront plus de données pour toi.',
+        confirmText: 'Retirer', danger: true,
+      });
+      if (!ok) return;
+    }
+    await shareEngine.setShareHistory(!s.shareHistory);
+  };
   const onCreate = async () => {
     try { await shareEngine.createGroup(); Toast.show('Groupe créé'); }
     catch (e) { Toast.show(shareErrorMessage(e)); }
@@ -2024,13 +2035,19 @@ function SharingSection() {
 
   return (
     <SettingsGroup label="Partage entre amis">
-      <ToggleRow label="Activer le partage" sub="Boissons (sans lieu) + notes"
+      <ToggleRow label="Activer le partage" sub="Boissons (sans lieu ni prix) + notes, au choix ci-dessous"
         on={s.enabled} onToggle={onToggleEnabled} last={!s.enabled} />
       {s.enabled && (
         <>
           <ProfileRow label="Pseudo" value={s.displayName || ''} onSave={(v) => shareEngine.setDisplayName(v)} />
-          <ToggleRow label="Partager mon alcoolémie" sub="Partage poids + sexe (modèle Widmark)"
-            on={s.shareBac} onToggle={onToggleBac} />
+          <ToggleRow label="Historique détaillé" sub="Chaque boisson : nom, quantité, degré, date. Jamais le prix ni le lieu"
+            on={s.shareHistory} onToggle={onToggleHistory} />
+          {s.shareHistory && <>
+            <ToggleRow label="Notes" sub="Tes étoiles sur chaque boisson"
+              on={s.shareRatings} onToggle={() => shareEngine.setShareRatings(!s.shareRatings)} />
+            <ToggleRow label="Partager mon alcoolémie" sub="Partage poids + sexe (modèle Widmark)"
+              on={s.shareBac} onToggle={onToggleBac} />
+          </>}
           {!s.groupId ? (
             <SettingRow label="Créer un groupe" icon={Ic.users} onClick={onCreate} />
           ) : (

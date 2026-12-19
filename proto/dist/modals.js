@@ -3171,6 +3171,18 @@ function SharingSection() {
     }
     await shareEngine.setShareBac(!s.shareBac);
   };
+  const onToggleHistory = async () => {
+    if (s.shareHistory) {
+      const ok = await Confirm.ask({
+        title: 'Ne plus partager ton historique ?',
+        message: 'Tes boissons seront retirées du serveur du groupe et de l’appareil de tes amis à la prochaine synchronisation, même si tu es hors ligne maintenant. Ton alcoolémie, Comparer et le classement n’auront plus de données pour toi.',
+        confirmText: 'Retirer',
+        danger: true
+      });
+      if (!ok) return;
+    }
+    await shareEngine.setShareHistory(!s.shareHistory);
+  };
   const onCreate = async () => {
     try {
       await shareEngine.createGroup();
@@ -3249,7 +3261,7 @@ function SharingSection() {
     label: "Partage entre amis"
   }, /*#__PURE__*/React.createElement(ToggleRow, {
     label: "Activer le partage",
-    sub: "Boissons (sans lieu) + notes",
+    sub: "Boissons (sans lieu ni prix) + notes, au choix ci-dessous",
     on: s.enabled,
     onToggle: onToggleEnabled,
     last: !s.enabled
@@ -3258,11 +3270,21 @@ function SharingSection() {
     value: s.displayName || '',
     onSave: v => shareEngine.setDisplayName(v)
   }), /*#__PURE__*/React.createElement(ToggleRow, {
+    label: "Historique d\xE9taill\xE9",
+    sub: "Chaque boisson : nom, quantit\xE9, degr\xE9, date. Jamais le prix ni le lieu",
+    on: s.shareHistory,
+    onToggle: onToggleHistory
+  }), s.shareHistory && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ToggleRow, {
+    label: "Notes",
+    sub: "Tes \xE9toiles sur chaque boisson",
+    on: s.shareRatings,
+    onToggle: () => shareEngine.setShareRatings(!s.shareRatings)
+  }), /*#__PURE__*/React.createElement(ToggleRow, {
     label: "Partager mon alcool\xE9mie",
     sub: "Partage poids + sexe (mod\xE8le Widmark)",
     on: s.shareBac,
     onToggle: onToggleBac
-  }), !s.groupId ? /*#__PURE__*/React.createElement(SettingRow, {
+  })), !s.groupId ? /*#__PURE__*/React.createElement(SettingRow, {
     label: "Cr\xE9er un groupe",
     icon: Ic.users,
     onClick: onCreate

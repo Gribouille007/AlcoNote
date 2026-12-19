@@ -330,3 +330,31 @@ test('pickRestoredGroup — garde le groupe courant s’il en fait partie, sinon
   assert.equal(pickRestoredGroup([], 'cur'), null);
   assert.equal(pickRestoredGroup(null, 'cur'), null);
 });
+
+test('scrubTombstone / scrubTombstoneRow — le serveur ne garde aucun contenu', () => {
+  const { scrubTombstone, scrubTombstoneRow } = global;
+  const t = scrubTombstone({ uid: 'u1', groupId: 'g', authorId: 'a', tsUtc: 5, date: '2026-01-01', time: '20:00',
+    name: 'Pils', quantity: 33, unit: 'cL', quantityInCL: 33, alcoholContent: 5, category: 'Bière', rating: 4,
+    updatedAt: 1, deleted: false }, 99);
+  assert.deepEqual({ uid: t.uid, groupId: t.groupId, authorId: t.authorId, deleted: t.deleted, updatedAt: t.updatedAt },
+    { uid: 'u1', groupId: 'g', authorId: 'a', deleted: true, updatedAt: 99 });
+  for (const k of ['tsUtc', 'date', 'time', 'name', 'quantity', 'unit', 'quantityInCL', 'alcoholContent', 'category', 'rating']) {
+    assert.equal(t[k], null, k);
+  }
+  const row = scrubTombstoneRow(7);
+  assert.equal(row.deleted, true);
+  assert.equal(row.updated_at, 7);
+  for (const k of ['ts_utc', 'date', 'time', 'name', 'quantity', 'unit', 'quantity_in_cl', 'alcohol_content', 'category', 'rating']) {
+    assert.ok(k in row && row[k] === null, `colonne ${k} vidée`);
+  }
+});
+
+test('profileNeedsRepublish — retrait d’historique non publié (hors ligne) ⇒ republication', () => {
+  const { profileNeedsRepublish } = global;
+  const exp = { shareBac: false, shareHistory: false, displayName: 'Moi' };
+  assert.equal(profileNeedsRepublish({ shareBac: false, shareHistory: true, displayName: 'Moi' }, exp), true);
+  assert.equal(profileNeedsRepublish({ shareBac: false, shareHistory: false, displayName: 'Moi' }, exp), false);
+  // Backend non migré (colonne absente) : lu comme « partagé », comme avant.
+  assert.equal(profileNeedsRepublish({ shareBac: false, displayName: 'Moi' },
+    { shareBac: false, shareHistory: true, displayName: 'Moi' }), false);
+});

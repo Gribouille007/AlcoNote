@@ -92,6 +92,11 @@ create table if not exists public.shared_profiles (
   updated_at   bigint not null,
   primary key (user_id, group_id)
 );
+-- Choix « Historique détaillé » (Paramètres › Partage). false = le membre ne
+-- publie aucune boisson : les autres affichent « Historique non partagé ».
+-- Les clients tolèrent un backend où la colonne manque encore.
+alter table public.shared_profiles
+  add column if not exists share_history boolean not null default true;
 
 -- ── Privilèges de table (RLS filtre ENSUITE les lignes) ────────────────────
 -- Les rôles anon/authenticated reçoivent normalement ces droits par défaut sur

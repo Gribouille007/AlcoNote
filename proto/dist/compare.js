@@ -59,6 +59,8 @@ function resolveComparePerson(id, members, mySettings = {}) {
     // Sans partage du BAC, pas de poids/sexe publiés : les métriques Widmark
     // seraient inventées → masquées (même règle que la fiche ami).
     bacAvailable: !!m.shareBac,
+    // Historique non partagé : aucune boisson publiée, rien à comparer ni à classer.
+    historyHidden: m.shareHistory === false,
     weight: Number(m.bacWeight) || DEFAULT_WEIGHT_KG,
     gender: m.bacGender || 'male'
   };
@@ -1743,7 +1745,18 @@ function CompareView({
       background: T.surface2,
       border: `1px solid ${T.rule}`
     }
-  }), ready && bothEmpty && /*#__PURE__*/React.createElement("div", {
+  }), ready && [A, B].some(p => p.historyHidden) && /*#__PURE__*/React.createElement("div", {
+    role: "note",
+    style: {
+      color: T.muted,
+      fontSize: 12,
+      padding: '0 4px 12px',
+      textAlign: 'center',
+      fontStyle: 'italic',
+      fontFamily: fontSerif,
+      lineHeight: 1.5
+    }
+  }, [A, B].filter(p => p.historyHidden).length > 1 ? `${A.name} et ${B.name} ne partagent pas leur historique détaillé : leurs chiffres restent vides.` : `${[A, B].find(p => p.historyHidden).name} ne partage pas son historique détaillé : ses chiffres restent vides.`), ready && bothEmpty && /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 12,
