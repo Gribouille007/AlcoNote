@@ -972,7 +972,8 @@ function LastSessionRecap({
       color: T.muted,
       fontWeight: 500
     }
-  }, "Derni\xE8re session \xB7 ", sessionTitle(s, name)), /*#__PURE__*/React.createElement("div", {
+  }, "Derni\xE8re session \xB7 ", sessionTitle(s, name)), [sessionTimeRange(s), facts.join(' · ')].map(line => /*#__PURE__*/React.createElement("div", {
+    key: line,
     style: {
       fontFamily: fontNum,
       fontSize: 11.5,
@@ -982,7 +983,7 @@ function LastSessionRecap({
       overflow: 'hidden',
       textOverflow: 'ellipsis'
     }
-  }, sessionTimeRange(s), " \xB7 ", facts.join(' · '))), /*#__PURE__*/React.createElement("button", {
+  }, line))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: seen,
     "aria-label": "Fermer le r\xE9sum\xE9",

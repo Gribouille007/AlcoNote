@@ -27,7 +27,7 @@ test.after(() => ctx && ctx.cleanup());
 
 test('session finie après minuit : horaires, boissons, alcool pur et dépense', async () => {
   await until(() => recap(), 'bandeau affiché');
-  assert.match(recap().textContent, /23:00 → 0\d:\d\d · 2 consos · 39 g d’alcool pur · 12 €/);
+  assert.match(recap().textContent, /23:00 → 0\d:\d\d2 consos · 39 g d’alcool pur · 12 €/);
 });
 
 test('correction après l’affichage : les chiffres suivent', async () => {

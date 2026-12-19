@@ -649,10 +649,12 @@ function LastSessionRecap({ onOpen }) {
         <div style={{ fontSize: 10, letterSpacing: 0.3, textTransform: 'uppercase', color: T.muted, fontWeight: 500 }}>
           Dernière session · {sessionTitle(s, name)}
         </div>
-        <div style={{
-          fontFamily: fontNum, fontSize: 11.5, color: T.ink2, marginTop: 3,
-          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-        }}>{sessionTimeRange(s)} · {facts.join(' · ')}</div>
+        {[sessionTimeRange(s), facts.join(' · ')].map(line => (
+          <div key={line} style={{
+            fontFamily: fontNum, fontSize: 11.5, color: T.ink2, marginTop: 3,
+            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+          }}>{line}</div>
+        ))}
       </button>
       <button type="button" onClick={seen} aria-label="Fermer le résumé" style={{
         ...ghostButton, width: 40, height: 40, flexShrink: 0, display: 'grid', placeItems: 'center',
