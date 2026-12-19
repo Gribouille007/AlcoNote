@@ -978,10 +978,7 @@ function LastSessionRecap({
       fontFamily: fontNum,
       fontSize: 11.5,
       color: T.ink2,
-      marginTop: 3,
-      whiteSpace: 'nowrap',
-      overflow: 'hidden',
-      textOverflow: 'ellipsis'
+      marginTop: 3
     }
   }, line))), /*#__PURE__*/React.createElement("button", {
     type: "button",

@@ -652,7 +652,6 @@ function LastSessionRecap({ onOpen }) {
         {[sessionTimeRange(s), facts.join(' · ')].map(line => (
           <div key={line} style={{
             fontFamily: fontNum, fontSize: 11.5, color: T.ink2, marginTop: 3,
-            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
           }}>{line}</div>
         ))}
       </button>
