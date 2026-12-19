@@ -539,6 +539,17 @@ function drinkAlcoholGrams(drink) {
   return ethanolGrams(toCl(drink.quantity, drink.unit), drink.alcoholContent);
 }
 
+// Calories de l'éthanol seul (facteur approximatif) : sucres, glucides et autres
+// ingrédients exclus. Sommées SANS arrondi intermédiaire ; on n'arrondit qu'à
+// l'affichage.
+const ETHANOL_KCAL_PER_G = 7;
+
+function ethanolKcal(drinks) {
+  let kcal = 0;
+  for (const d of drinks) kcal += drinkAlcoholGrams(d) * ETHANOL_KCAL_PER_G;
+  return kcal;
+}
+
 // Formatage prix (€) — jusqu'à 2 décimales sans zéros inutiles, séparateur
 // virgule (FR) ; null/vide/NaN → « — ». Source unique, réutilisée par les
 // feuilles (DrinkDetailSheet) et les stats (section Dépenses).
@@ -2294,7 +2305,7 @@ Object.assign(window, {
   Toast,
   FR_DAYS_LONG, FR_DAYS_SHORT, FR_MONTHS_SHORT, FR_MONTHS_LONG, FR_MONTHS_DOTTED,
   fmtDateMedium, fmtDayHeader, localDate, localTime,
-  toCl, ETHANOL_DENSITY_G_PER_ML, ethanolGrams, drinkAlcoholGrams, fmtPrice,
+  toCl, ETHANOL_DENSITY_G_PER_ML, ethanolGrams, drinkAlcoholGrams, ETHANOL_KCAL_PER_G, ethanolKcal, fmtPrice,
   SearchInput, SectionHead, Pill, Stars, CategoryGlyph, GLYPH_OPTIONS, canonicalCat,
   SheetOverlay, useSheetClose,
   useBackButton,

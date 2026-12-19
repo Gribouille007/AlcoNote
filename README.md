@@ -47,14 +47,15 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
 ### Statistiques
 Huit sections, toutes pliables, avec navigation par période
 (Jour · Semaine · Mois · Année · A. scol. · Tout) :
-- **Général** — boissons, sessions, volume, alcool pur, jours sobres
+- **Général** — boissons, sessions, volume, alcool pur et ses calories
+  estimées (éthanol seul, ≈ 7 kcal/g), jours sobres
   (calculés du début de la période jusqu'à aujourd'hui), avec un
   badge Δ% par rapport à la période précédente.
 - **Temporel** — heure de pointe, jour de pointe, durée moyenne de
   session, graphe d'heure (interactif) et radar par jour de la
   semaine.
 - **Catégorie** — volume, ABV moyen, boisson favorite par catégorie.
-- **Top 10** — boissons les plus consommées avec note.
+- **Top 10** — boissons les plus consommées avec note et calories.
 - **Alcoolémie (BAC)** — jauge instantanée, projection scrubbable
   façon Revolut (glissez le doigt pour voir le taux à un moment
   précis), délais estimés de sobriété et de passage sous 500 mg/L,

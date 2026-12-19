@@ -2332,6 +2332,10 @@ function GeneralSection({
       l: 'Alcool pur',
       delta: pctChange(agg.grams, prevAgg ? prevAgg.grams : null)
     }, {
+      v: Math.round(agg.grams * ETHANOL_KCAL_PER_G),
+      l: 'kcal éthanol',
+      delta: pctChange(agg.grams, prevAgg ? prevAgg.grams : null)
+    }, {
       v: agg.uniqueCount,
       l: 'Boissons diff.',
       delta: pctChange(agg.uniqueCount, prevAgg ? prevAgg.uniqueCount : null)
@@ -2415,7 +2419,15 @@ function GeneralSection({
     delta: c.delta,
     period: period,
     index: i
-  }))), drinks.length === 0 && /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
+  }))), drinks.length > 0 && /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      fontSize: 10.5,
+      letterSpacing: 0.1,
+      lineHeight: 1.4,
+      marginTop: 8
+    }
+  }, "Calories : estimation de l\u2019\xE9thanol seul (\u2248 ", ETHANOL_KCAL_PER_G, " kcal/g), sucres et autres ingr\xE9dients exclus."), drinks.length === 0 && /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 12,
@@ -3075,11 +3087,13 @@ function TopDrinksSection({
           name: (d.name || '').trim(),
           count: 0,
           volumeCl: 0,
+          kcal: 0,
           lastDate: null
         };
       }
       const e = map[key];
       e.count++;
+      e.kcal += ethanolKcal([d]);
       e.volumeCl += toCl(d.quantity, d.unit);
       if (!e.lastDate || (d.date || '') > e.lastDate) e.lastDate = d.date;
     }
@@ -3169,7 +3183,7 @@ function TopDrinksSection({
       letterSpacing: 0.1,
       fontFamily: fontNum
     }
-  }, d.count, " fois \xB7 ", (d.volumeCl / 100).toFixed(2), "L \xB7 ", fmtDateMedium(d.lastDate))), /*#__PURE__*/React.createElement("div", {
+  }, d.count, " fois \xB7 ", (d.volumeCl / 100).toFixed(2), "L \xB7 ", Math.round(d.kcal), " kcal \xB7 ", fmtDateMedium(d.lastDate))), /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: fontNum,
       color: T.accent,

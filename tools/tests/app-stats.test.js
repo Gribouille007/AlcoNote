@@ -45,6 +45,15 @@ test('avec une boisson aujourd’hui : sections et sélecteur de période visibl
   assert.ok(periodTablist, 'sélecteur de période de retour');
 });
 
+test('calories de l’éthanol : tuile à côté de l’alcool pur et détail par boisson', () => {
+  // 33 cL à 5 % = 13,0185 g d'éthanol × 7 = 91,13 kcal.
+  const t = ctx.text();
+  assert.match(t, /13gAlcool pur/);
+  assert.match(t, /91kcal éthanol/);
+  assert.match(t, /sucres et autres ingrédients exclus/);
+  assert.match(t, /1 fois · 0\.33L · 91 kcal/);
+});
+
 test('période vide : seule l’Alcoolémie reste, le message « Pas de données » en bas', async () => {
   // Semaine précédente : aucune boisson — mais on doit pouvoir revenir.
   await ctx.clickAria(/Période précédente/, 300);

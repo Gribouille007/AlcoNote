@@ -1752,6 +1752,8 @@ function GeneralSection({
         delta: pctChange(agg.volumeCl, prevAgg ? prevAgg.volumeCl : null) },
       { v: `${Math.round(agg.grams)}g`, l: 'Alcool pur',
         delta: pctChange(agg.grams, prevAgg ? prevAgg.grams : null) },
+      { v: Math.round(agg.grams * ETHANOL_KCAL_PER_G), l: 'kcal éthanol',
+        delta: pctChange(agg.grams, prevAgg ? prevAgg.grams : null) },
       { v: agg.uniqueCount, l: 'Boissons diff.',
         delta: pctChange(agg.uniqueCount, prevAgg ? prevAgg.uniqueCount : null) },
       ...(bacAvailable ? [{ v: fmtBourreTime(bourreMs), l: 'Temps bourré',
@@ -1811,6 +1813,11 @@ function GeneralSection({
             <StatCell key={c.l} value={c.v} label={c.l} icon={c.icon}
               delta={c.delta} period={period} index={i} />
           ))}
+        </div>
+      )}
+      {drinks.length > 0 && (
+        <div style={{ color: T.muted, fontSize: 10.5, letterSpacing: 0.1, lineHeight: 1.4, marginTop: 8 }}>
+          Calories : estimation de l’éthanol seul (≈ {ETHANOL_KCAL_PER_G} kcal/g), sucres et autres ingrédients exclus.
         </div>
       )}
 
@@ -2222,10 +2229,11 @@ function TopDrinksSection({ drinks, collapsed, toggleSection }) {
       // la première casse rencontrée.
       const key = drinkNameKey(d.name);
       if (!map[key]) {
-        map[key] = { name: (d.name || '').trim(), count: 0, volumeCl: 0, lastDate: null };
+        map[key] = { name: (d.name || '').trim(), count: 0, volumeCl: 0, kcal: 0, lastDate: null };
       }
       const e = map[key];
       e.count++;
+      e.kcal += ethanolKcal([d]);
       e.volumeCl += toCl(d.quantity, d.unit);
       if (!e.lastDate || (d.date || '') > e.lastDate) e.lastDate = d.date;
     }
@@ -2273,7 +2281,7 @@ function TopDrinksSection({ drinks, collapsed, toggleSection }) {
               <div style={{
                 color: T.muted, fontSize: 10.5, letterSpacing: 0.1, fontFamily: fontNum,
               }}>
-                {d.count} fois · {(d.volumeCl / 100).toFixed(2)}L · {fmtDateMedium(d.lastDate)}
+                {d.count} fois · {(d.volumeCl / 100).toFixed(2)}L · {Math.round(d.kcal)} kcal · {fmtDateMedium(d.lastDate)}
               </div>
             </div>
             <div style={{

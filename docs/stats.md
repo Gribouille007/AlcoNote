@@ -225,6 +225,12 @@ Les jours avec alcool, les séries et les jours sobres sont fondés sur
 à 0 % restent dans les volumes, les dépenses et le journal. Un jour sobre
 signifie ici qu’aucune consommation alcoolisée n’a été enregistrée.
 
+**Calories** : `ethanolKcal(drinks)` (shared.jsx) = Σ grammes d’éthanol ×
+`ETHANOL_KCAL_PER_G` (7, gelé), sans arrondi intermédiaire ; seul
+l’affichage arrondit. Éthanol seul : sucres et autres ingrédients exclus
+(note sous la grille de Statistiques générales). Tuile « kcal éthanol »
+juste après « Alcool pur » (même Δ%), détail par boisson dans Top boissons.
+
 
 Chaque section reçoit le bag `sp` depuis `StatsTab` :
 ```js

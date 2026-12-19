@@ -17,6 +17,7 @@ loadDist('shared', 'data', 'stats');
 const {
   // shared
   toCl, ethanolGrams, drinkAlcoholGrams, ETHANOL_DENSITY_G_PER_ML,
+  ETHANOL_KCAL_PER_G, ethanolKcal,
   localDate, localTime,
   // stats — moteur BAC
   computeBACSessions, computeBacForecast, widmarkR,
@@ -46,9 +47,31 @@ test('gel — constantes du modèle (Widmark, éthanol, seuils)', () => {
   assert.equal(BAC_RECORD_MIN, 200, FROZEN);
   assert.equal(DEFAULT_WEIGHT_KG, 70, FROZEN);
   assert.equal(ETHANOL_DENSITY_G_PER_ML, 0.789, FROZEN);
+  assert.equal(ETHANOL_KCAL_PER_G, 7, FROZEN);
   assert.equal(widmarkR('male'), 0.68, FROZEN);
   assert.equal(widmarkR('female'), 0.55, FROZEN);
   assert.equal(widmarkR(undefined), 0.68, `genre inconnu → homme — ${FROZEN}`);
+});
+
+test('gel — calories de l’éthanol (7 kcal/g, sans arrondi intermédiaire)', () => {
+  // 0 % → 0 kcal ; degré manquant → 0 kcal.
+  assert.equal(ethanolKcal([{ quantity: 33, unit: 'cL', alcoholContent: 0 }]), 0, FROZEN);
+  assert.equal(ethanolKcal([{ quantity: 33, unit: 'cL' }]), 0, FROZEN);
+  // Exactement 10 g d'éthanol : 10 / (10 × 0,40 × 0,789) cL à 40 %.
+  const tenGrams = { quantity: 10 / (10 * 0.4 * 0.789), unit: 'cL', alcoholContent: 40 };
+  closeTo(drinkAlcoholGrams(tenGrams), 10);
+  closeTo(ethanolKcal([tenGrams]), 70);
+  // Somme : 25 cL à 5 % (69,0375 kcal) + 2 × 4 cL à 40 % (88,368 kcal) + un 0 %
+  // → 245,7735 kcal, affiché 246. Arrondir chaque verre d'abord donnerait 245.
+  const drinks = [
+    { quantity: 25, unit: 'cL', alcoholContent: 5 },
+    { quantity: 4, unit: 'cL', alcoholContent: 40 },
+    { quantity: 4, unit: 'cL', alcoholContent: 40 },
+    { quantity: 25, unit: 'cL', alcoholContent: 0 },
+  ];
+  closeTo(ethanolKcal(drinks), 245.7735);
+  assert.equal(Math.round(ethanolKcal(drinks)), 246, FROZEN);
+  assert.equal(ethanolKcal([]), 0, FROZEN);
 });
 
 test('gel — conversions de volume (toCl)', () => {
