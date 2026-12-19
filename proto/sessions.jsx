@@ -148,6 +148,7 @@ function sessionMetrics(s, nowMs = Date.now()) {
     aboveLegalMs: curveTimeAbove(s.curve, BAC_LEGAL_LIMIT),
     spend: spending.count ? spending.total : null,
     ongoing,
+    prices: priceCoverage(drinks),
     lastAlcoholTs: lastAlcoholTs(drinks, nowMs),
     nowMs,
   };
@@ -615,6 +616,7 @@ function SessionSummarySection({ session, metrics, baseline, collapsed, toggleSe
     { v: m.uniqueCount, l: 'Boissons diff.', delta: d('uniqueCount') },
   ];
   if (!hidePrice && m.spend != null) cells.push({ v: fmtPrice(m.spend), l: 'Dépense', delta: d('spend') });
+  const pricesNote = priceCoverageLabel(m.prices);
   return (
     <StatSection id="general" title="Résumé de la session" sub="Les chiffres clés de cette session"
       collapsed={collapsed} toggleSection={toggleSection}>
@@ -624,10 +626,12 @@ function SessionSummarySection({ session, metrics, baseline, collapsed, toggleSe
             delta={c.delta} deltaVs="la session moyenne" period="session" index={i} />
         ))}
       </div>
-      {m.ongoing && (
-        <div style={{ marginTop: 10 }}>
-          <StatRow label="Dernière boisson alcoolisée" value={m.lastAlcoholTs == null ? 'Aucune'
-            : `${localTime(new Date(m.lastAlcoholTs))} · ${fmtElapsedSince(m.nowMs - m.lastAlcoholTs)}`} />
+      {(m.ongoing || (!hidePrice && pricesNote)) && (
+        <div style={{ marginTop: 10, display: 'grid', gap: 6 }}>
+          {!hidePrice && pricesNote && <StatRow label={m.spend == null ? 'Dépense' : 'Prix'}
+            value={m.spend == null ? `aucun prix · ${pricesNote}` : pricesNote} />}
+          {m.ongoing && <StatRow label="Dernière boisson alcoolisée" value={m.lastAlcoholTs == null ? 'Aucune'
+            : `${localTime(new Date(m.lastAlcoholTs))} · ${fmtElapsedSince(m.nowMs - m.lastAlcoholTs)}`} />}
         </div>
       )}
       <div style={{

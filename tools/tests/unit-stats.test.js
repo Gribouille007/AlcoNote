@@ -1007,3 +1007,14 @@ test('buildPeriodRecap — trois règles, chiffres arrondis comme à l’écran'
   assert.ok(!friend.some(l => l.startsWith('Dépenses')));
   assert.deepEqual(buildPeriodRecap({ cur: { grams: 1 }, prev: null }), [], '« Tout » : aucun bilan');
 });
+
+test('priceCoverage — prix manquant ≠ boisson gratuite', () => {
+  const { priceCoverage, priceCoverageLabel, computeSpendingSummary } = global;
+  const drinks = [{ price: 5 }, { price: 0 }, { price: null }, {}, { price: 'abc' }, { price: '2.5' }];
+  assert.deepEqual(priceCoverage(drinks), { missing: 3, free: 1 });
+  assert.equal(computeSpendingSummary(drinks).count, drinks.length - 3, 'mêmes règles que Dépenses');
+  assert.equal(priceCoverageLabel(priceCoverage(drinks)), '3 boissons sans prix · 1 gratuite');
+  assert.equal(priceCoverageLabel({ missing: 1, free: 0 }), '1 boisson sans prix');
+  assert.equal(priceCoverageLabel({ missing: 0, free: 2 }), '2 gratuites');
+  assert.equal(priceCoverageLabel(priceCoverage([{ price: 3 }])), '');
+});

@@ -4138,6 +4138,25 @@ function isPricedDrink(d) {
   return d != null && d.price != null && Number.isFinite(Number(d.price));
 }
 
+// Couverture des prix (helper pur) : `missing` = entrées sans prix saisi
+// (exclues des totaux), `free` = entrées tarifées à 0 € (comptées, gratuites).
+function priceCoverage(drinks) {
+  let missing = 0, free = 0;
+  for (const d of (drinks || [])) {
+    if (!isPricedDrink(d)) missing++;
+    else if (Number(d.price) === 0) free++;
+  }
+  return { missing, free };
+}
+
+// « 2 boissons sans prix · 1 gratuite » ; '' quand tout est tarifé et payant.
+function priceCoverageLabel({ missing, free }) {
+  const parts = [];
+  if (missing) parts.push(`${missing} boisson${missing > 1 ? 's' : ''} sans prix`);
+  if (free) parts.push(`${free} gratuite${free > 1 ? 's' : ''}`);
+  return parts.join(' · ');
+}
+
 // Résumé Dépenses (helper pur, testable) : n'agrège QUE les entrées tarifées.
 // → { total, avg (null si aucune), count, byCat: [{ name, total, count }] }
 // trié par total décroissant. Le composant ne fait plus que du rendu.
@@ -4229,6 +4248,7 @@ function SpendingSection({ drinks, prevDrinks, period, range, collapsed, toggleS
   const priced = React.useMemo(() => drinks.filter(isPricedDrink), [drinks]);
   const summary = React.useMemo(() => computeSpendingSummary(drinks), [drinks]);
   const { total, avg, byCat } = summary;
+  const coverage = React.useMemo(() => priceCoverage(drinks), [drinks]);
 
   const prevSummary = React.useMemo(
     () => prevDrinks ? computeSpendingSummary(prevDrinks) : null,
@@ -4267,6 +4287,11 @@ function SpendingSection({ drinks, prevDrinks, period, range, collapsed, toggleS
         <StatCell value={fmtPrice(avg)} label="Prix moyen / boisson"
           delta={avg != null ? pctChange(avg, prevAvg) : null} period={period} index={1} />
       </div>
+      {coverage.missing > 0 && (
+        <div style={{ color: T.muted, fontSize: 10.5, letterSpacing: 0.1, lineHeight: 1.4, margin: '-2px 0 10px' }}>
+          {coverage.missing} boisson{coverage.missing > 1 ? 's' : ''} sans prix {coverage.missing > 1 ? 'ne sont pas comptées' : 'n’est pas comptée'} dans le total.
+        </div>
+      )}
 
       {byCat.length > 0 && (
         <Card style={{ marginBottom: 10 }}>
@@ -4335,7 +4360,7 @@ Object.assign(window, {
   BacContext, useBacInfo, BacProvider, BACProjectionResponsive,
   computeBacForecast, BACForecastResponsive,
   ForecastToggle, ForecastMiniStats,
-  STATS_SECTIONS, STATS_PERIOD_MATRIX, buildPeriodRecap, RecapSection, ALL_PERIODS, GLOBAL_CHART_PERIODS,
+  STATS_SECTIONS, STATS_PERIOD_MATRIX, buildPeriodRecap, priceCoverage, priceCoverageLabel, RecapSection, ALL_PERIODS, GLOBAL_CHART_PERIODS,
   loadCollapsedSections, saveCollapsedSections, bacChartHeight,
   ScopeChip, DEFAULT_SECTION_ORDER, SECTION_ORDER_KEY,
   normalizeSectionOrder, moveInArray, dragTargetIndex,

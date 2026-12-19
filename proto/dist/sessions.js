@@ -160,6 +160,7 @@ function sessionMetrics(s, nowMs = Date.now()) {
     aboveLegalMs: curveTimeAbove(s.curve, BAC_LEGAL_LIMIT),
     spend: spending.count ? spending.total : null,
     ongoing,
+    prices: priceCoverage(drinks),
     lastAlcoholTs: lastAlcoholTs(drinks, nowMs),
     nowMs
   };
@@ -942,6 +943,7 @@ function SessionSummarySection({
     l: 'Dépense',
     delta: d('spend')
   });
+  const pricesNote = priceCoverageLabel(m.prices);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "general",
     title: "R\xE9sum\xE9 de la session",
@@ -963,11 +965,16 @@ function SessionSummarySection({
     deltaVs: "la session moyenne",
     period: "session",
     index: i
-  }))), m.ongoing && /*#__PURE__*/React.createElement("div", {
+  }))), (m.ongoing || !hidePrice && pricesNote) && /*#__PURE__*/React.createElement("div", {
     style: {
-      marginTop: 10
+      marginTop: 10,
+      display: 'grid',
+      gap: 6
     }
-  }, /*#__PURE__*/React.createElement(StatRow, {
+  }, !hidePrice && pricesNote && /*#__PURE__*/React.createElement(StatRow, {
+    label: m.spend == null ? 'Dépense' : 'Prix',
+    value: m.spend == null ? `aucun prix · ${pricesNote}` : pricesNote
+  }), m.ongoing && /*#__PURE__*/React.createElement(StatRow, {
     label: "Derni\xE8re boisson alcoolis\xE9e",
     value: m.lastAlcoholTs == null ? 'Aucune' : `${localTime(new Date(m.lastAlcoholTs))} · ${fmtElapsedSince(m.nowMs - m.lastAlcoholTs)}`
   })), /*#__PURE__*/React.createElement("div", {

@@ -205,7 +205,10 @@ sur un sous-ensemble de boissons.
   terminées, `sessionBaseline` ; session en cours : ligne « Dernière boisson
   alcoolisée » = heure + temps écoulé, `lastAlcoholTs` ignore les 0 % et les
   saisies futures, recalculée au tick minute ET au retour au premier plan
-  par `useMinuteTick` — formulation neutre, jamais d’invitation à boire), `SessionBacSection` (courbe de la session
+  par `useMinuteTick` — formulation neutre, jamais d’invitation à boire ;
+  ligne « Prix » : `priceCoverageLabel(priceCoverage(drinks))`, boissons
+  sans prix (exclues des totaux, `isPricedDrink`) distinguées des gratuites
+  à 0 € — la section Dépenses rappelle le même nombre sous ses totaux), `SessionBacSection` (courbe de la session
   via `SvgBACProjection showNow={false}` en rejeu, ou en direct si en
   cours), `SessionDrinksSection` (boissons ; tap = `EditEntrySheet` pour mes
   sessions) ; puis les sections de Stats RÉUTILISÉES telles quelles avec un

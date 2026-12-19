@@ -5808,6 +5808,31 @@ function isPricedDrink(d) {
   return d != null && d.price != null && Number.isFinite(Number(d.price));
 }
 
+// Couverture des prix (helper pur) : `missing` = entrées sans prix saisi
+// (exclues des totaux), `free` = entrées tarifées à 0 € (comptées, gratuites).
+function priceCoverage(drinks) {
+  let missing = 0,
+    free = 0;
+  for (const d of drinks || []) {
+    if (!isPricedDrink(d)) missing++;else if (Number(d.price) === 0) free++;
+  }
+  return {
+    missing,
+    free
+  };
+}
+
+// « 2 boissons sans prix · 1 gratuite » ; '' quand tout est tarifé et payant.
+function priceCoverageLabel({
+  missing,
+  free
+}) {
+  const parts = [];
+  if (missing) parts.push(`${missing} boisson${missing > 1 ? 's' : ''} sans prix`);
+  if (free) parts.push(`${free} gratuite${free > 1 ? 's' : ''}`);
+  return parts.join(' · ');
+}
+
 // Résumé Dépenses (helper pur, testable) : n'agrège QUE les entrées tarifées.
 // → { total, avg (null si aucune), count, byCat: [{ name, total, count }] }
 // trié par total décroissant. Le composant ne fait plus que du rendu.
@@ -5955,6 +5980,7 @@ function SpendingSection({
     avg,
     byCat
   } = summary;
+  const coverage = React.useMemo(() => priceCoverage(drinks), [drinks]);
   const prevSummary = React.useMemo(() => prevDrinks ? computeSpendingSummary(prevDrinks) : null, [prevDrinks]);
   const prevTotal = prevSummary && prevSummary.count ? prevSummary.total : null;
   const prevAvg = prevSummary ? prevSummary.avg : null;
@@ -6011,7 +6037,15 @@ function SpendingSection({
     delta: avg != null ? pctChange(avg, prevAvg) : null,
     period: period,
     index: 1
-  })), byCat.length > 0 && /*#__PURE__*/React.createElement(Card, {
+  })), coverage.missing > 0 && /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      fontSize: 10.5,
+      letterSpacing: 0.1,
+      lineHeight: 1.4,
+      margin: '-2px 0 10px'
+    }
+  }, coverage.missing, " boisson", coverage.missing > 1 ? 's' : '', " sans prix ", coverage.missing > 1 ? 'ne sont pas comptées' : 'n’est pas comptée', " dans le total."), byCat.length > 0 && /*#__PURE__*/React.createElement(Card, {
     style: {
       marginBottom: 10
     }
@@ -6176,6 +6210,8 @@ Object.assign(window, {
   STATS_SECTIONS,
   STATS_PERIOD_MATRIX,
   buildPeriodRecap,
+  priceCoverage,
+  priceCoverageLabel,
   RecapSection,
   ALL_PERIODS,
   GLOBAL_CHART_PERIODS,
