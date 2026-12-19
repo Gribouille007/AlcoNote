@@ -15,6 +15,12 @@ for (const action of ['scan', 'add-drink', 'stats']) {
       } else {
         assert.ok(ctx.q('[aria-label="Nouvelle boisson"]'));
         assert.equal(!!ctx.q('#scanner-viewport'), action === 'scan');
+        if (action === 'scan') {
+          await ctx.clickAria(/^Fermer le scanner$/);
+          await ctx.waitFor(() => !ctx.q('#scanner-viewport'), { label: 'fermeture du scanner' });
+          assert.ok(ctx.q('[aria-label="Nouvelle boisson"]'), 'le formulaire reste ouvert');
+          assert.equal(ctx.window.cameraScanner.isScanning, false);
+        }
       }
     } finally { ctx.cleanup(); }
   });

@@ -2956,10 +2956,6 @@ function useSWVersion() {
     @keyframes toastIn { from { transform: translate(-50%, 10px); opacity: 0 } to { transform: translate(-50%, 0); opacity: 1 } }
     @keyframes toastOut { from { transform: translate(-50%, 0); opacity: 1 } to { transform: translate(-50%, 8px); opacity: 0 } }
     /* Balayage du viseur scanner (rapatrié de modals.jsx : plus aucun @keyframes inline). */
-    #scanner-viewport video, #scanner-viewport canvas {
-      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-    }
-    @keyframes scanSweep { from { transform: translateY(0) } to { transform: translateY(146px) } }
 
     /* Entrée des figures (stats-charts) : fondu + légère montée, CSS pur —
        rejouée au (re)montage d'un chart (ouverture de section). Pas

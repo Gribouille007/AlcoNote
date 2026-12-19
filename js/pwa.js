@@ -18,11 +18,6 @@
     });
 
     sw.register('/sw.js', { updateViaCache: 'none' }).then(reg => {
-        sw.ready.then(({ active }) => {
-            if (navigator.onLine && !navigator.connection?.saveData) {
-                active?.postMessage({ type: 'WARM_SCANNER' });
-            }
-        });
         const offer = async () => {
             const worker = reg.waiting;
             if (!sw.controller || !worker || worker === offered || requested || document.hidden) return;

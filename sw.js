@@ -1,7 +1,7 @@
-const CACHE_NAME = 'alconote-v3.44.0';
-const STATIC_CACHE = 'alconote-static-v3.44.0';
-const DYNAMIC_CACHE = 'alconote-dynamic-v3.44.0';
-const BUILD_ID = 'cc20961635acc0d45f4f';
+const CACHE_NAME = 'alconote-v3.45.0';
+const STATIC_CACHE = 'alconote-static-v3.45.0';
+const DYNAMIC_CACHE = 'alconote-dynamic-v3.45.0';
+const BUILD_ID = '4d8a7544915cba920e7e';
 const SHELL_CACHE = STATIC_CACHE + '-' + BUILD_ID;
 const STATIC_FILES = [
     '/index.html',
@@ -40,9 +40,7 @@ const STATIC_FILES = [
     '/assets/icons/maskable-512.png',
 ];
 
-const QUAGGA = 'https://cdn.jsdelivr.net/npm/quagga@0.12.1/dist/quagga.min.js';
 const OPTIONAL = new Set([
-    QUAGGA,
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
     'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css',
@@ -86,9 +84,6 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('message', event => {
     switch (event.data?.type) {
-        case 'WARM_SCANNER':
-            event.waitUntil(optionalAsset(new Request(QUAGGA, { credentials: 'omit' })).catch(() => {}));
-            break;
         case 'GET_VERSION':
             event.ports[0]?.postMessage({ version: CACHE_NAME });
             break;
@@ -178,7 +173,7 @@ async function optionalAsset(request) {
 
 async function productFirst(request) {
     try {
-        return await fetchWithTimeout(request, API_TIMEOUT_MS, async response => {
+        return await fetchWithTimeout(request, 4500, async response => {
             if (response.status >= 500 || response.status === 429) return await match(request, DYNAMIC_CACHE) || response;
             if (response.ok) {
                 const data = await response.clone().json();
