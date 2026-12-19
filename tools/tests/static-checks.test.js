@@ -361,15 +361,16 @@ test('partage : horodatage SERVEUR des boissons partagées (curseur du pull fiab
   assert.match(schemaSql, /clock_timestamp\(\)/, 'horloge du serveur');
 });
 
-test('accessibilité — le zoom natif reste disponible sur mobile et ordinateur', () => {
+test('zoom verrouillé : meta viewport + touch-action + guards gesture*', () => {
   const html = read('index.html');
-  const viewport = html.match(/<meta name="viewport" content="([^"]+)"/)[1];
-  assert.doesNotMatch(viewport, /maximum-scale|user-scalable=no/);
-  assert.doesNotMatch(html, /touch-action:\s*pan-x pan-y;/);
-  assert.doesNotMatch(read('proto/shared.jsx'), /installZoomGuards|gesturestart/);
-  for (const file of ['proto/history.jsx', 'proto/stats-charts.jsx']) {
-    assert.match(read(file), /touchAction: 'pan-y pinch-zoom'/);
-  }
+  const viewport = (html.match(/<meta name="viewport" content="([^"]+)"/) || [])[1] || '';
+  assert.ok(viewport.includes('maximum-scale=1.0'), 'meta viewport : maximum-scale=1.0');
+  assert.ok(viewport.includes('user-scalable=no'), 'meta viewport : user-scalable=no');
+  assert.match(html, /touch-action:\s*pan-x pan-y/, 'CSS html/body : touch-action pan-x pan-y');
+  const shared = read('proto/shared.jsx');
+  assert.ok(shared.includes("'gesturestart'"), 'guard gesturestart (pinch Safari iOS)');
+  assert.ok(shared.includes('installZoomGuards'), 'installZoomGuards présent dans shared.jsx');
+  assert.doesNotMatch(read('proto/shared.jsx'), /≈\$\{bac\}/, 'BacPill : pas de « ≈ » devant le taux');
 });
 
 test('alcoolémie — délais calculés sur la courbe', () => {

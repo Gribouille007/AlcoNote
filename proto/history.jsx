@@ -448,7 +448,7 @@ const EntryRow = React.memo(function EntryRow({ entry: e, onOpenEntry, onDirectA
         display: 'flex', alignItems: 'center', gap: 12,
         padding: '12px 10px 12px 18px',
         position: 'relative', background: T.surface,
-        touchAction: 'pan-y pinch-zoom',
+        touchAction: 'pan-y',
       }}>
         <div style={{
           position: 'absolute', left: -2, top: 0, bottom: 0,

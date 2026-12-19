@@ -1713,6 +1713,47 @@ function useSWVersion() {
   document.head.appendChild(s);
 })();
 
+// ── Zoom verrouillé ────────────────────────────────────────────────
+// L'app est une UI native, pas un document : le pinch-zoom et le
+// double-tap-zoom de PAGE sont désactivés définitivement. Triple
+// ceinture, aucun mécanisme ne couvrant seul tous les moteurs :
+//   1. meta viewport `maximum-scale=1, user-scalable=no` (index.html)
+//      — Chrome/Android ;
+//   2. CSS `touch-action: pan-x pan-y` sur html/body (index.html) — le
+//      geste de zoom est refusé au niveau viewport, le pan/scroll reste
+//      libre (les touchAction inline des charts restent compatibles) ;
+//   3. ici : les events propriétaires `gesture*` (pinch Safari iOS, qui
+//      ignore user-scalable), une garde anti double-tap-zoom WebKit et
+//      le Ctrl/⌘+molette desktop.
+// Le zoom INTERNE de la carte Leaflet n'est pas concerné : il vit dans
+// `.leaflet-container` (exclu de la garde double-tap) et son pinch est
+// géré par Leaflet en touch events sur son propre conteneur.
+(function installZoomGuards() {
+  if (typeof window === 'undefined' || window.__alcoZoomGuards) return;
+  if (typeof window.addEventListener !== 'function') return; // stubs de test Node
+  window.__alcoZoomGuards = true;
+  const prevent = (e) => { e.preventDefault(); };
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) {
+    window.addEventListener(ev, prevent, { passive: false });
+  }
+  // Double-tap zoom des WebKit historiques : on neutralise le 2e tap
+  // rapproché SAUF sur les cibles interactives (un double-clic rapide sur
+  // « Période précédente » ou « + » doit rester deux clics) et la carte.
+  let lastTouchEnd = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    const interactive = e.target && e.target.closest && e.target.closest(
+      'button, a, input, select, textarea, [role="button"], [role="tab"], [role="radio"], [contenteditable], .leaflet-container'
+    );
+    if (now - lastTouchEnd <= 320 && !interactive && e.cancelable) e.preventDefault();
+    lastTouchEnd = now;
+  }, { passive: false, capture: true });
+  // Pinch trackpad / Ctrl+molette : zoom de page desktop.
+  window.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) e.preventDefault();
+  }, { passive: false });
+})();
+
 // ── Portrait verrouillé ────────────────────────────────────────────
 // L'app ne se met JAMAIS en paysage. Trois ceintures, aucune ne
 // couvrant seule tous les contextes :
@@ -2217,7 +2258,7 @@ function BacPill({ bac, ariaLabel, tone = 'accent', compact = false }) {
   const fg = isGood ? T.good : T.accent;
   return (
     <div aria-label={ariaLabel || "Taux d'alcoolémie"}
-      title={known ? `Estimation · ${bac} mg/L` : 'Non communiqué'} style={{
+      title={known ? `${bac} mg/L` : 'Non communiqué'} style={{
         display: 'flex', alignItems: 'center', gap: compact ? 4 : 5,
         padding: compact ? '2px 8px 2px 6px' : '6px 10px 6px 8px',
         borderRadius: compact ? 8 : 12,
@@ -2236,7 +2277,7 @@ function BacPill({ bac, ariaLabel, tone = 'accent', compact = false }) {
         fontFamily: fontNum, letterSpacing: 0, fontVariantNumeric: 'tabular-nums',
         overflow: 'hidden', textOverflow: 'ellipsis',
         whiteSpace: 'nowrap', minWidth: 0, flex: '0 1 auto',
-      }}>{known ? `≈${bac}` : '—'}</span>
+      }}>{known ? bac : '—'}</span>
     </div>
   );
 }

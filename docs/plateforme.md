@@ -2,11 +2,11 @@
 
 Contraintes d'affichage liées aux navigateurs mobiles et aux PWA installées.
 
-**Zoom** — Laisser le navigateur gérer le pincement, le double toucher sur le
-texte et Ctrl + molette. Les graphiques et l’historique permettent le zoom
-en plus du défilement vertical. À fort zoom, les feuilles ne doivent ni
-interpréter un changement de taille comme une ouverture du clavier ni
-intercepter le déplacement de la page. Leaflet garde ses propres gestes.
+**Zoom** : le zoom de page est définitivement désactivé (meta viewport +
+`touch-action: pan-x pan-y` sur html/body + guards `gesture*` /
+double-tap / Ctrl+molette dans `installZoomGuards()`, shared.jsx). Ne
+jamais réintroduire un mécanisme qui en dépend ; le zoom interne de la
+carte Leaflet reste fonctionnel.
 
 **Barre d'état iOS** : `apple-mobile-web-app-status-bar-style` = `default`,
 JAMAIS `black-translucent`. En translucide la page passe sous la barre
