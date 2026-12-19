@@ -212,3 +212,47 @@ test('scan — pas de degré inventé et conservation de 0 %', async () => {
     }
   } finally { ctx.window.fetch = previous; }
 });
+
+test('scanner sans caméra — validation, confirmation, sauvegarde puis reconnaissance locale hors ligne', async () => {
+  const previous = ctx.window.fetch;
+  const requests = [];
+  ctx.window.fetch = async url => {
+    requests.push(url);
+    return Response.json({ status: 1, product: { product_name_fr: 'Pils test', categories: 'en:beers' } });
+  };
+  try {
+    await openAddSheet();
+    await ctx.clickAria(/^Scanner un code-barres$/);
+    const input = () => ctx.findInputByAria(/^Numéro du code-barres$/);
+    await ctx.setInput(input(), '036000291450');
+    await ctx.clickText(/^Rechercher$/);
+    assert.match(ctx.text(), /Numéro incorrect/);
+    assert.equal(requests.length, 0);
+    await ctx.setInput(input(), '036000291452');
+    await ctx.clickText(/^Rechercher$/);
+    assert.match(ctx.text(), /Degré à renseigner/);
+    assert.equal(requests.length, 1);
+    assert.ok(requests[0].includes('036000291452'));
+    await ctx.clickText(/^Utiliser ce produit$/);
+    assert.equal(ctx.findInputByAria(/^Boisson$/).value, 'Pils test');
+    assert.equal(ctx.findInputByAria(/^Degré d'alcool$/).value, '');
+    await ctx.clickText(/^Enregistrer$/);
+    assert.match(ctx.text(), /Vérifie le degré sur l’étiquette/);
+    await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '4,7');
+    await ctx.clickText(/^Enregistrer$/, 400);
+    const drinks = (await db().getAllDrinks()).filter(x => x.barcode === '036000291452');
+    assert.equal(drinks.length, 1);
+    assert.equal(drinks[0].alcoholContent, 4.7);
+    assert.equal(drinks[0].category, 'Bière');
+
+    await openAddSheet();
+    await ctx.clickAria(/^Scanner un code-barres$/);
+    await ctx.setInput(input(), '0036000291452');
+    await ctx.clickText(/^Rechercher$/);
+    assert.match(ctx.text(), /Dans ton historique/);
+    assert.equal(requests.length, 1);
+    await ctx.clickText(/^Utiliser ce produit$/);
+    assert.equal(ctx.findInputByAria(/^Degré d'alcool$/).value, '4.7');
+    assert.equal((await db().getAllDrinks()).filter(x => x.name === 'Pils test').length, 1);
+  } finally { ctx.window.fetch = previous; }
+});

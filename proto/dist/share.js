@@ -609,11 +609,20 @@ function ensureSupabaseSdk() {
     const s = document.createElement('script');
     s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
     s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => {
+    const timer = setTimeout(fail, 20000);
+    function fail() {
+      clearTimeout(timer);
+      s.onload = s.onerror = null;
+      s.remove();
       _sdkPromise = null;
       reject(new Error('Chargement SDK Supabase échoué'));
+    }
+    s.onload = () => {
+      if (!window.supabase?.createClient) return fail();
+      clearTimeout(timer);
+      resolve();
     };
+    s.onerror = fail;
     document.head.appendChild(s);
   });
   return _sdkPromise;
@@ -629,8 +638,9 @@ function _timedFetch(input, init = {}) {
   if (typeof AbortController === 'undefined') return fetch(input, init);
   const ctrl = new AbortController();
   const outer = init.signal;
+  const abort = () => ctrl.abort();
   if (outer) {
-    if (outer.aborted) ctrl.abort();else outer.addEventListener('abort', () => ctrl.abort(), {
+    if (outer.aborted) ctrl.abort();else outer.addEventListener('abort', abort, {
       once: true
     });
   }
@@ -638,7 +648,10 @@ function _timedFetch(input, init = {}) {
   return fetch(input, {
     ...init,
     signal: ctrl.signal
-  }).finally(() => clearTimeout(t));
+  }).finally(() => {
+    clearTimeout(t);
+    outer?.removeEventListener('abort', abort);
+  });
 }
 function SupabaseShareTransport(cfg) {
   let client = null;

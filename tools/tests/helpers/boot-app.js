@@ -61,7 +61,7 @@ const SCRIPTS = [
 // lancement réel.
 const TEST_CATEGORIES = ['Bière', 'Vin', 'Spiritueux', 'Cocktail', 'Autre'];
 
-async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES } = {}) {
+async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url = 'http://localhost/' } = {}) {
   const Dexie = require('dexie');
   // Pré-seed éventuel (ex. base v4 pour tester la migration v5) AVANT que
   // js/database.js n'ouvre la base.
@@ -70,7 +70,7 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES } = 
   const dom = new JSDOM(
     '<!DOCTYPE html><html><body><div id="root"></div><div id="alco-splash">AlcoNote</div></body></html>',
     {
-      url: 'http://localhost/', pretendToBeVisual: true,
+      url, pretendToBeVisual: true,
       // outside-only : on évalue les scripts nous-mêmes via window.eval()
       // (les globaux window.* se résolvent en identifiants nus dans le realm
       // jsdom), sans exécution automatique de <script>.

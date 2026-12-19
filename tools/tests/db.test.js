@@ -419,6 +419,45 @@ test('drinkCount / getDrinksByCategory — comptage canonique inchangé (lecture
   await assert.rejects(dbManager.deleteCategory(cat.id), /contient des boissons/);
 });
 
+test('snapshot impossible ou import mal formé : données conservées', async () => {
+  await dbManager.addCategory({ name: 'À conserver' });
+  const before = await dbManager.exportData();
+  const backups = dbManager.db.backups;
+  const add = backups.add;
+  try {
+    backups.add = async () => { throw new Error('quota'); };
+    await assert.rejects(dbManager.clearAllData(), /quota/);
+    await assert.rejects(dbManager.importData(before), /quota/);
+  } finally { backups.add = add; }
+  await assert.rejects(dbManager.importData(JSON.stringify({
+    version: '1.0', categories: [], drinks: [{ name: {} }],
+  })), /invalide/);
+  const after = JSON.parse(await dbManager.exportData());
+  assert.deepEqual(after, { ...JSON.parse(before), exportDate: after.exportDate });
+});
+
+test('géocodage tardif : ne remplace ni un autre uid ni un lieu modifié', async () => {
+  const d = await dbManager.addDrink({ name: 'Test', category: 'À conserver', quantity: 25, unit: 'cL' });
+  const location = { latitude: 48, longitude: 2 };
+  assert.equal(await dbManager.updateLocationIfUnchanged(d.id, 'autre', null, location), false);
+  assert.equal(await dbManager.updateLocationIfUnchanged(d.id, d.uid, null, location), true);
+  assert.equal(await dbManager.updateLocationIfUnchanged(d.id, d.uid, null, {}), false);
+  assert.deepEqual((await dbManager.getDrinkById(d.id)).location, location);
+});
+
+test('lot familial : échec partiel annulé, suppression groupée et compteurs cohérents', async () => {
+  const snapshot = await dbManager.getDrinksByCategory('Cidre');
+  assert.equal(snapshot.length, 2);
+  await assert.rejects(dbManager.runDrinkBatch(async affected => {
+    await dbManager.updateDrink(snapshot[0].id, { category: 'À conserver' }, affected);
+    throw new Error('interruption');
+  }), /interruption/);
+  assert.equal((await dbManager.getDrinksByCategory('Cidre')).length, 2);
+  const removed = await dbManager.deleteMatchingDrinks(d => d.category.trim() === 'Cidre');
+  assert.equal(removed.length, 2);
+  assert.equal((await dbManager.getCategoryByName('Cidre')).drinkCount, 0);
+});
+
 test('sauvegarde chiffrée — mot de passe, intégrité, restauration et JSON sans identité', async () => {
   const password = 'Phrase secrète de test';
   await dbManager.setSetting('share.recoveryKey', 'secret-test');

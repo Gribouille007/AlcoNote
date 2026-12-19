@@ -37,6 +37,9 @@ test('parseDecimal — virgule ou point, NaN si invalide', () => {
   assert.ok(Number.isNaN(parseDecimal('')));
   assert.ok(Number.isNaN(parseDecimal(null)));
   assert.ok(Number.isNaN(parseDecimal('abc')));
+  assert.ok(Number.isNaN(parseDecimal('12abc')));
+  assert.ok(Number.isNaN(parseDecimal('2,4.6')));
+  assert.ok(Number.isNaN(parseDecimal('Infinity')));
 });
 
 test('toCl — conversions d’unités', () => {

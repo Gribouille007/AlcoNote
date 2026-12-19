@@ -36,7 +36,36 @@ function compileOne(file) {
   return target;
 }
 
+const ROOT = path.join(__dirname, '..');
+
+function copyRuntime() {
+  const vendor = path.join(ROOT, 'assets/vendor');
+  fs.mkdirSync(vendor, { recursive: true });
+  for (const lib of ['react', 'react-dom', 'dexie']) {
+    const dir = path.join(ROOT, 'node_modules', lib);
+    const src = lib === 'dexie' ? 'dist/dexie.min.js' : `umd/${lib}.production.min.js`;
+    fs.copyFileSync(path.join(dir, src), path.join(vendor, path.basename(src)));
+    fs.copyFileSync(path.join(dir, 'LICENSE'), path.join(vendor, lib + '.LICENSE'));
+  }
+}
+
+// L'identifiant change même si le numéro de version a été oublié.
+function stampWorker() {
+  const file = path.join(ROOT, 'sw.js');
+  const source = fs.readFileSync(file, 'utf8');
+  const list = source.match(/const STATIC_FILES = \[([\s\S]*?)\];/)[1];
+  const hash = require('node:crypto').createHash('sha256');
+  hash.update(source.replace(/const BUILD_ID = '[^']+';/, ''));
+  for (const [, asset] of list.matchAll(/'(\/[^']+)'/g)) {
+    hash.update(asset).update(fs.readFileSync(path.join(ROOT, asset)));
+  }
+  const id = hash.digest('hex').slice(0, 20);
+  const updated = source.replace(/const BUILD_ID = '[^']+';/, `const BUILD_ID = '${id}';`);
+  if (updated !== source) fs.writeFileSync(file, updated);
+}
+
 function buildAll() {
+  copyRuntime();
   if (!fs.existsSync(DST)) fs.mkdirSync(DST, { recursive: true });
   const files = fs.readdirSync(SRC).filter(f => f.endsWith('.jsx')).sort();
   const expected = new Set(files.map(f => f.replace(/\.jsx$/, '.js')));
@@ -54,6 +83,7 @@ function buildAll() {
       process.stdout.write(`  ✗ removed dist/${stale} (source missing)\n`);
     }
   }
+  stampWorker();
   console.log(`Built ${files.length} files (${(bytes / 1024).toFixed(1)} KB)`);
 }
 
@@ -65,6 +95,7 @@ function watch() {
     setTimeout(() => {
       try {
         const target = compileOne(filename);
+        stampWorker();
         console.log(`  ↻ ${filename} → ${path.relative(SRC, target)}`);
       } catch (e) {
         console.error(`  ✗ ${filename}: ${e.message}`);

@@ -99,7 +99,15 @@ function AppShell() {
     const splash = document.getElementById('alco-splash');
     if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
   }, []);
-  const [tab, setTab] = React.useState(() => localStorage.getItem('alconote.tab') || 'categories');
+  const [shortcut] = React.useState(() => new URLSearchParams(window.location.search).get('action'));
+  const [tab, setTab] = React.useState(() => {
+    if (shortcut === 'stats') return 'stats';
+    try {
+      const saved = localStorage.getItem('alconote.tab');
+      if (['categories', 'history', 'stats', 'friends'].includes(saved)) return saved;
+    } catch {}
+    return 'categories';
+  });
   // Lazy-sticky mount: only the active tab is rendered on launch, then
   // every tab the user visits stays mounted (display:none when hidden)
   // so subsequent switches don't pay the StatsTab remount cost.
@@ -169,7 +177,16 @@ function AppShell() {
       if (ric && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(handle);else clearTimeout(handle);
     };
   }, []);
-  const [adding, setAdding] = React.useState(false);
+  const [adding, setAdding] = React.useState(shortcut === 'add-drink' || shortcut === 'scan');
+  const [startScan, setStartScan] = React.useState(shortcut === 'scan');
+  React.useLayoutEffect(() => {
+    if (!['add-drink', 'scan', 'stats'].includes(shortcut)) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('action');
+    try {
+      history.replaceState(history.state, '', url.href);
+    } catch {}
+  }, [shortcut]);
   const [prefill, setPrefill] = React.useState(null);
   // Catégorie IMPOSÉE au formulaire d'ajout quand le « + » est pressé depuis
   // l'intérieur d'une catégorie (drill-down) : la boisson y va d'office.
@@ -241,7 +258,9 @@ function AppShell() {
     };
   }, []);
   React.useEffect(() => {
-    localStorage.setItem('alconote.tab', tab);
+    try {
+      localStorage.setItem('alconote.tab', tab);
+    } catch {}
   }, [tab]);
 
   // Geste/bouton Retour système, du plus profond au plus superficiel :
@@ -289,7 +308,7 @@ function AppShell() {
       } : undefined);
       // Capture de lieu fiable et non bloquante (centralisée dans data.jsx :
       // survit à la fermeture, reverse-geocode borné + retry).
-      if (created && created.id != null) attachLocationToDrink(created.id);
+      if (created && created.id != null) attachLocationToDrink(created.id, created.uid);
     } catch (e) {
       Toast.show('Erreur lors de l\'ajout');
     }
@@ -438,12 +457,14 @@ function AppShell() {
     tab: tab,
     onChange: onTabPress,
     onReorder: () => statsReorderRef.current && statsReorderRef.current()
-  }), /*#__PURE__*/React.createElement(AddDrinkSheet, {
-    open: adding,
+  }), adding && /*#__PURE__*/React.createElement(AddDrinkSheet, {
+    open: true,
+    startScan: startScan,
     prefill: prefill,
     lockedCategory: addCategory,
     onClose: () => {
       setAdding(false);
+      setStartScan(false);
       setPrefill(null);
       setAddCategory(null);
     }
