@@ -18,10 +18,7 @@ utilisateur.**
   migration qui touche des données. Même règle hors migration :
   `importData` (écrase tout) et `clearAllData` (« Tout effacer ») passent
   par `_snapshotPersonalTables('pre-import' | 'pre-clear')` AVANT d'agir,
-  dans la même transaction que le remplacement. Si le snapshot échoue,
-  l’opération est annulée. `normalizeCategoryData` snapshotte avant de fusionner des lignes.
-- Les opérations groupées sur les boissons passent par `runDrinkBatch`.
-  La transaction recalcule les compteurs des catégories touchées en une passe.
+  et `normalizeCategoryData` snapshotte avant de fusionner des lignes.
 - **Stockage persistant.** `ensurePersistentStorage()` (appelé au boot
   par le constructeur de `DatabaseManager`) demande
   `navigator.storage.persist()` : sans ce flag, IndexedDB est du

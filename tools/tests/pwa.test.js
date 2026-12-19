@@ -131,8 +131,9 @@ test('manifeste : dimensions PNG réelles et icônes séparées', () => {
   for (const purpose of ['maskable', 'any']) {
     assert.ok(manifest.icons.some(icon => icon.sizes === '512x512' && icon.purpose === purpose));
   }
-  assert.ok(manifest.screenshots.length);
-  for (const { src, sizes } of [...manifest.icons, ...manifest.screenshots]) {
+  assert.equal(manifest.id, manifest.start_url);
+  assert.equal(manifest.scope, '/');
+  for (const { src, sizes } of manifest.icons) {
     const png = fs.readFileSync(path.join(root, src));
     assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), sizes);
   }

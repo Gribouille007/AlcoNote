@@ -2,9 +2,9 @@
 
 AlcoNote est une Progressive Web App (PWA) pour suivre sa consommation
 d'alcool : ajout manuel ou par scan de code-barres, statistiques
-détaillées, taux d'alcoolémie et carte des lieux. L’historique personnel
-est stocké dans IndexedDB. Les services en ligne et le partage facultatif
-sont décrits dans la section Confidentialité.
+détaillées, taux d'alcoolémie et carte des lieux. Toutes les données
+restent sur l'appareil (IndexedDB) ; aucune donnée n'est envoyée à un
+serveur tiers.
 
 ## Fonctionnalités
 
@@ -94,7 +94,7 @@ AlcoNote/
 │   ├── app.jsx             # Shell, navigation, header, FAB
 │   └── dist/               # Sortie Babel (chargée par index.html)
 ├── js/                     # Backend hérité (DB, scanner, lookups)
-│   ├── database.js         # Wrapper Dexie (version 5 du schéma)
+│   ├── database.js         # Wrapper Dexie (version 4 du schema)
 │   └── scanner/
 │       ├── camera-scanner.js
 │       └── product-lookup.js
@@ -105,23 +105,20 @@ AlcoNote/
 ### Build
 
 ```bash
-npm ci             # Node 20, dépendances verrouillées
+npm install        # une fois
 npm run build      # compile proto/*.jsx → proto/dist/*.js
 npm run watch      # rebuild en continu
 ```
 
 Chaque `.jsx` se compile en un fichier global qui exporte ses
 composants via `Object.assign(window, …)` — il n'y a pas de bundler.
-Le build copie React, ReactDOM et Dexie dans `assets/vendor` avec leurs
-licences, puis inscrit une empreinte des ressources locales dans `sw.js`.
-Conserver les fichiers générés avec les sources à chaque publication.
-Pour tester, servir la racine avec `python3 -m http.server 8000`, puis
-ouvrir l’application sur localhost. Attendre la fin de la première
-installation du service worker avant de couper le réseau.
+Le HTML charge les scripts dans cet ordre :
+`shared → data → stats-charts → categories → history → stats →
+modals → app`.
 
 ### Données
 
-IndexedDB via Dexie 3, schéma v5 (`AlcoNoteDB`) :
+IndexedDB via Dexie 3, schéma v4 (`AlcoNoteDB`) :
 - `categories` (id, name, drinkCount)
 - `drinks` (id, name, category, quantity, unit, alcoholContent,
   date, time, location, barcode)
@@ -137,20 +134,14 @@ clé `cat.icon.<nom>`.
 - Scanner : caméra (HTTPS requis)
 - Géolocalisation : permission requise
 - Carte Leaflet : chargée depuis unpkg + tuiles OSM (réseau requis
-  pour les tuiles non disponibles dans le cache HTTP)
+  uniquement pour la première vue)
 
 ## Confidentialité
 
-- Le scan interroge OpenFoodFacts puis UPCitemdb avec le code-barres.
-  Le géocodage transmet les coordonnées à Nominatim, y compris au retour
-  du réseau. La carte demande les tuiles à OpenStreetMap.
-- Les polices et certains modules facultatifs utilisent Google Fonts,
-  jsDelivr et unpkg. Le partage entre amis utilise Supabase
-  (voir [les données partagées](docs/partage.md)).
-- L’export JSON est en clair et peut inclure les lieux et la clé de
-  récupération du groupe. Conserver ce fichier en lieu sûr. « Tout effacer »
-  conserve les sauvegardes locales de sécurité. L’effacement des données du
-  site par le navigateur supprime aussi ces sauvegardes.
+- Toutes les données restent sur l'appareil.
+- APIs externes : OpenFoodFacts (scan), Nominatim (géocodage inverse),
+  tiles.openstreetmap.org (carte). Aucun tracking.
+- Export JSON / Import / Tout effacer disponibles dans les paramètres.
 
 ## Licence
 

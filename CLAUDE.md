@@ -240,7 +240,7 @@ Toute nouvelle feature doit arriver avec ses tests ; `npm test` doit
   `window` puisqu'il n'y a pas de modules).
 - `React`, `ReactDOM` et tous les helpers exposés sont en globaux.
 - Aucune dépendance externe nouvelle : les seules sont React/ReactDOM/Dexie
-  (copies locales issues du lockfile), les polices Google (Geist, Geist Mono, Instrument Serif — dans
+  (unpkg), les polices Google (Geist, Geist Mono, Instrument Serif — dans
   `index.html`), Leaflet chargé à la demande depuis `MapSection`, Quagga
   injecté à la demande par `js/scanner/camera-scanner.js`, le SDK Supabase
   (partage). Pas de framework CSS : styles inline + tokens.
@@ -320,18 +320,18 @@ intestable).
 constante `CACHE_NAME / STATIC_CACHE / DYNAMIC_CACHE` et la liste
 `STATIC_FILES` si on ajoute un script.
 
-Le build régénère `assets/vendor` depuis les dépendances verrouillées
-et calcule `BUILD_ID` dans `sw.js`. Ne pas éditer ces sorties à la main.
-L’installation précache le shell complet avec `cache: 'reload'`. La
-navigation vers `/` ou `/index.html` et les scripts utilisent le même cache
-versionné. `js/pwa.js` propose la mise à jour par `Confirm.ask` et seul
-l’onglet qui accepte recharge au changement de contrôleur.
-
-Les ressources externes autorisées (polices, Leaflet, Quagga) sont
-cache-first. OpenFoodFacts est network-first avec repli sur les produits
-connus. Garder les délais via `fetchWithTimeout`. Ne pas mettre en cache
-les coordonnées Nominatim, les requêtes authentifiées ou Supabase.
-Le géocodage est borné côté client dans `proto/data.jsx`.
+**Réseau lent ≠ hors-ligne** : sur un wifi mourant, `fetch()` peut
+pendre 30-60 s. Le **lancement** (navigation vers `/` ou `/index.html`)
+est servi depuis le shell en CACHE (`shellFirst`) : le shell est versionné
+avec le SW, donc cohérent avec les scripts en cache, et la mise à jour
+passe par le cycle du SW — plus jamais d'attente réseau au démarrage
+(avant : network-first, jusqu'à 3,5 s perdues à chaque lancement en wifi
+faible). Polices Google en cache-first. Toute stratégie network-first
+restante passe par `fetchWithTimeout` — navigations hors shell (ou 1re
+visite sans cache) bornées à `NAVIGATION_TIMEOUT_MS` (3,5 s),
+APIs tierces (OpenFoodFacts / Nominatim) à `API_TIMEOUT_MS` (8 s →
+repli cache puis fallback JSON). Ne jamais ajouter un `fetch()` nu
+dans un chemin network-first.
 
 ### Version affichée dans Paramètres
 

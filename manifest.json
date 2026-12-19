@@ -9,11 +9,7 @@
   "orientation": "portrait-primary",
   "scope": "/",
   "lang": "fr",
-  "categories": [
-    "health",
-    "lifestyle",
-    "utilities"
-  ],
+  "categories": ["health", "lifestyle", "utilities"],
   "icons": [
     {
       "src": "assets/icons/icon-72x72.png",
@@ -108,21 +104,5 @@
       ]
     }
   ],
-  "id": "/",
-  "screenshots": [
-    {
-      "src": "assets/screenshots/categories.png",
-      "sizes": "780x1688",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Catégories et favoris en mode clair"
-    },
-    {
-      "src": "assets/screenshots/stats.png",
-      "sizes": "780x1688",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Statistiques hebdomadaires en mode sombre"
-    }
-  ]
+  "id": "/"
 }
