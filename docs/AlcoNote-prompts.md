@@ -1,6 +1,6 @@
 # AlcoNote · Guide de reprise et prompts
 
-**Version de référence 3.44.1** · Les six volets de l’audit d’origine
+**Version de référence 3.45.2** · Les six volets de l’audit d’origine, triés par le propriétaire (revue de décembre 2026)
 
 ## Reprendre dans un autre chat
 
@@ -16,22 +16,23 @@ Ouvre le dépôt AlcoNote sur la branche qui contient tes derniers changements. 
 
 **Pour traiter un volet entier**, par exemple les fondations techniques, utilise ce message.
 
-> Lis le guide AlcoNote et réalise les fiches du volet 6, une par une. Commence par les tests navigateur et la mesure des performances. Pour chaque fiche, vérifie les besoins, implémente, teste, note l’état dans ce guide et fais un commit local distinct. Si une dépendance manque, documente précisément le blocage et continue les fiches indépendantes. Ne pousse rien et ne déploie rien.
+> Lis le guide AlcoNote et réalise les fiches du volet 6, une par une. Commence par la restauration des sauvegardes (6.2), puis les tests navigateur (6.5). Pour chaque fiche, vérifie les besoins, implémente, teste, note l’état dans ce guide et fais un commit local distinct. Si une dépendance manque, documente précisément le blocage et continue les fiches indépendantes. Ne pousse rien et ne déploie rien.
 
-Une nouvelle conversation ne récupère pas automatiquement les fichiers d’une autre machine. Vérifie que le commit est accessible dans le dépôt sélectionné. Les numéros ci-dessous suivent l’audit initial, même si tu changes l’ordre de réalisation.
+Une nouvelle conversation ne récupère pas automatiquement les fichiers d’une autre machine. Vérifie que le commit est accessible dans le dépôt sélectionné. Les numéros ci-dessous suivent l’audit initial, même si tu changes l’ordre de réalisation. Les fiches retirées gardent leur numéro libre : voir [Fiches abandonnées](#fiches-abandonnées).
 
 ## Sommaire
 
 | Volet | Contenu | État au départ |
 | --- | --- | --- |
-| 1 | [Fiabilité et confidentialité](#1-fiabilité-et-confidentialité) | Intégré, avec une décision modifiée |
-| 2 | [Statistiques personnalisées](#2-statistiques-personnalisées) | À développer |
-| 3 | [Mode Soirée](#3-mode-soirée) | À développer |
-| 4 | [Amis et groupes](#4-amis-et-groupes) | À développer |
-| 5 | [AlcoNote Wrapped](#5-alconote-wrapped) | À développer |
-| 6 | [Fondations techniques](#6-fondations-techniques) | À développer |
+| 1 | [Fiabilité et confidentialité](#1-fiabilité-et-confidentialité) | Intégré, avec deux décisions du propriétaire (1.6, 1.7) |
+| 2 | [Statistiques personnalisées](#2-statistiques-personnalisées) | 2.1 et 2.5 à développer |
+| 3 | [Soirée dans la page de session](#3-soirée-dans-la-page-de-session) | 3.2, 3.3, 3.4 et 3.7 à développer |
+| 4 | [Amis et groupes](#4-amis-et-groupes) | 4.5 à développer |
+| 5 | [AlcoNote Wrapped](#5-alconote-wrapped) | Volet complet à développer |
+| 6 | [Fondations techniques](#6-fondations-techniques) | 6.2 et 6.5 à développer, le reste selon besoin |
+| — | [Fiches abandonnées](#fiches-abandonnées) | Ne pas réintroduire |
 
-**Ordre conseillé au moment de l’audit** — fiabilité, bilans personnalisés, mode Soirée, Wrapped, soirées entre amis, fondations techniques. Tu peux aussi passer directement au volet 6. Les sauvegardes locales en 6.2 et les tests en 6.5 sont indépendants des nouvelles fonctionnalités.
+**Ordre conseillé** — 6.2 (priorité n° 1 : les sauvegardes automatiques existent mais ne sont restaurables nulle part), puis 2.5 et le volet 3, 2.1, 4.5, le volet 5, et 6.5. Les fiches 6.1, 6.4 et 6.6 ne se font que si le besoin apparaît.
 
 ## Consignes communes pour Codex
 
@@ -40,12 +41,12 @@ Une nouvelle conversation ne récupère pas automatiquement les fichiers d’une
 - Modifie les sources React dans `proto/*.jsx`. Génère `proto/dist/*.js` avec `npm run build`. En cas de changement du contenu servi, actualise les trois versions de cache dans `sw.js` et la liste des ressources si nécessaire.
 - Les données personnelles résident dans IndexedDB via Dexie, dans `js/database.js`. Préserve les anciennes sauvegardes, les identifiants, les données existantes et le fonctionnement hors ligne. Utilise des données fictives pour les essais.
 - Réutilise les fonctions de calcul, les unités et les dates locales existantes. Ne change pas silencieusement le modèle de Widmark ni les tests qui verrouillent les formules. Pour les groupes, commence avec le transport simulé et vérifie les droits de chacun. Ne contacte pas la production pour les tests.
-- Préserve la décision 1.7 sauf demande explicite. Aucun autre volet ne doit la modifier indirectement.
+- Préserve les décisions 1.6 et 1.7 sauf demande explicite. Aucun autre volet ne doit les modifier indirectement. Ne réintroduis aucune fiche abandonnée.
 - Ajoute des tests ciblés, lance `npm test`, vérifie `git diff --check` et contrôle les écrans modifiés sur petit écran. Distingue clairement navigateur simulé et appareil réel. Actualise les documents concernés et indique dans la fiche le travail vérifié et les limites. Fais un commit local sans inclure les modifications étrangères à la tâche. Aucun envoi ni déploiement sans demande.
 
 ## 1. Fiabilité et confidentialité
 
-Les correctifs du commit `5c9b442` sont intégrés dans la version de référence. Les fiches de ce volet servent à vérifier ou rétablir les comportements sur une autre branche. La décision 1.7 remplace la recommandation initiale sur la conduite.
+Les correctifs du commit `5c9b442` sont intégrés dans la version de référence. Les fiches de ce volet servent à vérifier ou rétablir les comportements sur une autre branche. Les décisions 1.6 et 1.7 remplacent les recommandations initiales sur le zoom et la conduite.
 
 ### 1.1 · Jours sobres et boissons à 0 % — intégré
 
@@ -67,9 +68,11 @@ Les correctifs du commit `5c9b442` sont intégrés dans la version de référenc
 
 > Dans AlcoNote, vérifie la sauvegarde complète chiffrée par mot de passe avec Web Crypto et l’export JSON lisible sans les réglages `share.*`. Préviens que le JSON contient les lieux et le profil. Teste la restauration de l’identité depuis la sauvegarde chiffrée, les anciens fichiers, un mot de passe erroné et un fichier altéré. Une erreur doit laisser le journal intact. Conserve le format actuel et documente les limites de récupération.
 
-### 1.6 · Zoom mobile et accessibilité — intégré
+### 1.6 · Zoom interdit — décision du propriétaire
 
-> Dans AlcoNote, vérifie le zoom natif à deux doigts et au clavier, le défilement dans les feuilles et l’usage des graphiques. Distingue le zoom de l’ouverture du clavier via `visualViewport`. Préserve les gestes de la carte Leaflet. Teste à 200 % sur petit écran et contrôle que les boutons restent atteignables.
+L’audit proposait d’autoriser le zoom natif à deux doigts. Le propriétaire l’a refusé : le zoom de page est interdit (commit `b6c96a4`, détail dans `docs/plateforme.md`). Le prompt conserve cette décision.
+
+> Dans AlcoNote, vérifie que le zoom de page reste verrouillé : pincement, double toucher et raccourcis clavier ne doivent pas agrandir la page, et l’ouverture du clavier ne doit pas zoomer sur un champ. Préserve le défilement dans les feuilles, les graphiques et les gestes de la carte Leaflet. Ne réactive jamais le zoom de page et n’ajoute pas de mécanisme qui en dépend.
 
 ### 1.7 · Heure de conduite et messages — décision du propriétaire
 
@@ -81,43 +84,17 @@ L’audit proposait de supprimer l’heure de conduite. Le propriétaire a ensui
 
 ### 2.1 · Bilan automatique de la période
 
-> Ajoute dans Statistiques un bilan rédigé en français, calculé localement à partir des agrégats d’AlcoNote, sans IA distante ni abonnement. Sélectionne trois à cinq observations utiles sur l’alcool pur, les dépenses, les jours sobres, la durée des sessions et la répartition par jour. Compare des durées équivalentes. Chaque phrase doit être vérifiable à partir des chiffres affichés. Teste les périodes partielles, les prix manquants et une période précédente à zéro.
+Fusionne l’ancienne fiche 2.8 (changements d’habitudes), sans détection de « changement durable ».
 
-### 2.2 · Verres standards
-
-> Dans AlcoNote, ajoute l’équivalent en verres standards à côté des grammes d’alcool pur. Pour le repère français, utilise 10 g par verre et indique clairement cette convention. Réutilise les grammes existants sans arrondir les valeurs intermédiaires. Distingue le nombre de boissons du nombre de verres standards. Vérifie plusieurs degrés, les unités cL, L et EcoCup, et les boissons sans alcool.
-
-### 2.3 · Calendrier annuel thermique
-
-> Étends le calendrier existant d’AlcoNote avec une vue annuelle en grille de jours, façon calendrier de contributions. Utilise l’alcool pur journalier, une légende lisible dans les deux thèmes et une fiche au toucher ouvrant la journée. Distingue une journée sans saisie, une journée à 0 g et le futur. Vérifie les années bissextiles, les dates locales et la navigation au clavier.
-
-### 2.4 · Projection du budget annuel
-
-> Dans Dépenses, estime le budget annuel à partir des dépenses enregistrées sur une fenêtre de référence clairement indiquée. Affiche le montant déjà enregistré, la projection et la part de boissons tarifées. Distingue les prix manquants des boissons gratuites. Masque la projection quand les données sont insuffisantes et teste les débuts d’année, les journées sans dépense et les années bissextiles.
+> Ajoute dans Statistiques un bilan rédigé en français, calculé localement à partir des agrégats d’AlcoNote, sans IA distante. Limite-le à trois règles simples et documentées : évolution de l’alcool pur, des dépenses et des jours sobres par rapport à la période précédente de même durée. Chaque phrase doit être vérifiable à partir des chiffres affichés. Évite les diagnostics et les conclusions causales. Teste les périodes partielles, les prix manquants et une période précédente à zéro.
 
 ### 2.5 · Calories issues de l’alcool
 
 > Dans AlcoNote, propose une estimation des calories de l’éthanol à partir des grammes d’alcool pur, avec le facteur approximatif de 7 kcal/g. Précise que sucres et autres ingrédients sont exclus. Affiche le détail par boisson et la somme par période. Teste une boisson à 0 %, 10 g d’éthanol et une somme sans arrondi intermédiaire.
 
-### 2.6 · Tendances sur 7, 30, 90 et 365 jours
+## 3. Soirée dans la page de session
 
-> Étends Tendances avec quatre fenêtres glissantes de 7, 30, 90 et 365 jours. Réutilise les graphiques et sélecteurs existants. Affiche les évolutions d’alcool pur, des dépenses et des jours sobres, avec une comparaison sur la fenêtre précédente. Teste les changements d’heure, un historique court et le passage au 1er janvier. Évite de reparcourir tout le journal pour chaque point.
-
-### 2.7 · Deux périodes au choix
-
-> Ajoute dans AlcoNote un comparateur personnel de deux plages de dates libres. Sépare-le du comparateur entre amis. Affiche les bornes, le nombre de jours, les totaux et les moyennes par jour lorsque les durées diffèrent. Signale les données incomplètes. Teste les plages identiques, chevauchantes, inversées, vides et à cheval sur deux années.
-
-### 2.8 · Changements d’habitudes
-
-> Dans le bilan d’AlcoNote, détecte les changements durables de fréquence, d’horaires, de dépenses et de quantité d’alcool pur. Utilise une règle locale transparente et documentée, une durée minimale d’observation et des périodes comparables. Évite les diagnostics et les conclusions causales. Fournis des scénarios stables, une variation ponctuelle et une évolution durable, avec les résultats attendus.
-
-## 3. Mode Soirée
-
-Pour un mode complet, commence par 3.1 et ajoute les autres fiches à cette vue. Chaque fiche peut aussi s’intégrer à la page d’une session existante.
-
-### 3.1 · Accès en un geste et favoris
-
-> Crée dans AlcoNote un mode Soirée accessible en un geste depuis l’accueil et la session en cours. Conçois une vue mobile utilisable d’une main, avec de grandes cibles, les favoris et le bouton d’ajout habituel. Réutilise les actions d’ajout rapide et d’annulation. Préserve l’accès au formulaire complet, empêche les doubles enregistrements et vérifie le retour à l’écran précédent.
+Pas d’écran « Mode Soirée » séparé : chaque fiche enrichit la page de session existante (`proto/sessions.jsx`) et la session en cours.
 
 ### 3.2 · Chronologie interactive
 
@@ -129,49 +106,19 @@ Pour un mode complet, commence par 3.1 et ajoute les autres fiches à cette vue.
 
 ### 3.4 · Dépenses en direct
 
-> Dans la vue Soirée d’AlcoNote, affiche le montant cumulé des boissons de la session et le nombre de prix manquants. Réutilise les règles de prix personnalisés et de référence. Actualise le total après ajout, édition, changement de famille ou annulation. Vérifie la cohérence avec la section Dépenses de cette session.
-
-### 3.5 · Suivi de l’eau
-
-> Ajoute un bouton « Eau » dans la soirée, avec quantité configurable, cumul et annulation. Garde ce suivi distinct des statistiques d’alcool, des séries et du classement. Préserve les données à travers l’export et l’import. Vérifie qu’une prise d’eau seule ne crée ni ne prolonge une session alcoolisée et que le suivi reste local par défaut.
-
-### 3.6 · Rappels de pause et d’hydratation
-
-> Dans AlcoNote, ajoute deux rappels facultatifs et réglables pour l’eau et les pauses. Permets de les reporter, de les suspendre et de les arrêter à la fin de la soirée. Commence par des rappels dans l’app. Demande une permission système uniquement après une action explicite et explique les limites de l’arrière-plan sur iOS et Android. Teste le refus, la mise en veille et la reprise sans doublon.
+> Dans la page de session d’AlcoNote, affiche le montant cumulé des boissons de la session et le nombre de prix manquants. Réutilise les règles de prix personnalisés et de référence. Actualise le total après ajout, édition, changement de famille ou annulation. Vérifie la cohérence avec la section Dépenses de cette session.
 
 ### 3.7 · Résumé du lendemain
 
-> Affiche à la prochaine ouverture après une soirée terminée un résumé discret de la session, avec horaires, boissons, alcool pur, dépenses et eau si disponible. Réutilise la page de session pour le détail. Permets de fermer le résumé et de le retrouver dans l’historique. Teste la fin après minuit, une session encore ouverte et les corrections tardives.
+> Affiche à la prochaine ouverture après une soirée terminée un résumé discret de la session, avec horaires, boissons, alcool pur et dépenses. Réutilise la page de session pour le détail. Permets de fermer le résumé et de le retrouver dans l’historique. Teste la fin après minuit, une session encore ouverte et les corrections tardives.
 
 ## 4. Amis et groupes
 
-### 4.1 · Soirée commune et participants
-
-> Dans AlcoNote, ajoute une soirée de groupe facultative avec invitation, participation explicite, liste des membres, départ et clôture. Garde les journaux personnels indépendants. Définis les droits côté serveur et reproduis les opérations dans le transport simulé. Teste l’accès d’un non-membre, une reconnexion, une exclusion et les doubles envois. Prépare les migrations nécessaires sans les appliquer en production.
-
-### 4.2 · Récapitulatif collectif des dépenses
-
-> Pour une soirée de groupe, affiche les dépenses volontairement partagées, le total et le nombre de participants ayant contribué. Les prix personnels restent privés par défaut. Préfère un total par participant si le détail est inutile. Distingue inconnu et gratuit, gère les retraits de consentement et vérifie qu’un tiers ne peut pas lire le récapitulatif.
-
-### 4.3 · Comparaisons sur des dates identiques
-
-> Ajoute à Comparer et au classement d’AlcoNote une option de période commune, avec les mêmes bornes locales pour chaque membre. Conserve le mode historique actuel. Indique la couverture réelle des données, distingue une absence de partage d’une valeur nulle et masque les indicateurs non autorisés. Teste deux historiques de longueurs différentes et une synchronisation incomplète.
-
-### 4.4 · Objectifs collectifs de modération
-
-> Propose au groupe des objectifs volontaires, par exemple des jours sans alcool ou une réduction des dépenses. Chaque participant choisit son objectif et ce qu’il partage. Affiche une progression collective sans pénaliser les membres qui se retirent. Distingue les jours confirmés des jours sans saisie. Teste la création, la participation, le départ et la fin de période.
-
 ### 4.5 · Permissions de partage par donnée
 
-> Dans Paramètres › Partage, ajoute des choix séparés pour les données utiles au groupe, notamment les notes, l’historique, les dépenses et les informations nécessaires à l’alcoolémie. Documente les dépendances. Vérifie ce qui est réellement envoyé, conservé côté serveur et mis en cache chez les autres membres. Un retrait doit être appliqué à la synchronisation, y compris après une période hors ligne. N’envoie jamais les lieux par défaut.
+État vérifié en 3.45.2 : un seul réglage existe, « partager l’alcoolémie » (`shareBac`). Les prix et la position ne sont jamais envoyés (`localDrinkToShared` dans `proto/share.jsx`) et doivent le rester. Les notes et le détail de chaque boisson sont toujours envoyés.
 
-### 4.6 · Aperçu « Vu par un ami »
-
-> Dans AlcoNote, propose un aperçu en lecture seule de ce qu’un membre choisi voit de mon profil. Construis-le avec le même jeu de données filtré que pour le partage réel. Montre les éléments absents et distingue les modifications en attente de synchronisation. Teste plusieurs combinaisons de permissions et vérifie que les données privées ne sont pas présentes dans la vue.
-
-### 4.7 · Classements et modération
-
-> Revois les podiums dans `proto/leaderboard.jsx`. Propose des classements facultatifs sur les objectifs volontaires ou les jours sans alcool confirmés. Présente les pics d’alcoolémie et les durées d’alcoolisation comme des statistiques descriptives, sans médailles récompensant les plus fortes valeurs. Préserve l’accès aux comparaisons autorisées. Vérifie les ex æquo, les données manquantes et les profils sans partage.
+> Dans Paramètres › Partage, ajoute deux choix séparés : « Notes » et « Historique détaillé ». Ne rends pas les prix ni la position partageables. Documente les dépendances : sans historique détaillé, Comparer et le classement n’ont plus de données pour ce membre, il faut donc l’indiquer chez les autres ou envoyer des agrégats à la place. Vérifie ce qui est réellement envoyé, conservé côté serveur et mis en cache chez les autres membres. Un retrait doit être appliqué à la synchronisation, y compris après une période hors ligne. Commence avec le transport simulé.
 
 ## 5. AlcoNote Wrapped
 
@@ -211,27 +158,54 @@ Pour un mode complet, commence par 3.1 et ajoute les autres fiches à cette vue.
 
 ### 6.1 · Performances sur plusieurs années
 
+Seulement en cas de lenteur ressentie.
+
 > Mesure les performances d’AlcoNote sur des journaux synthétiques de 1 000, 10 000 et 50 000 entrées. Chronomètre le démarrage, l’historique, la recherche, les sessions et les changements de période sur plusieurs exécutions. Identifie les opérations coûteuses avant d’optimiser. Compare avant et après sur les mêmes données et vérifie l’égalité des chiffres. Documente les mesures, le matériel et les limites sans inclure les données de test dans la PWA.
 
 ### 6.2 · Restaurer les sauvegardes automatiques
 
+Priorité n° 1 : `maybeAutoBackup` écrit déjà cinq sauvegardes quotidiennes, mais aucun écran ne permet de les lister ni de les restaurer.
+
 > Dans Paramètres › Données, ajoute une liste des sauvegardes locales déjà présentes dans la table Dexie `backups`. Indique date, type et nombre d’entrées, puis propose un aperçu et une restauration confirmée. Valide la sauvegarde, crée une copie de sécurité de l’état courant avant remplacement et abandonne si cette copie échoue. Réutilise les transactions d’import. Teste une sauvegarde ancienne, corrompue, annulée et restaurée. Préserve l’effacement définitif de la fiche 1.4.
 
-### 6.3 · Verrouillage facultatif sur l’appareil
-
-> Étudie la disponibilité de WebAuthn et de la vérification locale de l’utilisateur sur les navigateurs et PWA ciblés. Implémente un verrouillage facultatif d’AlcoNote à l’ouverture et après une durée d’inactivité configurable. Prévois l’activation vérifiée, le déverrouillage, la désactivation, la récupération et les appareils incompatibles. Explique que l’appareil peut proposer son code à la place de la biométrie. Distingue verrouillage de l’interface et chiffrement du stockage. Teste refus, perte d’accès et reprise hors ligne avant d’activer l’option.
-
 ### 6.4 · Découper le module Statistiques
+
+Seulement au fil des modifications : une extraction à la fois, quand une zone de `stats.jsx` est touchée pour une autre raison.
 
 > Réorganise progressivement `proto/stats.jsx` en modules cohérents pour les périodes, agrégats, calculs d’alcoolémie, sections et carte. Commence par inventorier les dépendances globales et les tests. Préserve les interfaces existantes, les valeurs de référence, les messages de 1.7 et le rendu. Mets à jour l’ordre des scripts dans `index.html`, les outils de test et `sw.js`. Vérifie chaque extraction avec les tests concernés et fais des commits intermédiaires indépendants.
 
 ### 6.5 · Tests dans un vrai navigateur
 
-> Ajoute à AlcoNote une suite Playwright reproductible avec une commande documentée. Teste dans des contextes isolés les écrans de largeur 320, 375 et 430 px, un écran large, les deux thèmes, le zoom et la reprise hors ligne. Couvre le premier lancement, l’ajout et l’édition, les statistiques, l’export chiffré, l’import et l’annulation de l’effacement. Utilise un faux groupe et des données fictives. Conserve les tests Node et distingue émulation mobile et téléphone réel dans le compte rendu.
+> Ajoute à AlcoNote une petite suite Playwright reproductible avec une commande documentée. Limite-la à trois ou quatre parcours (premier lancement, ajout et édition, statistiques, export chiffré puis import) sur deux largeurs, 320 et 430 px, dans les deux thèmes et en contextes isolés. Vérifie aussi que le zoom reste verrouillé (décision 1.6). Utilise un faux groupe et des données fictives. Conserve les tests Node et distingue émulation mobile et téléphone réel dans le compte rendu.
 
 ### 6.6 · Dépendances locales et fonctionnement hors ligne
 
+Seulement si le besoin apparaît : React, ReactDOM et Dexie sont déjà hébergés dans `assets/vendor/`. Restent les polices Google, Leaflet et le SDK Supabase.
+
 > Inventorie les scripts, polices, styles et bibliothèques chargés à distance par AlcoNote. Donne la priorité aux dépendances de démarrage. Héberge localement les versions compatibles après vérification des licences et conserve leurs avis de licence. Ajuste le cache, la politique de sécurité du contenu et les versions dans `sw.js`. Vérifie installation, mise à jour et redémarrage sans réseau. Prévois un état explicite pour les services nécessitant Internet, dont le catalogue de produits, la carte et la synchronisation.
+
+## Fiches abandonnées
+
+Retirées par le propriétaire lors de la revue de décembre 2026. Ne pas les réintroduire sans demande explicite.
+
+| Fiche | Raison |
+| --- | --- |
+| 2.2 Verres standards | Non souhaité ; seules les calories (2.5) sont gardées. |
+| 2.3 Calendrier annuel jour par jour | Le calendrier existant suffit. |
+| 2.4 Projection du budget annuel | Extrapolation peu fiable (saisonnalité). |
+| 2.6 Tendances sur 7, 30, 90 et 365 jours | Non souhaité. |
+| 2.7 Deux périodes au choix | Non souhaité. |
+| 2.8 Changements d’habitudes | Fusionnée dans 2.1, sans détection de changement durable. |
+| 3.1 Écran Mode Soirée | Doublon de l’accueil et de la page de session : le volet 3 va dans la page de session. |
+| 3.5 Suivi de l’eau | Nouvelle table Dexie et nouvelle version de schéma pour une fonction secondaire. |
+| 3.6 Rappels de pause et d’hydratation | Une PWA ne peut pas planifier de rappel fiable sur iOS app fermée. |
+| 4.1 Soirée de groupe | Nouvelles tables, RLS et RPC Supabase pour un usage incertain. |
+| 4.2 Dépenses collectives | Dépend de 4.1. |
+| 4.3 Période commune | Déjà en place : `compareRangeFor` donne les mêmes bornes à tous (sauf « Tout », voulu). |
+| 4.4 Objectifs collectifs | Même coût serveur que 4.1. |
+| 4.6 Aperçu « Vu par un ami » | Non souhaité. |
+| 4.7 Classements et modération | Décision du propriétaire : les podiums et médailles actuels restent tels quels. |
+| 6.3 Verrouillage WebAuthn | Ne verrouille que l’interface (IndexedDB reste lisible) ; support PWA iOS capricieux. |
 
 ## Journal de reprise
 
@@ -241,4 +215,5 @@ Après chaque intervention, renseigne une ligne. Note un résultat vérifié, le
 | --- | --- | --- |
 | `5c9b442` · 3.44.0 | 1.1 à 1.6 | Correctifs intégrés et tests ajoutés. |
 | 3.44.1 | 1.3 et 1.7 | Heure et messages rétablis. Valeurs par défaut dans Paramètres › Profil. |
+| 3.45.2 | Guide | Revue du propriétaire : 1.6 devient une décision (zoom interdit), 2.1 et 2.8 fusionnées, 4.5 réduite, 16 fiches abandonnées. |
 | Prochaine intervention | À compléter | Indiquer la fiche, le résultat, les tests et les limites. |
