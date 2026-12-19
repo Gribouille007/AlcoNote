@@ -5,7 +5,7 @@ d'alcool : ajout manuel ou par scan de code-barres, statistiques
 détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur l’appareil
 (IndexedDB). Le partage entre amis est facultatif.
 
-[Guide des 43 idées et prompts pour Codex](docs/AlcoNote-prompts.md)
+[Guide des idées et prompts pour Codex](docs/AlcoNote-prompts.md)
 
 ## Fonctionnalités
 
