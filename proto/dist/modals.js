@@ -49,6 +49,7 @@ function ImpactStat({
 function AddDrinkSheet({
   open,
   prefill,
+  startScan = false,
   lockedCategory = null,
   onClose
 }) {
@@ -65,6 +66,11 @@ function AddDrinkSheet({
   // suggestion est appliquée (ré-affichée à la frappe suivante).
   const [suggestOpen, setSuggestOpen] = React.useState(false);
   const [scan, setScan] = React.useState(false);
+  const [barcode, setBarcode] = React.useState(null);
+  // Enregistrer le Retour du scanner après celui du formulaire sous-jacent.
+  React.useEffect(() => {
+    if (startScan) setScan(true);
+  }, [startScan]);
   const [name, setName] = React.useState('');
   const [cat, setCat] = React.useState('');
   const [qty, setQty] = React.useState('');
@@ -110,6 +116,7 @@ function AddDrinkSheet({
     submittingRef.current = false;
     setLoc(null);
     setLocTouched(false);
+    setBarcode(null);
     setPriceAuto(true);
     setSuggestOpen(false);
     if (prefill) {
@@ -164,6 +171,7 @@ function AddDrinkSheet({
   // Applique une variante connue : remplit tout (catégorie sauf si imposée,
   // contenance, degré, note) ; le prix repasse en auto → prix habituel exact.
   const applySuggestion = f => {
+    setBarcode(null);
     setName(f.name || '');
     if (!lockedCategory && f.category) {
       const hit = categories.find(c => canonicalCat(c.name) === canonicalCat(f.category));
@@ -215,7 +223,11 @@ function AddDrinkSheet({
       setErr('Quantité invalide');
       return;
     }
-    if (alcNum > 100) {
+    if (barcode && !Number.isFinite(parseDecimal(alc))) {
+      setErr('Vérifie le degré sur l’étiquette. Indique 0 pour une boisson sans alcool.');
+      return;
+    }
+    if (alcNum < 0 || alcNum > 100) {
       setErr('Degré d\'alcool invalide (0–100 %)');
       return;
     }
@@ -232,6 +244,7 @@ function AddDrinkSheet({
         name: drinkName,
         category,
         quantity: qtyNum,
+        barcode,
         unit,
         alcoholContent: alcNum,
         // Les champs natifs date/heure peuvent être VIDÉS par l'utilisateur
@@ -261,7 +274,7 @@ function AddDrinkSheet({
       // Géolocalisation fiable et non bloquante (centralisée dans data.jsx :
       // survit à la fermeture, reverse-geocode borné + retry). Un lieu
       // choisi/retiré explicitement (`locTouched`) est respecté.
-      if (!locTouched && created && created.id != null) attachLocationToDrink(created.id);
+      if (!locTouched && created && created.id != null) attachLocationToDrink(created.id, created.uid);
     } catch (e) {
       setErr(e && e.message ? e.message : 'Erreur lors de l\'ajout');
     } finally {
@@ -397,11 +410,21 @@ function AddDrinkSheet({
       marginTop: 3,
       letterSpacing: 0.1
     }
-  }, "Remplissage auto depuis OpenFoodFacts")), /*#__PURE__*/React.createElement(SvgIcon, {
+  }, barcode ? 'Code associé · ' + barcode : 'Caméra ou saisie du numéro')), /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.chevR,
     size: 14,
     color: T.muted
-  })), /*#__PURE__*/React.createElement(FieldGroup, {
+  })), barcode && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setBarcode(null),
+    style: {
+      ...ghostButton,
+      color: T.ink2,
+      minHeight: 40,
+      marginBottom: 8,
+      fontSize: 13
+    }
+  }, "D\xE9tacher le code-barres"), /*#__PURE__*/React.createElement(FieldGroup, {
     label: "Boisson"
   }, /*#__PURE__*/React.createElement("input", {
     value: name,
@@ -734,263 +757,314 @@ function AddDrinkSheet({
     }
   }, busy ? 'Enregistrement…' : 'Enregistrer'))), scan && /*#__PURE__*/React.createElement(ScannerSheet, {
     onClose: () => setScan(false),
-    onScanned: p => {
+    onScanned: product => {
       setScan(false);
-      if (p) {
-        if (p.name) setName(p.name);
-        // Catégorie imposée (ajout depuis une catégorie) : le scan ne la change pas.
-        if (p.category && !lockedCategory) setCat(p.category);
-        if (p.alcoholContent !== undefined) setAlc(String(p.alcoholContent));
-        if (p.quantity) setQty(String(p.quantity));
-        if (p.unit) setUnit(p.unit);
-        Toast.show(`« ${p.name || 'Produit'} » détecté`);
+      setBarcode(product.barcode);
+      setErr('');
+      setSuggestOpen(false);
+      if (product.source === 'unknown') {
+        if (barcode && barcode !== product.barcode) {
+          setName('');
+          setQty('');
+          setAlc('');
+          setUnit('cL');
+          setRating(0);
+          setPriceAuto(true);
+        }
+        return;
       }
+      setName(product.name);
+      if (!lockedCategory && product.category) {
+        const key = canonicalCat(product.category).toLowerCase();
+        setCat(categories.find(c => canonicalCat(c.name).toLowerCase() === key)?.name || product.category);
+      }
+      setAlc(product.alcoholContent == null ? '' : String(product.alcoholContent));
+      setQty(String(product.servingQuantity));
+      setUnit(product.servingUnit);
+      setRating(0);
+      setPriceAuto(true);
     }
   }));
 }
-// ── Scanner overlay (wraps QuaggaJS via window.cameraScanner) ─────
-// Chrome du viseur scanner — délibérément hors thème. Ces couleurs sont posées
-// par-dessus le flux vidéo de la caméra (toujours sombre) ; les passer en `T.*`
-// rendrait le chrome illisible en mode clair (fond clair sur vidéo). On les
-// nomme ici plutôt que de les laisser en littéraux dispersés.
 const VIEWFINDER_BG = '#000';
+const VIEWFINDER_MASK = 'rgba(0,0,0,0.42)';
 const VIEWFINDER_INK = '#fff';
-const VIEWFINDER_HEADER_SCRIM = 'linear-gradient(to bottom, rgba(0,0,0,0.55), transparent)';
-const VIEWFINDER_CLOSE_BG = 'rgba(255,255,255,0.18)';
-const VIEWFINDER_MASK = 'rgba(0,0,0,0.45)';
-const VIEWFINDER_CHIP_BG = 'rgba(0,0,0,0.5)';
-const VIEWFINDER_CHIP_BORDER = 'rgba(255,255,255,0.1)';
+function scannerError(error) {
+  if (!window.isSecureContext && location.protocol !== 'https:') return 'La caméra nécessite une connexion HTTPS.';
+  switch (error?.name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'Accès refusé. Autorise la caméra dans les réglages du site, puis réessaie.';
+    case 'NotReadableError':
+      return 'Caméra interrompue ou occupée. Ferme les autres applications qui l’utilisent.';
+    case 'NotFoundError':
+      return 'Aucune caméra détectée.';
+    case 'TimeoutError':
+      return 'La caméra ne répond pas. Vérifie son autorisation ou saisis le numéro.';
+    default:
+      return 'Caméra indisponible sur ce navigateur. Tu peux saisir le numéro.';
+  }
+}
 function ScannerSheet({
   onClose,
   onScanned
 }) {
-  const [status, setStatus] = React.useState('scanning');
-  const [statusText, setStatusText] = React.useState('Positionnez le code-barres');
-  const [foundProduct, setFoundProduct] = React.useState(null);
-  const viewportRef = React.useRef(null);
-  const startedRef = React.useRef(false);
-  // Scanner doesn't use SheetOverlay, so register its own back handler
-  // (it layers on top of AddDrinkSheet → Back closes the scanner first).
-  useBackButton(true, onClose);
-  // Barre d'état iOS noire, dans la continuité du viseur plein écran.
-  useStatusBarTint(VIEWFINDER_BG);
-  React.useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const cam = window.cameraScanner;
-        if (!cam) {
-          setStatusText('Scanner indisponible');
-          return;
-        }
-        cam.onBarcodeConfirmed = async code => {
-          if (cancelled) return;
-          setStatusText('Recherche du produit…');
-          try {
-            const lookup = window.productLookup;
-            // `lookup` is the public method on ProductLookup; the legacy
-            // name `lookupProduct` doesn't exist and used to throw on
-            // every scan, surfacing only "Erreur de recherche".
-            const product = lookup ? await lookup.lookup(code) : null;
-            if (cancelled) return;
-            if (product) {
-              setStatus('found');
-              setStatusText(`${product.name || 'Produit'} détecté`);
-              // ProductLookup returns servingQuantity / servingUnit
-              // (computed defaults per category) — the legacy form used
-              // `quantity`/`unit` which never existed on the result and
-              // silently fell back to 33 cL for every scan.
-              const norm = {
-                name: product.name || '',
-                category: product.category || 'Bière',
-                alcoholContent: product.alcoholContent || 0,
-                quantity: product.servingQuantity || 33,
-                unit: product.servingUnit || 'cL',
-                barcode: code
-              };
-              setFoundProduct(norm);
-            } else {
-              setStatus('found');
-              setFoundProduct({
-                barcode: code
-              });
-              setStatusText(`Code ${code} reconnu (sans correspondance)`);
-            }
-          } catch (e) {
-            console.warn('AlcoNote: product lookup failed', e);
-            setStatusText('Erreur de recherche');
-          }
-        };
-        cam.onError = () => setStatusText('Caméra indisponible');
-        cam.onInactivity = () => setStatusText('Scanner arrêté (inactivité)');
-        await cam.start();
-        startedRef.current = true;
-      } catch (e) {
-        setStatusText('Erreur démarrage scanner');
-      }
-    })();
-    return () => {
-      cancelled = true;
-      try {
-        if (window.cameraScanner && startedRef.current) window.cameraScanner.stop();
-      } catch {}
-    };
+  const {
+    drinks
+  } = useDrinks();
+  const video = React.useRef(null);
+  const [mode, setMode] = React.useState('camera');
+  const [ready, setReady] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [code, setCode] = React.useState('');
+  const [product, setProduct] = React.useState(null);
+  const selection = React.useRef(null);
+  const [closing, close] = useSheetClose(() => selection.current ? onScanned(selection.current) : onClose());
+  useStatusBarTint(scrimEdgeColor(), !closing);
+  const lookup = React.useCallback(value => {
+    setError('');
+    setCode(value);
+    setProduct(null);
+    setMode('lookup');
   }, []);
-  return /*#__PURE__*/React.createElement("div", {
-    "data-sheet-nodrag": "",
-    style: {
-      position: 'fixed',
-      inset: 0,
-      background: VIEWFINDER_BG,
-      zIndex: 200,
-      display: 'flex',
-      flexDirection: 'column'
+  React.useEffect(() => {
+    if (closing || mode !== 'camera') return;
+    const cam = window.cameraScanner;
+    const interrupt = message => {
+      cam.stop();
+      setError(message);
+      setMode('manual');
+    };
+    const pause = event => {
+      if (document.hidden || event?.type === 'pagehide') interrupt('Caméra en pause.');
+    };
+    setReady(false);
+    cam.onReady = () => setReady(true);
+    cam.onError = e => interrupt(scannerError(e));
+    cam.onInactivity = () => interrupt('Lecture en pause après une minute.');
+    cam.onBarcodeConfirmed = lookup;
+    document.addEventListener('visibilitychange', pause);
+    window.addEventListener('pagehide', pause);
+    if (document.hidden) pause();else cam.start(video.current);
+    return () => {
+      document.removeEventListener('visibilitychange', pause);
+      window.removeEventListener('pagehide', pause);
+      cam.onBarcodeConfirmed = cam.onError = cam.onInactivity = cam.onReady = null;
+      cam.stop();
+    };
+  }, [mode, closing, lookup]);
+  React.useEffect(() => {
+    if (closing || mode !== 'lookup') return;
+    const ctrl = new AbortController();
+    const search = async () => {
+      const known = drinks.find(d => d.barcode && String(d.barcode).padStart(14, '0') === code.padStart(14, '0'));
+      const result = known ? {
+        barcode: code,
+        source: 'local',
+        name: known.name,
+        category: known.category,
+        alcoholContent: known.alcoholContent,
+        servingQuantity: known.quantity,
+        servingUnit: known.unit
+      } : await window.productLookup.lookup(code, ctrl.signal);
+      if (!ctrl.signal.aborted) {
+        setProduct(result);
+        setMode('result');
+      }
+    };
+    search();
+    return () => ctrl.abort();
+  }, [mode, closing, code, drinks]);
+  const retry = () => {
+    setError('');
+    setCode('');
+    setMode('camera');
+  };
+  const submit = e => {
+    e.preventDefault();
+    const reader = window.retailBarcode;
+    const value = reader.valid(code) ? code : reader.expandUpce(code);
+    if (!value) {
+      setError('Numéro incorrect. Vérifie les chiffres sous les barres, y compris les zéros au début.');
+      return;
     }
+    lookup(value);
+  };
+  const found = product && product.source !== 'unknown';
+  const button = {
+    ...ghostButton,
+    width: '100%',
+    minHeight: 46,
+    borderRadius: 12,
+    padding: '12px 16px',
+    fontWeight: 600,
+    fontSize: 14,
+    color: T.ink,
+    background: T.surface2
+  };
+  const primary = {
+    ...button,
+    background: T.accent,
+    color: T.accentInk
+  };
+  const detail = {
+    fontSize: 14,
+    color: T.ink2,
+    lineHeight: 1.5,
+    textAlign: 'center'
+  };
+  return ReactDOM.createPortal(/*#__PURE__*/React.createElement(SheetOverlay, {
+    onClose: close,
+    closing: closing,
+    label: "Scanner un code-barres"
   }, /*#__PURE__*/React.createElement("div", {
     id: "scanner-viewport",
-    ref: viewportRef,
+    "data-sheet-nodrag": "",
     style: {
-      position: 'absolute',
-      inset: 0,
-      overflow: 'hidden'
-    }
-  }), /*#__PURE__*/React.createElement("div", {
-    style: {
-      position: 'relative',
-      padding: 'calc(50px + env(safe-area-inset-top)) 22px 18px',
       display: 'flex',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      zIndex: 2,
-      background: VIEWFINDER_HEADER_SCRIM
+      flexDirection: 'column',
+      minHeight: 0,
+      overflowY: 'auto',
+      background: T.bg,
+      color: T.ink,
+      borderRadius: '22px 22px 0 0',
+      padding: '16px 18px calc(18px + env(safe-area-inset-bottom))',
+      gap: 16,
+      fontFamily: fontSans
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      color: VIEWFINDER_INK,
-      fontFamily: fontSerif,
-      fontSize: 20,
-      fontStyle: 'italic',
-      letterSpacing: -0.2
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12
     }
-  }, "Scanner"), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontFamily: fontSerif,
+      fontStyle: 'italic',
+      fontSize: 26
+    }
+  }, "Code-barres"), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    onClick: onClose,
+    onClick: close,
     "aria-label": "Fermer le scanner",
     style: {
-      width: 36,
-      height: 36,
+      ...ghostButton,
+      width: 44,
+      height: 44,
       borderRadius: 99,
-      background: VIEWFINDER_CLOSE_BG,
+      background: T.surface2,
+      color: T.ink,
       display: 'grid',
-      placeItems: 'center',
-      color: VIEWFINDER_INK,
-      cursor: 'pointer',
-      border: 'none',
-      padding: 0,
-      fontFamily: 'inherit'
+      placeItems: 'center'
     }
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.close,
-    size: 16
-  }))), /*#__PURE__*/React.createElement("div", {
+    size: 18
+  }))), mode === 'camera' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     style: {
-      flex: 1,
       position: 'relative',
-      display: 'grid',
-      placeItems: 'center',
-      zIndex: 2
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      width: 240,
-      height: 150,
-      position: 'relative',
-      border: `1.5px solid ${status === 'found' ? T.good : T.accent}`,
-      borderRadius: 14,
+      height: 'min(42dvh, 360px)',
+      minHeight: 180,
+      flexShrink: 0,
+      background: VIEWFINDER_BG,
       overflow: 'hidden',
-      boxShadow: `0 0 0 9999px ${VIEWFINDER_MASK}`
+      borderRadius: 16
     }
-  }, [0, 1, 2, 3].map(i => /*#__PURE__*/React.createElement("div", {
-    key: i,
+  }, /*#__PURE__*/React.createElement("video", {
+    ref: video,
+    muted: true,
+    playsInline: true,
+    autoPlay: true,
+    "aria-label": "Aper\xE7u de la cam\xE9ra",
+    style: {
+      display: 'block',
+      width: '100%',
+      height: '100%',
+      objectFit: 'cover'
+    }
+  }), /*#__PURE__*/React.createElement("div", {
+    "aria-hidden": "true",
     style: {
       position: 'absolute',
-      width: 22,
-      height: 22,
-      borderColor: status === 'found' ? T.good : T.accent,
-      borderStyle: 'solid',
-      borderWidth: 0,
-      top: i < 2 ? -1 : 'auto',
-      bottom: i >= 2 ? -1 : 'auto',
-      left: i % 2 === 0 ? -1 : 'auto',
-      right: i % 2 === 1 ? -1 : 'auto',
-      borderTopWidth: i < 2 ? 3 : 0,
-      borderBottomWidth: i >= 2 ? 3 : 0,
-      borderLeftWidth: i % 2 === 0 ? 3 : 0,
-      borderRightWidth: i % 2 === 1 ? 3 : 0
-    }
-  })), status === 'scanning' && /*#__PURE__*/React.createElement("div", {
-    style: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      height: 2,
-      background: `linear-gradient(90deg, transparent, ${T.accent}, transparent)`,
-      animation: 'scanSweep 1.8s ease-in-out infinite alternate',
-      boxShadow: `0 0 14px ${T.accent}`
+      top: '50%',
+      left: '50%',
+      transform: 'translate(-50%, -50%)',
+      width: '90%',
+      aspectRatio: '2.5',
+      borderRadius: 12,
+      border: '2px solid ' + VIEWFINDER_INK,
+      boxShadow: '0 0 0 100vmax ' + VIEWFINDER_MASK
     }
   })), /*#__PURE__*/React.createElement("div", {
+    role: "status",
+    style: detail
+  }, ready ? 'Centre toutes les barres dans le cadre. Recule un peu si l’image est floue.' : 'Autorise l’accès à la caméra pour commencer.'), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    style: button,
+    onClick: () => setMode('manual')
+  }, "Saisir le num\xE9ro")), mode === 'manual' && /*#__PURE__*/React.createElement(React.Fragment, null, error && /*#__PURE__*/React.createElement("div", {
+    role: "alert",
+    style: detail
+  }, error), /*#__PURE__*/React.createElement("form", {
+    onSubmit: submit
+  }, /*#__PURE__*/React.createElement(FieldGroup, {
+    label: "Num\xE9ro sous les barres"
+  }, /*#__PURE__*/React.createElement(NumberField, {
+    value: code,
+    allowDecimal: false,
+    ariaLabel: "Num\xE9ro du code-barres",
+    onChange: value => {
+      setError('');
+      setCode(value);
+    },
+    placeholder: "8, 12, 13 ou 14 chiffres",
     style: {
-      position: 'absolute',
-      bottom: 50,
-      left: 0,
-      right: 0,
-      textAlign: 'center',
-      color: VIEWFINDER_INK,
+      fontFamily: fontNum,
+      fontSize: 16
+    }
+  })), /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    style: primary
+  }, "Rechercher")), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    style: button,
+    onClick: retry
+  }, "R\xE9essayer la cam\xE9ra")), (mode === 'lookup' || mode === 'result') && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    role: "status",
+    style: {
+      ...detail,
+      overflowWrap: 'anywhere'
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      fontFamily: fontNum,
       fontSize: 13
     }
-  }, /*#__PURE__*/React.createElement("div", {
+  }, code), /*#__PURE__*/React.createElement("div", {
     style: {
-      display: 'inline-flex',
-      alignItems: 'center',
-      gap: 8,
-      padding: '8px 14px',
-      borderRadius: 99,
-      background: VIEWFINDER_CHIP_BG,
-      backdropFilter: 'blur(8px)',
-      border: `1px solid ${VIEWFINDER_CHIP_BORDER}`
+      fontFamily: fontSerif,
+      fontSize: 24,
+      color: T.ink,
+      margin: '8px 0'
     }
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      width: 8,
-      height: 8,
-      borderRadius: 99,
-      background: status === 'found' ? T.good : T.accent,
-      boxShadow: `0 0 8px ${status === 'found' ? T.good : T.accent}`
-    }
-  }), statusText))), status === 'found' && /*#__PURE__*/React.createElement("div", {
-    style: {
-      padding: '0 22px calc(40px + env(safe-area-inset-bottom))',
-      position: 'relative',
-      zIndex: 2
-    }
-  }, /*#__PURE__*/React.createElement("button", {
+  }, mode === 'lookup' ? 'Recherche en cours…' : found ? product.name : 'Code lu'), found && /*#__PURE__*/React.createElement(React.Fragment, null, product.source === 'local' && /*#__PURE__*/React.createElement("div", null, "Dans ton historique"), product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) && /*#__PURE__*/React.createElement("div", null, product.brand), /*#__PURE__*/React.createElement("div", null, product.alcoholContent == null ? 'Degré à renseigner' : product.alcoholContent + ' %', ' · ', product.servingQuantity, " ", product.servingUnit, " propos\xE9s"), /*#__PURE__*/React.createElement("div", null, "V\xE9rifie le degr\xE9 et la quantit\xE9 consomm\xE9e.")), mode === 'result' && !found && (product.unavailable ? 'Recherche indisponible. Tu peux compléter la fiche à la main.' : 'Produit inconnu. Renseigne la boisson pour la retrouver au prochain scan.')), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    onClick: () => onScanned(foundProduct),
-    style: {
-      width: '100%',
-      background: T.accent,
-      color: T.accentInk,
-      padding: '14px',
-      borderRadius: 14,
-      textAlign: 'center',
-      fontSize: 14,
-      fontWeight: 600,
-      cursor: 'pointer',
-      border: 'none',
-      fontFamily: 'inherit',
-      boxShadow: `0 8px 30px ${withAlpha(T.accent, 0.32)}`
+    style: primary,
+    onClick: () => {
+      selection.current = product || {
+        barcode: code,
+        source: 'unknown'
+      };
+      close();
     }
-  }, "Utiliser ce produit")));
+  }, found ? 'Utiliser ce produit' : 'Compléter à la main'), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    style: button,
+    onClick: retry
+  }, "Scanner \xE0 nouveau")))), document.body);
 }
 function FactCell({
   label,
@@ -2374,8 +2448,8 @@ function SettingsDrawer({
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
-      Toast.show('Données exportées');
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      Toast.show('Sauvegarde privée : conserve ce fichier en lieu sûr.');
     } catch (e) {
       Toast.show('Erreur d\'export');
     }
@@ -2384,7 +2458,15 @@ function SettingsDrawer({
   const onFile = async ev => {
     const f = ev.target.files && ev.target.files[0];
     if (!f) return;
+    ev.target.value = '';
     try {
+      const ok = await Confirm.ask({
+        title: 'Remplacer les données ?',
+        message: 'Cette sauvegarde remplacera les boissons, les réglages et l’identité de partage. Utilise uniquement un fichier de confiance.',
+        confirmText: 'Importer',
+        danger: true
+      });
+      if (!ok) return;
       const text = await f.text();
       await window.dbManager.importData(text);
       window.dataBus && window.dataBus.bump();
@@ -2395,12 +2477,11 @@ function SettingsDrawer({
     } catch (e) {
       Toast.show('Erreur d\'import');
     }
-    ev.target.value = '';
   };
   const onClear = async () => {
     const ok = await Confirm.ask({
       title: 'Effacer toutes les données ?',
-      message: 'Boissons, catégories, paramètres et records seront définitivement supprimés. Cette action est irréversible.',
+      message: 'Les données personnelles seront retirées de l’application. Les sauvegardes locales et les données déjà partagées seront conservées.',
       confirmText: 'Tout effacer',
       danger: true
     });

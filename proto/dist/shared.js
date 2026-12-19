@@ -2660,6 +2660,9 @@ const Confirm = (() => {
     _bind(fn) {
       setter = fn;
     },
+    available() {
+      return !!setter && !pendingResolve;
+    },
     ask(opts) {
       return new Promise(resolve => {
         if (!setter) {
@@ -2734,8 +2737,9 @@ function ConfirmHost() {
     }
     if (e.key === 'Enter') {
       e.stopPropagation();
-      state._resolve(true);
-      bind(null);
+      // Le clic clavier natif doit respecter le bouton ciblé, y compris Annuler.
+      if (e.target?.closest?.('[aria-labelledby="alco-confirm-title"] button')) return;
+      e.preventDefault();
     }
   }, [state, bind]);
   React.useEffect(() => {
@@ -2875,12 +2879,18 @@ function useSWVersion() {
       versionRef.current = next;
       setVersion(next);
     };
+    let port;
     const ask = () => {
+      if (port) port.close();
       const ctrl = navigator.serviceWorker.controller;
       if (!ctrl) return;
       try {
         const ch = new MessageChannel();
-        ch.port1.onmessage = e => apply(e && e.data && e.data.version);
+        port = ch.port1;
+        port.onmessage = e => {
+          ch.port1.close();
+          if (ctrl === navigator.serviceWorker.controller) apply(e.data?.version);
+        };
         ctrl.postMessage({
           type: 'GET_VERSION'
         }, [ch.port2]);
@@ -2898,6 +2908,7 @@ function useSWVersion() {
     return () => {
       cancelled = true;
       clearTimeout(retry);
+      if (port) port.close();
       navigator.serviceWorker.removeEventListener('controllerchange', onChange);
     };
   }, []);
@@ -2945,7 +2956,6 @@ function useSWVersion() {
     @keyframes toastIn { from { transform: translate(-50%, 10px); opacity: 0 } to { transform: translate(-50%, 0); opacity: 1 } }
     @keyframes toastOut { from { transform: translate(-50%, 0); opacity: 1 } to { transform: translate(-50%, 8px); opacity: 0 } }
     /* Balayage du viseur scanner (rapatrié de modals.jsx : plus aucun @keyframes inline). */
-    @keyframes scanSweep { 0%{top:0} 100%{top:100%} }
 
     /* Entrée des figures (stats-charts) : fondu + légère montée, CSS pur —
        rejouée au (re)montage d'un chart (ouverture de section). Pas
@@ -3350,8 +3360,9 @@ function FieldGroup({
 function parseDecimal(str) {
   if (str == null) return NaN;
   const s = String(str).trim().replace(',', '.');
-  if (s === '') return NaN;
-  return parseFloat(s);
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+  const value = Number(s);
+  return Number.isFinite(value) ? value : NaN;
 }
 
 // Numeric text field that always surfaces the numeric keypad on mobile

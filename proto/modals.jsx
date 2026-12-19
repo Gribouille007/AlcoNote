@@ -28,7 +28,7 @@ function ImpactStat({ big, unit, accent }) {
 // catégorie) — le sélecteur est remplacé par une étiquette, la boisson y va
 // d'office et l'autocomplétion ne propose que les boissons de cette catégorie.
 // Sinon la catégorie par défaut est la DERNIÈRE UTILISÉE (lastUsedCategory).
-function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
+function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null, onClose }) {
   const { categories } = useCategories();
   const { drinks } = useDrinks();
   const families = useFamilies();
@@ -38,6 +38,9 @@ function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
   // suggestion est appliquée (ré-affichée à la frappe suivante).
   const [suggestOpen, setSuggestOpen] = React.useState(false);
   const [scan, setScan] = React.useState(false);
+  const [barcode, setBarcode] = React.useState(null);
+  // Enregistrer le Retour du scanner après celui du formulaire sous-jacent.
+  React.useEffect(() => { if (startScan) setScan(true); }, [startScan]);
   const [name, setName] = React.useState('');
   const [cat, setCat] = React.useState('');
   const [qty, setQty] = React.useState('');
@@ -79,6 +82,7 @@ function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
     setDate(n.date); setTime(n.time); setErr(''); setBusy(false);
     submittingRef.current = false;
     setLoc(null); setLocTouched(false);
+    setBarcode(null);
     setPriceAuto(true);
     setSuggestOpen(false);
     if (prefill) {
@@ -124,6 +128,7 @@ function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
   // Applique une variante connue : remplit tout (catégorie sauf si imposée,
   // contenance, degré, note) ; le prix repasse en auto → prix habituel exact.
   const applySuggestion = (f) => {
+    setBarcode(null);
     setName(f.name || '');
     if (!lockedCategory && f.category) {
       const hit = categories.find(c => canonicalCat(c.name) === canonicalCat(f.category));
@@ -168,7 +173,11 @@ function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
     if (!name.trim()) { setErr('Le nom de la boisson est requis'); return; }
     if (!cat) { setErr('Choisissez une catégorie'); return; }
     if (!qtyNum || qtyNum <= 0) { setErr('Quantité invalide'); return; }
-    if (alcNum > 100) { setErr('Degré d\'alcool invalide (0–100 %)'); return; }
+    if (barcode && !Number.isFinite(parseDecimal(alc))) {
+      setErr('Vérifie le degré sur l’étiquette. Indique 0 pour une boisson sans alcool.');
+      return;
+    }
+    if (alcNum < 0 || alcNum > 100) { setErr('Degré d\'alcool invalide (0–100 %)'); return; }
     submittingRef.current = true;
     setBusy(true);
     try {
@@ -179,7 +188,7 @@ function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
       // le scan) : créée maintenant, au moment où l'utilisateur enregistre.
       const category = await ensureCategory(cat);
       const created = await addDrink({
-        name: drinkName, category, quantity: qtyNum,
+        name: drinkName, category, quantity: qtyNum, barcode,
         unit, alcoholContent: alcNum,
         // Les champs natifs date/heure peuvent être VIDÉS par l'utilisateur
         // ('' remonté par l'input) : on retombe sur l'instant courant plutôt
@@ -202,7 +211,7 @@ function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
       // Géolocalisation fiable et non bloquante (centralisée dans data.jsx :
       // survit à la fermeture, reverse-geocode borné + retry). Un lieu
       // choisi/retiré explicitement (`locTouched`) est respecté.
-      if (!locTouched && created && created.id != null) attachLocationToDrink(created.id);
+      if (!locTouched && created && created.id != null) attachLocationToDrink(created.id, created.uid);
     } catch (e) {
       setErr(e && e.message ? e.message : 'Erreur lors de l\'ajout');
     } finally {
@@ -261,12 +270,15 @@ function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
                 Scanner un code-barres
               </div>
               <div style={{ color: T.muted, fontSize: 11.5, marginTop: 3, letterSpacing: 0.1 }}>
-                Remplissage auto depuis OpenFoodFacts
+                {barcode ? 'Code associé · ' + barcode : 'Caméra ou saisie du numéro'}
               </div>
             </div>
             <SvgIcon icon={Ic.chevR} size={14} color={T.muted} />
           </button>
 
+          {barcode && <button type="button" onClick={() => setBarcode(null)} style={{
+            ...ghostButton, color: T.ink2, minHeight: 40, marginBottom: 8, fontSize: 13,
+          }}>Détacher le code-barres</button>}
           <FieldGroup label="Boisson">
             <input value={name} onChange={e => { setName(e.target.value); setSuggestOpen(true); }}
               placeholder="Ex. Pilsner Urquell" aria-label="Boisson"
@@ -449,201 +461,211 @@ function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
         </div>
       </div>
 
-      {scan && <ScannerSheet onClose={() => setScan(false)} onScanned={(p) => {
+      {scan && <ScannerSheet onClose={() => setScan(false)} onScanned={product => {
         setScan(false);
-        if (p) {
-          if (p.name) setName(p.name);
-          // Catégorie imposée (ajout depuis une catégorie) : le scan ne la change pas.
-          if (p.category && !lockedCategory) setCat(p.category);
-          if (p.alcoholContent !== undefined) setAlc(String(p.alcoholContent));
-          if (p.quantity) setQty(String(p.quantity));
-          if (p.unit) setUnit(p.unit);
-          Toast.show(`« ${p.name || 'Produit'} » détecté`);
+        setBarcode(product.barcode);
+        setErr('');
+        setSuggestOpen(false);
+        if (product.source === 'unknown') {
+          if (barcode && barcode !== product.barcode) {
+            setName(''); setQty(''); setAlc(''); setUnit('cL'); setRating(0); setPriceAuto(true);
+          }
+          return;
         }
+        setName(product.name);
+        if (!lockedCategory && product.category) {
+          const key = canonicalCat(product.category).toLowerCase();
+          setCat(categories.find(c => canonicalCat(c.name).toLowerCase() === key)?.name || product.category);
+        }
+        setAlc(product.alcoholContent == null ? '' : String(product.alcoholContent));
+        setQty(String(product.servingQuantity));
+        setUnit(product.servingUnit);
+        setRating(0);
+        setPriceAuto(true);
       }} />}
     </SheetOverlay>
   );
 }
-// ── Scanner overlay (wraps QuaggaJS via window.cameraScanner) ─────
-// Chrome du viseur scanner — délibérément hors thème. Ces couleurs sont posées
-// par-dessus le flux vidéo de la caméra (toujours sombre) ; les passer en `T.*`
-// rendrait le chrome illisible en mode clair (fond clair sur vidéo). On les
-// nomme ici plutôt que de les laisser en littéraux dispersés.
+
 const VIEWFINDER_BG = '#000';
+const VIEWFINDER_MASK = 'rgba(0,0,0,0.42)';
 const VIEWFINDER_INK = '#fff';
-const VIEWFINDER_HEADER_SCRIM = 'linear-gradient(to bottom, rgba(0,0,0,0.55), transparent)';
-const VIEWFINDER_CLOSE_BG = 'rgba(255,255,255,0.18)';
-const VIEWFINDER_MASK = 'rgba(0,0,0,0.45)';
-const VIEWFINDER_CHIP_BG = 'rgba(0,0,0,0.5)';
-const VIEWFINDER_CHIP_BORDER = 'rgba(255,255,255,0.1)';
+
+function scannerError(error) {
+  if (!window.isSecureContext && location.protocol !== 'https:') return 'La caméra nécessite une connexion HTTPS.';
+  switch (error?.name) {
+    case 'NotAllowedError':
+    case 'SecurityError': return 'Accès refusé. Autorise la caméra dans les réglages du site, puis réessaie.';
+    case 'NotReadableError': return 'Caméra interrompue ou occupée. Ferme les autres applications qui l’utilisent.';
+    case 'NotFoundError': return 'Aucune caméra détectée.';
+    case 'TimeoutError': return 'La caméra ne répond pas. Vérifie son autorisation ou saisis le numéro.';
+    default: return 'Caméra indisponible sur ce navigateur. Tu peux saisir le numéro.';
+  }
+}
 
 function ScannerSheet({ onClose, onScanned }) {
-  const [status, setStatus] = React.useState('scanning');
-  const [statusText, setStatusText] = React.useState('Positionnez le code-barres');
-  const [foundProduct, setFoundProduct] = React.useState(null);
-  const viewportRef = React.useRef(null);
-  const startedRef = React.useRef(false);
-  // Scanner doesn't use SheetOverlay, so register its own back handler
-  // (it layers on top of AddDrinkSheet → Back closes the scanner first).
-  useBackButton(true, onClose);
-  // Barre d'état iOS noire, dans la continuité du viseur plein écran.
-  useStatusBarTint(VIEWFINDER_BG);
+  const { drinks } = useDrinks();
+  const video = React.useRef(null);
+  const [mode, setMode] = React.useState('camera');
+  const [ready, setReady] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [code, setCode] = React.useState('');
+  const [product, setProduct] = React.useState(null);
+  const selection = React.useRef(null);
+  const [closing, close] = useSheetClose(() => selection.current ? onScanned(selection.current) : onClose());
+  useStatusBarTint(scrimEdgeColor(), !closing);
 
-  React.useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const cam = window.cameraScanner;
-        if (!cam) {
-          setStatusText('Scanner indisponible');
-          return;
-        }
-        cam.onBarcodeConfirmed = async (code) => {
-          if (cancelled) return;
-          setStatusText('Recherche du produit…');
-          try {
-            const lookup = window.productLookup;
-            // `lookup` is the public method on ProductLookup; the legacy
-            // name `lookupProduct` doesn't exist and used to throw on
-            // every scan, surfacing only "Erreur de recherche".
-            const product = lookup ? await lookup.lookup(code) : null;
-            if (cancelled) return;
-            if (product) {
-              setStatus('found');
-              setStatusText(`${product.name || 'Produit'} détecté`);
-              // ProductLookup returns servingQuantity / servingUnit
-              // (computed defaults per category) — the legacy form used
-              // `quantity`/`unit` which never existed on the result and
-              // silently fell back to 33 cL for every scan.
-              const norm = {
-                name: product.name || '',
-                category: product.category || 'Bière',
-                alcoholContent: product.alcoholContent || 0,
-                quantity: product.servingQuantity || 33,
-                unit: product.servingUnit || 'cL',
-                barcode: code,
-              };
-              setFoundProduct(norm);
-            } else {
-              setStatus('found');
-              setFoundProduct({ barcode: code });
-              setStatusText(`Code ${code} reconnu (sans correspondance)`);
-            }
-          } catch (e) {
-            console.warn('AlcoNote: product lookup failed', e);
-            setStatusText('Erreur de recherche');
-          }
-        };
-        cam.onError = () => setStatusText('Caméra indisponible');
-        cam.onInactivity = () => setStatusText('Scanner arrêté (inactivité)');
-        await cam.start();
-        startedRef.current = true;
-      } catch (e) {
-        setStatusText('Erreur démarrage scanner');
-      }
-    })();
-    return () => {
-      cancelled = true;
-      try {
-        if (window.cameraScanner && startedRef.current) window.cameraScanner.stop();
-      } catch {}
-    };
+  const lookup = React.useCallback(value => {
+    setError('');
+    setCode(value);
+    setProduct(null);
+    setMode('lookup');
   }, []);
 
-  return (
-    <div data-sheet-nodrag="" style={{
-      position: 'fixed', inset: 0, background: VIEWFINDER_BG, zIndex: 200,
-      display: 'flex', flexDirection: 'column',
-    }}>
-      <div id="scanner-viewport" ref={viewportRef} style={{
-        position: 'absolute', inset: 0, overflow: 'hidden',
-      }}/>
+  React.useEffect(() => {
+    if (closing || mode !== 'camera') return;
+    const cam = window.cameraScanner;
+    const interrupt = message => {
+      cam.stop();
+      setError(message);
+      setMode('manual');
+    };
+    const pause = event => {
+      if (document.hidden || event?.type === 'pagehide') interrupt('Caméra en pause.');
+    };
+    setReady(false);
+    cam.onReady = () => setReady(true);
+    cam.onError = e => interrupt(scannerError(e));
+    cam.onInactivity = () => interrupt('Lecture en pause après une minute.');
+    cam.onBarcodeConfirmed = lookup;
+    document.addEventListener('visibilitychange', pause);
+    window.addEventListener('pagehide', pause);
+    if (document.hidden) pause();
+    else cam.start(video.current);
+    return () => {
+      document.removeEventListener('visibilitychange', pause);
+      window.removeEventListener('pagehide', pause);
+      cam.onBarcodeConfirmed = cam.onError = cam.onInactivity = cam.onReady = null;
+      cam.stop();
+    };
+  }, [mode, closing, lookup]);
 
-      <div style={{
-        position: 'relative', padding: 'calc(50px + env(safe-area-inset-top)) 22px 18px',
-        display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 2,
-        background: VIEWFINDER_HEADER_SCRIM,
+  React.useEffect(() => {
+    if (closing || mode !== 'lookup') return;
+    const ctrl = new AbortController();
+    const search = async () => {
+      const known = drinks.find(d => d.barcode && String(d.barcode).padStart(14, '0') === code.padStart(14, '0'));
+      const result = known ? {
+        barcode: code, source: 'local', name: known.name, category: known.category,
+        alcoholContent: known.alcoholContent, servingQuantity: known.quantity, servingUnit: known.unit,
+      } : await window.productLookup.lookup(code, ctrl.signal);
+      if (!ctrl.signal.aborted) {
+        setProduct(result);
+        setMode('result');
+      }
+    };
+    search();
+    return () => ctrl.abort();
+  }, [mode, closing, code, drinks]);
+
+  const retry = () => { setError(''); setCode(''); setMode('camera'); };
+  const submit = e => {
+    e.preventDefault();
+    const reader = window.retailBarcode;
+    const value = reader.valid(code) ? code : reader.expandUpce(code);
+    if (!value) {
+      setError('Numéro incorrect. Vérifie les chiffres sous les barres, y compris les zéros au début.');
+      return;
+    }
+    lookup(value);
+  };
+  const found = product && product.source !== 'unknown';
+  const button = {
+    ...ghostButton, width: '100%', minHeight: 46, borderRadius: 12, padding: '12px 16px',
+    fontWeight: 600, fontSize: 14, color: T.ink, background: T.surface2,
+  };
+  const primary = { ...button, background: T.accent, color: T.accentInk };
+  const detail = { fontSize: 14, color: T.ink2, lineHeight: 1.5, textAlign: 'center' };
+
+  return ReactDOM.createPortal(
+    <SheetOverlay onClose={close} closing={closing} label="Scanner un code-barres">
+      <div id="scanner-viewport" data-sheet-nodrag="" style={{
+        display: 'flex', flexDirection: 'column', minHeight: 0, overflowY: 'auto',
+        background: T.bg, color: T.ink, borderRadius: '22px 22px 0 0',
+        padding: '16px 18px calc(18px + env(safe-area-inset-bottom))',
+        gap: 16, fontFamily: fontSans,
       }}>
-        <div style={{
-          color: VIEWFINDER_INK, fontFamily: fontSerif, fontSize: 20, fontStyle: 'italic',
-          letterSpacing: -0.2,
-        }}>Scanner</div>
-        <button type="button" onClick={onClose} aria-label="Fermer le scanner" style={{
-          width: 36, height: 36, borderRadius: 99,
-          background: VIEWFINDER_CLOSE_BG, display: 'grid', placeItems: 'center',
-          color: VIEWFINDER_INK, cursor: 'pointer',
-          border: 'none', padding: 0, fontFamily: 'inherit',
-        }}><SvgIcon icon={Ic.close} size={16} /></button>
-      </div>
-
-      <div style={{ flex: 1, position: 'relative', display: 'grid', placeItems: 'center', zIndex: 2 }}>
-        <div style={{
-          width: 240, height: 150, position: 'relative',
-          border: `1.5px solid ${status === 'found' ? T.good : T.accent}`,
-          borderRadius: 14, overflow: 'hidden',
-          boxShadow: `0 0 0 9999px ${VIEWFINDER_MASK}`,
-        }}>
-          {[0,1,2,3].map(i => (
-            <div key={i} style={{
-              position: 'absolute', width: 22, height: 22,
-              borderColor: status === 'found' ? T.good : T.accent,
-              borderStyle: 'solid', borderWidth: 0,
-              top: i < 2 ? -1 : 'auto', bottom: i >= 2 ? -1 : 'auto',
-              left: i % 2 === 0 ? -1 : 'auto', right: i % 2 === 1 ? -1 : 'auto',
-              borderTopWidth: i < 2 ? 3 : 0,
-              borderBottomWidth: i >= 2 ? 3 : 0,
-              borderLeftWidth: i % 2 === 0 ? 3 : 0,
-              borderRightWidth: i % 2 === 1 ? 3 : 0,
-            }}/>
-          ))}
-          {status === 'scanning' && (
-            <div style={{
-              position: 'absolute', left: 0, right: 0, height: 2,
-              background: `linear-gradient(90deg, transparent, ${T.accent}, transparent)`,
-              animation: 'scanSweep 1.8s ease-in-out infinite alternate',
-              boxShadow: `0 0 14px ${T.accent}`,
-            }}/>
-          )}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: 26 }}>Code-barres</div>
+          <button type="button" onClick={close} aria-label="Fermer le scanner" style={{
+            ...ghostButton, width: 44, height: 44, borderRadius: 99, background: T.surface2,
+            color: T.ink, display: 'grid', placeItems: 'center',
+          }}><SvgIcon icon={Ic.close} size={18} /></button>
         </div>
 
-        <div style={{
-          position: 'absolute', bottom: 50, left: 0, right: 0, textAlign: 'center',
-          color: VIEWFINDER_INK, fontSize: 13,
-        }}>
+        {mode === 'camera' && <>
           <div style={{
-            display: 'inline-flex', alignItems: 'center', gap: 8,
-            padding: '8px 14px', borderRadius: 99,
-            background: VIEWFINDER_CHIP_BG, backdropFilter: 'blur(8px)',
-            border: `1px solid ${VIEWFINDER_CHIP_BORDER}`,
+            position: 'relative', height: 'min(42dvh, 360px)', minHeight: 180, flexShrink: 0,
+            background: VIEWFINDER_BG, overflow: 'hidden', borderRadius: 16,
           }}>
-            <div style={{
-              width: 8, height: 8, borderRadius: 99,
-              background: status === 'found' ? T.good : T.accent,
-              boxShadow: `0 0 8px ${status === 'found' ? T.good : T.accent}`,
+            <video ref={video} muted playsInline autoPlay aria-label="Aperçu de la caméra"
+              style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}/>
+            <div aria-hidden="true" style={{
+              position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
+              width: '90%', aspectRatio: '2.5', borderRadius: 12, border: '2px solid ' + VIEWFINDER_INK,
+              boxShadow: '0 0 0 100vmax ' + VIEWFINDER_MASK,
             }}/>
-            {statusText}
           </div>
-        </div>
-      </div>
+          <div role="status" style={detail}>{ready
+            ? 'Centre toutes les barres dans le cadre. Recule un peu si l’image est floue.'
+            : 'Autorise l’accès à la caméra pour commencer.'}</div>
+          <button type="button" style={button} onClick={() => setMode('manual')}>Saisir le numéro</button>
+        </>}
 
-      {status === 'found' && (
-        <div style={{
-          padding: '0 22px calc(40px + env(safe-area-inset-bottom))',
-          position: 'relative', zIndex: 2,
-        }}>
-          <button type="button" onClick={() => onScanned(foundProduct)} style={{
-            width: '100%',
-            background: T.accent, color: T.accentInk,
-            padding: '14px', borderRadius: 14,
-            textAlign: 'center', fontSize: 14, fontWeight: 600, cursor: 'pointer',
-            border: 'none', fontFamily: 'inherit',
-            boxShadow: `0 8px 30px ${withAlpha(T.accent, 0.32)}`,
-          }}>Utiliser ce produit</button>
-        </div>
-      )}
-    </div>
+        {mode === 'manual' && <>
+          {error && <div role="alert" style={detail}>{error}</div>}
+          <form onSubmit={submit}>
+            <FieldGroup label="Numéro sous les barres">
+              <NumberField value={code} allowDecimal={false} ariaLabel="Numéro du code-barres"
+                onChange={value => { setError(''); setCode(value); }} placeholder="8, 12, 13 ou 14 chiffres"
+                style={{ fontFamily: fontNum, fontSize: 16 }} />
+            </FieldGroup>
+            <button type="submit" style={primary}>Rechercher</button>
+          </form>
+          <button type="button" style={button} onClick={retry}>Réessayer la caméra</button>
+        </>}
+
+        {(mode === 'lookup' || mode === 'result') && <>
+          <div role="status" style={{ ...detail, overflowWrap: 'anywhere' }}>
+            <div style={{ color: T.muted, fontFamily: fontNum, fontSize: 13 }}>{code}</div>
+            <div style={{ fontFamily: fontSerif, fontSize: 24, color: T.ink, margin: '8px 0' }}>
+              {mode === 'lookup' ? 'Recherche en cours…' : found ? product.name : 'Code lu'}
+            </div>
+            {found && <>
+              {product.source === 'local' && <div>Dans ton historique</div>}
+              {product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) &&
+                <div>{product.brand}</div>}
+              <div>{product.alcoholContent == null ? 'Degré à renseigner' : product.alcoholContent + ' %'}
+                {' · '}{product.servingQuantity} {product.servingUnit} proposés</div>
+              <div>Vérifie le degré et la quantité consommée.</div>
+            </>}
+            {mode === 'result' && !found && (product.unavailable
+              ? 'Recherche indisponible. Tu peux compléter la fiche à la main.'
+              : 'Produit inconnu. Renseigne la boisson pour la retrouver au prochain scan.')}
+          </div>
+          <button type="button" style={primary} onClick={() => {
+            selection.current = product || { barcode: code, source: 'unknown' };
+            close();
+          }}>
+            {found ? 'Utiliser ce produit' : 'Compléter à la main'}
+          </button>
+          <button type="button" style={button} onClick={retry}>Scanner à nouveau</button>
+        </>}
+      </div>
+    </SheetOverlay>, document.body
   );
 }
+
 function FactCell({ label, value, last }) {
   return (
     <div style={{
@@ -1517,8 +1539,8 @@ function SettingsDrawer({ open, onClose }) {
       a.href = url;
       a.download = `alconote-${new Date().toISOString().slice(0,10)}.json`;
       document.body.appendChild(a); a.click(); a.remove();
-      URL.revokeObjectURL(url);
-      Toast.show('Données exportées');
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      Toast.show('Sauvegarde privée : conserve ce fichier en lieu sûr.');
     } catch (e) { Toast.show('Erreur d\'export'); }
   };
 
@@ -1526,7 +1548,14 @@ function SettingsDrawer({ open, onClose }) {
   const onFile = async (ev) => {
     const f = ev.target.files && ev.target.files[0];
     if (!f) return;
+    ev.target.value = '';
     try {
+      const ok = await Confirm.ask({
+        title: 'Remplacer les données ?',
+        message: 'Cette sauvegarde remplacera les boissons, les réglages et l’identité de partage. Utilise uniquement un fichier de confiance.',
+        confirmText: 'Importer', danger: true,
+      });
+      if (!ok) return;
       const text = await f.text();
       await window.dbManager.importData(text);
       window.dataBus && window.dataBus.bump();
@@ -1535,13 +1564,12 @@ function SettingsDrawer({ open, onClose }) {
       if (window.shareEngine && shareEngine.reload) shareEngine.reload();
       Toast.show('Données importées');
     } catch (e) { Toast.show('Erreur d\'import'); }
-    ev.target.value = '';
   };
 
   const onClear = async () => {
     const ok = await Confirm.ask({
       title: 'Effacer toutes les données ?',
-      message: 'Boissons, catégories, paramètres et records seront définitivement supprimés. Cette action est irréversible.',
+      message: 'Les données personnelles seront retirées de l’application. Les sauvegardes locales et les données déjà partagées seront conservées.',
       confirmText: 'Tout effacer',
       danger: true,
     });

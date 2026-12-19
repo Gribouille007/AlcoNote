@@ -285,11 +285,7 @@ class DatabaseManager {
             { key: 'language', value: 'fr' }
         ];
 
-        try {
-            await this.db.settings.bulkAdd(defaultSettings);
-        } catch (error) {
-            console.error('Error initializing default settings:', error);
-        }
+        await this.db.settings.bulkAdd(defaultSettings);
     }
 
     // Category operations
@@ -496,7 +492,30 @@ class DatabaseManager {
         }
     }
 
-    async addDrink(drinkData) {
+    // Une opération de famille doit réussir en entier. Recompter une seule
+    // fois évite une lecture complète de l'historique pour chaque entrée.
+    async runDrinkBatch(write) {
+        const { drinks, categories } = this.db;
+        return this.db.transaction('rw', drinks, categories, async () => {
+            const affected = new Set();
+            const result = await write(affected);
+            if (!affected.size) return result;
+            const counts = new Map();
+            for (const row of await drinks.toArray()) {
+                const key = canonicalName(row.category);
+                counts.set(key, (counts.get(key) || 0) + 1);
+            }
+            for (const category of await categories.toArray()) {
+                const key = canonicalName(category.name);
+                if (affected.has(key)) {
+                    await categories.update(category.id, { drinkCount: counts.get(key) || 0 });
+                }
+            }
+            return result;
+        });
+    }
+
+    async addDrink(drinkData, affected = null) {
         try {
             // Convert quantity based on unit — MUST mirror `toCl` (shared.jsx):
             // EcoCup ×25, L ×100, mL ÷10, sinon déjà en cL. Comparaison
@@ -537,7 +556,8 @@ class DatabaseManager {
             const id = await this.db.drinks.add(drinkToAdd);
 
             // Update category drink count
-            await this.updateCategoryDrinkCount(drinkData.category);
+            if (affected) affected.add(canonicalName(drinkData.category));
+            else await this.updateCategoryDrinkCount(drinkData.category);
 
             return await this.getDrinkById(id);
         } catch (error) {
@@ -546,7 +566,7 @@ class DatabaseManager {
         }
     }
 
-    async updateDrink(id, updates) {
+    async updateDrink(id, updates, affected = null) {
         try {
             const oldDrink = await this.getDrinkById(id);
             if (!oldDrink) {
@@ -575,8 +595,13 @@ class DatabaseManager {
 
             // Update category drink counts if category changed
             if (updates.category && updates.category !== oldDrink.category) {
-                await this.updateCategoryDrinkCount(oldDrink.category);
-                await this.updateCategoryDrinkCount(updates.category);
+                if (affected) {
+                    affected.add(canonicalName(oldDrink.category));
+                    affected.add(canonicalName(updates.category));
+                } else {
+                    await this.updateCategoryDrinkCount(oldDrink.category);
+                    await this.updateCategoryDrinkCount(updates.category);
+                }
             }
 
             return await this.getDrinkById(id);
@@ -584,6 +609,25 @@ class DatabaseManager {
             console.error('Error updating drink:', error);
             throw error;
         }
+    }
+
+    // Une géolocalisation tardive ne doit pas écraser une édition ou un import.
+    async updateLocationIfUnchanged(id, uid, previous, location) {
+        return this.db.transaction('rw', this.db.drinks, async () => {
+            const row = await this.db.drinks.get(id);
+            if (!row || row.uid !== uid ||
+                JSON.stringify(row.location ?? null) !== JSON.stringify(previous ?? null)) return false;
+            return !!(await this.db.drinks.update(id, { location }));
+        });
+    }
+
+    async deleteMatchingDrinks(matches) {
+        return this.runDrinkBatch(async affected => {
+            const rows = sortDrinksByDateDesc(await this.db.drinks.toArray()).filter(matches);
+            for (const row of rows) affected.add(canonicalName(row.category));
+            await this.db.drinks.bulkDelete(rows.map(row => row.id));
+            return rows;
+        });
     }
 
     async deleteDrink(id) {
@@ -633,7 +677,7 @@ class DatabaseManager {
     async getAllSettings() {
         try {
             const settings = await this.db.settings.toArray();
-            const settingsObj = {};
+            const settingsObj = Object.create(null);
             settings.forEach(setting => {
                 settingsObj[setting.key] = setting.value;
             });
@@ -849,123 +893,65 @@ class DatabaseManager {
     }
 
     // Data export/import
-    async exportData() {
-        try {
-            const categories = await this.db.categories.toArray();
-            const drinks = await this.db.drinks.toArray();
-            const settings = await this.db.settings.toArray();
-            const drinkRatings = await this.db.drinkRatings.toArray();
-
-            const exportData = {
-                version: '1.0',
-                exportDate: new Date().toISOString(),
-                categories,
-                drinks,
-                settings,
-                drinkRatings
-            };
-
-            return JSON.stringify(exportData, null, 2);
-        } catch (error) {
-            console.error('Error exporting data:', error);
-            throw error;
-        }
+    _personalTables() {
+        const { categories, drinks, settings, drinkRatings } = this.db;
+        return [categories, drinks, settings, drinkRatings];
     }
 
-    // Snapshot des tables perso dans `backups`, best-effort. Appelé AVANT
-    // toute étape destructive (import qui écrase tout, « Tout effacer ») —
-    // règle d'or « zéro perte » : même une action volontaire reste
-    // récupérable au niveau DB. N'échoue jamais l'opération appelante.
+    async _readPersonalTables() {
+        const [categories, drinks, settings, drinkRatings] = await Promise.all(
+            this._personalTables().map(table => table.toArray())
+        );
+        return { version: '1.0', exportDate: new Date().toISOString(), categories, drinks, settings, drinkRatings };
+    }
+
+    async exportData() {
+        const data = await this.db.transaction('r', this._personalTables(), () => this._readPersonalTables());
+        return JSON.stringify(data, null, 2);
+    }
+
+    // Snapshot et remplacement partagent le même verrou, y compris entre onglets.
     async _snapshotPersonalTables(label) {
-        try {
-            const [categories, drinks, settings, drinkRatings] = await Promise.all([
-                this.db.categories.toArray(),
-                this.db.drinks.toArray(),
-                this.db.settings.toArray(),
-                this.db.drinkRatings.toArray()
-            ]);
-            if (categories.length === 0 && drinks.length === 0) return; // rien à protéger
-            await this.db.backups.add({
-                createdAt: new Date(),
-                label,
-                json: JSON.stringify({
-                    version: '1.0',
-                    exportDate: new Date().toISOString(),
-                    reason: label,
-                    categories, drinks, settings, drinkRatings
-                })
-            });
-        } catch (error) {
-            console.error('Error snapshotting before destructive step:', error);
-        }
+        const data = await this._readPersonalTables();
+        if (!this._personalTables().some(table => data[table.name].length)) return;
+        await this.db.backups.add({
+            createdAt: new Date(), label, json: JSON.stringify({ ...data, reason: label })
+        });
+    }
+
+    async _replacePersonalTables(label, write) {
+        const tables = this._personalTables();
+        await this.db.transaction('rw', [...tables, this.db.backups], async () => {
+            await this._snapshotPersonalTables(label);
+            for (const table of tables) await table.clear();
+            await write();
+        });
+        return true;
     }
 
     async importData(jsonData) {
-        try {
-            const data = JSON.parse(jsonData);
-
-            if (!data.version || !data.categories || !data.drinks) {
-                throw new Error('Format de données invalide');
-            }
-
-            // Un import ÉCRASE tout : snapshot de l'état courant d'abord.
-            await this._snapshotPersonalTables('pre-import');
-
-            // Backfill a stable uid on drinks coming from a pre-v5 export:
-            // without one the sharing engine silently skips the row forever
-            // (reconcile ignores drinks lacking a uid).
-            const drinks = data.drinks.map(d => (d && !d.uid) ? { ...d, uid: genUid() } : d);
-
-            // Clear existing data
-            await this.db.transaction('rw', this.db.categories, this.db.drinks, this.db.settings, this.db.drinkRatings, async () => {
-                await this.db.categories.clear();
-                await this.db.drinks.clear();
-                await this.db.settings.clear();
-                await this.db.drinkRatings.clear();
-
-                // Import data
-                await this.db.categories.bulkAdd(data.categories);
-                await this.db.drinks.bulkAdd(drinks);
-                if (data.settings) {
-                    await this.db.settings.bulkAdd(data.settings);
-                }
-                if (data.drinkRatings) {
-                    await this.db.drinkRatings.bulkAdd(data.drinkRatings);
-                }
-            });
-
-            return true;
-        } catch (error) {
-            console.error('Error importing data:', error);
-            throw error;
+        const data = JSON.parse(jsonData);
+        const rows = (items, key) => Array.isArray(items) && items.every(row =>
+            row && typeof row[key] === 'string' && row[key].trim());
+        if (!data?.version || !rows(data.categories, 'name') || !rows(data.drinks, 'name') ||
+            (data.settings != null && !rows(data.settings, 'key')) ||
+            (data.drinkRatings != null && !rows(data.drinkRatings, 'drinkName'))) {
+            throw new Error('Format de données invalide');
         }
+        // Les exports antérieurs à v5 n'ont pas encore d'identité de partage.
+        const drinks = data.drinks.map(d => d.uid ? d : { ...d, uid: genUid() });
+        return this._replacePersonalTables('pre-import', async () => {
+            await this.db.categories.bulkAdd(data.categories);
+            await this.db.drinks.bulkAdd(drinks);
+            if (data.settings) await this.db.settings.bulkAdd(data.settings);
+            if (data.drinkRatings) await this.db.drinkRatings.bulkAdd(data.drinkRatings);
+        });
     }
 
     async clearAllData() {
-        try {
-            // Dernier filet avant l'effacement volontaire : un snapshot dans
-            // `backups` (non wipé ici) rend même « Tout effacer » récupérable.
-            await this._snapshotPersonalTables('pre-clear');
-
-            // Include drinkRatings in the wipe — leaving them behind orphaned
-            // every star rating in the DB after a "Tout effacer", which then
-            // resurrected onto any drink the user re-added with the same name.
-            await this.db.transaction('rw', this.db.categories, this.db.drinks, this.db.settings, this.db.drinkRatings, async () => {
-                await this.db.categories.clear();
-                await this.db.drinks.clear();
-                await this.db.settings.clear();
-                await this.db.drinkRatings.clear();
-            });
-
-            // Reinitialize default settings only
-            await this.initializeDefaultSettings();
-
-            return true;
-        } catch (error) {
-            console.error('Error clearing all data:', error);
-            throw error;
-        }
+        return this._replacePersonalTables('pre-clear', () => this.initializeDefaultSettings());
     }
+
 }
 
 // Create global database manager instance
