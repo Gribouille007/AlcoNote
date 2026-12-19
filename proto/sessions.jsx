@@ -735,6 +735,7 @@ const SESSION_EXCLUDED_SECTIONS = {
   heatmap: 'Calendrier : une seule soirée = une case',
   sessions: 'Liste de sessions : la page EST une session',
   trends: 'Tendances : des mois de données',
+  recap: 'Bilan : compare deux périodes de même durée',
 };
 
 // Ordre des sections de la page : têtes fixes, puis l'ordre de Stats.

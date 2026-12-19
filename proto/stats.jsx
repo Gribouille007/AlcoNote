@@ -776,7 +776,7 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
     settings, range: allRange, anchor, onPickPeriod: pickPeriod,
     agg, prevAgg, sessions, prevSessions, allSessions,
     streak, streakRecord, bourreMs, prevBourreMs,
-    weight, gender, bacAvailable, onOpenSession,
+    weight, gender, bacAvailable, hidePrice, onOpenSession,
   };
 
   // Sections disponibles, dans l'ordre personnalisé (les flags de la vue
@@ -1072,6 +1072,9 @@ const ALL_PERIODS = ['today', 'week', 'month', 'year', 'school', 'all'];
 const GLOBAL_CHART_PERIODS = ['month', 'year', 'school', 'all'];
 const STATS_SECTIONS = [
   { id: 'general',  title: 'Statistiques générales',  Comp: GeneralSection },
+  // Bilan rédigé : compare à la période précédente, donc sans objet sur « Tout ».
+  { id: 'recap',    title: 'Bilan',                   Comp: RecapSection,
+    periods: ['today', 'week', 'month', 'year', 'school'] },
   { id: 'temporal', title: 'Analyse temporelle',      Comp: TemporalSection },
   { id: 'heatmap',  title: 'Calendrier',              Comp: HeatmapSection },
   { id: 'category', title: 'Analyse par catégorie',   Comp: CategorySection },
@@ -1702,6 +1705,70 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
     </StatSection>
   );
 }
+// ── Bilan de la période (helper pur) ─────────────────────────────
+// Trois règles, rien d'autre : alcool pur, dépenses, jours sobres, chacun
+// comparé à la plage de comparaison des badges Δ% (même durée, « à date »
+// pour une période en cours). Chaque phrase reprend les chiffres affichés
+// avec le même arrondi (g entiers, fmtPrice) et le même % que DeltaBadge
+// (écart relatif sur les valeurs brutes). Aucune interprétation ni cause.
+//   cur / prev : { grams, count, spend: computeSpendingSummary(), sober }
+//   partialDays : jours écoulés d'une période en cours (null sinon)
+//   showSpend   : false quand les prix ne sont pas visibles (vue ami)
+function recapTrend(cur, prev, fmt) {
+  if (prev === 0) return cur === 0
+    ? `${fmt(0)}, comme sur la période précédente`
+    : `${fmt(cur)}, contre ${fmt(0)} sur la période précédente`;
+  const pct = ((cur - prev) / prev) * 100;
+  if (Math.abs(pct) < 0.5) return `${fmt(cur)}, stable par rapport à la période précédente (${fmt(prev)})`;
+  return `${fmt(cur)}, contre ${fmt(prev)} sur la période précédente (${pct > 0 ? '+' : '−'}${Math.abs(pct).toFixed(0)} %)`;
+}
+
+function buildPeriodRecap({ cur, prev, partialDays = null, showSpend = true }) {
+  if (!cur || !prev) return [];
+  const lines = [];
+  if (partialDays != null) {
+    lines.push(partialDays === 1
+      ? 'Période en cours : comparaison avec le premier jour de la période précédente.'
+      : `Période en cours : comparaison avec les ${partialDays} premiers jours de la période précédente.`);
+  }
+  lines.push(`Alcool pur : ${recapTrend(cur.grams, prev.grams, g => `${Math.round(g)} g`)}.`);
+  if (showSpend) {
+    const missing = cur.count - cur.spend.count;
+    const note = missing > 0 ? ` ${missing} boisson${missing > 1 ? 's' : ''} sans prix ${missing > 1 ? 'ne sont pas comptées' : 'n’est pas comptée'}.` : '';
+    if (cur.spend.count === 0) lines.push('Dépenses : aucun prix saisi sur cette période.');
+    else if (prev.spend.count === 0) lines.push(`Dépenses : ${fmtPrice(cur.spend.total)} ; aucun prix saisi sur la période précédente.${note}`);
+    else lines.push(`Dépenses : ${recapTrend(cur.spend.total, prev.spend.total, fmtPrice)}.${note}`);
+  }
+  lines.push(`Jours sobres : ${recapTrend(cur.sober, prev.sober, n => String(n))}.`);
+  return lines;
+}
+
+function RecapSection({ drinks, prevDrinks, range, prevRange, period, agg, prevAgg, hidePrice, collapsed, toggleSection }) {
+  const lines = React.useMemo(() => {
+    if (!prevDrinks || !prevRange || !prevAgg) return [];
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const running = period !== 'today' && today >= range.start && today <= range.end;
+    return buildPeriodRecap({
+      cur: { grams: agg.grams, count: agg.count, spend: computeSpendingSummary(drinks), sober: soberDaysInRange(drinks, range, today) },
+      prev: { grams: prevAgg.grams, count: prevAgg.count, spend: computeSpendingSummary(prevDrinks), sober: soberDaysInRange(prevDrinks, prevRange) },
+      partialDays: running ? elapsedDays(range) : null,
+      showSpend: !hidePrice,
+    });
+  }, [drinks, prevDrinks, range, prevRange, period, agg, prevAgg, hidePrice]);
+  if (lines.length === 0) return null;
+  return (
+    <StatSection id="recap" title="Bilan" sub="Calculé sur l’appareil à partir des chiffres de cet onglet" collapsed={collapsed} toggleSection={toggleSection}>
+      <Card>
+        <div style={{ display: 'grid', gap: 8 }}>
+          {lines.map(line => (
+            <div key={line} style={{ color: T.ink2, fontSize: 13, lineHeight: 1.5, letterSpacing: -0.1 }}>{line}</div>
+          ))}
+        </div>
+      </Card>
+    </StatSection>
+  );
+}
+
 // ── 1. Général ────────────────────────────────────────────────────
 function GeneralSection({
   drinks, prevDrinks, prevRange, period, range, collapsed, toggleSection,
@@ -4268,7 +4335,7 @@ Object.assign(window, {
   BacContext, useBacInfo, BacProvider, BACProjectionResponsive,
   computeBacForecast, BACForecastResponsive,
   ForecastToggle, ForecastMiniStats,
-  STATS_SECTIONS, STATS_PERIOD_MATRIX, ALL_PERIODS, GLOBAL_CHART_PERIODS,
+  STATS_SECTIONS, STATS_PERIOD_MATRIX, buildPeriodRecap, RecapSection, ALL_PERIODS, GLOBAL_CHART_PERIODS,
   loadCollapsedSections, saveCollapsedSections, bacChartHeight,
   ScopeChip, DEFAULT_SECTION_ORDER, SECTION_ORDER_KEY,
   normalizeSectionOrder, moveInArray, dragTargetIndex,

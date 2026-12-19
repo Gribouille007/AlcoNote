@@ -231,6 +231,18 @@ l’affichage arrondit. Éthanol seul : sucres et autres ingrédients exclus
 (note sous la grille de Statistiques générales). Tuile « kcal éthanol »
 juste après « Alcool pur » (même Δ%), détail par boisson dans Top boissons.
 
+**Bilan** (section `recap`, absente sur « Tout » et la page d’une session) :
+`buildPeriodRecap` (pur) rédige au plus quatre phrases à partir des mêmes
+entrées que les sections, comparées à `prevRange` (plage « à date » des Δ%) :
+1. alcool pur (g arrondis comme la tuile) ; 2. dépenses des seules entrées
+tarifées (`computeSpendingSummary`, `fmtPrice`), avec le nombre de boissons
+sans prix non comptées — phrase omise si `hidePrice` (vue ami) ;
+3. jours sobres (`soberDaysInRange`). Le pourcentage est celui de
+`DeltaBadge` (écart relatif sur les valeurs brutes, « stable » sous 0,5 %) ;
+pas de % quand la précédente vaut 0. Une période en cours l’annonce
+(« comparaison avec les N premiers jours… »). Aucune interprétation : ni
+diagnostic, ni cause, ni « changement durable ».
+
 
 Chaque section reçoit le bag `sp` depuis `StatsTab` :
 ```js

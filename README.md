@@ -45,12 +45,14 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
   catégories, top, dépenses, carte.
 
 ### Statistiques
-Huit sections, toutes pliables, avec navigation par période
+Onze sections, toutes pliables, avec navigation par période
 (Jour · Semaine · Mois · Année · A. scol. · Tout) :
 - **Général** — boissons, sessions, volume, alcool pur et ses calories
   estimées (éthanol seul, ≈ 7 kcal/g), jours sobres
   (calculés du début de la période jusqu'à aujourd'hui), avec un
   badge Δ% par rapport à la période précédente.
+- **Bilan** — trois phrases calculées sur l’appareil : alcool pur,
+  dépenses et jours sobres comparés à la période précédente de même durée.
 - **Temporel** — heure de pointe, jour de pointe, durée moyenne de
   session, graphe d'heure (interactif) et radar par jour de la
   semaine.
