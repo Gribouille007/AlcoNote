@@ -202,7 +202,10 @@ sur un sous-ensemble de boissons.
   `pageIn`/`pageOut` + `useBackButton`) : registre
   **`SESSION_PAGE_SECTIONS`** — têtes fixes `SessionSummarySection`
   (résumé, Δ% vs **la session moyenne** = moyenne des AUTRES sessions
-  terminées, `sessionBaseline`), `SessionBacSection` (courbe de la session
+  terminées, `sessionBaseline` ; session en cours : ligne « Dernière boisson
+  alcoolisée » = heure + temps écoulé, `lastAlcoholTs` ignore les 0 % et les
+  saisies futures, recalculée au tick minute ET au retour au premier plan
+  par `useMinuteTick` — formulation neutre, jamais d’invitation à boire), `SessionBacSection` (courbe de la session
   via `SvgBACProjection showNow={false}` en rejeu, ou en direct si en
   cours), `SessionDrinksSection` (boissons ; tap = `EditEntrySheet` pour mes
   sessions) ; puis les sections de Stats RÉUTILISÉES telles quelles avec un

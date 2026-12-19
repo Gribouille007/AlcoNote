@@ -311,3 +311,19 @@ test('session légère (sans alcool) : libellé « sans alcoolémie », exclue d
   assert.equal(base.n, 1, 'seule l’autre VRAIE session sert de référence');
   assert.ok(base.peakBac > 0);
 });
+
+test('lastAlcoholTs / fmtElapsedSince — 0 % et saisies futures ignorés', () => {
+  const { lastAlcoholTs, fmtElapsedSince } = global;
+  const now = new Date(2026, 5, 6, 23, 0).getTime();
+  const at = (h, m, abv) => ({ _ts: new Date(2026, 5, 6, h, m).getTime(), alcoholContent: abv });
+  assert.equal(lastAlcoholTs([], now), null, 'aucune consommation');
+  assert.equal(lastAlcoholTs([at(22, 0, 0)], now), null, 'seulement du 0 %');
+  assert.equal(lastAlcoholTs([at(21, 0, 5), at(22, 30, 0), at(23, 30, 5)], now),
+    new Date(2026, 5, 6, 21, 0).getTime(), 'le 0 % et le futur ne comptent pas');
+  assert.equal(lastAlcoholTs([{ date: '2026-06-06', time: '22:10', alcoholContent: 12 }], now),
+    new Date(2026, 5, 6, 22, 10).getTime(), 'sans _ts : date + heure locales');
+  assert.equal(fmtElapsedSince(30_000), 'à l’instant');
+  assert.equal(fmtElapsedSince(42 * 60_000), 'il y a 42 min');
+  assert.equal(fmtElapsedSince(65 * 60_000), 'il y a 1h05');
+  assert.equal(fmtElapsedSince(-5), 'à l’instant');
+});

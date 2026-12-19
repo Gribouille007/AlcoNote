@@ -108,6 +108,26 @@ function curveLastDropBelow(curve, thr) {
   return null;
 }
 
+// Instant (ms) de la dernière boisson ALCOOLISÉE déjà bue : les 0 % et les
+// saisies postérieures à `nowMs` sont ignorées. null s'il n'y en a aucune.
+function lastAlcoholTs(drinks, nowMs = Date.now()) {
+  let last = null;
+  for (const d of (drinks || [])) {
+    if (!(Number(d.alcoholContent) > 0)) continue;
+    const ts = d._ts != null ? d._ts : new Date(`${d.date}T${d.time}`).getTime();
+    if (Number.isFinite(ts) && ts <= nowMs && (last == null || ts > last)) last = ts;
+  }
+  return last;
+}
+
+// « à l'instant », « 42 min », « 1h05 » : durée écoulée, sans jugement.
+function fmtElapsedSince(ms) {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  if (min < 1) return 'à l’instant';
+  if (min < 60) return `il y a ${min} min`;
+  return `il y a ${fmtDurationHM(min / 60)}`;
+}
+
 // Chiffres d'une session (mêmes helpers que Stats : aggregateGeneral,
 // computeSpendingSummary). `spend` null = aucun prix saisi.
 function sessionMetrics(s, nowMs = Date.now()) {
@@ -128,6 +148,8 @@ function sessionMetrics(s, nowMs = Date.now()) {
     aboveLegalMs: curveTimeAbove(s.curve, BAC_LEGAL_LIMIT),
     spend: spending.count ? spending.total : null,
     ongoing,
+    lastAlcoholTs: lastAlcoholTs(drinks, nowMs),
+    nowMs,
   };
 }
 
@@ -286,13 +308,17 @@ function useSessionEndTick(sessions) {
   return now;
 }
 
-// Tick minute (courbe « en direct » d'une session en cours uniquement).
+// Tick minute (courbe « en direct » d'une session en cours uniquement), plus
+// un re-rendu au retour au premier plan : après une veille, les durées sont
+// recalculées depuis l'horloge réelle sans attendre le prochain tick.
 function useMinuteTick(active) {
   const [, bump] = React.useReducer(x => x + 1, 0);
   React.useEffect(() => {
     if (!active) return undefined;
     const h = setInterval(bump, 60_000);
-    return () => clearInterval(h);
+    const wake = () => { if (document.visibilityState !== 'hidden') bump(); };
+    document.addEventListener('visibilitychange', wake);
+    return () => { clearInterval(h); document.removeEventListener('visibilitychange', wake); };
   }, [active]);
 }
 
@@ -598,6 +624,12 @@ function SessionSummarySection({ session, metrics, baseline, collapsed, toggleSe
             delta={c.delta} deltaVs="la session moyenne" period="session" index={i} />
         ))}
       </div>
+      {m.ongoing && (
+        <div style={{ marginTop: 10 }}>
+          <StatRow label="Dernière boisson alcoolisée" value={m.lastAlcoholTs == null ? 'Aucune'
+            : `${localTime(new Date(m.lastAlcoholTs))} · ${fmtElapsedSince(m.nowMs - m.lastAlcoholTs)}`} />
+        </div>
+      )}
       <div style={{
         color: T.muted, fontSize: 10.5, marginTop: 10, fontStyle: 'italic', fontFamily: fontSerif,
         lineHeight: 1.5,
@@ -898,7 +930,7 @@ function SessionStatsPortal(props) {
 Object.assign(window, {
   widmarkParams, isSessionOngoing, sessionDateLabel, sessionShortDate, sessionTimeRange,
   sessionCountsLabel, sessionTitle, sessionSubtitle, curveTimeAbove, curveLastDropBelow,
-  sessionMetrics, sessionBaseline, SESSION_BASELINE_KEYS, pctVsBaseline, sessionCurvePoints,
+  sessionMetrics, lastAlcoholTs, fmtElapsedSince, sessionBaseline, SESSION_BASELINE_KEYS, pctVsBaseline, sessionCurvePoints,
   sessionHourlyBuckets, sessionIndexByDrinkId, groupEntriesBySession, stabilizeSessionGroups,
   findSessionForView, useSessionEndTick, useMinuteTick,
   SessionGroup, RenameSessionSheet, SessionListRow,
