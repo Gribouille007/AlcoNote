@@ -218,6 +218,13 @@ sur un sous-ensemble de boissons.
   session ; Dépenses : pas de barres temporelles ; Carte : pas de bascule
   « Tout »). **Toute section de `STATS_SECTIONS` doit être déclarée dans
   `SESSION_PAGE_SECTIONS` OU `SESSION_EXCLUDED_SECTIONS`** (testé).
+- **Résumé du lendemain** (`LastSessionRecap`, sous l’en-tête d’`AppShell`) :
+  `pendingRecapSession` (pur) propose la dernière session TERMINÉE de moins
+  de 48 h (ni légère, ni pendant une session en cours) : horaires, consos,
+  alcool pur, dépense. Toucher = page de la session ; toucher ou × la marque
+  vue dans le setting `session.recapSeen` (uid de ses boissons, pas l’id de
+  session) : une correction ultérieure ne la fait pas revenir, mais les
+  chiffres affichés suivent les corrections tant qu’elle est visible.
 - Tests : `unit-sessions.test.js` (nom qui suit les boissons, libellés,
   courbe, moyenne, regroupement, recherche, registre),
   `app-history-sessions.test.js` (bascule, renommage, recherche, page depuis

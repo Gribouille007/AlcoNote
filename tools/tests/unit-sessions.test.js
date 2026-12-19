@@ -327,3 +327,23 @@ test('lastAlcoholTs / fmtElapsedSince — 0 % et saisies futures ignorés', () =
   assert.equal(fmtElapsedSince(65 * 60_000), 'il y a 1h05');
   assert.equal(fmtElapsedSince(-5), 'à l’instant');
 });
+
+test('pendingRecapSession — dernière session terminée, une seule fois, rien si en cours', () => {
+  const { pendingRecapSession, parseRecapSeen } = global;
+  const H = 3600_000;
+  const now = new Date(2026, 5, 7, 12, 0).getTime();
+  const sess = (id, startH, endH, uids, extra = {}) => ({
+    id, startTs: now + startH * H, endTs: now + endH * H, drinks: uids.map(uid => ({ uid })), ...extra,
+  });
+  const old = sess('a', -54, -50, ['u1']);
+  const lastNight = sess('b', -13, -7, ['u2', 'u3']);   // 23:00 → 05:00 : après minuit
+  assert.equal(pendingRecapSession([old, lastNight], [], now), lastNight, 'la plus récente terminée');
+  assert.equal(pendingRecapSession([old, lastNight], ['u3'], now), null, 'déjà vue (une de ses boissons suffit)');
+  assert.equal(pendingRecapSession([old, lastNight, sess('c', -1, 2, ['u4'])], [], now), null, 'session en cours');
+  assert.equal(pendingRecapSession([old], [], now), null, 'terminée il y a plus de 48 h');
+  assert.equal(pendingRecapSession([sess('d', -3, -2, ['u5'], { light: true })], [], now), null, 'session légère');
+  assert.equal(pendingRecapSession([], [], now), null);
+  assert.deepEqual(parseRecapSeen('["u1"]'), ['u1']);
+  assert.deepEqual(parseRecapSeen('{oops'), []);
+  assert.deepEqual(parseRecapSeen(null), []);
+});

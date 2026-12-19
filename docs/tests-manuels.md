@@ -62,6 +62,10 @@ Android) quand on touche la zone concernée. Les tests automatisés
   Vérifier l’absence des réglages de partage en clair. Importer le fichier
   chiffré avec un mauvais mot de passe puis le bon. Annuler la suppression
   puis tester l’effacement définitif et vérifier le redémarrage à vide.
+- **Résumé du lendemain** — Après une soirée terminée, rouvrir l’app : le
+  bandeau « Dernière session » apparaît sous l’en-tête, ouvre la page de la
+  session au toucher et ne revient plus (ni après un redémarrage, ni après
+  une correction). Absent pendant une session en cours.
 - **Sauvegardes locales** — Paramètres › Sauvegardes locales : la liste
   montre date, type et nombre de boissons. Ouvrir une sauvegarde, annuler la
   restauration (rien ne change), puis restaurer : le journal revient à cet

@@ -595,6 +595,73 @@ function SessionListRow({ session: s, name, ongoing = false, onOpen, last }) {
   );
 }
 
+// ── Résumé du lendemain ──────────────────────────────────────────
+// Dernière session TERMINÉE (taux revenu à 0) de moins de 48 h, proposée une
+// seule fois : « vue » est mémorisé par les uid de ses boissons (setting
+// `session.recapSeen`), donc une correction (édition, ajout, id de session
+// qui bouge) ne la fait pas revenir. Rien tant qu'une session est en cours ;
+// les sessions « légères » (taux resté à 0) ne sont pas résumées.
+const RECAP_SEEN_KEY = 'session.recapSeen';
+const RECAP_MAX_AGE_MS = 48 * 3600_000;
+
+function pendingRecapSession(allSessions, seenKeys, nowMs = Date.now()) {
+  let last = null;
+  for (const s of (allSessions || [])) {
+    if (isSessionOngoing(s, nowMs)) return null;
+    if (!s.light && s.endTs <= nowMs && (!last || s.endTs > last.endTs)) last = s;
+  }
+  if (!last || nowMs - last.endTs > RECAP_MAX_AGE_MS) return null;
+  const seen = new Set(seenKeys || []);
+  return (last.drinks || []).some(d => seen.has(sessionDrinkKey(d))) ? null : last;
+}
+
+function parseRecapSeen(raw) {
+  try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v : []; }
+  catch (e) { return []; }
+}
+
+// Bandeau discret sous l'en-tête : un toucher ouvre la page de la session.
+function LastSessionRecap({ onOpen }) {
+  const { drinks } = useDrinks();
+  const settings = useSettings();
+  const names = useSessionNames();
+  const { weight, gender } = widmarkParams(settings);
+  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender), [drinks, weight, gender]);
+  useMinuteTick(true);   // retour au premier plan : réévalue « terminée »
+  const now = useSessionEndTick(allSessions);
+  const s = pendingRecapSession(allSessions, parseRecapSeen(settings[RECAP_SEEN_KEY]), now);
+  const reduced = useReducedMotion();
+  if (!s) return null;
+  const seen = () => saveSetting(RECAP_SEEN_KEY, JSON.stringify((s.drinks || []).map(sessionDrinkKey).filter(Boolean)));
+  const m = sessionMetrics(s, now);
+  const name = resolveSessionName(s, names);
+  const facts = [`${m.count} conso${m.count > 1 ? 's' : ''}`, `${Math.round(m.grams)} g d’alcool pur`];
+  if (m.spend != null) facts.push(fmtPrice(m.spend));
+  return (
+    <div role="region" aria-label="Résumé de la dernière session" style={{
+      margin: '0 18px 10px', display: 'flex', alignItems: 'center', gap: 4,
+      background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 14,
+      animation: reduced ? undefined : `fade ${MOTION.base}ms ${MOTION.easeOut}`,
+    }}>
+      <button type="button" onClick={() => { seen(); onOpen(s.id); }}
+        aria-label={`Ouvrir la session ${sessionTitle(s, name)}`}
+        style={{ ...ghostButton, flex: 1, minWidth: 0, textAlign: 'left', padding: '10px 4px 10px 14px', minHeight: 44 }}>
+        <div style={{ fontSize: 10, letterSpacing: 0.3, textTransform: 'uppercase', color: T.muted, fontWeight: 500 }}>
+          Dernière session · {sessionTitle(s, name)}
+        </div>
+        <div style={{
+          fontFamily: fontNum, fontSize: 11.5, color: T.ink2, marginTop: 3,
+          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+        }}>{sessionTimeRange(s)} · {facts.join(' · ')}</div>
+      </button>
+      <button type="button" onClick={seen} aria-label="Fermer le résumé" style={{
+        ...ghostButton, width: 40, height: 40, flexShrink: 0, display: 'grid', placeItems: 'center',
+        color: T.muted, marginRight: 4,
+      }}><SvgIcon icon={Ic.close} size={14} /></button>
+    </div>
+  );
+}
+
 // ── Page d'une session : sections propres ─────────────────────────
 
 // Résumé (remplace « Statistiques générales ») : chiffres de la session et
@@ -941,4 +1008,5 @@ Object.assign(window, {
   SessionSummarySection, SessionBacSection, SessionDrinksSection,
   SESSION_PAGE_SECTIONS, SESSION_EXCLUDED_SECTIONS, sessionPageSectionOrder,
   SessionStatsView, SessionStatsPortal,
+  pendingRecapSession, parseRecapSeen, LastSessionRecap, RECAP_SEEN_KEY,
 });
