@@ -184,6 +184,53 @@ class AlcoNoteDB extends Dexie {
 // Initialize database
 const db = new AlcoNoteDB();
 
+// Format v1 fixe les paramètres de dérivation. Un fichier importé ne peut
+// donc ni abaisser ni augmenter le coût. Seul le fichier est chiffré.
+const BACKUP_FORMAT = 'AlcoNote-AES-GCM-v1';
+
+function backupBase64(bytes) {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 8192) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    }
+    return btoa(binary);
+}
+
+async function backupKey(password, salt) {
+    const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password),
+        'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt },
+        material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+    );
+}
+
+async function protectBackup(json, password) {
+    if (typeof password !== 'string' || password.trim().length < 12) {
+        throw new Error('Choisis au moins 12 caractères.');
+    }
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await backupKey(password, salt);
+    const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(json));
+    return JSON.stringify({
+        format: BACKUP_FORMAT, salt: backupBase64(salt), iv: backupBase64(iv),
+        ciphertext: backupBase64(new Uint8Array(encrypted))
+    });
+}
+
+async function readBackup(json, password) {
+    const data = JSON.parse(json);
+    if (!data.format) return data; // JSON historique ou export personnel
+    if (data.format !== BACKUP_FORMAT || !password) throw new Error('Sauvegarde chiffrée invalide');
+    const decode = value => Uint8Array.from(atob(value), c => c.charCodeAt(0));
+    const salt = decode(data.salt), iv = decode(data.iv);
+    if (salt.length !== 16 || iv.length !== 12) throw new Error('Sauvegarde chiffrée invalide');
+    const key = await backupKey(password, salt);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, decode(data.ciphertext));
+    return JSON.parse(new TextDecoder().decode(plain));
+}
+
 // Database operations class
 class DatabaseManager {
     constructor() {
@@ -905,32 +952,55 @@ class DatabaseManager {
         return { version: '1.0', exportDate: new Date().toISOString(), categories, drinks, settings, drinkRatings };
     }
 
-    async exportData() {
+    async exportData({ password } = {}) {
         const data = await this.db.transaction('r', this._personalTables(), () => this._readPersonalTables());
+        if (password !== undefined) return protectBackup(JSON.stringify(data), password);
+        data.personalOnly = true;
+        data.settings = data.settings.filter(row => !row.key.startsWith('share.'));
         return JSON.stringify(data, null, 2);
+    }
+
+    // Suppression explicite de la base entière, y compris les snapshots.
+    // Dexie ferme la connexion et empêche les écritures tardives de la rouvrir.
+    async eraseDevice() {
+        const storage = window.localStorage;
+        const project = window.SHARE_CONFIG?.SUPABASE_URL;
+        const token = project ? 'sb-' + new URL(project).hostname.split('.')[0] + '-auth-token' : null;
+        if (window.caches) {
+            const names = await window.caches.keys();
+            await Promise.all(names.filter(name => name.startsWith('alconote-dynamic-'))
+                .map(name => window.caches.delete(name)));
+        }
+        await this.db.delete();
+        for (const key of Object.keys(storage)) {
+            if (key.startsWith('alconote.') || (token && (key === token || key.startsWith(token + '-')))) {
+                storage.removeItem(key);
+            }
+        }
     }
 
     // Snapshot et remplacement partagent le même verrou, y compris entre onglets.
     async _snapshotPersonalTables(label) {
         const data = await this._readPersonalTables();
-        if (!this._personalTables().some(table => data[table.name].length)) return;
+        if (!this._personalTables().some(table => data[table.name].length)) return data;
         await this.db.backups.add({
             createdAt: new Date(), label, json: JSON.stringify({ ...data, reason: label })
         });
+        return data;
     }
 
     async _replacePersonalTables(label, write) {
         const tables = this._personalTables();
         await this.db.transaction('rw', [...tables, this.db.backups], async () => {
-            await this._snapshotPersonalTables(label);
+            const previous = await this._snapshotPersonalTables(label);
             for (const table of tables) await table.clear();
-            await write();
+            await write(previous);
         });
         return true;
     }
 
-    async importData(jsonData) {
-        const data = JSON.parse(jsonData);
+    async importData(jsonData, password) {
+        const data = await readBackup(jsonData, password);
         const rows = (items, key) => Array.isArray(items) && items.every(row =>
             row && typeof row[key] === 'string' && row[key].trim());
         if (!data?.version || !rows(data.categories, 'name') || !rows(data.drinks, 'name') ||
@@ -940,10 +1010,15 @@ class DatabaseManager {
         }
         // Les exports antérieurs à v5 n'ont pas encore d'identité de partage.
         const drinks = data.drinks.map(d => d.uid ? d : { ...d, uid: genUid() });
-        return this._replacePersonalTables('pre-import', async () => {
+        return this._replacePersonalTables('pre-import', async previous => {
+            // Le journal en clair conserve l’identité locale, lue sous le même verrou.
+            const settings = data.personalOnly
+                ? (data.settings || []).filter(row => !row.key.startsWith('share.'))
+                    .concat(previous.settings.filter(row => row.key.startsWith('share.')))
+                : data.settings;
             await this.db.categories.bulkAdd(data.categories);
             await this.db.drinks.bulkAdd(drinks);
-            if (data.settings) await this.db.settings.bulkAdd(data.settings);
+            if (settings) await this.db.settings.bulkAdd(settings);
             if (data.drinkRatings) await this.db.drinkRatings.bulkAdd(data.drinkRatings);
         });
     }

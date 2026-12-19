@@ -457,3 +457,48 @@ test('lot familial : échec partiel annulé, suppression groupée et compteurs c
   assert.equal(removed.length, 2);
   assert.equal((await dbManager.getCategoryByName('Cidre')).drinkCount, 0);
 });
+
+test('sauvegarde chiffrée — mot de passe, intégrité, restauration et JSON sans identité', async () => {
+  const password = 'Phrase secrète de test';
+  await dbManager.setSetting('share.recoveryKey', 'secret-test');
+  await dbManager.setSetting('userWeight', 66);
+  const plain = await dbManager.exportData();
+  assert.ok(!plain.includes('secret-test'));
+  await assert.rejects(dbManager.exportData({ password: '' }));
+  const encrypted = await dbManager.exportData({ password });
+  assert.ok(!encrypted.includes('secret-test'));
+  assert.ok(!encrypted.includes('userWeight'));
+  await dbManager.setSetting('share.recoveryKey', 'autre-identité');
+  await dbManager.setSetting('userWeight', 75);
+  const n = await dbManager.db.backups.count();
+  await assert.rejects(dbManager.importData(encrypted, 'Erreur de mot de passe'));
+  const forged = JSON.parse(encrypted);
+  forged.ciphertext = (forged.ciphertext.startsWith('A') ? 'B' : 'A') + forged.ciphertext.slice(1);
+  await assert.rejects(dbManager.importData(JSON.stringify(forged), password));
+  assert.equal(await dbManager.getSetting('userWeight'), 75);
+  assert.equal(await dbManager.db.backups.count(), n);
+  await dbManager.importData(plain);
+  assert.equal(await dbManager.getSetting('share.recoveryKey'), 'autre-identité');
+  await dbManager.importData(encrypted, password);
+  assert.equal(await dbManager.getSetting('share.recoveryKey'), 'secret-test');
+  assert.equal(await dbManager.getSetting('userWeight'), 66);
+});
+
+test('effacement définitif — supprime la base et les caches locaux d’AlcoNote uniquement', async () => {
+  global.localStorage = {
+    'alconote.lastPos': 'coords', 'sb-demo-auth-token': 'session',
+    'sb-autre-auth-token': 'conserver', unrelated: 'ok',
+    removeItem(key) { delete this[key]; },
+  };
+  global.SHARE_CONFIG = { SUPABASE_URL: 'https://demo.supabase.co' };
+  const names = new Set(['alconote-dynamic-v1', 'alconote-static-v1', 'autre']);
+  global.caches = { keys: async () => [...names], delete: async k => names.delete(k) };
+  assert.ok(await dbManager.db.backups.count());
+  await dbManager.eraseDevice();
+  assert.equal(await Dexie.exists('AlcoNoteDB'), false);
+  assert.equal(localStorage['alconote.lastPos'], undefined);
+  assert.equal(localStorage['sb-demo-auth-token'], undefined);
+  assert.equal(localStorage['sb-autre-auth-token'], 'conserver');
+  assert.equal(localStorage.unrelated, 'ok');
+  assert.deepEqual([...names], ['alconote-static-v1', 'autre']);
+});

@@ -105,7 +105,7 @@ function curveTimeAbove(curve, thr) {
 }
 
 // Instant (ms) du DERNIER passage sous `thr` (null si la courbe ne l'a jamais
-// dépassé) — « conduite possible à … » pour thr = BAC_LEGAL_LIMIT.
+// dépassé) pour un seuil donné.
 function curveLastDropBelow(curve, thr) {
   const c = curve || [];
   for (let i = c.length - 1; i >= 0; i--) {

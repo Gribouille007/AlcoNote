@@ -58,7 +58,7 @@ const PERIODS = [{
   label: 'Tout'
 }];
 
-// BAC level classification — mirrors the legacy app --> never change the messages under no circumstances
+// Les bornes du modèle ne préjugent jamais de la capacité à conduire.
 const BAC_LEVELS = [{
   max: 500,
   cls: 'caution',
@@ -518,13 +518,22 @@ function computeBourreTime(sessions, range) {
   return total;
 }
 
+// Les boissons à 0 % restent dans les volumes, les prix et les sessions.
+function alcoholDates(drinks) {
+  const dates = new Set();
+  for (const d of drinks || []) {
+    if (d.date && Number(d.alcoholContent) > 0) dates.add(d.date);
+  }
+  return dates;
+}
+
 // Consecutive-day drinking streak. Tolerant: streak is still valid if
 // the user drank yesterday but not yet today (avoids resetting at
 // midnight). Returns 0 when the most recent drink is older than
 // yesterday.
 function computeStreak(drinks) {
   if (!drinks || drinks.length === 0) return 0;
-  const drinkDays = new Set(drinks.map(d => d.date).filter(Boolean));
+  const drinkDays = alcoholDates(drinks);
   if (drinkDays.size === 0) return 0;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -540,10 +549,10 @@ function computeStreak(drinks) {
 }
 
 // All-time best: the longest run of consecutive calendar days that each
-// had at least one drink, anywhere in the history.
+// had at least one alcoholic drink, anywhere in the history.
 function computeStreakRecord(drinks) {
   if (!drinks || drinks.length === 0) return 0;
-  const days = [...new Set(drinks.map(d => d.date).filter(Boolean))].sort();
+  const days = [...alcoholDates(drinks)].sort();
   if (days.length === 0) return 0;
   let best = 1,
     run = 1;
@@ -574,11 +583,11 @@ function sessionGapStats(sessions) {
   };
 }
 
-// Nombre de jours SANS boisson dans [range.start, min(range.end, clampEnd)].
+// Nombre de jours SANS alcool enregistré dans [range.start, min(range.end, clampEnd)].
 // `clampEnd` (minuit local) évite de compter les jours futurs de la période
 // courante ; null = couvrir la période entière (période déjà passée).
 function soberDaysInRange(drinks, range, clampEnd = null) {
-  const drinkDays = new Set((drinks || []).map(d => d.date));
+  const drinkDays = alcoholDates(drinks);
   let last = range.end;
   if (clampEnd != null && clampEnd < last) last = clampEnd;
   if (last < range.start) return 0;
@@ -673,8 +682,8 @@ function fmtBourreTime(ms) {
 }
 
 // Durée en heures → "2h16" (formateur UNIQUE des contextes BAC : cellules
-// Sobriété/Conduite, mini-stats de prévision). Arrondi à la minute d'abord
-// pour éviter "3h60" (3.999 h → "4h00"). "—" si ≤ 0 (déjà sobre/légal).
+// Retour à zéro, mini-stats de prévision). Arrondi à la minute d'abord
+// pour éviter "3h60" (3.999 h → "4h00"). "—" si ≤ 0 (déjà à zéro).
 // Distinct de fmtH (TemporalSection, style "2h 16") et fmtBourreTime (jours).
 function fmtDurationHM(h) {
   if (!h || h <= 0) return '—';
@@ -3170,8 +3179,7 @@ function TopDrinksSection({
   }, d.count)))));
 }
 // ── 5. Alcoolémie (BAC + records) ────────────────────────────────
-// Seuil légal de conduite affiché partout (0,5 g/L = 500 mg/L). Constante
-// nommée du moteur BAC, partagée par la cellule « Conduite » et les calculs.
+// Repère historique du modèle, en mg/L.
 const BAC_LEGAL_LIMIT = 500;
 
 // Courbe BAC temps réel (fenêtre 48 h) — MÊME modèle que computeBACSessions :
@@ -6018,6 +6026,7 @@ Object.assign(window, {
   peakIndex,
   inPeriods,
   sessionGapStats,
+  alcoholDates,
   soberDaysInRange,
   pctBourreAllTime,
   meanSessionBac,

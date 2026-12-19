@@ -305,3 +305,18 @@ test('records de la période : un tap ouvre la session du record', async () => {
   });
   await ctx.clickText(/^Semaine$/, 350);
 });
+
+test('alcoolémie — deux délais, heures et message du niveau sous la jauge', async () => {
+  await ctx.clickAria(/Voir le détail de mon taux/, 350);
+  const section = ctx.q('[data-stats-section="bac"]');
+  const text = section.textContent;
+  assert.match(text, /Sobriété.*Conduite \(<500\)/);
+  assert.ok(ctx.window.BAC_LEVELS.some(l => text.includes(l.text)));
+  assert.doesNotMatch(text, /décider de conduire|Profil incomplet/);
+  const labels = [...section.querySelectorAll('div')].filter(el =>
+    !el.childElementCount && ['Sobriété', 'Conduite (<500)'].includes(el.textContent));
+  assert.equal(labels.length, 2);
+  for (const label of labels) {
+    assert.match(label.parentElement.parentElement.lastElementChild.textContent, /^(→ \d\d:\d\d|—)$/);
+  }
+});

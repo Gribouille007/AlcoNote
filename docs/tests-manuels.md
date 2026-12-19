@@ -49,8 +49,19 @@ Android) quand on touche la zone concernée. Les tests automatisés
   le taux courant et la sobriété ne dépendent QUE de l'épisode en
   cours ; la projection démarre à l'épisode du soir. « Sobriété »
   juste après une boisson > `taux/150` (montée d'absorption comptée).
-- **BAC — cellules** : sous « Sobriété » / « Conduite » l'heure cible
-  « → HH:MM » s'affiche (et « — » quand déjà sobre/légal).
+- **Profil** — Vider le poids et le sexe, vérifier les valeurs par défaut
+  dans les paramètres puis compléter chaque champ.
+- **Alcoolémie** — Vérifier le message du niveau sous la jauge et les deux
+  cases « Sobriété » et « Conduite (<500) ». Vérifier l’heure sous chaque
+  durée et le tiret si le délai est nul.
+- **Degré** — Tester une saisie vide puis 0 %. Le verre apparaît dans
+  l’historique sans ajouter de jour avec alcool dans Comparer.
+- **Zoom** — Agrandir la page à deux doigts dans l’historique et sur les
+  graphiques, vérifier le défilement et le zoom interne de la carte.
+- **Données fictives, dans un profil de test** — Exporter les deux formats.
+  Vérifier l’absence des réglages de partage en clair. Importer le fichier
+  chiffré avec un mauvais mot de passe puis le bon. Annuler la suppression
+  puis tester l’effacement définitif et vérifier le redémarrage à vide.
 - **BAC — prévision de session** : juste après un verre, la courbe
   pointillée MONTE d'abord (absorption en vol) puis redescend ; toute la
   courbe (jusqu'à 0) rentre dans le graphe, sans fin coupée au bord droit.

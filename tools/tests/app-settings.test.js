@@ -17,6 +17,7 @@ test.after(() => ctx && ctx.cleanup());
 const db = () => ctx.window.dbManager;
 
 test('poids : virgule acceptée, sauvegardé au blur', async () => {
+  assert.match(ctx.text(), /par défaut 70 kg et le coefficient masculin/);
   const input = ctx.findInputByAria(/^Poids \(kg\)$/);
   assert.ok(input, 'champ poids présent (NumberField)');
   assert.equal(input.getAttribute('inputmode'), 'decimal', 'pavé numérique mobile');
@@ -25,6 +26,7 @@ test('poids : virgule acceptée, sauvegardé au blur', async () => {
   await ctx.waitFor(async () => (await db().getSetting('userWeight')) === 72.5,
     { label: 'poids sauvegardé' }).catch(() => {});
   assert.equal(await db().getSetting('userWeight'), 72.5, 'virgule → 72.5');
+  await ctx.waitFor(() => ctx.text().includes('par défaut le coefficient masculin'));
 });
 
 test('poids vidé : la clé est SUPPRIMÉE (pas de 0 fantôme)', async () => {
@@ -44,6 +46,8 @@ test('sexe : sélection persistée', async () => {
   assert.ok(femme, 'radio Femme');
   await ctx.act(async () => { ctx.click(femme); await ctx.sleep(250); });
   assert.equal(await db().getSetting('userGender'), 'female');
+  await ctx.waitFor(() => ctx.text().includes('par défaut 70 kg.'));
+  assert.doesNotMatch(ctx.text(), /coefficient masculin/);
 });
 
 test('thème : bascule Sombre ↔ Clair appliquée au document', async () => {
@@ -79,4 +83,28 @@ test('lignes cliquables : plus aucune flèche de déroulement à droite', () => 
     // il ne doit apparaître dans AUCUNE ligne de réglage.
     assert.doesNotMatch(row.innerHTML, /6 9 12 15 18 9/, 'aucun chevron de déroulement');
   }
+});
+
+test('export — chiffrement proposé en premier, avertissement et annulation du JSON', async () => {
+  await ctx.clickText(/^Exporter$/);
+  assert.match(ctx.text(), /Sauvegarde complète chiffrée/);
+  assert.match(ctx.text(), /clé de récupération/);
+  await ctx.clickText(/^Exporter avec chiffrement$/);
+  assert.match(ctx.text(), /Choisis au moins 12/);
+  await ctx.clickText(/^JSON en clair/);
+  assert.match(ctx.text(), /Toute personne ayant le fichier/);
+  const cancel = ctx.q('[aria-labelledby="alco-confirm-title"] button');
+  await ctx.act(async () => { ctx.click(cancel); await ctx.sleep(350); });
+  await ctx.clickText(/^Annuler$/);
+});
+
+test('effacement définitif — annuler le dialogue conserve toutes les données', async () => {
+  const before = await db().getAllCategories();
+  await ctx.clickText(/^Tout effacer$/);
+  await ctx.clickText(/^Tout effacer sur cet appareil$/);
+  assert.match(ctx.text(), /sans retour possible/);
+  const cancel = ctx.q('[aria-labelledby="alco-confirm-title"] button');
+  await ctx.act(async () => { ctx.click(cancel); await ctx.sleep(350); });
+  assert.deepEqual(await db().getAllCategories(), before);
+  assert.ok(db().db.isOpen());
 });

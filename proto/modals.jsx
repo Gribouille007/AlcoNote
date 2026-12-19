@@ -24,6 +24,13 @@ function ImpactStat({ big, unit, accent }) {
   );
 }
 
+// Le zéro doit être explicite. Un résultat de scan incomplet reste à saisir.
+function alcoholError(value) {
+  if (!String(value ?? '').trim()) return 'Indique le degré d’alcool ou saisis 0 pour une boisson sans alcool.';
+  const n = parseDecimal(value);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? '' : 'Degré d’alcool invalide (0–100 %)';
+}
+
 // `lockedCategory` : catégorie IMPOSÉE (« + » pressé depuis l'intérieur d'une
 // catégorie) — le sélecteur est remplacé par une étiquette, la boisson y va
 // d'office et l'autocomplétion ne propose que les boissons de cette catégorie.
@@ -121,7 +128,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
     const list = suggestFamiliesForName(families, name, { category: lockedCategory });
     const q = parseDecimal(qty), a = parseDecimal(alc);
     const same = (f) => (f.name || '').trim().toLowerCase() === name.trim().toLowerCase()
-      && f.quantity === q && f.unit === unit && (f.alcohol || 0) === (a || 0);
+      && f.quantity === q && f.unit === unit && (f.alcohol || 0) === a;
     return list.length === 1 && same(list[0]) ? [] : list;
   }, [open, suggestOpen, families, name, lockedCategory, qty, unit, alc]);
 
@@ -147,7 +154,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   // au champ uniquement tant que `priceAuto` tient.
   const suggestion = React.useMemo(() => {
     const q = parseDecimal(qty) || 0;
-    const a = parseDecimal(alc) || 0;
+    const a = alcoholError(alc) ? null : parseDecimal(alc);
     return suggestPriceForVolume(families, name, toCl(q, unit), a);
   }, [families, name, qty, unit, alc]);
   React.useEffect(() => {
@@ -160,7 +167,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   // parseDecimal accepts a comma OR a dot (see shared.jsx) — `Number()`
   // returned NaN on "5,5" typed with a French keypad.
   const qtyNum = parseDecimal(qty) || 0;
-  const alcNum = parseDecimal(alc) || 0;
+  const alcNum = parseDecimal(alc);
   // Use the shared toCl so non-canonical units (e.g. "ml" coming from
   // a scanner result) are converted correctly instead of being treated
   // as cL by a local case-sensitive ternary.
@@ -177,7 +184,8 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
       setErr('Vérifie le degré sur l’étiquette. Indique 0 pour une boisson sans alcool.');
       return;
     }
-    if (alcNum < 0 || alcNum > 100) { setErr('Degré d\'alcool invalide (0–100 %)'); return; }
+    const degreeError = alcoholError(alc);
+    if (degreeError) { setErr(degreeError); return; }
     submittingRef.current = true;
     setBusy(true);
     try {
@@ -354,7 +362,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
 
           <FieldGroup label="Degré d'alcool">
             <NumberField value={alc} onChange={setAlc} step="0.1" suffix="%"
-              ariaLabel="Degré d'alcool" />
+              placeholder="0 si sans alcool" ariaLabel="Degré d'alcool" />
           </FieldGroup>
 
           <FieldGroup label="Prix (optionnel)">
@@ -429,7 +437,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
             border: `1px solid ${T.rule}`, display: 'flex', justifyContent: 'space-around',
           }}>
             <ImpactStat big={`${volCl} cL`} unit="volume" />
-            <ImpactStat big={g + 'g'} unit="alcool pur" accent />
+            <ImpactStat big={alcoholError(alc) ? '—' : g + 'g'} unit="alcool pur" accent />
           </div>
 
           {err && (
@@ -1065,7 +1073,8 @@ function EditEntrySheet({ entry, onClose }) {
     const qtyNum = parseDecimal(qty) || 0;
     if (qtyNum <= 0) { setErr('Quantité invalide'); return; }
     if (!cat) { setErr('Choisissez une catégorie'); return; }
-    if ((parseDecimal(alc) || 0) > 100) { setErr('Degré d\'alcool invalide (0–100 %)'); return; }
+    const degreeError = alcoholError(alc);
+    if (degreeError) { setErr(degreeError); return; }
     savingRef.current = true;
     setBusy(true);
     try {
@@ -1077,7 +1086,7 @@ function EditEntrySheet({ entry, onClose }) {
         category: cat,
         quantity: qtyNum,
         unit,
-        alcoholContent: parseDecimal(alc) || 0,
+        alcoholContent: parseDecimal(alc),
         // Champs natifs vidés ('') : on conserve la valeur d'origine de
         // l'entrée plutôt que d'écrire une date/heure fantôme.
         date: date || raw.date,
@@ -1174,7 +1183,7 @@ function EditEntrySheet({ entry, onClose }) {
             </div>
           </div>
           <FieldGroup label="Degré d'alcool (%)">
-            <NumberField value={alc} onChange={setAlc} step="0.1" ariaLabel="Degré d'alcool" />
+            <NumberField value={alc} onChange={setAlc} step="0.1" placeholder="0 si sans alcool" ariaLabel="Degré d'alcool" />
           </FieldGroup>
 
           <FieldGroup label="Prix de cette entrée (optionnel)">
@@ -1291,13 +1300,14 @@ function EditFamilySheet({ family, onClose }) {
     const qtyNum = parseDecimal(qty) || 0;
     if (qtyNum <= 0) { setErr('Quantité invalide'); return; }
     if (!cat) { setErr('Choisissez une catégorie'); return; }
-    if ((parseDecimal(alc) || 0) > 100) { setErr('Degré d\'alcool invalide (0–100 %)'); return; }
+    const degreeError = alcoholError(alc);
+    if (degreeError) { setErr(degreeError); return; }
     savingRef.current = true;
     setBusy(true);
     try {
       const finalName = name.trim();
       const renamed = finalName !== family.name;
-      const abvNum = parseDecimal(alc) || 0;
+      const abvNum = parseDecimal(alc);
       const refNum = parseDecimal(refPrice);
       const hasRef = Number.isFinite(refNum);
       // Le prix de référence a-t-il changé ? (null = pas de référence)
@@ -1439,7 +1449,7 @@ function EditFamilySheet({ family, onClose }) {
             </FieldGroup>
           </div>
           <FieldGroup label="Degré d'alcool (%)">
-            <NumberField value={alc} onChange={setAlc} step="0.1" ariaLabel="Degré d'alcool" />
+            <NumberField value={alc} onChange={setAlc} step="0.1" placeholder="0 si sans alcool" ariaLabel="Degré d'alcool" />
           </FieldGroup>
 
           <FieldGroup label="Prix de référence (optionnel)">
@@ -1518,9 +1528,155 @@ function EditFamilySheet({ family, onClose }) {
   );
 }
 // ── Settings drawer ────────────────────────────────────────────────
+function DataSettings({ close }) {
+  const fileInput = React.useRef(null);
+  const [mode, setMode] = React.useState('');
+  const [file, setFile] = React.useState('');
+  const [secret, setSecret] = React.useState('');
+  const [repeat, setRepeat] = React.useState('');
+  const [problem, setProblem] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const supported = !!window.crypto?.subtle;
+  const change = (next = '', content = '') => {
+    setMode(next);
+    setFile(content);
+    setSecret('');
+    setRepeat('');
+    setProblem('');
+  };
+  const run = async (action, failure) => {
+    if (busy) return;
+    setBusy(true);
+    setProblem('');
+    try { await action(); }
+    catch { setProblem(failure); }
+    finally { setBusy(false); }
+  };
+
+  const download = (encrypted) => run(async () => {
+    if (encrypted) {
+      if (secret.trim().length < 12) return setProblem('Choisis au moins 12 caractères.');
+      if (secret !== repeat) return setProblem('Les mots de passe sont différents.');
+    } else if (!await Confirm.ask({
+      title: 'Exporter sans chiffrement ?',
+      message: 'Toute personne ayant le fichier pourra lire ton journal, tes lieux et ton profil. Les réglages de partage et la clé de récupération sont exclus.',
+      confirmText: 'Exporter en clair',
+    })) return;
+    const json = await window.dbManager.exportData(encrypted ? { password: secret } : {});
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `alconote-${encrypted ? 'chiffre' : 'journal'}-${localDate(new Date())}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    change();
+    Toast.show('Export préparé');
+  }, 'Export impossible. Réessaie sans fermer l’application.');
+
+  const restore = async (text, password) => {
+    const ok = await Confirm.ask({
+      title: 'Remplacer tes données ?',
+      message: 'L’import remplace ton journal et tes réglages. Une sauvegarde complète restaure aussi le partage. Si le partage est actif, le journal importé sera visible par ton groupe.',
+      confirmText: 'Importer', danger: true,
+    });
+    if (!ok) return;
+    await window.dbManager.importData(text, password);
+    await window.shareEngine?.reload();
+    window.dataBus.bump();
+    change();
+    Toast.show('Données importées');
+  };
+  const onFile = (ev) => {
+    const selected = ev.target.files[0];
+    ev.target.value = '';
+    if (!selected) return;
+    change();
+    run(async () => {
+      const text = await selected.text();
+      if (JSON.parse(text).format) change('import', text);
+      else await restore(text);
+    }, 'Import impossible. Vérifie le fichier AlcoNote.');
+  };
+
+  const erase = (permanent) => run(async () => {
+    const ok = await Confirm.ask(permanent ? {
+      title: 'Effacer les données locales ?',
+      message: 'Le journal, les sauvegardes locales, la clé de récupération et les données de partage locales seront supprimés sans retour possible. Les fichiers exportés et les données sur le serveur restent intacts.',
+      confirmText: 'Effacer définitivement', danger: true,
+    } : {
+      title: 'Réinitialiser le journal ?',
+      message: 'Les boissons, catégories, notes et réglages seront effacés. Les sauvegardes et le cache de partage resteront sur cet appareil.',
+      confirmText: 'Réinitialiser', danger: true,
+    });
+    if (!ok) return;
+    if (permanent) {
+      await window.shareEngine?.stopForErase();
+      await window.dbManager.eraseDevice();
+      window.location.reload();
+    } else {
+      await clearAllData();
+      await window.shareEngine?.reload();
+      Toast.show('Journal réinitialisé');
+      close();
+    }
+  }, 'Effacement incomplet. Ferme les autres onglets AlcoNote et recharge l’application.');
+
+  const exporting = mode === 'export';
+  const hint = { color: T.ink2, fontSize: 13, lineHeight: 1.5 };
+  const action = {
+    ...ghostButton, background: T.accent, color: T.accentInk, fontWeight: 600,
+    width: '100%', padding: 12, borderRadius: 12, fontSize: 13, minHeight: 44, textAlign: 'center',
+  };
+  return (
+    <SettingsGroup label="Données">
+      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        {!mode && <>
+          <SettingRow label="Exporter" icon={Ic.download} onClick={() => change('export')} />
+          <SettingRow label="Importer" icon={Ic.upload} onClick={() => fileInput.current.click()} />
+          <SettingRow label="Tout effacer" danger onClick={() => change('erase')} last />
+        </>}
+        {(exporting || mode === 'import') && <>
+          <div style={{ padding: 14, display: 'grid', gap: 10, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+            <strong style={hint}>{exporting ? 'Sauvegarde complète chiffrée' : 'Importer la sauvegarde chiffrée'}</strong>
+            <div style={hint}>{exporting
+              ? 'Inclut tes lieux, ton profil et ta clé de récupération si tu partages tes données. Conserve le mot de passe séparément. Il est indispensable pour restaurer le fichier.'
+              : 'Saisis le mot de passe choisi lors de l’export.'}</div>
+            {supported ? <>
+              <input type="password" style={{ ...inputS(), fontSize: 16 }} aria-label="Mot de passe de sauvegarde"
+                autoComplete={exporting ? 'new-password' : 'current-password'}
+                value={secret} onChange={e => setSecret(e.target.value)}
+                placeholder={exporting ? '12 caractères minimum' : 'Mot de passe'} />
+              {exporting && <input type="password" style={{ ...inputS(), fontSize: 16 }} aria-label="Confirmer le mot de passe"
+                autoComplete="new-password" value={repeat} onChange={e => setRepeat(e.target.value)}
+                placeholder="Confirmer le mot de passe" />}
+              <button type="button" style={action} onClick={() => exporting ? download(true)
+                : run(() => restore(file, secret), 'Mot de passe incorrect ou fichier illisible.')}>
+                {busy ? 'En cours…' : exporting ? 'Exporter avec chiffrement' : 'Déchiffrer et importer'}
+              </button>
+            </> : <div role="alert" style={hint}>Chiffrement indisponible. Ouvre AlcoNote en HTTPS dans un navigateur récent.</div>}
+          </div>
+          {exporting && <SettingRow label="JSON en clair sans partage" onClick={() => download(false)} />}
+        </>}
+        {mode === 'erase' && <>
+          <div style={{ ...hint, padding: 14 }}>
+            Pour retirer tes données partagées du serveur, quitte ton groupe avant l’effacement.
+            Conserve une sauvegarde chiffrée si tu veux retrouver ton groupe.
+          </div>
+          <SettingRow label="Réinitialiser en gardant les sauvegardes" onClick={() => erase(false)} />
+          <SettingRow label="Tout effacer sur cet appareil" danger onClick={() => erase(true)} />
+        </>}
+        {problem && <div role="alert" style={{ ...hint, color: T.accent2, padding: 14 }}>{problem}</div>}
+        {mode && <SettingRow label="Annuler" onClick={() => change()} last />}
+        <input ref={fileInput} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={onFile} />
+      </fieldset>
+    </SettingsGroup>
+  );
+}
+
 function SettingsDrawer({ open, onClose }) {
   const settings = useSettings();
-  const fileInputRef = React.useRef(null);
   // Read the running SW's reported version so the footer always
   // matches the cache actually shipping. Falls back to "—" when no
   // SW is registered (browser preview, file://).
@@ -1530,58 +1686,9 @@ function SettingsDrawer({ open, onClose }) {
 
   if (!open) return null;
 
-  const onExport = async () => {
-    try {
-      const json = await window.dbManager.exportData();
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `alconote-${new Date().toISOString().slice(0,10)}.json`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      Toast.show('Sauvegarde privée : conserve ce fichier en lieu sûr.');
-    } catch (e) { Toast.show('Erreur d\'export'); }
-  };
-
-  const onImport = () => fileInputRef.current && fileInputRef.current.click();
-  const onFile = async (ev) => {
-    const f = ev.target.files && ev.target.files[0];
-    if (!f) return;
-    ev.target.value = '';
-    try {
-      const ok = await Confirm.ask({
-        title: 'Remplacer les données ?',
-        message: 'Cette sauvegarde remplacera les boissons, les réglages et l’identité de partage. Utilise uniquement un fichier de confiance.',
-        confirmText: 'Importer', danger: true,
-      });
-      if (!ok) return;
-      const text = await f.text();
-      await window.dbManager.importData(text);
-      window.dataBus && window.dataBus.bump();
-      // La sauvegarde contient l'identité de partage (clé de récupération,
-      // groupe) : le moteur la relit et retrouve groupe et rôle.
-      if (window.shareEngine && shareEngine.reload) shareEngine.reload();
-      Toast.show('Données importées');
-    } catch (e) { Toast.show('Erreur d\'import'); }
-  };
-
-  const onClear = async () => {
-    const ok = await Confirm.ask({
-      title: 'Effacer toutes les données ?',
-      message: 'Les données personnelles seront retirées de l’application. Les sauvegardes locales et les données déjà partagées seront conservées.',
-      confirmText: 'Tout effacer',
-      danger: true,
-    });
-    if (!ok) return;
-    try {
-      await clearAllData();
-      Toast.show('Données effacées');
-      close();
-    } catch (e) {
-      Toast.show('Erreur lors de l\'effacement');
-    }
-  };
+  const defaults = [];
+  if (!Number(settings.userWeight)) defaults.push(`${DEFAULT_WEIGHT_KG} kg`);
+  if (!['male', 'female'].includes(settings.userGender)) defaults.push('le coefficient masculin');
 
   return (
     <SheetOverlay onClose={close} closing={closing} side="left" label="Paramètres">
@@ -1616,18 +1723,16 @@ function SettingsDrawer({ open, onClose }) {
               value={settings.userWeight != null ? String(settings.userWeight) : ''}
               onSave={(v) => { const n = parseDecimal(v); saveSetting('userWeight', (v && !isNaN(n)) ? n : null); }} />
             <GenderPicker value={settings.userGender || ''} onChange={(v) => saveSetting('userGender', v || null)} last />
+            {defaults.length > 0 && (
+              <div style={{ color: T.ink2, fontSize: 12, lineHeight: 1.5, padding: '0 14px 12px' }}>
+                Le calcul d’alcoolémie utilise par défaut {defaults.join(' et ')}.
+              </div>
+            )}
           </SettingsGroup>
 
-          <SettingsGroup label="Données">
-            <SettingRow label="Exporter" icon={Ic.download} onClick={onExport} />
-            <SettingRow label="Importer" icon={Ic.upload} onClick={onImport} />
-            <SettingRow label="Tout effacer" danger onClick={onClear} last />
-          </SettingsGroup>
+          <DataSettings close={close} />
 
           <SharingSection />
-
-          <input ref={fileInputRef} type="file" accept=".json,application/json"
-            style={{ display: 'none' }} onChange={onFile}/>
 
           <div style={{
             color: T.muted, fontSize: 10, textAlign: 'center',
@@ -1759,10 +1864,7 @@ function SettingRow({ label, value, icon, danger, last, onClick }) {
         {icon && <SvgIcon icon={icon} size={14} color={T.muted}/>}
         {label}
       </span>
-      {/* Pas de chevron de déroulement à droite : ces lignes déclenchent une
-          action immédiate (export, copie…), elles n'ouvrent aucun sous-menu —
-          la flèche n'annonçait rien et ajoutait du bruit. Seule la valeur
-          éventuelle est rendue à droite. */}
+      {/* Seule la valeur éventuelle est rendue à droite. */}
       {value !== undefined && <span style={{ color: T.muted, fontSize: 12.5 }}>{value}</span>}
     </Tag>
   );
@@ -1852,8 +1954,8 @@ function SharingSection() {
     catch (e) { Toast.show(code); }
   };
   // Clé de récupération : la SEULE chose à garder pour retrouver groupe et
-  // rôle après une désinstallation (elle est aussi incluse dans l'export des
-  // données). Un tap la copie.
+  // rôle après une désinstallation (elle est aussi incluse dans la sauvegarde
+  // chiffrée). Un tap la copie.
   const onCopyKey = async () => {
     let key = s.recoveryKey;
     if (!key) { try { key = await shareEngine.getRecoveryKey(); } catch (e) { key = null; } }

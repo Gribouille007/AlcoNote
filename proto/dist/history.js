@@ -614,7 +614,7 @@ const EntryRow = React.memo(function EntryRow({
       padding: '12px 10px 12px 18px',
       position: 'relative',
       background: T.surface,
-      touchAction: 'pan-y'
+      touchAction: 'pan-y pinch-zoom'
     }
   }), /*#__PURE__*/React.createElement("div", {
     style: {

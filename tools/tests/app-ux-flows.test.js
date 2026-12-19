@@ -154,6 +154,11 @@ test('favori : renommer la famille garde l’épingle', async () => {
   await ctx.act(async () => { ctx.click(edit); await ctx.sleep(300); });
   await ctx.waitFor(() => ctx.findInputByAria(/^Nom$/), { label: 'EditFamilySheet' });
   await ctx.setInput(ctx.findInputByAria(/^Nom$/), 'Jupiler Pils');
+  const degree = ctx.findInputByAria(/^Degré d'alcool$/);
+  await ctx.setInput(degree, '');
+  await ctx.clickText(/^Enregistrer$/);
+  assert.match(ctx.text(), /Indique le degré/);
+  await ctx.setInput(degree, '5.2');
   await ctx.clickText(/^Enregistrer$/, 500);
   const favs = JSON.parse(await db().getSetting('fav.families'));
   assert.deepEqual(favs, [ctx.window.familyKey('Jupiler Pils', 25, 'cL', 5.2)]);

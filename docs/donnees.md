@@ -2,6 +2,12 @@
 
 Complète `CLAUDE.md` § « Données » (hooks, mutations, contexts).
 
+## Degré d’alcool
+
+Les formulaires d’ajout et d’édition exigent une valeur de 0 à 100 %.
+Le scanner laisse le champ vide si le degré est inconnu. Une boisson sans
+alcool nécessite un zéro explicite. Les anciens zéros restent inchangés.
+
 ## Familles : déplacer, prix
 
 - **Déplacer une famille** : `updateFamily(family, { category })` réassigne

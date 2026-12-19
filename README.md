@@ -2,9 +2,10 @@
 
 AlcoNote est une Progressive Web App (PWA) pour suivre sa consommation
 d'alcool : ajout manuel ou par scan de code-barres, statistiques
-détaillées, taux d'alcoolémie et carte des lieux. Toutes les données
-restent sur l'appareil (IndexedDB) ; aucune donnée n'est envoyée à un
-serveur tiers.
+détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur l’appareil
+(IndexedDB). Le partage entre amis est facultatif.
+
+[Guide des 43 idées et prompts pour Codex](docs/AlcoNote-prompts.md)
 
 ## Fonctionnalités
 
@@ -56,7 +57,8 @@ Huit sections, toutes pliables, avec navigation par période
 - **Top 10** — boissons les plus consommées avec note.
 - **Alcoolémie (BAC)** — jauge instantanée, projection scrubbable
   façon Revolut (glissez le doigt pour voir le taux à un moment
-  précis), durées avant sobriété/conduite, records (limités au top 3).
+  précis), délais estimés de sobriété et de passage sous 500 mg/L,
+  records (limités au top 3).
   Calcul : Widmark, élimination linéaire 150 mg/L/h, absorption en
   30 min.
 - **Carte** — Leaflet + tuiles OpenStreetMap (sans clé d'API, thème
@@ -138,10 +140,16 @@ clé `cat.icon.<nom>`.
 
 ## Confidentialité
 
-- Toutes les données restent sur l'appareil.
+- Le partage facultatif envoie au groupe les boissons sans localisation et
+  les notes. Le partage de l’alcoolémie ajoute le poids et le sexe.
 - APIs externes : OpenFoodFacts (scan), Nominatim (géocodage inverse),
   tiles.openstreetmap.org (carte). Aucun tracking.
-- Export JSON / Import / Tout effacer disponibles dans les paramètres.
+- Dans Paramètres › Données, la sauvegarde complète chiffrée inclut la clé
+  de récupération. Conserver le mot de passe séparément. Le JSON en clair
+  exclut les réglages de partage et contient le profil et les lieux.
+- La réinitialisation conserve les sauvegardes locales. L’effacement
+  définitif supprime aussi ces copies. Les fichiers téléchargés et les
+  données déjà transmises au groupe restent indépendants de cet effacement.
 
 ## Licence
 

@@ -186,6 +186,33 @@ test('prix intelligent — autre quantité préremplie au prorata du €/L, sais
   assert.equal(second.price, 3, 'le prix saisi manuellement est enregistré');
 });
 
+test('degré vide refusé, zéro explicite accepté', async () => {
+  await openAddSheet();
+  await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'Sans alcool');
+  await pickRadio('Bière');
+  await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '25');
+  await ctx.clickText(/^Enregistrer$/);
+  assert.match(ctx.text(), /Indique le degré/);
+  assert.ok(!(await db().getAllDrinks()).some(d => d.name === 'Sans alcool'));
+  await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '0');
+  await ctx.clickText(/^Enregistrer$/, 400);
+  assert.equal((await db().getAllDrinks()).find(d => d.name === 'Sans alcool').alcoholContent, 0);
+});
+
+test('scan — pas de degré inventé et conservation de 0 %', async () => {
+  const lookup = ctx.window.productLookup;
+  const previous = ctx.window.fetch;
+  try {
+    for (const degree of [undefined, 0, 5]) {
+      ctx.window.fetch = async () => ({ ok: true, json: async () => ({
+        status: 1, product: { product_name: 'Pils', categories: 'Beers', alcohol_by_volume: degree },
+      }) });
+      const result = await lookup._getFromOpenFoodFacts('123');
+      assert.equal(result.alcoholContent, degree ?? null);
+    }
+  } finally { ctx.window.fetch = previous; }
+});
+
 test('scanner sans caméra — validation, confirmation, sauvegarde puis reconnaissance locale hors ligne', async () => {
   const previous = ctx.window.fetch;
   const requests = [];

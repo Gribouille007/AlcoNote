@@ -16,7 +16,7 @@ utilisateur.**
   rétro-remplit les `uid`. Si l'`upgrade` jette, Dexie **annule** le bump
   (pas d'état à moitié migré). Reproduire ce schéma pour toute future
   migration qui touche des données. Même règle hors migration :
-  `importData` (écrase tout) et `clearAllData` (« Tout effacer ») passent
+  `importData` (écrase tout) et `clearAllData` (réinitialisation du journal) passent
   par `_snapshotPersonalTables('pre-import' | 'pre-clear')` AVANT d'agir,
   et `normalizeCategoryData` snapshotte avant de fusionner des lignes.
 - **Stockage persistant.** `ensurePersistentStorage()` (appelé au boot
@@ -54,3 +54,19 @@ utilisateur.**
   **transactionnels** (rollback complet si échec). `sharedPool` /
   `shareOutbox` / `backups` ne sont pas wipés par là — `sharedPool` est
   dérivé/jetable (rechargé au pull, purgé au `leaveGroup`).
+
+## Exports et suppression locale
+
+- `exportData()` produit un JSON personnel lisible qui contient les lieux
+  et le profil. Le marqueur `personalOnly` préserve les réglages `share.*`
+  de l’appareil à l’import et ces clés sont exclues du fichier.
+- `exportData({ password })` inclut les réglages de partage et chiffre le
+  fichier avec Web Crypto. Le format `AlcoNote-AES-GCM-v1` utilise AES-256-GCM,
+  un IV aléatoire de 12 octets, PBKDF2-SHA-256 (600 000 itérations) et un
+  sel aléatoire de 16 octets. L’import authentifie le fichier avant toute
+  écriture. Les anciens JSON complets restent acceptés.
+- Seul l’effacement définitif confirmé appelle `eraseDevice()`. Il supprime
+  la base entière avec ses sauvegardes, les clés locales de l’application,
+  la session Supabase locale et les caches dynamiques d’AlcoNote. L’application
+  redémarre avec une base neuve. Pour effacer les données du groupe sur le
+  serveur, quitter le groupe avant de supprimer la base locale.

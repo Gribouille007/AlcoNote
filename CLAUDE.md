@@ -15,6 +15,7 @@ concernée** (chaque information n'existe qu'à un seul endroit).
 | Partage entre amis : moteur, pull/push, groupes, invitations, Comparer, Classement, pastille favori | `docs/partage.md` (+ `docs/PARTAGE-SETUP.md` pour le backend Supabase) |
 | `js/database.js` : schéma Dexie, migrations, import/export, backups | `docs/base-de-donnees.md` |
 | Zoom, barre d'état iOS, orientation portrait | `docs/plateforme.md` |
+| Reprise de l’audit et prompts par fonctionnalité | `docs/AlcoNote-prompts.md` |
 | Avant de pousser | `docs/tests-manuels.md` (parcours de la zone touchée) |
 
 `README.md` donne la vue produit.

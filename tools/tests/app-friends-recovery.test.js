@@ -28,6 +28,7 @@ async function uninstall() {
   await ctx.act(async () => { await engine().reload(); await ctx.sleep(100); });
 }
 
+const password = 'Exemple de mot de passe';
 let key, groupId, firstUid, backup;
 
 test('création de groupe : je suis admin et ma clé est enregistrée', async () => {
@@ -46,8 +47,10 @@ test('création de groupe : je suis admin et ma clé est enregistrée', async ()
   assert.ok(ctx.window.isRecoveryKeyComplete(key), `clé complète (${key})`);
   assert.equal(await db().getSetting('share.recoveryKey'), key, 'clé persistée (donc exportée)');
   assert.equal(await db().getSetting('share.recoveryKeyUid'), firstUid, 'clé présentée pour mon uid');
-  backup = await db().exportData();
-  assert.ok(backup.includes(key), 'la sauvegarde contient la clé');
+  const plain = JSON.parse(await db().exportData());
+  assert.ok(!plain.settings.some(row => row.key.startsWith('share.')));
+  backup = await db().exportData({ password });
+  assert.ok(!backup.includes(key), 'clé protégée dans le fichier chiffré');
 });
 
 test('réinstallation + clé saisie : groupe ET rôle d’admin retrouvés', async () => {
@@ -77,7 +80,7 @@ test('réinstallation + import de sauvegarde : restauration AUTOMATIQUE', async 
   const beforeUid = engine().state.userId;
   await uninstall();
   await ctx.act(async () => {
-    await db().importData(backup);   // sauvegarde prise AVANT la 1re réinstallation
+    await db().importData(backup, password);   // sauvegarde prise AVANT la 1re réinstallation
     await engine().reload();
     await ctx.sleep(400);
   });
