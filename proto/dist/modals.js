@@ -2593,6 +2593,9 @@ function SettingsDrawer({
   // Fermeture animée (le tiroir repart vers la gauche) — ré-armée à l'ouverture.
   const [closing, close] = useSheetClose(onClose, open);
   if (!open) return null;
+  const defaults = [];
+  if (!Number(settings.userWeight)) defaults.push(`${DEFAULT_WEIGHT_KG} kg`);
+  if (!['male', 'female'].includes(settings.userGender)) defaults.push('le coefficient masculin');
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
@@ -2668,7 +2671,14 @@ function SettingsDrawer({
     value: settings.userGender || '',
     onChange: v => saveSetting('userGender', v || null),
     last: true
-  })), /*#__PURE__*/React.createElement(DataSettings, {
+  }), defaults.length > 0 && /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.ink2,
+      fontSize: 12,
+      lineHeight: 1.5,
+      padding: '0 14px 12px'
+    }
+  }, "Le calcul d\u2019alcool\xE9mie utilise par d\xE9faut ", defaults.join(' et '), ".")), /*#__PURE__*/React.createElement(DataSettings, {
     close: close
   }), /*#__PURE__*/React.createElement(SharingSection, null), /*#__PURE__*/React.createElement("div", {
     style: {

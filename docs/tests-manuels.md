@@ -47,11 +47,13 @@ Android) quand on touche la zone concernée. Les tests automatisés
   le doigt.
 - **BAC — deux épisodes** : une boisson la veille + une maintenant →
   le taux courant et la sobriété ne dépendent QUE de l'épisode en
-  cours ; la projection démarre à l'épisode du soir. « Retour à zéro estimé »
+  cours ; la projection démarre à l'épisode du soir. « Sobriété »
   juste après une boisson > `taux/150` (montée d'absorption comptée).
-- **Profil** — Vider le poids et le sexe, vérifier les hypothèses dans
-  Alcoolémie, puis compléter chaque champ. Le rappel sur la conduite doit
-  rester visible, sans heure de conduite.
+- **Profil** — Vider le poids et le sexe, vérifier les valeurs par défaut
+  dans les paramètres puis compléter chaque champ.
+- **Alcoolémie** — Vérifier le message du niveau sous la jauge et les deux
+  cases « Sobriété » et « Conduite (<500) ». Vérifier l’heure sous chaque
+  durée et le tiret si le délai est nul.
 - **Degré** — Tester une saisie vide puis 0 %. Le verre apparaît dans
   l’historique sans ajouter de jour avec alcool dans Comparer.
 - **Zoom** — Agrandir la page à deux doigts dans l’historique et sur les

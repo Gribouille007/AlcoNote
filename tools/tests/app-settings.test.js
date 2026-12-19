@@ -17,6 +17,7 @@ test.after(() => ctx && ctx.cleanup());
 const db = () => ctx.window.dbManager;
 
 test('poids : virgule acceptée, sauvegardé au blur', async () => {
+  assert.match(ctx.text(), /par défaut 70 kg et le coefficient masculin/);
   const input = ctx.findInputByAria(/^Poids \(kg\)$/);
   assert.ok(input, 'champ poids présent (NumberField)');
   assert.equal(input.getAttribute('inputmode'), 'decimal', 'pavé numérique mobile');
@@ -25,6 +26,7 @@ test('poids : virgule acceptée, sauvegardé au blur', async () => {
   await ctx.waitFor(async () => (await db().getSetting('userWeight')) === 72.5,
     { label: 'poids sauvegardé' }).catch(() => {});
   assert.equal(await db().getSetting('userWeight'), 72.5, 'virgule → 72.5');
+  await ctx.waitFor(() => ctx.text().includes('par défaut le coefficient masculin'));
 });
 
 test('poids vidé : la clé est SUPPRIMÉE (pas de 0 fantôme)', async () => {
@@ -44,6 +46,8 @@ test('sexe : sélection persistée', async () => {
   assert.ok(femme, 'radio Femme');
   await ctx.act(async () => { ctx.click(femme); await ctx.sleep(250); });
   assert.equal(await db().getSetting('userGender'), 'female');
+  await ctx.waitFor(() => ctx.text().includes('par défaut 70 kg.'));
+  assert.doesNotMatch(ctx.text(), /coefficient masculin/);
 });
 
 test('thème : bascule Sombre ↔ Clair appliquée au document', async () => {

@@ -41,11 +41,11 @@ const PERIODS = [
 
 // Les bornes du modèle ne préjugent jamais de la capacité à conduire.
 const BAC_LEVELS = [
-  { max: 500,      cls: 'caution', text: 'Estimation indicative',          color: 'oklch(75% 0.14 95)' },
-  { max: 1000,     cls: 'warning', text: 'Vigilance altérée possible',     color: 'oklch(68% 0.14 50)' },
-  { max: 1999,     cls: 'warning', text: 'Alcoolémie estimée élevée',      color: 'oklch(65% 0.15 35)' },
-  { max: 2999,     cls: 'danger',  text: 'Risque d’intoxication',          color: 'oklch(60% 0.18 25)' },
-  { max: Infinity, cls: 'danger',  text: 'Risque d’intoxication grave',    color: 'oklch(55% 0.20 20)' },
+  { max: 500,      cls: 'caution', text: 'OK GARMIN, trouve mes clés de voiture',   color: 'oklch(75% 0.14 95)' },
+  { max: 1000,     cls: 'warning', text: 'On nage dans le lac du BDC ?',            color: 'oklch(68% 0.14 50)' },
+  { max: 1999,     cls: 'warning', text: '1 millions de bières svp',                color: 'oklch(65% 0.15 35)' },
+  { max: 2999,     cls: 'danger',  text: 'Brieuc t\'abuses',                        color: 'oklch(60% 0.18 25)' },
+  { max: Infinity, cls: 'danger',  text: 'Y a qu\'une personne pour arriver ici',   color: 'oklch(55% 0.20 20)' },
 ];
 
 function bacLevel(bac) {
@@ -770,7 +770,7 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
     settings, range: allRange, anchor, onPickPeriod: pickPeriod,
     agg, prevAgg, sessions, prevSessions, allSessions,
     streak, streakRecord, bourreMs, prevBourreMs,
-    weight, gender, bacAvailable, onOpenSession, personal: !storageScope,
+    weight, gender, bacAvailable, onOpenSession,
   };
 
   // Sections disponibles, dans l'ordre personnalisé (les flags de la vue
@@ -2843,25 +2843,7 @@ function ForecastMiniStats({ forecast, fmtTime }) {
   );
 }
 
-function BacNotice({ personal }) {
-  const settings = useSettings();
-  const defaults = [];
-  if (!Number(settings.userWeight)) defaults.push(`${DEFAULT_WEIGHT_KG} kg`);
-  if (!['male', 'female'].includes(settings.userGender)) defaults.push('le coefficient masculin');
-  return (
-    <div style={{ color: T.ink2, fontSize: 12, lineHeight: 1.5, marginTop: 12 }}>
-      {defaults.length > 0 && (
-        <div style={{ color: T.accent, marginBottom: 6 }}>
-          Profil incomplet. Le calcul utilise par défaut {defaults.join(' et ')}.
-          {personal && ' Complète ton profil dans Paramètres › Profil.'}
-        </div>
-      )}
-      L’alcoolémie réelle peut différer de cette estimation. Ne t’y fie jamais pour décider de conduire.
-    </div>
-  );
-}
-
-function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessions, period, weight, gender, onOpenSession, personal }) {
+function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessions, period, weight, gender, onOpenSession }) {
   const bacInfo = useBacInfo();
   const currentBAC = bacInfo.current || 0;
   const level = bacLevel(currentBAC);
@@ -2907,6 +2889,9 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
   const hoursToSober = bacInfo.soberInH != null
     ? bacInfo.soberInH
     : currentBAC / BAC_ELIM_RATE;
+  const hoursToLegal = bacInfo.legalInH != null
+    ? bacInfo.legalInH
+    : Math.max(0, (currentBAC - BAC_LEGAL_LIMIT) / BAC_ELIM_RATE);
 
   // Pic de la session en cours (ou de la dernière) et son heure — atteint
   // ou encore à venir (absorption en cours).
@@ -2915,7 +2900,7 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
   const fmtTime = fmtDurationHM;
   // Heure d'horloge cible (« → 23:45 ») sous la durée : lève l'ambiguïté entre
   // une DURÉE restante ("2h16") et une heure ("2h16" se lit comme 02:16).
-  // null quand déjà à zéro (la cellule affiche alors "—").
+  // null quand déjà sobre/légal (la cellule affiche alors "—").
   const fmtEtaClock = (h) => h > 0 ? localTime(new Date(Date.now() + h * 3600_000)) : null;
 
   const relevantDrinks = React.useMemo(() => {
@@ -2977,20 +2962,43 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
         }}>{level.text}</div>
 
         <div style={{
-          background: T.surface3, borderRadius: 12, padding: 12,
-          border: `1px solid ${T.rule}`, textAlign: 'center',
+          display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8,
         }}>
-          <div style={{ color: T.muted, fontSize: 10, letterSpacing: 0.5, textTransform: 'uppercase' }}>
-            Retour à zéro estimé
+          <div style={{
+            background: T.surface3, borderRadius: 12, padding: '12px 12px',
+            border: `1px solid ${T.rule}`,
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            textAlign: 'center',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, justifyContent: 'center' }}>
+              <SvgIcon icon={Ic.clock} size={12} color={T.muted}/>
+              <div style={{ color: T.muted, fontSize: 9.5, letterSpacing: 0.5, textTransform: 'uppercase' }}>Sobriété</div>
+            </div>
+            <div style={{
+              fontFamily: fontSerif, fontSize: 20, color: T.ink, letterSpacing: -0.3,
+            }}>{fmtTime(hoursToSober)}</div>
+            <div style={{
+              color: T.muted, fontSize: 10.5, fontFamily: fontNum, marginTop: 3,
+            }}>{fmtEtaClock(hoursToSober) ? `→ ${fmtEtaClock(hoursToSober)}` : '—'}</div>
           </div>
-          <div style={{ fontFamily: fontSerif, fontSize: 20, color: T.ink, marginTop: 6 }}>
-            {fmtTime(hoursToSober)}
-            {fmtEtaClock(hoursToSober) && <span style={{ fontFamily: fontNum, fontSize: 12, color: T.ink2 }}>
-              {` · vers ${fmtEtaClock(hoursToSober)}`}
-            </span>}
+          <div style={{
+            background: T.surface3, borderRadius: 12, padding: '12px 12px',
+            border: `1px solid ${T.rule}`,
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            textAlign: 'center',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, justifyContent: 'center' }}>
+              <SvgIcon icon={Ic.car} size={12} color={T.muted}/>
+              <div style={{ color: T.muted, fontSize: 9.5, letterSpacing: 0.5, textTransform: 'uppercase' }}>Conduite (&lt;500)</div>
+            </div>
+            <div style={{
+              fontFamily: fontSerif, fontSize: 20, color: T.ink, letterSpacing: -0.3,
+            }}>{fmtTime(hoursToLegal)}</div>
+            <div style={{
+              color: T.muted, fontSize: 10.5, fontFamily: fontNum, marginTop: 3,
+            }}>{fmtEtaClock(hoursToLegal) ? `→ ${fmtEtaClock(hoursToLegal)}` : '—'}</div>
           </div>
         </div>
-        <BacNotice personal={personal} />
       </Card>
 
       {periodAvgSession != null && (
@@ -4220,7 +4228,7 @@ function SpendingSection({ drinks, prevDrinks, period, range, collapsed, toggleS
 Object.assign(window, {
   StatsTab, PeriodSwitcher, PeriodNav,
   GeneralSection, TemporalSection, CategorySection,
-  TopDrinksSection, BacNotice, BACSection, MapSection, TrendsSection,
+  TopDrinksSection, BACSection, MapSection, TrendsSection,
   HeatmapSection, SessionsSection,
   SpendingSection, bucketSpend,
   BACGauge, BACRecordRow, bacLevel, BAC_LEVELS,

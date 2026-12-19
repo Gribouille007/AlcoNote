@@ -1664,6 +1664,10 @@ function SettingsDrawer({ open, onClose }) {
 
   if (!open) return null;
 
+  const defaults = [];
+  if (!Number(settings.userWeight)) defaults.push(`${DEFAULT_WEIGHT_KG} kg`);
+  if (!['male', 'female'].includes(settings.userGender)) defaults.push('le coefficient masculin');
+
   return (
     <SheetOverlay onClose={close} closing={closing} side="left" label="Paramètres">
       <div style={{
@@ -1697,6 +1701,11 @@ function SettingsDrawer({ open, onClose }) {
               value={settings.userWeight != null ? String(settings.userWeight) : ''}
               onSave={(v) => { const n = parseDecimal(v); saveSetting('userWeight', (v && !isNaN(n)) ? n : null); }} />
             <GenderPicker value={settings.userGender || ''} onChange={(v) => saveSetting('userGender', v || null)} last />
+            {defaults.length > 0 && (
+              <div style={{ color: T.ink2, fontSize: 12, lineHeight: 1.5, padding: '0 14px 12px' }}>
+                Le calcul d’alcoolémie utilise par défaut {defaults.join(' et ')}.
+              </div>
+            )}
           </SettingsGroup>
 
           <DataSettings close={close} />

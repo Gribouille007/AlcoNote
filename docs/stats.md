@@ -114,10 +114,10 @@ hors du graphe) + un anneau pointillé discret au pic sur la courbe (prop
 - `soberInH` / `legalInH` : heures avant le retour **final** à 0 /
   sous `BAC_LEGAL_LIMIT` (500 mg/L). Calculées sur la courbe exacte —
   elles intègrent l'absorption en cours (le taux peut encore monter).
-  L’écran affiche uniquement le retour à zéro estimé. Aucune heure de
-  conduite n’est déduite du modèle. La section Alcoolémie indique les
-  hypothèses utilisées en cas de profil incomplet (70 kg et/ou coefficient
-  masculin) et rappelle les limites du calcul.
+  Les cellules « Sobriété » et « Conduite (<500) » affichent le délai puis
+  l’heure locale estimée. La jauge reprend les cinq messages historiques
+  de `BAC_LEVELS`. Les valeurs par défaut du profil apparaissent dans
+  Paramètres › Profil tant que le poids ou le sexe manque.
 
 Modèle : Widmark avec absorption linéaire sur `BAC_ABSORPTION_H`
 (0,5 h), élimination constante `BAC_ELIM_RATE` (150 mg/L/h), intégré

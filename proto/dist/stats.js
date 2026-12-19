@@ -62,27 +62,27 @@ const PERIODS = [{
 const BAC_LEVELS = [{
   max: 500,
   cls: 'caution',
-  text: 'Estimation indicative',
+  text: 'OK GARMIN, trouve mes clés de voiture',
   color: 'oklch(75% 0.14 95)'
 }, {
   max: 1000,
   cls: 'warning',
-  text: 'Vigilance altérée possible',
+  text: 'On nage dans le lac du BDC ?',
   color: 'oklch(68% 0.14 50)'
 }, {
   max: 1999,
   cls: 'warning',
-  text: 'Alcoolémie estimée élevée',
+  text: '1 millions de bières svp',
   color: 'oklch(65% 0.15 35)'
 }, {
   max: 2999,
   cls: 'danger',
-  text: 'Risque d’intoxication',
+  text: 'Brieuc t\'abuses',
   color: 'oklch(60% 0.18 25)'
 }, {
   max: Infinity,
   cls: 'danger',
-  text: 'Risque d’intoxication grave',
+  text: 'Y a qu\'une personne pour arriver ici',
   color: 'oklch(55% 0.20 20)'
 }];
 function bacLevel(bac) {
@@ -891,8 +891,7 @@ function StatsTab({
     weight,
     gender,
     bacAvailable,
-    onOpenSession,
-    personal: !storageScope
+    onOpenSession
   };
 
   // Sections disponibles, dans l'ordre personnalisé (les flags de la vue
@@ -3908,27 +3907,6 @@ function ForecastMiniStats({
     }
   }, item(Ic.flame, 'Rythme', rate, null), item(Ic.hourglass, 'Durée moy', duration, null), item(Ic.star, 'Peak moy', peak, 'mg/L'), item(Ic.clock, 'ETA peak', eta, null));
 }
-function BacNotice({
-  personal
-}) {
-  const settings = useSettings();
-  const defaults = [];
-  if (!Number(settings.userWeight)) defaults.push(`${DEFAULT_WEIGHT_KG} kg`);
-  if (!['male', 'female'].includes(settings.userGender)) defaults.push('le coefficient masculin');
-  return /*#__PURE__*/React.createElement("div", {
-    style: {
-      color: T.ink2,
-      fontSize: 12,
-      lineHeight: 1.5,
-      marginTop: 12
-    }
-  }, defaults.length > 0 && /*#__PURE__*/React.createElement("div", {
-    style: {
-      color: T.accent,
-      marginBottom: 6
-    }
-  }, "Profil incomplet. Le calcul utilise par d\xE9faut ", defaults.join(' et '), ".", personal && ' Complète ton profil dans Paramètres › Profil.'), "L\u2019alcool\xE9mie r\xE9elle peut diff\xE9rer de cette estimation. Ne t\u2019y fie jamais pour d\xE9cider de conduire.");
-}
 function BACSection({
   collapsed,
   toggleSection,
@@ -3938,8 +3916,7 @@ function BACSection({
   period,
   weight,
   gender,
-  onOpenSession,
-  personal
+  onOpenSession
 }) {
   const bacInfo = useBacInfo();
   const currentBAC = bacInfo.current || 0;
@@ -3979,6 +3956,7 @@ function BACSection({
   // ce que l'ancienne division `currentBAC / élimination` ignorait (sobriété
   // sous-estimée de toute la montée restante juste après une boisson).
   const hoursToSober = bacInfo.soberInH != null ? bacInfo.soberInH : currentBAC / BAC_ELIM_RATE;
+  const hoursToLegal = bacInfo.legalInH != null ? bacInfo.legalInH : Math.max(0, (currentBAC - BAC_LEGAL_LIMIT) / BAC_ELIM_RATE);
 
   // Pic de la session en cours (ou de la dernière) et son heure — atteint
   // ou encore à venir (absorption en cours).
@@ -3986,7 +3964,7 @@ function BACSection({
   const fmtTime = fmtDurationHM;
   // Heure d'horloge cible (« → 23:45 ») sous la durée : lève l'ambiguïté entre
   // une DURÉE restante ("2h16") et une heure ("2h16" se lit comme 02:16).
-  // null quand déjà à zéro (la cellule affiche alors "—").
+  // null quand déjà sobre/légal (la cellule affiche alors "—").
   const fmtEtaClock = h => h > 0 ? localTime(new Date(Date.now() + h * 3600_000)) : null;
   const relevantDrinks = React.useMemo(() => {
     const now = Date.now();
@@ -4060,35 +4038,99 @@ function BACSection({
     }
   }, level.text), /*#__PURE__*/React.createElement("div", {
     style: {
+      display: 'grid',
+      gridTemplateColumns: '1fr 1fr',
+      gap: 8
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
       background: T.surface3,
       borderRadius: 12,
-      padding: 12,
+      padding: '12px 12px',
       border: `1px solid ${T.rule}`,
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
       textAlign: 'center'
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 6,
+      marginBottom: 6,
+      justifyContent: 'center'
+    }
+  }, /*#__PURE__*/React.createElement(SvgIcon, {
+    icon: Ic.clock,
+    size: 12,
+    color: T.muted
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
       color: T.muted,
-      fontSize: 10,
+      fontSize: 9.5,
       letterSpacing: 0.5,
       textTransform: 'uppercase'
     }
-  }, "Retour \xE0 z\xE9ro estim\xE9"), /*#__PURE__*/React.createElement("div", {
+  }, "Sobri\xE9t\xE9")), /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: fontSerif,
       fontSize: 20,
       color: T.ink,
-      marginTop: 6
+      letterSpacing: -0.3
     }
-  }, fmtTime(hoursToSober), fmtEtaClock(hoursToSober) && /*#__PURE__*/React.createElement("span", {
+  }, fmtTime(hoursToSober)), /*#__PURE__*/React.createElement("div", {
     style: {
+      color: T.muted,
+      fontSize: 10.5,
       fontFamily: fontNum,
-      fontSize: 12,
-      color: T.ink2
+      marginTop: 3
     }
-  }, ` · vers ${fmtEtaClock(hoursToSober)}`))), /*#__PURE__*/React.createElement(BacNotice, {
-    personal: personal
-  })), periodAvgSession != null && /*#__PURE__*/React.createElement(Card, {
+  }, fmtEtaClock(hoursToSober) ? `→ ${fmtEtaClock(hoursToSober)}` : '—')), /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: T.surface3,
+      borderRadius: 12,
+      padding: '12px 12px',
+      border: `1px solid ${T.rule}`,
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      textAlign: 'center'
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 6,
+      marginBottom: 6,
+      justifyContent: 'center'
+    }
+  }, /*#__PURE__*/React.createElement(SvgIcon, {
+    icon: Ic.car,
+    size: 12,
+    color: T.muted
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      fontSize: 9.5,
+      letterSpacing: 0.5,
+      textTransform: 'uppercase'
+    }
+  }, "Conduite (<500)")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontFamily: fontSerif,
+      fontSize: 20,
+      color: T.ink,
+      letterSpacing: -0.3
+    }
+  }, fmtTime(hoursToLegal)), /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      fontSize: 10.5,
+      fontFamily: fontNum,
+      marginTop: 3
+    }
+  }, fmtEtaClock(hoursToLegal) ? `→ ${fmtEtaClock(hoursToLegal)}` : '—')))), periodAvgSession != null && /*#__PURE__*/React.createElement(Card, {
     style: {
       padding: 14,
       marginBottom: 10
@@ -5933,7 +5975,6 @@ Object.assign(window, {
   TemporalSection,
   CategorySection,
   TopDrinksSection,
-  BacNotice,
   BACSection,
   MapSection,
   TrendsSection,

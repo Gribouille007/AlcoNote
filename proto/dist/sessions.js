@@ -951,8 +951,7 @@ function SessionBacSection({
   session: s,
   metrics,
   collapsed,
-  toggleSection,
-  personal
+  toggleSection
 }) {
   const ongoing = metrics.ongoing;
   const refMs = ongoing ? Date.now() : s.endTs;
@@ -1011,15 +1010,13 @@ function SessionBacSection({
   }), /*#__PURE__*/React.createElement(StatRow, {
     label: "Pic",
     value: `${clock(s.peakTs)}${s.peakTs > Date.now() ? ' (prévu)' : ''}`
-  }), !ongoing && /*#__PURE__*/React.createElement(StatRow, {
+  }), /*#__PURE__*/React.createElement(StatRow, {
     label: "Sous 0,5 g/L",
     value: legalTs == null ? 'Jamais au-delà' : clock(legalTs)
   }), /*#__PURE__*/React.createElement(StatRow, {
-    label: "Retour \xE0 0 estim\xE9",
+    label: "Retour \xE0 0",
     value: `${clock(s.endTs)}${ongoing ? ' (prévu)' : ''}`
-  })), /*#__PURE__*/React.createElement(BacNotice, {
-    personal: personal
-  })));
+  }))));
 }
 
 // Boissons bues pendant la session, dans l'ordre. Mes sessions : un tap
@@ -1280,7 +1277,6 @@ function SessionStatsView({
       hideMap,
       metrics,
       baseline,
-      personal: canEdit,
       onEditDrink: canEdit ? setEditDrink : null
     };
   }, [session, name, collapsed, toggleSection, drinks, settings, allSessions, weight, gender, hidePrice, hideMap, metrics, baseline, canEdit]);

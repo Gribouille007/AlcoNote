@@ -372,8 +372,9 @@ test('accessibilité — le zoom natif reste disponible sur mobile et ordinateur
   }
 });
 
-test('alcoolémie — aucune heure de conduite ni seuil légal universel', () => {
-  assert.doesNotMatch(read('proto/stats.jsx'), /hoursToLegal|clés de voiture|Conduite \(/);
+test('alcoolémie — délais calculés sur la courbe', () => {
+  assert.match(read('proto/stats.jsx'), /const hoursToLegal = bacInfo\.legalInH/);
+  assert.match(read('proto/stats.jsx'), /fmtEtaClock\(hoursToLegal\)/);
   assert.doesNotMatch(read('proto/stats-charts.jsx'), /\} légal/);
   assert.match(read('proto/stats.jsx'), /Number\(d.alcoholContent\) > 0/);
 });

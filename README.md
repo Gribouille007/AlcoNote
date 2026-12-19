@@ -5,6 +5,8 @@ d'alcool : ajout manuel ou par scan de code-barres, statistiques
 détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur l’appareil
 (IndexedDB). Le partage entre amis est facultatif.
 
+[Guide des 43 idées et prompts pour Codex](docs/AlcoNote-prompts.md)
+
 ## Fonctionnalités
 
 ### Interface
@@ -55,7 +57,8 @@ Huit sections, toutes pliables, avec navigation par période
 - **Top 10** — boissons les plus consommées avec note.
 - **Alcoolémie (BAC)** — jauge instantanée, projection scrubbable
   façon Revolut (glissez le doigt pour voir le taux à un moment
-  précis), retour à zéro estimé, records (limités au top 3).
+  précis), délais estimés de sobriété et de passage sous 500 mg/L,
+  records (limités au top 3).
   Calcul : Widmark, élimination linéaire 150 mg/L/h, absorption en
   30 min.
 - **Carte** — Leaflet + tuiles OpenStreetMap (sans clé d'API, thème

@@ -144,11 +144,11 @@ test('gel — bacLevel : bornes et messages verbatim', () => {
   assert.equal(bacLevel(3000).cls, 'danger');
   assert.equal(bacLevel(99999).cls, 'danger');
   assert.deepEqual(BAC_LEVELS.map(l => l.text), [
-    'Estimation indicative',
-    'Vigilance altérée possible',
-    'Alcoolémie estimée élevée',
-    'Risque d’intoxication',
-    'Risque d’intoxication grave',
+    'OK GARMIN, trouve mes clés de voiture',
+    'On nage dans le lac du BDC ?',
+    '1 millions de bières svp',
+    'Brieuc t\'abuses',
+    'Y a qu\'une personne pour arriver ici',
   ], `messages BAC_LEVELS verbatim — ${FROZEN}`);
 });
 
