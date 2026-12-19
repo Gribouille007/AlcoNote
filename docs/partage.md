@@ -134,7 +134,7 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
   historique partagé, et laissait un membre « fantôme ». Parade :
   - chaque appareil génère une **clé de récupération** (`genRecoveryKey`,
     20 caractères de `INVITE_ALPHABET`, ≈ 100 bits, `XXXXX-XXXXX-…`), en
-    setting `share.recoveryKey` — donc **incluse dans l'export de données**.
+    setting `share.recoveryKey` — **incluse dans la sauvegarde chiffrée uniquement** pour les nouveaux exports.
     Le serveur n'en garde que le SHA-256 (`member_recovery`, RLS sans
     policy, aucun privilège client) ;
   - `claim_identity(key, register)` (RPC) : clé inconnue → enregistrée

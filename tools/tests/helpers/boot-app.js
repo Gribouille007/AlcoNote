@@ -98,7 +98,9 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES } = 
   window.IntersectionObserver = window.IntersectionObserver || NoopObs;
   if (!window.requestAnimationFrame) window.requestAnimationFrame = (cb) => setTimeout(() => cb(Date.now()), 0);
   if (!window.cancelAnimationFrame) window.cancelAnimationFrame = (id) => clearTimeout(id);
-  if (!window.crypto) {
+  window.TextEncoder = TextEncoder;
+  window.TextDecoder = TextDecoder;
+  if (!window.crypto?.subtle) {
     Object.defineProperty(window, 'crypto', { value: global.crypto, configurable: true });
   }
   window.fetch = () => Promise.reject(new Error('no network in test'));

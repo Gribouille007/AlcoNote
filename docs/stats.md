@@ -114,10 +114,10 @@ hors du graphe) + un anneau pointillé discret au pic sur la courbe (prop
 - `soberInH` / `legalInH` : heures avant le retour **final** à 0 /
   sous `BAC_LEGAL_LIMIT` (500 mg/L). Calculées sur la courbe exacte —
   elles intègrent l'absorption en cours (le taux peut encore monter).
-  C'est la SEULE source des cellules « Sobriété » / « Conduite » de
-  `BACSection` ; ne jamais re-diviser `current / élimination`. Les cellules
-  affichent la durée (`fmtDurationHM`) **et** l'heure d'horloge cible
-  (« → 23:45 ») pour lever l'ambiguïté durée/heure.
+  L’écran affiche uniquement le retour à zéro estimé. Aucune heure de
+  conduite n’est déduite du modèle. La section Alcoolémie indique les
+  hypothèses utilisées en cas de profil incomplet (70 kg et/ou coefficient
+  masculin) et rappelle les limites du calcul.
 
 Modèle : Widmark avec absorption linéaire sur `BAC_ABSORPTION_H`
 (0,5 h), élimination constante `BAC_ELIM_RATE` (150 mg/L/h), intégré
@@ -138,7 +138,7 @@ passées), puis élimination jusqu'à 0. Toute la courbe (jusqu'à 0) est
 rendue ; `FORECAST_HORIZON_H` n'est qu'un garde-fou (`truncated`). Ne pas
 re-tronquer le graphe avec `keepRiseFocus`.
 
-**Unité d'affichage : mg/L partout** (seuil légal 500 mg/L = 0,5 g/L).
+**Unité d'affichage : mg/L partout** (repère graphique 500 mg/L = 0,5 g/L).
 Formateur de durée unique pour le BAC : `fmtDurationHM(h)` (« 2h16 »,
 « — » si ≤ 0) — distinct de `fmtH` (TemporalSection) et `fmtBourreTime`
 (jours).
@@ -219,6 +219,12 @@ sur un sous-ensemble de boissons.
   d'un ami en lecture seule).
 
 ## Sections statistiques
+
+Les jours avec alcool, les séries et les jours sobres sont fondés sur
+`alcoholDates`. Seuls les degrés strictement positifs comptent. Les boissons
+à 0 % restent dans les volumes, les dépenses et le journal. Un jour sobre
+signifie ici qu’aucune consommation alcoolisée n’a été enregistrée.
+
 
 Chaque section reçoit le bag `sp` depuis `StatsTab` :
 ```js

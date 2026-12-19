@@ -130,7 +130,7 @@ const CHART = Object.freeze({
   donut: Object.freeze({ size: 130, thickness: 20 }),
   gauge: Object.freeze({ size: 140, thickness: 10 }),
   anim: Object.freeze({ className: 'alco-chart-in' }),
-  touchAction: 'pan-y',
+  touchAction: 'pan-y pinch-zoom',
 });
 
 // Pleine échelle de la JAUGE BAC (mg/L). Les charts, eux, ne sont plus
@@ -934,7 +934,7 @@ function SvgBACProjection({
   // jamais, le moins prioritaire saute (sa ligne reste).
   const thresh = [
     { y: BAC_ZONE_LIGHT, label: `${BAC_ZONE_LIGHT} mg/L`, color: warn, priority: 1 },
-    { y: BAC_ZONE_LEGAL, label: `${BAC_ZONE_LEGAL} légal`, color: danger, priority: 2 },
+    { y: BAC_ZONE_LEGAL, label: `${BAC_ZONE_LEGAL} mg/L`, color: danger, priority: 2 },
   ].filter(l => l.y <= maxB);
   const threshLabels = resolveLaneLabels(
     thresh.map(l => ({ ...l, pos: ys(l.y) - 3, size: CHART.font.ref })),
@@ -979,7 +979,7 @@ function SvgBACProjection({
     const phrase = hh === 0 ? `${mm}min` : (mm === 0 ? `${hh}h` : `${hh}h${String(mm).padStart(2, '0')}`);
     return t < 0 ? `il y a ${phrase}` : `dans ${phrase}`;
   };
-  const fmtStatus = (b) => b > BAC_ZONE_LEGAL ? 'Au-delà' : b > BAC_ZONE_LIGHT ? 'Léger' : 'Sobre';
+  const fmtStatus = (b) => b > BAC_ZONE_LEGAL ? 'Au-delà' : b > BAC_ZONE_LIGHT ? 'Léger' : b > 0 ? 'Faible' : 'Zéro';
 
   return (
     <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} width="100%" height={height}
@@ -1187,10 +1187,10 @@ function SvgBACForecast({
 
   // Lane Y (bord droit) : seuils + « peak moyen » — résolue d'un bloc pour
   // que trois références proches ne s'écrivent jamais l'une sur l'autre
-  // (priorités : 500 légal > peak moyen > 200).
+  // (priorités : 500 mg/L > peak moyen > 200).
   const thresh = [
     { y: BAC_ZONE_LIGHT, label: `${BAC_ZONE_LIGHT} mg/L`, color: warn, priority: 1 },
-    { y: BAC_ZONE_LEGAL, label: `${BAC_ZONE_LEGAL} légal`, color: danger, priority: 3 },
+    { y: BAC_ZONE_LEGAL, label: `${BAC_ZONE_LEGAL} mg/L`, color: danger, priority: 3 },
   ].filter(l => l.y <= maxB);
 
   const interpAt = (t) => {
@@ -1231,7 +1231,7 @@ function SvgBACForecast({
     const phrase = hh === 0 ? `${mm}min` : (mm === 0 ? `${hh}h` : `${hh}h${String(mm).padStart(2, '0')}`);
     return t < 0 ? `il y a ${phrase}` : `dans ${phrase}`;
   };
-  const fmtStatus = (b) => b > BAC_ZONE_LEGAL ? 'Au-delà' : b > BAC_ZONE_LIGHT ? 'Léger' : 'Sobre';
+  const fmtStatus = (b) => b > BAC_ZONE_LEGAL ? 'Au-delà' : b > BAC_ZONE_LIGHT ? 'Léger' : b > 0 ? 'Faible' : 'Zéro';
 
   // ETA marker, three states (contract: shown even if never reached):
   //   • etaKnown=false (eta == null) → peak never reached → "∞", pinned right.

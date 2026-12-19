@@ -184,6 +184,53 @@ class AlcoNoteDB extends Dexie {
 // Initialize database
 const db = new AlcoNoteDB();
 
+// Format v1 fixe les paramètres de dérivation. Un fichier importé ne peut
+// donc ni abaisser ni augmenter le coût. Seul le fichier est chiffré.
+const BACKUP_FORMAT = 'AlcoNote-AES-GCM-v1';
+
+function backupBase64(bytes) {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 8192) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    }
+    return btoa(binary);
+}
+
+async function backupKey(password, salt) {
+    const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password),
+        'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt },
+        material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+    );
+}
+
+async function protectBackup(json, password) {
+    if (typeof password !== 'string' || password.trim().length < 12) {
+        throw new Error('Choisis au moins 12 caractères.');
+    }
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await backupKey(password, salt);
+    const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(json));
+    return JSON.stringify({
+        format: BACKUP_FORMAT, salt: backupBase64(salt), iv: backupBase64(iv),
+        ciphertext: backupBase64(new Uint8Array(encrypted))
+    });
+}
+
+async function readBackup(json, password) {
+    const data = JSON.parse(json);
+    if (!data.format) return data; // JSON historique ou export personnel
+    if (data.format !== BACKUP_FORMAT || !password) throw new Error('Sauvegarde chiffrée invalide');
+    const decode = value => Uint8Array.from(atob(value), c => c.charCodeAt(0));
+    const salt = decode(data.salt), iv = decode(data.iv);
+    if (salt.length !== 16 || iv.length !== 12) throw new Error('Sauvegarde chiffrée invalide');
+    const key = await backupKey(password, salt);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, decode(data.ciphertext));
+    return JSON.parse(new TextDecoder().decode(plain));
+}
+
 // Database operations class
 class DatabaseManager {
     constructor() {
@@ -848,32 +895,45 @@ class DatabaseManager {
         }
     }
 
-    // Data export/import
-    async exportData() {
-        try {
-            const categories = await this.db.categories.toArray();
-            const drinks = await this.db.drinks.toArray();
-            const settings = await this.db.settings.toArray();
-            const drinkRatings = await this.db.drinkRatings.toArray();
+    // Une seule transaction de lecture pour une vue cohérente du journal.
+    async exportData({ password } = {}) {
+        const { categories, drinks, settings, drinkRatings } = this.db;
+        const full = password !== undefined;
+        const data = await this.db.transaction('r', categories, drinks, settings, drinkRatings, async () => ({
+            version: '1.0',
+            exportDate: new Date().toISOString(),
+            categories: await categories.toArray(),
+            drinks: await drinks.toArray(),
+            settings: await settings.toArray(),
+            drinkRatings: await drinkRatings.toArray()
+        }));
+        if (full) return protectBackup(JSON.stringify(data), password);
+        data.personalOnly = true;
+        data.settings = data.settings.filter(row => !row.key.startsWith('share.'));
+        return JSON.stringify(data, null, 2);
+    }
 
-            const exportData = {
-                version: '1.0',
-                exportDate: new Date().toISOString(),
-                categories,
-                drinks,
-                settings,
-                drinkRatings
-            };
-
-            return JSON.stringify(exportData, null, 2);
-        } catch (error) {
-            console.error('Error exporting data:', error);
-            throw error;
+    // Suppression explicite de la base entière, y compris les snapshots.
+    // Dexie ferme la connexion et empêche les écritures tardives de la rouvrir.
+    async eraseDevice() {
+        const storage = window.localStorage;
+        const project = window.SHARE_CONFIG?.SUPABASE_URL;
+        const token = project ? 'sb-' + new URL(project).hostname.split('.')[0] + '-auth-token' : null;
+        if (window.caches) {
+            const names = await window.caches.keys();
+            await Promise.all(names.filter(name => name.startsWith('alconote-dynamic-'))
+                .map(name => window.caches.delete(name)));
+        }
+        await this.db.delete();
+        for (const key of Object.keys(storage)) {
+            if (key.startsWith('alconote.') || (token && (key === token || key.startsWith(token + '-')))) {
+                storage.removeItem(key);
+            }
         }
     }
 
     // Snapshot des tables perso dans `backups`, best-effort. Appelé AVANT
-    // toute étape destructive (import qui écrase tout, « Tout effacer ») —
+    // toute étape destructive (import ou réinitialisation du journal) —
     // règle d'or « zéro perte » : même une action volontaire reste
     // récupérable au niveau DB. N'échoue jamais l'opération appelante.
     async _snapshotPersonalTables(label) {
@@ -900,11 +960,14 @@ class DatabaseManager {
         }
     }
 
-    async importData(jsonData) {
+    async importData(jsonData, password) {
         try {
-            const data = JSON.parse(jsonData);
+            // Authentifier et valider avant tout snapshot ou écriture.
+            const data = await readBackup(jsonData, password);
 
-            if (!data.version || !data.categories || !data.drinks) {
+            if (!data.version || !Array.isArray(data.categories) || !Array.isArray(data.drinks)
+                || (data.settings != null && !Array.isArray(data.settings))
+                || (data.drinkRatings != null && !Array.isArray(data.drinkRatings))) {
                 throw new Error('Format de données invalide');
             }
 
@@ -916,8 +979,14 @@ class DatabaseManager {
             // (reconcile ignores drinks lacking a uid).
             const drinks = data.drinks.map(d => (d && !d.uid) ? { ...d, uid: genUid() } : d);
 
-            // Clear existing data
+            // Le JSON personnel ne transporte ni ne remplace l’identité de partage.
             await this.db.transaction('rw', this.db.categories, this.db.drinks, this.db.settings, this.db.drinkRatings, async () => {
+                let settings = data.settings || [];
+                if (data.personalOnly) {
+                    const local = await this.db.settings.toArray();
+                    settings = settings.filter(row => !row.key.startsWith('share.'))
+                        .concat(local.filter(row => row.key.startsWith('share.')));
+                }
                 await this.db.categories.clear();
                 await this.db.drinks.clear();
                 await this.db.settings.clear();
@@ -926,9 +995,7 @@ class DatabaseManager {
                 // Import data
                 await this.db.categories.bulkAdd(data.categories);
                 await this.db.drinks.bulkAdd(drinks);
-                if (data.settings) {
-                    await this.db.settings.bulkAdd(data.settings);
-                }
+                await this.db.settings.bulkAdd(settings);
                 if (data.drinkRatings) {
                     await this.db.drinkRatings.bulkAdd(data.drinkRatings);
                 }

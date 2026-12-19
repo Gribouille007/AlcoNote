@@ -340,3 +340,17 @@ test('sortGroupMembers — favori d’abord puis ordre alphabétique fr stable',
   assert.deepEqual(sortGroupMembers(ms, '3').map((m) => m.userId), ['3', '2', '4', '1']);
   assert.notEqual(sortGroupMembers(ms), ms, 'ne mute pas l’entrée');
 });
+
+test('Comparer — une boisson à zéro compte dans le volume mais pas les jours avec alcool', () => {
+  const zero = beer('2026-09-10', '21:00', { alcoholContent: 0 });
+  const profile = drinks => buildCompareProfile(drinks, { bacAvailable: false }, 'month', ANCHOR, NOW);
+  const a = profile([zero]);
+  assert.equal(a.volumeCl, 50);
+  assert.equal(a.count, 1);
+  assert.equal(a.grams, 0);
+  assert.equal(a.drinkDays, 0);
+  assert.equal(a.soberDays, 30);
+  const b = profile([zero, ...ME]);
+  assert.equal(b.drinkDays, 2);
+  assert.equal(b.soberDays, 28);
+});

@@ -105,7 +105,7 @@ function curveTimeAbove(curve, thr) {
 }
 
 // Instant (ms) du DERNIER passage sous `thr` (null si la courbe ne l'a jamais
-// dépassé) — « conduite possible à … » pour thr = BAC_LEGAL_LIMIT.
+// dépassé) pour un seuil donné.
 function curveLastDropBelow(curve, thr) {
   const c = curve || [];
   for (let i = c.length - 1; i >= 0; i--) {
@@ -951,7 +951,8 @@ function SessionBacSection({
   session: s,
   metrics,
   collapsed,
-  toggleSection
+  toggleSection,
+  personal
 }) {
   const ongoing = metrics.ongoing;
   const refMs = ongoing ? Date.now() : s.endTs;
@@ -1010,13 +1011,15 @@ function SessionBacSection({
   }), /*#__PURE__*/React.createElement(StatRow, {
     label: "Pic",
     value: `${clock(s.peakTs)}${s.peakTs > Date.now() ? ' (prévu)' : ''}`
-  }), /*#__PURE__*/React.createElement(StatRow, {
+  }), !ongoing && /*#__PURE__*/React.createElement(StatRow, {
     label: "Sous 0,5 g/L",
     value: legalTs == null ? 'Jamais au-delà' : clock(legalTs)
   }), /*#__PURE__*/React.createElement(StatRow, {
-    label: "Retour \xE0 0",
+    label: "Retour \xE0 0 estim\xE9",
     value: `${clock(s.endTs)}${ongoing ? ' (prévu)' : ''}`
-  }))));
+  })), /*#__PURE__*/React.createElement(BacNotice, {
+    personal: personal
+  })));
 }
 
 // Boissons bues pendant la session, dans l'ordre. Mes sessions : un tap
@@ -1277,6 +1280,7 @@ function SessionStatsView({
       hideMap,
       metrics,
       baseline,
+      personal: canEdit,
       onEditDrink: canEdit ? setEditDrink : null
     };
   }, [session, name, collapsed, toggleSection, drinks, settings, allSessions, weight, gender, hidePrice, hideMap, metrics, baseline, canEdit]);

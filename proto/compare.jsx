@@ -137,7 +137,7 @@ function buildCompareProfile(drinks, opts = {}, period = 'month', anchor = new D
     perDay: multiDay && days ? agg.count / days : null,
     gramsPerDay: multiDay && days ? agg.grams / days : null,
     perWeek: COMPARE_WEEKLY_PERIODS.includes(period) && days ? agg.count / Math.max(1, days / 7) : null,
-    drinkDays: multiDay && range ? new Set(inRange.map(d => d.date).filter(Boolean)).size : null,
+    drinkDays: multiDay && range ? alcoholDates(inRange).size : null,
     soberDays: multiDay && range ? soberDaysInRange(inRange, range, today) : null,
     avgAbv: agg.volumeCl > 0 ? clAbv / agg.volumeCl : null,
     avgRating: rN ? rSum / rN : null,

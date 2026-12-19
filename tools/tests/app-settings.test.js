@@ -80,3 +80,27 @@ test('lignes cliquables : plus aucune flèche de déroulement à droite', () => 
     assert.doesNotMatch(row.innerHTML, /6 9 12 15 18 9/, 'aucun chevron de déroulement');
   }
 });
+
+test('export — chiffrement proposé en premier, avertissement et annulation du JSON', async () => {
+  await ctx.clickText(/^Exporter$/);
+  assert.match(ctx.text(), /Sauvegarde complète chiffrée/);
+  assert.match(ctx.text(), /clé de récupération/);
+  await ctx.clickText(/^Exporter avec chiffrement$/);
+  assert.match(ctx.text(), /Choisis au moins 12/);
+  await ctx.clickText(/^JSON en clair/);
+  assert.match(ctx.text(), /Toute personne ayant le fichier/);
+  const cancel = ctx.q('[aria-labelledby="alco-confirm-title"] button');
+  await ctx.act(async () => { ctx.click(cancel); await ctx.sleep(350); });
+  await ctx.clickText(/^Annuler$/);
+});
+
+test('effacement définitif — annuler le dialogue conserve toutes les données', async () => {
+  const before = await db().getAllCategories();
+  await ctx.clickText(/^Tout effacer$/);
+  await ctx.clickText(/^Tout effacer sur cet appareil$/);
+  assert.match(ctx.text(), /sans retour possible/);
+  const cancel = ctx.q('[aria-labelledby="alco-confirm-title"] button');
+  await ctx.act(async () => { ctx.click(cancel); await ctx.sleep(350); });
+  assert.deepEqual(await db().getAllCategories(), before);
+  assert.ok(db().db.isOpen());
+});

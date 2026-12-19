@@ -396,17 +396,18 @@ test('computeBourreTime — clamp aux bornes de la période', () => {
 test('computeStreak — jours consécutifs, tolérance « hier »', () => {
   const today = new Date();
   const day = (n) => localDate(new Date(today.getTime() - n * 24 * HOUR));
-  assert.equal(computeStreak([{ date: day(0) }, { date: day(1) }, { date: day(2) }]), 3);
-  assert.equal(computeStreak([{ date: day(1) }]), 1, 'hier sans aujourd’hui → streak vivant');
-  assert.equal(computeStreak([{ date: day(2) }]), 0, 'avant-hier seulement → cassé');
+  assert.equal(computeStreak([{ date: day(0), alcoholContent: 5 }, { date: day(1), alcoholContent: 5 }, { date: day(2), alcoholContent: 5 }]), 3);
+  assert.equal(computeStreak([{ date: day(1), alcoholContent: 5 }]), 1, 'hier sans aujourd’hui → streak vivant');
+  assert.equal(computeStreak([{ date: day(2), alcoholContent: 5 }]), 0, 'avant-hier seulement → cassé');
   assert.equal(computeStreak([]), 0);
 });
 
 test('computeStreakRecord — plus longue série all-time, doublons dédupliqués', () => {
   const drinks = ['2026-01-01', '2026-01-02', '2026-01-02', '2026-01-05', '2026-01-06', '2026-01-07']
-    .map((date) => ({ date }));
+    .map((date) => ({ date, alcoholContent: 5 }));
+  drinks.push({ date: '2026-01-04', alcoholContent: 0 });
   assert.equal(computeStreakRecord(drinks), 3);
-  assert.equal(computeStreakRecord([{ date: '2026-01-01' }]), 1);
+  assert.equal(computeStreakRecord([{ date: '2026-01-01', alcoholContent: 5 }]), 1);
   assert.equal(computeStreakRecord([]), 0);
 });
 

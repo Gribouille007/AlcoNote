@@ -305,3 +305,21 @@ test('records de la période : un tap ouvre la session du record', async () => {
   });
   await ctx.clickText(/^Semaine$/, 350);
 });
+
+test('alcoolémie — hypothèses du profil et avertissement de conduite', async () => {
+  await ctx.clickAria(/Voir le détail de mon taux/, 350);
+  const bac = () => ctx.q('[data-stats-section="bac"]').textContent;
+  assert.match(bac(), /70 kg et le coefficient masculin/);
+  assert.match(bac(), /Complète ton profil/);
+  assert.doesNotMatch(bac(), /Conduite|clés de voiture/);
+  await ctx.act(async () => {
+    await ctx.window.saveSetting('userWeight', 62);
+  });
+  await ctx.waitFor(() => bac().includes('par défaut le coefficient masculin'), { label: 'poids chargé' });
+  assert.doesNotMatch(bac(), /70 kg/);
+  await ctx.act(async () => {
+    await ctx.window.saveSetting('userGender', 'female');
+  });
+  await ctx.waitFor(() => !bac().includes('Profil incomplet'), { label: 'profil complet chargé' });
+  assert.match(bac(), /jamais pour décider de conduire/);
+});

@@ -144,11 +144,11 @@ test('gel — bacLevel : bornes et messages verbatim', () => {
   assert.equal(bacLevel(3000).cls, 'danger');
   assert.equal(bacLevel(99999).cls, 'danger');
   assert.deepEqual(BAC_LEVELS.map(l => l.text), [
-    'OK GARMIN, trouve mes clés de voiture',
-    'On nage dans le lac du BDC ?',
-    '1 millions de bières svp',
-    'Brieuc t\'abuses',
-    'Y a qu\'une personne pour arriver ici',
+    'Estimation indicative',
+    'Vigilance altérée possible',
+    'Alcoolémie estimée élevée',
+    'Risque d’intoxication',
+    'Risque d’intoxication grave',
   ], `messages BAC_LEVELS verbatim — ${FROZEN}`);
 });
 
@@ -193,9 +193,12 @@ test('sessionGapStats — durée moyenne (h) et écart moyen par paire (jours)',
   closeTo(three.meanGapDays, 23.5 / 24); // (24 h + 23 h) / 2
 });
 
-test('soberDaysInRange — jours sans boisson, clamp au présent', () => {
+test('soberDaysInRange — jours sans alcool, clamp au présent', () => {
   const range = { start: new Date(2026, 0, 5), end: new Date(2026, 0, 11) };
-  const drinks = [{ date: '2026-01-06' }, { date: '2026-01-09' }];
+  const drinks = [
+    { date: '2026-01-06', alcoholContent: 5 }, { date: '2026-01-09', alcoholContent: 7 },
+    { date: '2026-01-06', alcoholContent: 0 }, { date: '2026-01-07', alcoholContent: '0' },
+  ];
   assert.equal(soberDaysInRange(drinks, range), 5);
   assert.equal(soberDaysInRange(drinks, range, new Date(2026, 0, 8)), 3); // 5,7,8
   assert.equal(soberDaysInRange(drinks, range, new Date(2026, 0, 1)), 0); // clamp avant le début

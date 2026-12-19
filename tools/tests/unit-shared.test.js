@@ -177,6 +177,8 @@ test('keyboardViewportBox — overlay épinglé au viewport visible quand le cla
   // Clavier fermé, ou simple barre d'URL qui bouge → rien.
   assert.equal(keyboardViewportBox({ innerHeight: 800, visualViewport: { height: 800, offsetTop: 0 } }), null);
   assert.equal(keyboardViewportBox({ innerHeight: 800, visualViewport: { height: 800 - KEYBOARD_MIN_PX + 1, offsetTop: 0 } }), null);
+  assert.equal(keyboardViewportBox({ innerHeight: 800, visualViewport: { height: 400, scale: 2 } }), null,
+    'zoom à 200 % sans déplacement de la feuille');
   // Clavier ouvert (iOS / Chrome resizes-visual) : boîte visible.
   assert.deepEqual(keyboardViewportBox({ innerHeight: 800, visualViewport: { height: 460, offsetTop: 0 } }),
     { top: 0, height: 460 });

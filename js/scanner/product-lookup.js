@@ -34,8 +34,7 @@ class ProductLookup {
             const product = data.product;
             const category = this._mapCategory(product.categories);
             const serving = this._computeServingDefaults(category);
-            const alcoholContent = this._extractAlcoholContent(product)
-                ?? this._defaultAlcoholContent(category);
+            const alcoholContent = this._extractAlcoholContent(product);
             const rawName = product.product_name || product.product_name_fr || `Produit ${barcode}`;
 
             return {
@@ -68,8 +67,7 @@ class ProductLookup {
             const item = data.items[0];
             const category = this._mapCategoryFromTitle(item.title);
             const serving = this._computeServingDefaults(category);
-            const alcoholContent = this._extractAlcoholFromTitle(item.title)
-                ?? this._defaultAlcoholContent(category);
+            const alcoholContent = this._extractAlcoholFromTitle(item.title);
 
             return {
                 barcode,
@@ -189,24 +187,10 @@ class ProductLookup {
     _extractAlcoholFromTitle(title) {
         if (!title) return null;
 
-        const match = title.match(/(\d+(?:\.\d+)?)\s*%/);
-        if (match) return parseFloat(match[1]);
+        const match = title.match(/(\d+(?:[.,]\d+)?)\s*%/);
+        if (match) return parseFloat(match[1].replace(',', '.'));
 
         return null;
-    }
-
-    /**
-     * Return a sensible default alcohol % based on drink category.
-     * Used when APIs don't provide a value.
-     */
-    _defaultAlcoholContent(category) {
-        switch (category) {
-            case 'Bière':      return 5.0;
-            case 'Vin':        return 12.0;
-            case 'Spiritueux': return 40.0;
-            case 'Cocktail':   return 8.0;
-            default:           return null;
-        }
     }
 
     /**

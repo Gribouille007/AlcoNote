@@ -55,6 +55,11 @@ test('éditer une ENTRÉE ne touche pas le reste de la famille', async () => {
   await ctx.act(async () => { ctx.click(entryBtn); await ctx.sleep(300); });
   await ctx.waitFor(() => ctx.findInputByAria(/^Quantité$/), { label: 'EditEntrySheet' });
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '40');
+  const degree = ctx.findInputByAria(/^Degré d'alcool$/);
+  await ctx.setInput(degree, '');
+  await ctx.clickText(/^Enregistrer$/);
+  assert.match(ctx.text(), /Indique le degré/);
+  await ctx.setInput(degree, '5');
   await ctx.clickText(/^Enregistrer$/, 400);
 
   const fam = (await db().getAllDrinks()).filter((d) => d.name === 'Histo A');

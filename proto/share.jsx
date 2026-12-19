@@ -551,6 +551,7 @@ function SupabaseShareTransport(cfg) {
   }
   return {
     kind: 'supabase',
+    async stopRefresh() { if (client) await client.auth.stopAutoRefresh(); },
     async ensureIdentity() {
       const sb = await ensureClient();
       const { data } = await sb.auth.getSession();
@@ -1212,7 +1213,7 @@ async function ensureIdentityNow() {
 }
 
 // ── Clé de récupération : moteur ─────────────────────────────────────────
-// `share.recoveryKey`    : ma clé (incluse dans l'export de données de l'app,
+// `share.recoveryKey`    : ma clé (incluse dans la sauvegarde chiffrée,
 //                          donc restaurée avec une sauvegarde) ;
 // `share.recoveryKeyUid` : l'identité pour laquelle elle a été présentée au
 //                          serveur pour la dernière fois.
@@ -1392,6 +1393,15 @@ async function _healMyProfile(serverRow) {
 const shareEngine = {
   state: shareState,
   isAvailable: () => shareState.available,
+  // Avant l’effacement local uniquement. Aucune suppression sur le serveur.
+  async stopForErase() {
+    shareState.enabled = false;
+    stopTimer();
+    clearTimeout(_recTimer);
+    clearTimeout(_pullRetry);
+    clearTimeout(_flushTimer);
+    await transport?.stopRefresh?.();
+  },
   // Le bouton « Rafraîchir » pousse aussi les boissons locales pas encore
   // publiées (reconcile) avant de tirer celles des amis — auto-réparateur si
   // un push avait échoué. Retourne le détail d'erreur éventuel (pour un toast).

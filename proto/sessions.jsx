@@ -94,7 +94,7 @@ function curveTimeAbove(curve, thr) {
 }
 
 // Instant (ms) du DERNIER passage sous `thr` (null si la courbe ne l'a jamais
-// dépassé) — « conduite possible à … » pour thr = BAC_LEGAL_LIMIT.
+// dépassé) pour un seuil donné.
 function curveLastDropBelow(curve, thr) {
   const c = curve || [];
   for (let i = c.length - 1; i >= 0; i--) {
@@ -613,7 +613,7 @@ function SessionSummarySection({ session, metrics, baseline, collapsed, toggleSe
 // Courbe d'alcoolémie DE la session (sommets exacts du moteur) — pas le
 // taux en direct : une session passée se rejoue, une session en cours montre
 // le réalisé (plein) et la descente projetée (pointillés).
-function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
+function SessionBacSection({ session: s, metrics, collapsed, toggleSection, personal }) {
   const ongoing = metrics.ongoing;
   const refMs = ongoing ? Date.now() : s.endTs;
   const points = React.useMemo(() => sessionCurvePoints(s, refMs), [s, refMs]);
@@ -650,9 +650,10 @@ function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
         }}>
           <StatRow label="Début" value={clock(s.startTs)} />
           <StatRow label="Pic" value={`${clock(s.peakTs)}${s.peakTs > Date.now() ? ' (prévu)' : ''}`} />
-          <StatRow label="Sous 0,5 g/L" value={legalTs == null ? 'Jamais au-delà' : clock(legalTs)} />
-          <StatRow label="Retour à 0" value={`${clock(s.endTs)}${ongoing ? ' (prévu)' : ''}`} />
+          {!ongoing && <StatRow label="Sous 0,5 g/L" value={legalTs == null ? 'Jamais au-delà' : clock(legalTs)} />}
+          <StatRow label="Retour à 0 estimé" value={`${clock(s.endTs)}${ongoing ? ' (prévu)' : ''}`} />
         </div>}
+        <BacNotice personal={personal} />
       </Card>
     </StatSection>
   );
@@ -818,7 +819,7 @@ function SessionStatsView({ sessionId, onClose, canEdit = false, hideMap = false
       streak: 0, streakRecord: 0,
       bourreMs: Math.max(0, session.endTs - session.startTs), prevBourreMs: null,
       weight, gender, bacAvailable: true, hidePrice, hideMap,
-      metrics, baseline,
+      metrics, baseline, personal: canEdit,
       onEditDrink: canEdit ? setEditDrink : null,
     };
   }, [session, name, collapsed, toggleSection, drinks, settings, allSessions, weight, gender,

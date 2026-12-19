@@ -61,6 +61,7 @@ test('« + Nouvelle » : un nom équivalent (casse, espaces) sélectionne l’ex
   assert.ok(!on.some((t) => /nouvelle/.test(t)), 'aucune « nouvelle » en attente');
   await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'Chimay');
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '33');
+  await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '7');
   await ctx.clickText(/^Enregistrer$/, 500);
   assert.equal((await db().getAllCategories()).length, 1, 'toujours une seule catégorie');
   const d = (await db().getAllDrinks()).find((x) => x.name === 'Chimay');
@@ -76,6 +77,7 @@ test('nom de catégorie tapé puis « Enregistrer » direct (sans « Choisir »)
   await ctx.blurInput(field);
   await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'Côtes du Rhône');
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '12');
+  await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '13');
   await ctx.clickText(/^Enregistrer$/, 500);
   const d = (await db().getAllDrinks()).find((x) => x.name === 'Côtes du Rhône');
   assert.ok(d, 'boisson enregistrée');

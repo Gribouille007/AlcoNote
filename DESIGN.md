@@ -345,7 +345,7 @@ that matter.
   iOS status bar style = `default` (opaque, tinted by `theme-color`).
 - Virtual keyboard: sheets pin to the visible viewport and shrink; the
   focused field scrolls into view; top dialogs never move.
-- Page zoom is disabled (the map keeps its own pinch-zoom).
+- Page zoom is available. The map keeps its own pinch-zoom.
 - Wide screens: same single column in a centred phone frame — no
   multi-column layout.
 - Map height ≤ `min(60vh, 440px)` so the page always stays scrollable.
