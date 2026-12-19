@@ -21,14 +21,23 @@ class ProductLookup {
         }
     }
 
+    async _getJson(url) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 9000);
+        try {
+            const response = await fetch(url, { signal: ctrl.signal });
+            return response.ok ? await response.json() : null;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     // --- API integrations ---
 
     async _getFromOpenFoodFacts(barcode) {
         try {
-            const response = await fetch(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`);
-            if (!response.ok) return null;
-
-            const data = await response.json();
+            const data = await this._getJson(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(barcode)}.json`);
+            if (!data) return null;
             if (data.status === 0) return null;
 
             const product = data.product;
@@ -59,10 +68,8 @@ class ProductLookup {
 
     async _getFromUPCDatabase(barcode) {
         try {
-            const response = await fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${barcode}`);
-            if (!response.ok) return null;
-
-            const data = await response.json();
+            const data = await this._getJson(`https://api.upcitemdb.com/prod/trial/lookup?upc=${encodeURIComponent(barcode)}`);
+            if (!data) return null;
             if (!data.items || data.items.length === 0) return null;
 
             const item = data.items[0];
@@ -189,8 +196,11 @@ class ProductLookup {
     _extractAlcoholFromTitle(title) {
         if (!title) return null;
 
-        const match = title.match(/(\d+(?:\.\d+)?)\s*%/);
-        if (match) return parseFloat(match[1]);
+        const match = title.match(/(\d+(?:[.,]\d+)?)\s*%/);
+        if (match) {
+            const value = Number(match[1].replace(',', '.'));
+            if (value <= 100) return value;
+        }
 
         return null;
     }

@@ -157,8 +157,8 @@ function RatingsProvider({
       await canonicalizeRatings();
       const all = await db.getAllRatings();
       if (!alive) return;
-      const out = {}; // canonical key → rating
-      const at = {}; // canonical key → updatedAt (ms) for tie-breaks
+      const out = Object.create(null); // canonical key → rating
+      const at = Object.create(null); // canonical key → updatedAt (ms) for tie-breaks
       for (const r of all) {
         const k = ratingKey(r.drinkName);
         const t = +r.updatedAt || 0;
@@ -1426,11 +1426,14 @@ function CategoryIconsProvider({
 async function updateFamily(family, updates) {
   const db = await waitForDb();
   if (!db) return;
-  const all = await db.getAllDrinks();
-  const matches = all.filter(d => sameFamily(d, family));
-  for (const m of matches) {
-    await db.updateDrink(m.id, updates);
-  }
+  await db.runDrinkBatch(async affected => {
+    const all = await db.getAllDrinks();
+    for (const d of all) {
+      if (sameFamily(d, family)) await db.updateDrink(d.id, {
+        ...updates
+      }, affected);
+    }
+  });
   dataBus.bump('drinks');
   // Category drinkCount may shift when `category` is part of `updates`.
   dataBus.bump('categories');
@@ -1445,13 +1448,14 @@ async function applyReferenceToFamily(family, value) {
   if (!db) return;
   const n = Number(value);
   const ok = value != null && value !== '' && Number.isFinite(n);
-  const all = await db.getAllDrinks();
-  const matches = all.filter(d => sameFamily(d, family) && !d.priceIsCustom);
-  for (const m of matches) {
-    await db.updateDrink(m.id, {
-      price: ok ? n : null
-    });
-  }
+  await db.runDrinkBatch(async () => {
+    const all = await db.getAllDrinks();
+    for (const d of all) {
+      if (sameFamily(d, family) && !d.priceIsCustom) await db.updateDrink(d.id, {
+        price: ok ? n : null
+      });
+    }
+  });
   dataBus.bump('drinks');
   dataBus.bump('categories');
 }
@@ -1463,43 +1467,31 @@ async function applyReferenceToFamily(family, value) {
 async function deleteFamily(family) {
   const db = await waitForDb();
   if (!db) throw new Error('DB indisponible');
-  const all = await db.getAllDrinks();
-  const matches = all.filter(d => sameFamily(d, family));
-  // Capture full row state BEFORE deletion so we can re-add on undo.
-  const snapshot = matches.map(m => ({
-    ...m
-  }));
-  for (const m of matches) {
-    await db.deleteDrink(m.id);
-  }
+  const snapshot = await db.deleteMatchingDrinks(d => sameFamily(d, family));
   dataBus.bump('drinks');
   dataBus.bump('categories');
   return {
-    count: matches.length,
+    count: snapshot.length,
     snapshot
   };
 }
 
-// Bulk re-add — used by the undo path of `deleteFamily` and
-// `deleteDrinkWithSnapshot`. Each restored drink gets a fresh
-// auto-incremented id (Dexie `++id`); the original ids are gone, so any
-// outside reference (e.g. a localStorage cache pinning a specific id)
-// will miss after undo. Sequential awaits are intentional — `addDrink`
-// internally calls `updateCategoryDrinkCount`, which races with itself
-// on parallel inserts to the same category.
+// L’annulation conserve l’uid de partage, mais reçoit un nouvel id local.
 async function restoreDrinks(drinks) {
   const db = await waitForDb();
   if (!db) throw new Error('DB indisponible');
-  for (const d of drinks) {
-    const {
-      id,
-      createdAt,
-      updatedAt,
-      quantityInCL,
-      ...payload
-    } = d;
-    await db.addDrink(payload);
-  }
+  await db.runDrinkBatch(async affected => {
+    for (const d of drinks) {
+      const {
+        id,
+        createdAt,
+        updatedAt,
+        quantityInCL,
+        ...payload
+      } = d;
+      await db.addDrink(payload, affected);
+    }
+  });
   dataBus.bump('drinks');
   dataBus.bump('categories');
 }
@@ -1529,6 +1521,7 @@ async function clearAllData() {
   const db = await waitForDb();
   if (!db) throw new Error('DB indisponible');
   const r = await db.clearAllData();
+  forgetLastPosition();
   _iconMigrateDone = false;
   _iconMigratePromise = null;
   _ratingCanonDone = false;
@@ -1559,7 +1552,7 @@ function getDrinkCoords(d) {
   const num = v => v == null || String(v).trim() === '' ? NaN : Number(v);
   const lat = num(d.latitude != null ? d.latitude : loc ? loc.latitude : undefined);
   const lng = num(d.longitude != null ? d.longitude : loc ? loc.longitude : undefined);
-  return Number.isFinite(lat) && Number.isFinite(lng) ? {
+  return Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180 ? {
     lat,
     lng
   } : null;
@@ -1580,7 +1573,14 @@ function getGeoConsent() {
     return null;
   }
 }
+function forgetLastPosition() {
+  _lastPosition = null;
+  try {
+    localStorage.removeItem(LAST_POS_KEY);
+  } catch {}
+}
 function setGeoConsent(state) {
+  if (state !== 'granted') forgetLastPosition();
   try {
     if (state) localStorage.setItem(GEO_CONSENT_KEY, state);else localStorage.removeItem(GEO_CONSENT_KEY);
   } catch {}
@@ -1631,7 +1631,7 @@ async function ensureGeoConsent() {
   _geoConsentPromise = (async () => {
     const ok = await Confirm.ask({
       title: 'Géolocaliser vos consommations ?',
-      message: 'AlcoNote peut enregistrer le lieu de chaque consommation pour les afficher sur une carte. La position ne quitte pas votre appareil. Demandé une seule fois.',
+      message: 'AlcoNote peut enregistrer le lieu de chaque consommation pour les afficher sur une carte. Les coordonnées sont envoyées à Nominatim (OpenStreetMap) pour retrouver l’adresse, y compris au retour du réseau.',
       confirmText: 'Autoriser',
       cancelText: 'Non merci'
     });
@@ -1662,18 +1662,25 @@ function getPosition(timeout = 10000) {
   });
 }
 
-// Reverse-geocoding Nominatim → libellé lisible (rue, ville). Les
-// requêtes sont mises en cache par le service worker
-// (cf. sw.js › handleNominatimRequest).
-async function reverseGeocode(lat, lng) {
+// Les coordonnées précises restent hors des caches HTTP et du SW.
+async function reverseGeocode(lat, lng, timeout = 9000) {
   const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
-  const res = await fetch(url, {
-    headers: {
-      Accept: 'application/json'
-    }
-  });
-  if (!res.ok) throw new Error('reverse geocode failed');
-  const data = await res.json();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  let data;
+  try {
+    const res = await fetch(url, {
+      headers: {
+        Accept: 'application/json'
+      },
+      signal: ctrl.signal,
+      cache: 'no-store'
+    });
+    if (!res.ok) throw new Error('reverse geocode failed');
+    data = await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
   const a = data.address || {};
   const parts = [];
   if (a.house_number && a.road) parts.push(`${a.house_number} ${a.road}`);else if (a.road) parts.push(a.road);
@@ -1692,7 +1699,7 @@ async function reverseGeocodeReliable(lat, lng, {
 } = {}) {
   for (let i = 0; i <= retries; i++) {
     try {
-      const addr = await Promise.race([reverseGeocode(lat, lng), new Promise((_, rej) => setTimeout(() => rej(new Error('geocode timeout')), timeout))]);
+      const addr = await reverseGeocode(lat, lng, timeout);
       if (addr) return addr;
     } catch {}
     if (i < retries) await new Promise(r => setTimeout(r, 800));
@@ -1708,10 +1715,10 @@ async function reverseGeocodeReliable(lat, lng, {
 const LAST_POS_KEY = 'alconote.lastPos';
 let _lastPosition = null;
 function _loadLastPosition() {
-  if (_lastPosition) return _lastPosition;
+  if (_lastPosition && Date.now() - _lastPosition.at < LAST_POS_MAX_AGE_MS) return _lastPosition;
   try {
     const raw = JSON.parse(localStorage.getItem(LAST_POS_KEY) || 'null');
-    if (raw && Number.isFinite(raw.lat) && Number.isFinite(raw.lng) && Number.isFinite(raw.at)) {
+    if (raw && Number.isFinite(raw.lat) && Number.isFinite(raw.lng) && Number.isFinite(raw.at) && raw.at <= Date.now() && Date.now() - raw.at < LAST_POS_MAX_AGE_MS) {
       _lastPosition = {
         at: raw.at,
         pos: {
@@ -1724,6 +1731,7 @@ function _loadLastPosition() {
       };
     }
   } catch {}
+  if (!_lastPosition || Date.now() - _lastPosition.at >= LAST_POS_MAX_AGE_MS) forgetLastPosition();
   return _lastPosition;
 }
 function _saveLastPosition(pos) {
@@ -1791,13 +1799,14 @@ async function captureLocationForDrink() {
 // promesse n'est pas liée au cycle de vie d'un composant, donc elle aboutit
 // même si la feuille d'ajout se ferme entre-temps. Utilisée par l'ajout via
 // feuille ET l'ajout rapide (« + »).
-async function attachLocationToDrink(drinkId) {
+async function attachLocationToDrink(drinkId, uid) {
   if (drinkId == null) return;
   try {
     const loc = await captureLocationForDrink();
-    if (loc) await updateDrink(drinkId, {
-      location: loc
-    });
+    if (!loc) return;
+    const db = await waitForDb();
+    if (uid == null) uid = (await db.getDrinkById(drinkId))?.uid;
+    if (uid && (await db.updateLocationIfUnchanged(drinkId, uid, null, loc))) dataBus.bump('drinks');
   } catch {}
 }
 
@@ -1807,18 +1816,15 @@ async function attachLocationToDrink(drinkId) {
 // Espacé (~1.1 s) pour respecter la politique Nominatim, plafonné, et lancé
 // une seule fois par session (idle au lancement). N'acquiert AUCUNE position
 // GPS — il ne fait que rattraper le libellé de coordonnées déjà consenties.
-let _backfillRan = false;
+let backfillRunning = false;
 async function backfillMissingAddresses({
   cap = 25,
   spacingMs = 1100
 } = {}) {
-  if (_backfillRan) return;
-  _backfillRan = true;
+  if (backfillRunning) return;
+  backfillRunning = true;
   try {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      _backfillRan = false;
-      return;
-    }
+    if (getGeoConsent() === 'denied' || typeof navigator !== 'undefined' && navigator.onLine === false) return;
     const db = await waitForDb();
     if (!db) return;
     const all = await db.getAllDrinks();
@@ -1845,22 +1851,21 @@ async function backfillMissingAddresses({
         });
       } catch {}
       if (address) {
-        // Écriture directe (db.updateDrink ne bump pas) : un seul bump à la fin.
-        await db.updateDrink(d.id, {
-          location: {
-            ...(d.location || {}),
-            latitude: c.lat,
-            longitude: c.lng,
-            address
-          }
-        });
-        changed = true;
+        const location = {
+          ...d.location,
+          latitude: c.lat,
+          longitude: c.lng,
+          address
+        };
+        if (await db.updateLocationIfUnchanged(d.id, d.uid, d.location, location)) changed = true;
       }
       await new Promise(r => setTimeout(r, spacingMs));
     }
     if (changed) dataBus.bump('drinks');
   } catch {
     // best-effort
+  } finally {
+    backfillRunning = false;
   }
 }
 
@@ -1868,9 +1873,10 @@ async function backfillMissingAddresses({
 // capturées hors-ligne reçoivent leur libellé dès que possible, sans
 // attendre le prochain lancement de l'app.
 if (typeof window !== 'undefined') {
+  let onlineTimer;
   window.addEventListener('online', () => {
-    _backfillRan = false;
-    setTimeout(() => {
+    clearTimeout(onlineTimer);
+    onlineTimer = setTimeout(() => {
       try {
         backfillMissingAddresses();
       } catch {}

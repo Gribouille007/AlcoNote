@@ -12,7 +12,8 @@ class CameraScanner {
         this.isInitialized = false;
         this.isScanning = false;
         this.isStarting = false;
-        this.stream = null;
+        this._generation = 0;
+        this._pending = Promise.resolve();
         // Memoised promise for the on-demand Quagga script load so that
         // concurrent start() calls share a single network request.
         this._quaggaPromise = null;
@@ -63,7 +64,7 @@ class CameraScanner {
         this.hasDetected = false;
 
         // Debounce state
-        this._detectionBuffer = {};
+        this._detectionBuffer = Object.create(null);
         this._isProcessing = false;
         this._confirmThreshold = 2;
         this._bufferMaxAge = 1500;
@@ -90,29 +91,32 @@ class CameraScanner {
         if (typeof Quagga !== 'undefined') return Promise.resolve();
         if (this._quaggaPromise) return this._quaggaPromise;
         this._quaggaPromise = new Promise((resolve, reject) => {
-            const onFail = () => {
-                this._quaggaPromise = null;
-                reject(new Error('Échec du chargement du scanner'));
-            };
-            const existing = document.querySelector(`script[src="${QUAGGA_URL}"]`);
-            if (existing) {
-                existing.addEventListener('load', () => resolve());
-                existing.addEventListener('error', onFail);
-                if (typeof Quagga !== 'undefined') resolve();
-                return;
-            }
             const s = document.createElement('script');
+            const timer = setTimeout(fail, 12000);
+            const scanner = this;
+            function fail() {
+                clearTimeout(timer);
+                s.onload = s.onerror = null;
+                s.remove();
+                scanner._quaggaPromise = null;
+                reject(new Error('Échec du chargement du scanner'));
+            }
             s.src = QUAGGA_URL;
-            s.async = true;
-            s.onload = () => resolve();
-            s.onerror = onFail;
+            s.crossOrigin = 'anonymous';
+            s.onload = () => {
+                if (typeof Quagga === 'undefined') return fail();
+                clearTimeout(timer);
+                resolve();
+            };
+            s.onerror = fail;
             document.head.appendChild(s);
         });
         return this._quaggaPromise;
     }
 
-    async init() {
+    async init(generation = this._generation) {
         await this._ensureQuagga();
+        if (generation !== this._generation) return;
         return new Promise((resolve, reject) => {
             if (this.isInitialized) {
                 resolve();
@@ -133,6 +137,12 @@ class CameraScanner {
             this.config.inputStream.target = targetEl;
 
             Quagga.init(this.config, (err) => {
+                if (generation !== this._generation) {
+                    try { Quagga.stop(); } catch {}
+                    this._stopCameraStream();
+                    resolve();
+                    return;
+                }
                 if (err) {
                     console.error('Scanner initialization failed:', err);
                     reject(err);
@@ -146,34 +156,36 @@ class CameraScanner {
         });
     }
 
-    async start() {
-        try {
-            if (this.isStarting || this.isScanning) return;
-            this.isStarting = true;
-
-            if (!this.isInitialized) {
-                await this.init();
+    start() {
+        if (this.isStarting || this.isScanning) return this._pending;
+        this.isStarting = true;
+        const generation = ++this._generation;
+        // Quagga est un singleton : attendre la fin d'une ancienne demande caméra.
+        this._pending = this._pending.then(async () => {
+            if (generation !== this._generation) return;
+            try {
+                await this.init(generation);
+                if (generation !== this._generation) return;
+                Quagga.start();
+                this.isScanning = true;
+                this.isStarting = false;
+                this._isProcessing = false;
+                this._detectionBuffer = Object.create(null);
+                if (this.config.decoder.readers !== this.broadReaders) this._scheduleFallbackProfile();
+                this.updateStatus('Recherche de code-barres...');
+                this._startInactivityTimer();
+            } catch (error) {
+                if (generation !== this._generation) return;
+                this.stop();
+                this.onError?.(error);
             }
-
-            Quagga.start();
-            this.isScanning = true;
-            this._isProcessing = false;
-            this._detectionBuffer = {};
-            this._scheduleFallbackProfile();
-
-            this.updateStatus('Recherche de code-barres...');
-            this._startInactivityTimer();
-            this.isStarting = false;
-        } catch (error) {
-            console.error('Failed to start scanner:', error);
-            this.updateStatus('Erreur lors du démarrage du scanner');
-            if (this.onError) this.onError(error);
-            this.isStarting = false;
-            this.isInitialized = false;
-        }
+        });
+        return this._pending;
     }
 
     stop() {
+        this._generation++;
+        this._removeEventListeners();
         try {
             if (this.isInitialized) {
                 try { Quagga.stop(); } catch (e) {
@@ -185,11 +197,12 @@ class CameraScanner {
             this.isStarting = false;
             this.isInitialized = false;
             this._isProcessing = false;
-            this._detectionBuffer = {};
+            this._detectionBuffer = Object.create(null);
             this.updateStatus('Scanner arrêté');
             this._clearInactivityTimer();
             this._clearFallbackTimer();
             this._stopCameraStream();
+            this.config.inputStream.target = null;
         }
     }
 
@@ -221,14 +234,6 @@ class CameraScanner {
                 }
             });
 
-            document.querySelectorAll('video').forEach(v => {
-                if (v.srcObject) {
-                    v.srcObject.getTracks().forEach(t => {
-                        try { t.stop(); } catch (_) { }
-                    });
-                    v.srcObject = null;
-                }
-            });
         } catch (error) {
             console.error('Error stopping camera stream:', error);
         }
@@ -237,10 +242,11 @@ class CameraScanner {
     // --- Detection with debounce ---
 
     _setupEventListeners() {
-        Quagga.onDetected((result) => {
+        this._detected = (result) => {
             if (!this.isScanning || this._isProcessing) return;
 
-            const code = result.codeResult.code;
+            const code = result?.codeResult?.code;
+            if (!code) return;
             const now = Date.now();
 
             // Clean stale buffer entries
@@ -258,16 +264,16 @@ class CameraScanner {
             // Only confirm after threshold consecutive reads
             if (this._detectionBuffer[code].count >= this._confirmThreshold) {
                 this._isProcessing = true;
-                this._detectionBuffer = {};
+                this._detectionBuffer = Object.create(null);
                 this.hasDetected = true;
                 this._resetInactivityTimer();
                 if (this.onBarcodeConfirmed) {
                     this.onBarcodeConfirmed(code);
                 }
             }
-        });
+        };
 
-        Quagga.onProcessed((result) => {
+        this._processed = (result) => {
             // Quagga.canvas only exists while Quagga is running. A trailing
             // onProcessed can fire during stop()/reconfigure when it's already
             // torn down — reading `.ctx`/`.dom` then throws. Bail early.
@@ -292,7 +298,15 @@ class CameraScanner {
                     Quagga.ImageDebug.drawPath(result.line, { x: 'x', y: 'y' }, drawingCtx, { color: 'red', lineWidth: 3 });
                 }
             }
-        });
+        };
+        Quagga.onDetected(this._detected);
+        Quagga.onProcessed(this._processed);
+    }
+
+    _removeEventListeners() {
+        if (this._detected) Quagga.offDetected(this._detected);
+        if (this._processed) Quagga.offProcessed(this._processed);
+        this._detected = this._processed = null;
     }
 
     // --- Utility ---
@@ -352,7 +366,9 @@ class CameraScanner {
         this.hasDetected = false;
         this.fallbackTimer = setTimeout(() => {
             if (this.isScanning && !this.hasDetected) {
-                this._reconfigureReaders(this.broadReaders);
+                this.stop();
+                this.config.decoder.readers = this.broadReaders;
+                this.start();
                 this._notify('Recherche de codes élargie pour une meilleure détection');
             }
         }, timeoutMs);
@@ -370,36 +386,6 @@ class CameraScanner {
         if (this.fallbackTimer) {
             clearTimeout(this.fallbackTimer);
             this.fallbackTimer = null;
-        }
-    }
-
-    _reconfigureReaders(readers) {
-        // Leave the scanner in a clean, fully-stopped state on failure
-        // instead of a frozen viewport with isScanning/isInitialized still
-        // true (no detection, camera possibly still held). Surface the error
-        // so the wrapping sheet can react.
-        const failClean = (err) => {
-            this.isScanning = false;
-            this.isInitialized = false;
-            this._clearInactivityTimer();
-            this._stopCameraStream();
-            this.updateStatus('Erreur lors du redémarrage du scanner');
-            if (this.onError) { try { this.onError(err); } catch {} }
-        };
-        try {
-            Quagga.stop();
-            this.config.decoder.readers = readers;
-            Quagga.init(this.config, (err) => {
-                if (err) {
-                    console.error('Reconfiguration failed:', err);
-                    failClean(err);
-                    return;
-                }
-                Quagga.start();
-            });
-        } catch (e) {
-            console.error('Error reconfiguring readers:', e);
-            failClean(e);
         }
     }
 

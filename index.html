@@ -27,27 +27,18 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="AlcoNote">
 
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; img-src 'self' data: https: blob:; connect-src 'self' https://world.openfoodfacts.org https://nominatim.openstreetmap.org https://api.upcitemdb.com https://api.barcodelookup.com https://api.timezonedb.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://unpkg.com https://cdn.jsdelivr.net https://*.supabase.co; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; media-src 'self' blob:; worker-src 'self' blob:; child-src 'self' blob:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/quagga@0.12.1/dist/quagga.min.js https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js https://unpkg.com/leaflet@1.9.4/dist/leaflet.js https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; img-src 'self' data: https: blob:; connect-src 'self' https://world.openfoodfacts.org https://nominatim.openstreetmap.org https://api.upcitemdb.com https://api.barcodelookup.com https://api.timezonedb.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://unpkg.com https://cdn.jsdelivr.net https://*.supabase.co; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; media-src 'self' blob:; worker-src 'self' blob:; child-src 'self' blob:;">
   <!-- X-Frame-Options / X-Content-Type-Options ne sont valides qu'en header HTTP
        (un <meta http-equiv> est ignoré par les navigateurs et génère une erreur
        console). Ils sont servis par Netlify via netlify.toml ([[headers]]). -->
 
   <link rel="manifest" href="manifest.json">
-  <link rel="apple-touch-icon" href="assets/icons/icon-192x192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192x192.png">
 
-  <!-- Fonts — chargées sans bloquer le rendu : on `preload` la feuille de style
-       puis on la promeut en stylesheet au `onload`, pour ne jamais retarder le
-       first paint (`display=swap` gère déjà le FOUT). Fallback <noscript>. -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" as="style"
-    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap"
-    onload="this.onload=null;this.rel='stylesheet'">
-  <noscript>
-    <link rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-  </noscript>
+  <link id="alco-fonts" crossorigin="anonymous" rel="stylesheet" media="print"
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
 
   <style>
     html, body {
@@ -177,28 +168,9 @@
     #root:not(:empty) ~ #alco-splash { display: none; }
   </style>
 
-  <!-- Resource hints: warm up the CDN connections before the deferred
-       scripts below are fetched, and let the browser prioritise the
-       render-critical React core despite `defer`. -->
-  <link rel="preconnect" href="https://unpkg.com" crossorigin>
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="preload" as="script" crossorigin="anonymous"
-    href="https://unpkg.com/react@18.3.1/umd/react.production.min.js">
-  <link rel="preload" as="script" crossorigin="anonymous"
-    href="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js">
-
-  <!-- React (production build — JSX is precompiled, see proto/dist/).
-       `defer` keeps these off the render-blocking path while preserving
-       execution order (deferred scripts run in document order). -->
-  <script defer src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"
-    crossorigin="anonymous"></script>
-  <script defer src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"
-    crossorigin="anonymous"></script>
-
-  <!-- Dexie (IndexedDB). Quagga (barcode scanner, ~200 KB) is no longer
-       loaded here: camera-scanner.js injects it on demand the first time
-       the scanner opens, so it stays out of the initial load path. -->
-  <script defer src="https://unpkg.com/dexie@3.2.4/dist/dexie.js"></script>
+  <script defer src="assets/vendor/react.production.min.js"></script>
+  <script defer src="assets/vendor/react-dom.production.min.js"></script>
+  <script defer src="assets/vendor/dexie.min.js"></script>
 </head>
 <body>
   <div id="root"></div>
@@ -242,13 +214,6 @@
   <script defer src="proto/dist/modals.js"></script>
   <script defer src="proto/dist/app.js"></script>
 
-  <!-- Service worker registration -->
-  <script>
-    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch(() => {});
-      });
-    }
-  </script>
+  <script defer src="js/pwa.js"></script>
 </body>
 </html>

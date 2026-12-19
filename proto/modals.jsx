@@ -28,7 +28,7 @@ function ImpactStat({ big, unit, accent }) {
 // catégorie) — le sélecteur est remplacé par une étiquette, la boisson y va
 // d'office et l'autocomplétion ne propose que les boissons de cette catégorie.
 // Sinon la catégorie par défaut est la DERNIÈRE UTILISÉE (lastUsedCategory).
-function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
+function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null, onClose }) {
   const { categories } = useCategories();
   const { drinks } = useDrinks();
   const families = useFamilies();
@@ -38,6 +38,8 @@ function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
   // suggestion est appliquée (ré-affichée à la frappe suivante).
   const [suggestOpen, setSuggestOpen] = React.useState(false);
   const [scan, setScan] = React.useState(false);
+  // Enregistrer le Retour du scanner après celui du formulaire sous-jacent.
+  React.useEffect(() => { if (startScan) setScan(true); }, [startScan]);
   const [name, setName] = React.useState('');
   const [cat, setCat] = React.useState('');
   const [qty, setQty] = React.useState('');
@@ -168,7 +170,7 @@ function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
     if (!name.trim()) { setErr('Le nom de la boisson est requis'); return; }
     if (!cat) { setErr('Choisissez une catégorie'); return; }
     if (!qtyNum || qtyNum <= 0) { setErr('Quantité invalide'); return; }
-    if (alcNum > 100) { setErr('Degré d\'alcool invalide (0–100 %)'); return; }
+    if (alcNum < 0 || alcNum > 100) { setErr('Degré d\'alcool invalide (0–100 %)'); return; }
     submittingRef.current = true;
     setBusy(true);
     try {
@@ -202,7 +204,7 @@ function AddDrinkSheet({ open, prefill, lockedCategory = null, onClose }) {
       // Géolocalisation fiable et non bloquante (centralisée dans data.jsx :
       // survit à la fermeture, reverse-geocode borné + retry). Un lieu
       // choisi/retiré explicitement (`locTouched`) est respecté.
-      if (!locTouched && created && created.id != null) attachLocationToDrink(created.id);
+      if (!locTouched && created && created.id != null) attachLocationToDrink(created.id, created.uid);
     } catch (e) {
       setErr(e && e.message ? e.message : 'Erreur lors de l\'ajout');
     } finally {
@@ -481,8 +483,7 @@ function ScannerSheet({ onClose, onScanned }) {
   const [status, setStatus] = React.useState('scanning');
   const [statusText, setStatusText] = React.useState('Positionnez le code-barres');
   const [foundProduct, setFoundProduct] = React.useState(null);
-  const viewportRef = React.useRef(null);
-  const startedRef = React.useRef(false);
+  const reduced = useReducedMotion();
   // Scanner doesn't use SheetOverlay, so register its own back handler
   // (it layers on top of AddDrinkSheet → Back closes the scanner first).
   useBackButton(true, onClose);
@@ -537,7 +538,6 @@ function ScannerSheet({ onClose, onScanned }) {
         cam.onError = () => setStatusText('Caméra indisponible');
         cam.onInactivity = () => setStatusText('Scanner arrêté (inactivité)');
         await cam.start();
-        startedRef.current = true;
       } catch (e) {
         setStatusText('Erreur démarrage scanner');
       }
@@ -545,7 +545,11 @@ function ScannerSheet({ onClose, onScanned }) {
     return () => {
       cancelled = true;
       try {
-        if (window.cameraScanner && startedRef.current) window.cameraScanner.stop();
+        const cam = window.cameraScanner;
+        if (cam) {
+          cam.onBarcodeConfirmed = cam.onError = cam.onInactivity = null;
+          cam.stop();
+        }
       } catch {}
     };
   }, []);
@@ -555,7 +559,7 @@ function ScannerSheet({ onClose, onScanned }) {
       position: 'fixed', inset: 0, background: VIEWFINDER_BG, zIndex: 200,
       display: 'flex', flexDirection: 'column',
     }}>
-      <div id="scanner-viewport" ref={viewportRef} style={{
+      <div id="scanner-viewport" style={{
         position: 'absolute', inset: 0, overflow: 'hidden',
       }}/>
 
@@ -569,7 +573,7 @@ function ScannerSheet({ onClose, onScanned }) {
           letterSpacing: -0.2,
         }}>Scanner</div>
         <button type="button" onClick={onClose} aria-label="Fermer le scanner" style={{
-          width: 36, height: 36, borderRadius: 99,
+          width: 44, height: 44, borderRadius: 99,
           background: VIEWFINDER_CLOSE_BG, display: 'grid', placeItems: 'center',
           color: VIEWFINDER_INK, cursor: 'pointer',
           border: 'none', padding: 0, fontFamily: 'inherit',
@@ -600,7 +604,7 @@ function ScannerSheet({ onClose, onScanned }) {
             <div style={{
               position: 'absolute', left: 0, right: 0, height: 2,
               background: `linear-gradient(90deg, transparent, ${T.accent}, transparent)`,
-              animation: 'scanSweep 1.8s ease-in-out infinite alternate',
+              animation: reduced ? undefined : `scanSweep ${MOTION.sheet * 5}ms linear infinite alternate`,
               boxShadow: `0 0 14px ${T.accent}`,
             }}/>
           )}
@@ -1517,8 +1521,8 @@ function SettingsDrawer({ open, onClose }) {
       a.href = url;
       a.download = `alconote-${new Date().toISOString().slice(0,10)}.json`;
       document.body.appendChild(a); a.click(); a.remove();
-      URL.revokeObjectURL(url);
-      Toast.show('Données exportées');
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      Toast.show('Sauvegarde privée : conserve ce fichier en lieu sûr.');
     } catch (e) { Toast.show('Erreur d\'export'); }
   };
 
@@ -1526,7 +1530,14 @@ function SettingsDrawer({ open, onClose }) {
   const onFile = async (ev) => {
     const f = ev.target.files && ev.target.files[0];
     if (!f) return;
+    ev.target.value = '';
     try {
+      const ok = await Confirm.ask({
+        title: 'Remplacer les données ?',
+        message: 'Cette sauvegarde remplacera les boissons, les réglages et l’identité de partage. Utilise uniquement un fichier de confiance.',
+        confirmText: 'Importer', danger: true,
+      });
+      if (!ok) return;
       const text = await f.text();
       await window.dbManager.importData(text);
       window.dataBus && window.dataBus.bump();
@@ -1535,13 +1546,12 @@ function SettingsDrawer({ open, onClose }) {
       if (window.shareEngine && shareEngine.reload) shareEngine.reload();
       Toast.show('Données importées');
     } catch (e) { Toast.show('Erreur d\'import'); }
-    ev.target.value = '';
   };
 
   const onClear = async () => {
     const ok = await Confirm.ask({
       title: 'Effacer toutes les données ?',
-      message: 'Boissons, catégories, paramètres et records seront définitivement supprimés. Cette action est irréversible.',
+      message: 'Les données personnelles seront retirées de l’application. Les sauvegardes locales et les données déjà partagées seront conservées.',
       confirmText: 'Tout effacer',
       danger: true,
     });

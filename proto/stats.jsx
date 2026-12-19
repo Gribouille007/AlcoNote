@@ -608,7 +608,13 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
   // spotlight…) : l'abonnement palette au niveau du tab re-rend toutes les
   // sections (non memoïsées) quand une teinte change (cf. useCatPalette).
   useCatPalette();
-  const [period, setPeriod] = React.useState(() => localStorage.getItem(_statsKey('alconote.stats.period', storageScope)) || 'week');
+  const [period, setPeriod] = React.useState(() => {
+    try {
+      const saved = localStorage.getItem(_statsKey('alconote.stats.period', storageScope));
+      if (PERIODS.some(p => p.id === saved)) return saved;
+    } catch {}
+    return 'week';
+  });
   const [anchor, setAnchor] = React.useState(() => new Date());
   const [collapsed, setCollapsed] = React.useState(() => loadCollapsedSections(storageScope));
   const [sectionOrder, saveSectionOrder] = useSectionOrder();
@@ -3438,22 +3444,29 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
     const loadCss = (id, href) => {
       if (document.getElementById(id)) return;
       const css = document.createElement('link');
+      css.onerror = () => css.remove();
       css.id = id; css.rel = 'stylesheet'; css.href = href; css.crossOrigin = '';
       document.head.appendChild(css);
     };
-    const loadScript = (id, src) => new Promise((resolve, reject) => {
+    const loadScript = (id, src) => {
       const existing = document.getElementById(id);
-      if (existing) {
-        if (existing.dataset.loaded) resolve();
-        else { existing.addEventListener('load', resolve); existing.addEventListener('error', reject); }
-        return;
-      }
+      if (existing) return existing._loaded;
       const s = document.createElement('script');
       s.id = id; s.src = src; s.crossOrigin = '';
-      s.onload = () => { s.dataset.loaded = '1'; resolve(); };
-      s.onerror = reject;
-      document.head.appendChild(s);
-    });
+      s._loaded = new Promise((resolve, reject) => {
+        const timer = setTimeout(fail, 12000);
+        function fail() {
+          clearTimeout(timer);
+          s.remove();
+          reject(new Error('Chargement de la carte impossible'));
+        }
+        s.onload = () => { clearTimeout(timer); resolve(); };
+        s.onerror = fail;
+        document.head.appendChild(s);
+      });
+      return s._loaded;
+    };
+    setError(null);
     const load = async () => {
       try {
         loadCss('alco-leaflet-css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');
@@ -3551,7 +3564,7 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
       try {
         const pos = await getPosition(8000);
         const { latitude, longitude } = pos.coords;
-        m.setView([latitude, longitude], 15);
+        if (mapRef.current === m) m.setView([latitude, longitude], 15);
       } catch (e) {
         Toast.show('Position indisponible');
       } finally {
