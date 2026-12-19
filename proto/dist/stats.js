@@ -58,7 +58,7 @@ const PERIODS = [{
   label: 'Tout'
 }];
 
-// Les bornes du modèle ne préjugent jamais de la capacité à conduire.
+// BAC level classification — mirrors the legacy app --> never change the messages under no circumstances
 const BAC_LEVELS = [{
   max: 500,
   cls: 'caution',

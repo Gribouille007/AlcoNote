@@ -39,7 +39,7 @@ const PERIODS = [
   { id: 'all',   label: 'Tout'    },
 ];
 
-// Les bornes du modèle ne préjugent jamais de la capacité à conduire.
+// BAC level classification — mirrors the legacy app --> never change the messages under no circumstances
 const BAC_LEVELS = [
   { max: 500,      cls: 'caution', text: 'OK GARMIN, trouve mes clés de voiture',   color: 'oklch(75% 0.14 95)' },
   { max: 1000,     cls: 'warning', text: 'On nage dans le lac du BDC ?',            color: 'oklch(68% 0.14 50)' },

@@ -216,7 +216,7 @@ const CHART = Object.freeze({
   anim: Object.freeze({
     className: 'alco-chart-in'
   }),
-  touchAction: 'pan-y pinch-zoom'
+  touchAction: 'pan-y'
 });
 
 // Pleine échelle de la JAUGE BAC (mg/L). Les charts, eux, ne sont plus
