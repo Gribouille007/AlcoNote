@@ -108,3 +108,31 @@ test('effacement définitif — annuler le dialogue conserve toutes les données
   assert.deepEqual(await db().getAllCategories(), before);
   assert.ok(db().db.isOpen());
 });
+
+test('sauvegardes locales — liste, aperçu, annulation puis restauration confirmée', async () => {
+  await db().addDrink({ name: 'Ancienne', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 5, date: '2026-02-01', time: '20:00' });
+  await db().setSetting('backup.lastAutoAt', 0);
+  assert.equal(await db().maybeAutoBackup(), true);
+  await db().addDrink({ name: 'Récente', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 5, date: '2026-02-02', time: '20:00' });
+  const names = async () => (await db().getAllDrinks()).map(d => d.name).sort();
+  const before = await names();
+
+  await ctx.clickText(/^Annuler$/); // sort du mode « Tout effacer » du test précédent
+  await ctx.clickText(/^Sauvegardes locales$/, 300);
+  await ctx.waitFor(() => /Quotidienne · \d+ boissons?/.test(ctx.text()), { label: 'liste' });
+  const row = ctx.qa('button').find(b => /Quotidienne/.test(b.textContent));
+  await ctx.act(async () => { ctx.click(row); await ctx.sleep(100); });
+  assert.match(ctx.text(), /Du 1 févr\. 2026 au 1 févr\. 2026/);
+  await ctx.clickText(/^Restaurer cette sauvegarde$/);
+  assert.match(ctx.text(), /L’état actuel est d’abord sauvegardé/);
+  let buttons = ctx.qa('[aria-labelledby="alco-confirm-title"] button');
+  await ctx.act(async () => { ctx.click(buttons[0]); await ctx.sleep(350); });
+  assert.deepEqual(await names(), before, 'annulation : rien changé');
+
+  await ctx.clickText(/^Restaurer cette sauvegarde$/);
+  buttons = ctx.qa('[aria-labelledby="alco-confirm-title"] button');
+  await ctx.act(async () => { ctx.click(buttons[buttons.length - 1]); await ctx.sleep(350); });
+  await ctx.waitFor(async () => !(await names()).includes('Récente'), { label: 'restaurée' });
+  assert.ok((await names()).includes('Ancienne'));
+  assert.equal((await db().listBackups())[0].label, 'pre-restore');
+});

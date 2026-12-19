@@ -62,6 +62,10 @@ Android) quand on touche la zone concernée. Les tests automatisés
   Vérifier l’absence des réglages de partage en clair. Importer le fichier
   chiffré avec un mauvais mot de passe puis le bon. Annuler la suppression
   puis tester l’effacement définitif et vérifier le redémarrage à vide.
+- **Sauvegardes locales** — Paramètres › Sauvegardes locales : la liste
+  montre date, type et nombre de boissons. Ouvrir une sauvegarde, annuler la
+  restauration (rien ne change), puis restaurer : le journal revient à cet
+  état et une copie « Avant restauration » apparaît en tête de liste.
 - **BAC — prévision de session** : juste après un verre, la courbe
   pointillée MONTE d'abord (absorption en vol) puis redescend ; toute la
   courbe (jusqu'à 0) rentre dans le graphe, sans fin coupée au bord droit.
