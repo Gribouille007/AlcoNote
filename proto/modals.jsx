@@ -1248,7 +1248,7 @@ function BreathFields({ unit, value, onChange, value2, onChange2, error }) {
     <div>
       <FieldGroup label={`Mesure (${u.label})`}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 10 }}>
-          <NumberField value={value} onChange={onChange} ariaLabel="Valeur mesurée" placeholder="0,25" />
+          <NumberField value={value} onChange={onChange} ariaLabel="Valeur mesurée" placeholder="1ᵉʳ souffle" />
           <NumberField value={value2} onChange={onChange2} ariaLabel="Deuxième souffle (facultatif)" placeholder="2ᵉ souffle" />
         </div>
         {error && <div role="alert" style={{ color: T.accent2, fontSize: 12, marginTop: 6 }}>{error}</div>}

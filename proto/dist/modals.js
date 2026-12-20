@@ -2030,7 +2030,7 @@ function BreathFields({
     value: value,
     onChange: onChange,
     ariaLabel: "Valeur mesur\xE9e",
-    placeholder: "0,25"
+    placeholder: "1\u1D49\u02B3 souffle"
   }), /*#__PURE__*/React.createElement(NumberField, {
     value: value2,
     onChange: onChange2,

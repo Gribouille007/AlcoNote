@@ -101,6 +101,8 @@ test('FAB → « Éthylotest » : valeur obligatoire, moyenne de deux souffles, 
   await ctx.clickAria(/^Ajouter$/, 150);
   await ctx.clickAria(/^Noter une mesure d’éthylotest$/, 300);
   await ctx.waitFor(() => ctx.findInputByAria(/^Valeur mesurée$/), { label: 'champ mesure' });
+  assert.equal(ctx.findInputByAria(/^Valeur mesurée$/).placeholder, '1ᵉʳ souffle');
+  assert.equal(ctx.findInputByAria(/^Deuxième souffle/).placeholder, '2ᵉ souffle');
   assert.match(ctx.text(), /20 min après une gorgée/, 'conditions de mesure rappelées');
   await ctx.clickText(/^Noter$/, 200);
   assert.match(ctx.text(), /Indique la valeur/, 'valeur obligatoire');
