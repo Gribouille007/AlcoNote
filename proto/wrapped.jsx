@@ -46,7 +46,7 @@ const WRAPPED_MAX_ROWS = 4;
 
 function _wDay(d) { const r = new Date(d); r.setHours(0, 0, 0, 0); return r; }
 function _wAddDays(d, n) { const r = new Date(d); r.setDate(r.getDate() + n); return r; }
-function _wDayLabel(d) { return `${d.getDate() === 1 ? '1er' : d.getDate()} ${FR_MONTHS_LONG[d.getMonth()]}`; }
+function _wDayLabel(d) { return `${d.getDate() === 1 ? t('premierDuMois') : d.getDate()} ${FR_MONTHS_LONG[d.getMonth()]}`; }
 const _wPlural = (n, one, many) => (n > 1 ? many : one);
 
 // Plage du bilan + fenêtre OBSERVÉE : du premier jour connu du journal (ou du
@@ -71,9 +71,9 @@ function wrappedScopeNote(w) {
   if (w.observed.end < w.observed.start) return null;
   if (!w.partial) return null;
   const from = _wDayLabel(w.observed.start), to = _wDayLabel(w.observed.end);
-  if (w.running && w.lateStart) return `Journal commencé le ${from}, période en cours : bilan du ${from} au ${to}.`;
-  if (w.running) return `Période en cours : bilan du ${from} au ${to}.`;
-  return `Journal commencé le ${from} : bilan à partir de cette date.`;
+  if (w.running && w.lateStart) return t('journalCommenceLePeriodeEn', { from: from, from2: from, to: to });
+  if (w.running) return t('periodeEnCoursBilanDu', { from: from, to: to });
+  return t('journalCommenceLeBilanA', { from: from });
 }
 
 function _firstDrinkDate(drinks) {
@@ -88,14 +88,14 @@ function buildIntroCard(w, drinks, sessions) {
   const days = alcoholDates(drinks).size;
   const empty = drinks.length === 0;
   return {
-    id: 'intro', kicker: 'AlcoNote Wrapped', title: w.label,
-    figure: String(agg.count), unit: _wPlural(agg.count, 'boisson', 'boissons'),
-    lines: empty ? ['Aucune boisson enregistrée sur cette période.'] : [],
+    id: 'intro', kicker: t('alconoteWrapped'), title: w.label,
+    figure: String(agg.count), unit: tn('wUnit.drinks', agg.count),
+    lines: empty ? [t('aucuneBoissonEnregistreeSurCette')] : [],
     rows: empty ? [] : [
-      { label: 'Alcool pur', value: `${Math.round(agg.grams)} g` },
-      { label: 'Sessions', value: String(sessions.length) },
-      { label: 'Jours avec alcool', value: String(days) },
-      { label: 'Boissons différentes', value: String(agg.uniqueCount) },
+      { label: t('alcoolPur'), value: `${Math.round(agg.grams)} g` },
+      { label: t('sessions'), value: String(sessions.length) },
+      { label: t('joursAvecAlcool'), value: String(days) },
+      { label: t('boissonsDifferentes'), value: String(agg.uniqueCount) },
     ],
     note: w.scopeNote,
   };
@@ -110,16 +110,16 @@ function buildFavoriteCard(drinks, favKeys = []) {
   const max = top[0].count;
   const tied = top.filter(t => t.count === max);
   const pinnedNames = new Set((favKeys || []).map(k => String(k).split('::')[0]));
-  const criterion = 'Critère : nombre de saisies sur la période, toutes contenances confondues — tes favoris épinglés n’entrent pas en compte.';
+  const criterion = t('critereNombreDeSaisiesSur');
   if (tied.length > 1) {
     const shown = tied.slice(0, WRAPPED_MAX_ROWS);
     const more = tied.length - shown.length;
     return {
-      id: 'favorite', kicker: 'Boisson favorite', title: 'Ex æquo',
-      figure: String(max), unit: 'fois chacune',
-      lines: [`${tied.length} boissons à égalité.`],
-      rows: shown.map(t => ({ label: t.name || 'Sans nom', value: `${t.count}×` })),
-      note: more > 0 ? `+ ${more} autre${more > 1 ? 's' : ''}. ${criterion}` : criterion,
+      id: 'favorite', kicker: t('boissonFavorite'), title: t('exQuo'),
+      figure: String(max), unit: t('foisChacune'),
+      lines: [t('boissonsAEgalite', { length: tied.length })],
+      rows: shown.map(t => ({ label: t.name || I18N.t('sansNom'), value: `${t.count}×` })),
+      note: more > 0 ? `${tn('plusNAutres', more)}. ${criterion}` : criterion,
     };
   }
   const win = top[0];
@@ -134,14 +134,14 @@ function buildFavoriteCard(drinks, favKeys = []) {
   const variants = [...fam.values()].sort((a, b) => b.count - a.count);
   const fmtVariant = (v) => {
     const abv = Number(v.abv);
-    return `${v.quantity != null ? v.quantity : '—'} ${v.unit || ''} · ${Number.isFinite(abv) ? String(abv).replace('.', ',') : '—'} %`.replace(/\s+·/, ' ·');
+    return `${v.quantity != null ? v.quantity : '—'} ${v.unit || ''} · ${Number.isFinite(abv) ? fmtDecimal(abv, 3) : '—'} %`.replace(/\s+·/, ' ·');
   };
   const lines = [];
-  if (variants.length > 1) lines.push(`${variants.length} variantes (contenance ou degré).`);
-  if (pinnedNames.has(win.key)) lines.push('Elle fait aussi partie de tes favoris épinglés.');
+  if (variants.length > 1) lines.push(t('variantesContenanceOuDegre', { length: variants.length }));
+  if (pinnedNames.has(win.key)) lines.push(t('elleFaitAussiPartieDe'));
   return {
-    id: 'favorite', kicker: 'Boisson favorite', title: win.name || 'Sans nom',
-    figure: String(win.count), unit: _wPlural(win.count, 'saisie', 'saisies'),
+    id: 'favorite', kicker: t('boissonFavorite'), title: win.name || t('sansNom'),
+    figure: String(win.count), unit: tn('wUnit.entries', win.count),
     lines,
     rows: variants.length > 1 ? variants.slice(0, WRAPPED_MAX_ROWS).map(v => ({ label: fmtVariant(v), value: `${v.count}×` })) : [],
     note: criterion,
@@ -172,11 +172,11 @@ function buildDiscoveriesCard(allDrinks, range) {
   const shown = found.slice(0, WRAPPED_MAX_ROWS);
   const more = found.length - shown.length;
   return {
-    id: 'discoveries', kicker: 'Découvertes', title: _wPlural(found.length, 'Une nouvelle boisson', 'Nouvelles boissons'),
-    figure: String(found.length), unit: _wPlural(found.length, 'découverte', 'découvertes'),
-    lines: ['Première saisie connue dans ton journal (casse et accents ignorés).'],
-    rows: shown.map(f => ({ label: f.name || 'Sans nom', value: fmtDateMedium(f.date) })),
-    note: more > 0 ? `+ ${more} autre${more > 1 ? 's' : ''}.` : null,
+    id: 'discoveries', kicker: t('decouvertes'), title: _wPlural(found.length, t('uneNouvelleBoisson'), t('nouvellesBoissons')),
+    figure: String(found.length), unit: tn('wUnit.discoveries', found.length),
+    lines: [t('premiereSaisieConnueDansTon')],
+    rows: shown.map(f => ({ label: f.name || t('sansNom'), value: fmtDateMedium(f.date) })),
+    note: more > 0 ? `${tn('plusNAutres', more)}.` : null,
   };
 }
 
@@ -187,19 +187,19 @@ function buildBudgetCard(drinks) {
   const s = computeSpendingSummary(drinks);
   const cov = priceCoverage(drinks);
   const rows = [];
-  if (s.count) rows.push({ label: 'Prix moyen', value: fmtPrice(s.avg), sensitive: 'amount' });
-  rows.push({ label: 'Entrées tarifées', value: String(s.count) });
-  rows.push({ label: 'Sans prix', value: String(cov.missing) });
-  if (cov.free) rows.push({ label: 'Gratuites', value: String(cov.free) });
+  if (s.count) rows.push({ label: t('prixMoyen'), value: fmtPrice(s.avg), sensitive: 'amount' });
+  rows.push({ label: t('entreesTarifees'), value: String(s.count) });
+  rows.push({ label: t('sansPrix2'), value: String(cov.missing) });
+  if (cov.free) rows.push({ label: t('gratuites'), value: String(cov.free) });
   return {
-    id: 'budget', kicker: 'Budget',
-    title: s.count ? 'Dépensé sur la période' : 'Aucun prix saisi',
+    id: 'budget', kicker: t('budget'),
+    title: s.count ? t('depenseSurLaPeriode') : t('aucunPrixSaisi'),
     figure: s.count ? fmtPrice(s.total) : null, unit: null, sensitive: 'amount',
     lines: cov.missing > 0 && s.count
-      ? [`${cov.missing} ${_wPlural(cov.missing, 'entrée sans prix n’est pas comptée', 'entrées sans prix ne sont pas comptées')}.`]
+      ? [`${cov.missing} ${_wPlural(cov.missing, t('entreeSansPrixNEst'), t('entreesSansPrixNeSont'))}.`]
       : [],
     rows,
-    note: 'Seuls les prix saisis sur chaque entrée comptent, comme dans la section Dépenses.',
+    note: t('seulsLesPrixSaisisSur'),
   };
 }
 
@@ -258,13 +258,13 @@ function buildPlacesCard(drinks) {
   list.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   const total = list.reduce((s, z) => s + z.count, 0);
   return {
-    id: 'places', kicker: 'Lieux préférés', title: list[0].label, sensitive: 'places',
-    figure: String(list.length), unit: _wPlural(list.length, 'zone', 'zones'),
-    lines: [`${total} ${_wPlural(total, 'entrée localisée', 'entrées localisées')}, regroupées par ville.`],
+    id: 'places', kicker: t('lieuxPreferes'), title: list[0].label, sensitive: 'places',
+    figure: String(list.length), unit: tn('wUnit.zones', list.length),
+    lines: [t('regroupeesParVille', { total: total, _wPlural: _wPlural(total, t('entreeLocalisee'), t('entreesLocalisees')) })],
     rows: list.slice(0, WRAPPED_MAX_ROWS).map(z => ({ label: z.label, value: `${z.count}×` })),
     note: unlabeled > 0
-      ? `${unlabeled} ${_wPlural(unlabeled, 'position sans nom de ville n’est pas comptée', 'positions sans nom de ville ne sont pas comptées')}. Calculé sur l’appareil, sans adresse précise.`
-      : 'Calculé sur l’appareil, sans adresse précise.',
+      ? t('calculeSurLAppareilSans', { unlabeled: unlabeled, _wPlural: _wPlural(unlabeled, t('positionSansNomDeVille'), t('positionsSansNomDeVille')) })
+      : t('calculeSurLAppareilSans2'),
   };
 }
 
@@ -273,13 +273,13 @@ function buildPlacesCard(drinks) {
 function buildDuoCard(sessions, people) {
   const duo = (people && people.length) ? companionDuo(sessions, people) : null;
   if (!duo) return null;
-  const rows = [{ label: 'Alcool pur moyen / session', value: `${Math.round(duo.avgGrams)} g` }];
-  if (duo.place) rows.push({ label: 'Lieu favori ensemble', value: duo.place });
+  const rows = [{ label: t('alcoolPurMoyenSession'), value: `${Math.round(duo.avgGrams)} g` }];
+  if (duo.place) rows.push({ label: t('lieuFavoriEnsemble'), value: duo.place });
   return {
-    id: 'duo', kicker: 'Ton binôme', title: duo.name, sensitive: 'people',
-    figure: String(duo.sessions), unit: _wPlural(duo.sessions, 'session ensemble', 'sessions ensemble'),
+    id: 'duo', kicker: t('tonBinome'), title: duo.name, sensitive: 'people',
+    figure: String(duo.sessions), unit: tn('wUnit.duo', duo.sessions),
     lines: [], rows,
-    note: 'Compagnons notés avec « Avec… ». Reste sur ton appareil.',
+    note: t('compagnonsNotesAvecAvecReste'),
   };
 }
 
@@ -321,7 +321,7 @@ function wrappedBuckets(period, w) {
     if (bEnd >= start && cur <= end) {
       out.push({
         start: new Date(cur), end: bEnd, label: `S${i}`,
-        fullLabel: `Semaine du ${_wDayLabel(cur)}`,
+        fullLabel: t('semaineDu', { _wDayLabel: _wDayLabel(cur) }),
         // Complète = 7 jours, tous observés.
         complete: Math.round((bEnd - cur) / 86400000) === 6 && isComplete(cur, bEnd),
       });
@@ -344,30 +344,30 @@ function buildHabitsCard(drinks, period, w) {
   }
   const bars = buckets.map((b, i) => ({ label: b.label, fullLabel: b.fullLabel, v: Math.round(vals[i]), complete: b.complete }));
   const complete = bars.filter(b => b.complete);
-  const unitWords = period === 'year' ? 'mois complets' : 'semaines complètes';
-  const only = period === 'year' ? 'Seuls' : 'Seules';
+  const unitWords = period === 'year' ? t('moisComplets') : t('semainesCompletes');
+  const only = period === 'year' ? t('seulsMois') : t('seulesSemaines');
   const rows = [];
   const lines = [];
   let figure = null, unit = null;
   if (complete.length >= 2) {
     const a = complete[0], b = complete[complete.length - 1];
-    rows.push({ label: `Départ · ${a.fullLabel}`, value: `${a.v} g` });
-    rows.push({ label: `Arrivée · ${b.fullLabel}`, value: `${b.v} g` });
+    rows.push({ label: t('depart', { fullLabel: a.fullLabel }), value: `${a.v} g` });
+    rows.push({ label: t('arrivee', { fullLabel: b.fullLabel }), value: `${b.v} g` });
     if (a.v === 0) {
-      lines.push(b.v === 0 ? 'Zéro au départ comme à l’arrivée.' : 'Départ à 0 g : pas de pourcentage d’évolution.');
+      lines.push(b.v === 0 ? t('zeroAuDepartCommeA') : t('departA0GPas'));
     } else {
       const pct = ((b.v - a.v) / a.v) * 100;
-      if (Math.abs(pct) < 0.5) { figure = 'Stable'; }
-      else { figure = `${pct > 0 ? '+' : '−'}${Math.abs(pct).toFixed(0)} %`; unit = 'du départ à l’arrivée'; }
+      if (Math.abs(pct) < 0.5) { figure = t('stable'); }
+      else { figure = `${pct > 0 ? '+' : '−'}${Math.abs(pct).toFixed(0)} %`; unit = t('duDepartALArrivee'); }
     }
   } else {
-    lines.push(`Pas encore deux ${unitWords} : pas de comparaison.`);
+    lines.push(t('pasEncoreDeuxPasDe', { unitWords: unitWords }));
   }
   return {
-    id: 'habits', kicker: 'Évolution', title: period === 'year' ? 'Alcool pur par mois' : 'Alcool pur par semaine',
+    id: 'habits', kicker: t('evolution'), title: period === 'year' ? t('alcoolPurParMois') : t('alcoolPurParSemaine'),
     figure, unit, lines, rows,
     bars: { data: bars.map(({ label, fullLabel, v }) => ({ label, fullLabel, v })), unit: 'g' },
-    note: `En grammes d’alcool pur. ${only} les ${unitWords} servent de départ et d’arrivée.`,
+    note: t('enGrammesDAlcoolPur', { only: only, unitWords: unitWords }),
   };
 }
 
@@ -398,24 +398,24 @@ function buildSoberCard(drinks, w) {
   if (w.observed.end < w.observed.start) return null;
   const r = soberRuns(drinks, w.observed);
   const rows = [
-    { label: 'Jours observés', value: String(r.total) },
-    { label: 'Avec alcool', value: String(r.withAlcohol) },
+    { label: t('joursObserves'), value: String(r.total) },
+    { label: t('avecAlcool'), value: String(r.withAlcohol) },
   ];
   if (r.best.len > 0) {
     rows.push({
-      label: 'Plus longue suite sans alcool',
+      label: t('plusLongueSuiteSansAlcool'),
       value: `${r.best.len} j`,
     });
   }
-  if (r.bestDrink > 0) rows.push({ label: 'Plus longue suite avec alcool', value: `${r.bestDrink} j` });
+  if (r.bestDrink > 0) rows.push({ label: t('plusLongueSuiteAvecAlcool'), value: `${r.bestDrink} j` });
   const lines = [];
-  if (r.best.len > 1) lines.push(`Du ${_wDayLabel(r.best.start)} au ${_wDayLabel(r.best.end)}.`);
-  else if (r.best.len === 1) lines.push(`Le ${_wDayLabel(r.best.start)}.`);
+  if (r.best.len > 1) lines.push(t('duAu2', { _wDayLabel: _wDayLabel(r.best.start), _wDayLabel2: _wDayLabel(r.best.end) }));
+  else if (r.best.len === 1) lines.push(t('le', { _wDayLabel: _wDayLabel(r.best.start) }));
   return {
-    id: 'sober', kicker: 'Jours sans alcool', title: 'Sans alcool enregistré',
-    figure: String(r.sober), unit: _wPlural(r.sober, 'jour', 'jours'),
+    id: 'sober', kicker: t('joursSansAlcool'), title: t('sansAlcoolEnregistre'),
+    figure: String(r.sober), unit: tn('wUnit.days', r.sober),
     lines, rows,
-    note: 'Un jour compte s’il n’a aucune boisson alcoolisée enregistrée (0 % compris) ; un jour sans saisie n’est pas un jour sobre confirmé.',
+    note: t('unJourCompteSIl'),
   };
 }
 
@@ -610,13 +610,13 @@ function WrappedCard({ card }) {
 function wrappedStories(w, ids) {
   const chapters = w.cards.filter(c => ids.includes(c.id));
   const stories = chapters.map(c => ({ id: c.id, label: c.kicker, cardIds: [c.id] }));
-  if (chapters.length > 1) stories.push({ id: 'recap', label: 'Récap', cardIds: chapters.map(c => c.id) });
+  if (chapters.length > 1) stories.push({ id: 'recap', label: t('recap'), cardIds: chapters.map(c => c.id) });
   return stories;
 }
 
 function wrappedRecapRow(c) {
-  const label = c.id === 'intro' ? 'Journal' : c.kicker;
-  const title = c.id === 'intro' ? 'Sur la période'
+  const label = c.id === 'intro' ? t('journal') : c.kicker;
+  const title = c.id === 'intro' ? t('surLaPeriode')
     : c.id === 'habits' && !c.figure ? c.lines[0] : c.title;
   const value = c.unit && ['intro', 'favorite', 'places', 'sober', 'duo'].includes(c.id)
     ? `${c.figure} ${c.unit}` : c.figure || '';
@@ -628,7 +628,7 @@ function WrappedRecap({ wrapped }) {
   return (
     <div style={{ textAlign: 'center' }}>
       <div style={{ fontFamily: fontNum, fontSize: S.size.kicker, letterSpacing: S.tracking.kicker, color: T.accent }}>ALCONOTE WRAPPED</div>
-      <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: S.size.title, lineHeight: 1.15 }}>Ton récap</div>
+      <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: S.size.title, lineHeight: 1.15 }}>{t('tonRecap')}</div>
       <div style={{ fontSize: S.size.line, color: T.ink2, marginBottom: 10 }}>{wrapped.label}</div>
       <WrappedPrint id="intro" height="clamp(96px, 17dvh, 180px)" />
       {wrapped.cards.filter(c => !wrappedIsPrivate(c)).map(c => {
@@ -690,7 +690,7 @@ function WrappedView({ period, anchor, onClose }) {
     [drinks, period, anchor, allSessions, favKeys, people]
   );
   const cards = React.useMemo(() => defaultExportCards(wrapped).length > 1
-    ? [...wrapped.cards, { id: 'recap', kicker: 'Récap' }] : wrapped.cards, [wrapped]);
+    ? [...wrapped.cards, { id: 'recap', kicker: t('recap') }] : wrapped.cards, [wrapped]);
   const [index, setIndex] = React.useState(0);
   const [dir, setDir] = React.useState(1);
   // Réduction des animations : aucun défilement automatique (navigation manuelle).
@@ -757,7 +757,7 @@ function WrappedView({ period, anchor, onClose }) {
     : `${dir > 0 ? S.motion.next : S.motion.prev} ${MOTION[S.motion.duration]}ms ${MOTION[S.motion.curve]}`;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Wrapped ${wrapped.label}`} style={{
+    <div role="dialog" aria-modal="true" aria-label={t('wrapped', { label: wrapped.label })} style={{
       position: 'fixed', inset: 0, zIndex: 62, background: wrappedColor('bg'), color: wrappedColor('ink'),
       display: 'flex', flexDirection: 'column', overflow: 'hidden',
       animation: pageAnimation(closing, reduced), pointerEvents: closing ? 'none' : undefined,
@@ -783,16 +783,16 @@ function WrappedView({ period, anchor, onClose }) {
             <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: 20, color: T.ink }}>AlcoNote</div>
             {i + 1} / {cards.length}
           </div>
-          {iconBtn(paused ? 'Reprendre le défilement' : 'Mettre en pause', paused ? Ic.play : Ic.pause, () => setPaused(p => !p))}
-          {iconBtn('Exporter en image', Ic.share, () => setExporting(true))}
-          {iconBtn('Fermer le Wrapped', Ic.close, close)}
+          {iconBtn(paused ? t('reprendreLeDefilement') : t('mettreEnPause'), paused ? Ic.play : Ic.pause, () => setPaused(p => !p))}
+          {iconBtn(t('exporterEnImage'), Ic.share, () => setExporting(true))}
+          {iconBtn(t('fermerLeWrapped'), Ic.close, close)}
         </div>
       </div>
       <div onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
         onPointerLeave={onPointerCancel}
         style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: `12px ${S.space.page}px`, touchAction: 'pan-y', userSelect: 'none' }}>
-        <div key={card.id} role="group" aria-roledescription="carte" aria-live="polite"
-          aria-label={`Carte ${i + 1} sur ${cards.length} : ${card.kicker}`}
+        <div key={card.id} role="group" aria-roledescription={t('carte')} aria-live="polite"
+          aria-label={t('carteSur', { v: i + 1, length: cards.length, kicker: card.kicker })}
           style={{ animation: anim, minHeight: '100%', display: 'grid', alignContent: 'center', maxWidth: 436, margin: '0 auto' }}>
           {card.id === 'recap' ? <WrappedRecap wrapped={wrapped} /> : <WrappedCard card={card} />}
         </div>
@@ -801,17 +801,17 @@ function WrappedView({ period, anchor, onClose }) {
         width: '100%', boxSizing: 'border-box', maxWidth: 480, margin: '0 auto', display: 'flex', gap: 10, padding: `10px ${S.space.page}px calc(env(safe-area-inset-bottom) + 14px)`,
         flexShrink: 0,
       }}>
-        <button type="button" onClick={() => go(-1)} disabled={i === 0} aria-label="Carte précédente" style={{
+        <button type="button" onClick={() => go(-1)} disabled={i === 0} aria-label={t('cartePrecedente')} style={{
           flex: 1, padding: 12, borderRadius: 99, background: T.surface2, color: T.ink2,
           border: `1px solid ${T.rule}`, fontFamily: 'inherit', fontSize: 13, cursor: i === 0 ? 'default' : 'pointer',
           opacity: i === 0 ? 0.4 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
         }}><SvgIcon icon={Ic.chevL} size={18} /></button>
         <button type="button" onClick={card.id === 'recap' ? () => setExporting(true) : atEnd ? close : () => go(1)}
-          aria-label={card.id === 'recap' ? 'Partager mes stories' : atEnd ? 'Terminer le Wrapped' : 'Carte suivante'} style={{
+          aria-label={card.id === 'recap' ? t('partagerMesStories') : atEnd ? t('terminerLeWrapped') : t('carteSuivante')} style={{
           flex: 2, padding: 12, borderRadius: 99, background: T.accent, color: T.accentInk,
           border: 'none', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-        }}>{card.id === 'recap' ? <><SvgIcon icon={Ic.share} size={16} /> Partager mes stories</> : atEnd ? 'Terminer' : <>Suivante <SvgIcon icon={Ic.chevR} size={14} /></>}</button>
+        }}>{card.id === 'recap' ? <><SvgIcon icon={Ic.share} size={16} />{' '}{t('partagerMesStories')}</> : atEnd ? t('terminer') : <>{t('suivante')}{' '}<SvgIcon icon={Ic.chevR} size={14} /></>}</button>
       </div>
       {exporting && <WrappedExportSheet initialId={card.id} wrapped={wrapped} onClose={() => setExporting(false)} />}
     </div>
@@ -828,7 +828,7 @@ function WrappedEntry({ label, onOpen }) {
   const press = usePressScale();
   return (
     <button type="button" onClick={onOpen} {...press.handlers}
-      aria-label={`Ouvrir le Wrapped ${label}`} style={{
+      aria-label={t('ouvrirLeWrapped', { label: label })} style={{
       width: '100%', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14,
       padding: '12px 14px', borderRadius: 14, cursor: 'pointer', textAlign: 'left',
       background: T.bg, border: `1px solid ${T.accentSoftBorder}`, color: T.ink,
@@ -836,7 +836,7 @@ function WrappedEntry({ label, onOpen }) {
     }}>
       <span style={{ width: '32%' }}><WrappedPrint id="intro" height={56} /></span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontFamily: fontSerif, fontStyle: 'italic', fontSize: 30 }}>Wrapped</span>
+        <span style={{ display: 'block', fontFamily: fontSerif, fontStyle: 'italic', fontSize: 30 }}>{t('wrapped2')}</span>
         <span style={{ display: 'block', fontFamily: fontNum, fontSize: 11, color: T.ink2 }}>{label}</span>
       </span>
       <span style={{ color: T.accentInk, background: T.accent, borderRadius: 99, padding: 12, display: 'flex' }}><SvgIcon icon={Ic.play} size={16} /></span>
@@ -856,7 +856,7 @@ function defaultExportCards(w) {
 function maskWrappedCard(card, { hideAmount = false } = {}) {
   if (!(hideAmount && card.sensitive === 'amount')) return card;
   return {
-    ...card, figure: card.figure == null ? null : 'Montant masqué', unit: null, lines: [],
+    ...card, figure: card.figure == null ? null : t('montantMasque'), unit: null, lines: [],
     rows: (card.rows || []).map(r => (r.sensitive ? { ...r, value: '•••' } : r)),
   };
 }
@@ -1028,7 +1028,7 @@ function _roundRect(ctx, x, y, w, h, r) {
 async function renderWrappedPoster(w, opts) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext && canvas.getContext('2d');
-  if (!ctx) throw new Error('canvas indisponible');
+  if (!ctx) throw new Error(t('canvasIndisponible'));
   const k = WRAPPED_STYLE.export.scale;
   if (document.fonts && document.fonts.load) {
     try {
@@ -1151,7 +1151,7 @@ function WrappedExportSheet({ wrapped, initialId, onClose }) {
         }
         setResult({ stories, hideAmount, theme, files: images, urls });
       } catch {
-        if (!cancelled) setResult({ stories, hideAmount, theme, error: 'Aperçu impossible sur ce navigateur.' });
+        if (!cancelled) setResult({ stories, hideAmount, theme, error: t('apercuImpossibleSurCeNavigateur') });
       }
     })();
     return () => { cancelled = true; urls.forEach(url => URL.revokeObjectURL(url)); };
@@ -1167,12 +1167,12 @@ function WrappedExportSheet({ wrapped, initialId, onClose }) {
       const url = URL.createObjectURL(await wrappedArchive(files));
       download(url, base + '.zip');
       setTimeout(() => URL.revokeObjectURL(url), 30000);
-    } catch { Toast.show('Archive indisponible. Télécharge les cartes séparément.'); }
+    } catch { Toast.show(t('archiveIndisponibleTelechargeLesCart')); }
   };
   const share = async selection => {
     try { await navigator.share({ files: selection }); }
     catch (e) {
-      if (e.name !== 'AbortError') Toast.show('Partage indisponible. Télécharge les images pour Instagram.');
+      if (e.name !== 'AbortError') Toast.show(t('partageIndisponibleTelechargeLesImag'));
     }
   };
   const btn = (primary, disabled) => ({
@@ -1183,16 +1183,16 @@ function WrappedExportSheet({ wrapped, initialId, onClose }) {
       : { background: T.surface2, color: T.ink2, border: `1px solid ${T.rule}` }),
   });
   return (
-    <SheetOverlay onClose={close} closing={closing} label="Exporter le Wrapped en image">
+    <SheetOverlay onClose={close} closing={closing} label={t('exporterLeWrappedEnImage')}>
       <div style={{
         background: T.bg, borderRadius: '22px 22px 0 0', display: 'flex', flexDirection: 'column',
         maxHeight: '92vh', paddingBottom: 'env(safe-area-inset-bottom)',
       }}>
         <div style={{ padding: '18px 18px 10px', display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ flex: 1, fontFamily: fontSerif, fontStyle: 'italic', fontSize: 20, color: T.ink }}>Mes stories</div>
+          <div style={{ flex: 1, fontFamily: fontSerif, fontStyle: 'italic', fontSize: 20, color: T.ink }}>{t('mesStories')}</div>
           <button type="button" onClick={() => optionsRef.current?.scrollIntoView({ block: 'start' })}
-            style={{ ...ghostButton, minHeight: 40, fontSize: 13, color: T.accent }}>Choisir les cartes</button>
-          <button type="button" onClick={close} aria-label="Fermer" style={{
+            style={{ ...ghostButton, minHeight: 40, fontSize: 13, color: T.accent }}>{t('choisirLesCartes')}</button>
+          <button type="button" onClick={close} aria-label={t('fermer')} style={{
             width: 40, height: 40, borderRadius: 99, background: T.surface2, color: T.ink,
             border: `1px solid ${T.rule}`, display: 'grid', placeItems: 'center', cursor: 'pointer', padding: 0, fontFamily: 'inherit',
           }}><SvgIcon icon={Ic.close} size={16} /></button>
@@ -1207,11 +1207,11 @@ function WrappedExportSheet({ wrapped, initialId, onClose }) {
                 {[-1, 0, 1].map(d => d === 0
                   ? <div key={d} style={{ width: 'min(60%, 22vh, 220px)', aspectRatio: '9 / 16', borderRadius: 14,
                       border: `1px solid ${T.rule}`, overflow: 'hidden', display: 'grid', placeItems: 'center' }}>
-                      {current ? <img src={preview.urls[index]} alt={`Story ${story.label} · ${wrapped.label}`}
+                      {current ? <img src={preview.urls[index]} alt={t('story', { label: story.label, label2: wrapped.label })}
                         style={{ display: 'block', width: '100%' }} />
-                        : <span style={{ fontSize: 12, color: T.ink2 }}>{preview?.error || 'Préparation…'}</span>}
+                        : <span style={{ fontSize: 12, color: T.ink2 }}>{preview?.error || t('preparation')}</span>}
                     </div>
-                  : <button key={d} type="button" aria-label={d < 0 ? 'Story précédente' : 'Story suivante'}
+                  : <button key={d} type="button" aria-label={d < 0 ? t('storyPrecedente') : t('storySuivante')}
                       disabled={!stories[index + d]} onClick={() => setActive(stories[index + d].id)}
                       style={{ ...btn(false, !stories[index + d]), flex: '0 0 40px', height: 40, padding: 0, borderRadius: 99 }}>
                       <SvgIcon icon={d < 0 ? Ic.chevL : Ic.chevR} size={18} />
@@ -1220,49 +1220,49 @@ function WrappedExportSheet({ wrapped, initialId, onClose }) {
               {stories.length > 1 && <div style={{ display: 'flex', gap: 4, margin: '12px auto 0', maxWidth: 220 }}>
                 {stories.map((item, i) => <span key={item.id} style={{ height: 3, borderRadius: 99, flex: 1, background: index === i ? T.accent : T.surface3 }} />)}
               </div>}
-            </> : <span style={{ fontSize: 13 }}>Choisis au moins une carte.</span>}
+            </> : <span style={{ fontSize: 13 }}>{t('choisisAuMoinsUneCarte')}</span>}
           </div>
           <div style={{ color: T.ink2, fontSize: 13, lineHeight: 1.4, marginBottom: 10 }}>
-            Une story par thème. Dès deux thèmes, le récap termine la série.
+            {t('uneStoryParThemeDes')}
           </div>
           <div style={{ background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 14, overflow: 'hidden' }}>
             {wrapped.cards.map((c, idx) => (
               <ToggleRow key={c.id} label={c.kicker} on={cardIds.includes(c.id)} onToggle={() => toggle(c.id)}
-                sub={c.sensitive === 'places' ? 'Exclue par défaut · villes seulement, jamais d’adresse ni de coordonnées'
-                  : c.sensitive === 'people' ? 'Exclue par défaut · contient le prénom d’une autre personne' : null}
+                sub={c.sensitive === 'places' ? t('exclueParDefautVillesSeulement')
+                  : c.sensitive === 'people' ? t('exclueParDefautContientLe') : null}
                 last={idx === wrapped.cards.length - 1} />
             ))}
           </div>
           {hasBudget && (
             <div style={{ background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 14, overflow: 'hidden', marginTop: 10 }}>
-              <ToggleRow label="Masquer le montant" sub="Le total et le prix moyen sont remplacés avant la génération"
+              <ToggleRow label={t('masquerLeMontant')} sub={t('leTotalEtLePrix')}
                 on={hideAmount} onToggle={() => setHideAmount(v => !v)} last />
             </div>
           )}
           <div style={{ color: T.muted, fontSize: 10.5, lineHeight: 1.5, marginTop: 8 }}>
-            Les images sont générées sur l’appareil, sans réseau. Elles ne contiennent ni identifiant, ni adresse, ni coordonnées.
+            {t('lesImagesSontGenereesSur')}
           </div>
         </div>
         <div style={{ padding: '10px 18px 16px', display: 'grid', gap: 8, borderTop: `1px solid ${T.rule}` }}>
           <div style={{ color: T.ink2, fontSize: 12, lineHeight: 1.4 }}>
             {canShareOne || canShareAll
-              ? 'Dans le menu de partage, choisis Instagram puis Story si proposé. Sinon, importe les images depuis ta galerie.'
-              : 'Pour Instagram, télécharge les images puis sélectionne-les dans Story.'}
+              ? t('dansLeMenuDePartage')
+              : t('pourInstagramTelechargeLesImages')}
           </div>
           {canShareAll && <button type="button" onClick={() => share(files)} style={btn(true, false)}>
-            <SvgIcon icon={Ic.share} size={16} /> Partager les {files.length} stories
+            <SvgIcon icon={Ic.share} size={16} />{' '}{t('partagerLes')}{' '}{files.length}{' '}{t('stories')}
           </button>}
           {canShareOne && <button type="button" onClick={() => share([current])} style={btn(!canShareAll, false)}>
-            <SvgIcon icon={Ic.share} size={16} /> Partager cette story
+            <SvgIcon icon={Ic.share} size={16} />{' '}{t('partagerCetteStory')}
           </button>}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" aria-label="Télécharger cette image" onClick={() => download(preview.urls[index], current.name)}
+            <button type="button" aria-label={t('telechargerCetteImage')} onClick={() => download(preview.urls[index], current.name)}
               disabled={!current} style={{ ...btn(!canShareOne && !canShareAll, !current), flex: 1, padding: 10 }}>
-              <SvgIcon icon={Ic.download} size={15} /> Cette image
+              <SvgIcon icon={Ic.download} size={15} />{' '}{t('cetteImage')}
             </button>
             {stories.length > 1 && <button type="button" onClick={downloadAll}
               disabled={!current} style={{ ...btn(false, !current), flex: 1, padding: 10 }}>
-              <SvgIcon icon={Ic.download} size={15} /> Tout (.zip)
+              <SvgIcon icon={Ic.download} size={15} />{' '}{t('toutZip')}
             </button>}
           </div>
         </div>

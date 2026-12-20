@@ -465,6 +465,7 @@ test('gel — déclarations littérales des constantes de formules', () => {
   const statsSrc = read('proto/stats.jsx');
   const engineSrc = read('proto/bac-engine.jsx');
   const sharedSrc = read('proto/shared.jsx');
+  const i18nSrc = read('proto/i18n.jsx');
   const frozen = [
     // Modèle v4 (cahier des charges § 1) : regelé sur les nouvelles valeurs.
     [engineSrc, 'proto/bac-engine.jsx', /const BAC_BETA0 = 100;/],
@@ -505,6 +506,19 @@ test('gel — déclarations littérales des constantes de formules', () => {
     [engineSrc, 'proto/bac-engine.jsx', /pct:      Object\.freeze\(\{ label: '% BAC \(g\/dL\)', factor: 10000 \}\)/],
     [sharedSrc, 'proto/shared.jsx', /const ETHANOL_DENSITY_G_PER_ML = 0\.789;/],
     [sharedSrc, 'proto/shared.jsx', /const ETHANOL_KCAL_PER_G = 7;/],
+    // Messages de la jauge (décision propriétaire : verbatim), fr ET en.
+    ...[
+      "'bacLevel.1': 'OK GARMIN, trouve mes clés de voiture',",
+      "'bacLevel.2': 'On nage dans le lac du BDC ?',",
+      "'bacLevel.3': '1 millions de bières svp',",
+      "'bacLevel.4': 'Brieuc t\\'abuses',",
+      "'bacLevel.5': 'Y a qu\\'une personne pour arriver ici',",
+      "'bacLevel.1': 'OK GARMIN, find my car keys',",
+      "'bacLevel.2': 'Fancy a swim in the BDC lake?',",
+      "'bacLevel.3': '1 million beers please',",
+      "'bacLevel.4': 'Brieuc, you’re overdoing it',",
+      "'bacLevel.5': 'Only one person could make it this far',",
+    ].map((line) => [i18nSrc, 'proto/i18n.jsx', new RegExp(line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))]),
   ];
   for (const [src, file, re] of frozen) {
     assert.match(src, re,
@@ -613,4 +627,85 @@ test('conventions : aucun nom const/let/class déclaré au niveau racine de deux
     }
   }
   assert.deepEqual(dups, []);
+});
+
+// ── Langue (cahier v4 § 7) ─────────────────────────────────────────────
+// `I18N.lang` est MUTÉ en place par setLang() — invisible pour React, comme
+// `T` et `CAT`. Un composant React.memo qui affiche du texte sans
+// useLang() garderait l'ancienne langue après une bascule.
+test('langue : composant React.memo qui appelle t()/tn() → useLang() obligatoire', () => {
+  const offenders = [];
+  for (const f of jsxFiles) {
+    const src = read(path.join('proto', f));
+    for (const name of memoComponentNames(src)) {
+      const body = functionBody(src, name);
+      if (/\b(?:I18N\.)?tn?\(\s*['`]/.test(body) && !body.includes('useLang()')) offenders.push(`proto/${f} › ${name}`);
+    }
+  }
+  assert.deepEqual(offenders, [], 'composants memoïsés affichant du texte sans abonnement useLang()');
+});
+
+// Aucun texte français hors des dictionnaires de proto/i18n.jsx. Heuristique
+// (vérifiée sur l'AST, commentaires ignorés) : un littéral est de la prose
+// s'il contient un mot qui n'existe QUE dans STRINGS.fr (absent de
+// STRINGS.en), ou « il y a », ou une lettre accentuée française — et qu'il
+// ressemble à une phrase (espace, majuscule initiale, texte JSX). Exemptés :
+// la clé passée à t()/tn(), les clés d'objet, les arguments de console.*,
+// les piles de polices, les noms canoniques des catégories (données), et
+// les lignes marquées `i18n-ignore` (sur la ligne ou celle d'avant ; un
+// gabarit entier si le marqueur précède son ouverture) ou les blocs
+// `i18n-ignore-start` … `i18n-ignore-end`.
+test('langue : aucun texte français hors des dictionnaires (proto/i18n.jsx)', () => {
+  const babel = require('@babel/core');
+  const { installStubs } = require('./helpers/stub-globals');
+  installStubs();
+  const { STRINGS } = global;
+  const words = (s) => (s.toLowerCase().replace(/\{\w+\}/g, ' ').match(/[\p{L}’']+/gu) || [])
+    .flatMap((w) => w.split(/[’']/)).filter((w) => w.length >= 3);
+  const enWords = new Set(Object.values(STRINGS.en).flatMap(words));
+  const frOnly = new Set(Object.values(STRINGS.fr).flatMap(words).filter((w) => !enWords.has(w)));
+  const CANONICAL = new Set(['Bière', 'Vin', 'Spiritueux', 'Cocktail', 'Autre']);
+  const isProse = (v, jsx) => {
+    const s = v.trim();
+    if (!s || CANONICAL.has(s) || /sans-serif|system-ui/.test(s)) return false;
+    if (!jsx && !/\s/.test(s) && !/^[A-ZÀ-Ý]/.test(s)) return false; // identifiant, clé
+    return /\bil y a\b/i.test(s) || /[àâçéèêëîïôûùüœæ]/i.test(s) || words(s).some((w) => frOnly.has(w));
+  };
+  const files = [...jsxFiles.filter((f) => f !== 'i18n.jsx').map((f) => `proto/${f}`), 'js/database.js', 'js/pwa.js'];
+  const offenders = [];
+  for (const file of files) {
+    const src = read(file);
+    const lines = src.split('\n');
+    const ignored = new Set();
+    let open = false;
+    lines.forEach((l, i) => {
+      if (/i18n-ignore-start/.test(l)) open = true;
+      if (open || /i18n-ignore(?!-)/.test(l)) { ignored.add(i + 1); if (!open) ignored.add(i + 2); }
+      if (/i18n-ignore-end/.test(l)) open = false;
+    });
+    const ast = babel.parseSync(src, { filename: file, babelrc: false, configFile: false, parserOpts: { plugins: ['jsx'] } });
+    const flag = (node, v, jsx) => {
+      if (ignored.has(node.loc.start.line) || !isProse(v, jsx)) return;
+      offenders.push(`${file}:${node.loc.start.line}  ${v.trim().replace(/\s+/g, ' ').slice(0, 70)}`);
+    };
+    const calleeName = (c) => (c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' ? (c.property.name || '') : '');
+    babel.traverse(ast, {
+      CallExpression(p) {
+        const c = p.node.callee;
+        if (c.type === 'MemberExpression' && c.object.type === 'Identifier' && c.object.name === 'console') p.skip();
+      },
+      JSXText(p) { flag(p.node, p.node.value, true); },
+      StringLiteral(p) {
+        const par = p.parent;
+        if (par.type === 'CallExpression' && par.arguments[0] === p.node && ['t', 'tn'].includes(calleeName(par.callee))) return;
+        if ((par.type === 'ObjectProperty' || par.type === 'ObjectMethod') && par.key === p.node) return;
+        flag(p.node, p.node.value, false);
+      },
+      TemplateLiteral(p) {
+        if (ignored.has(p.node.loc.start.line)) { p.skip(); return; }
+        for (const q of p.node.quasis) flag(q, q.value.cooked || '', false);
+      },
+    });
+  }
+  assert.deepEqual(offenders, [], 'texte français en dur : passer par t() et ajouter la clé aux DEUX dictionnaires');
 });

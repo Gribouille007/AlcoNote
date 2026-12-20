@@ -357,3 +357,15 @@ contrainte de `personal_backup_records`). Le partage sert seulement à :
   côté ami (§ 8.2 point 2, « des deux côtés ») demanderait une publication :
   non fait, faute de réglage de consentement dédié.
 
+
+## Langue des messages (cahier v4 § 7)
+
+Le serveur ne renvoie jamais de texte destiné à l'utilisateur : le client
+associe le message Supabase brut (anglais, codes PostgreSQL, motifs de RPC
+comme `banned`, `not_member`, `invalid_code`) à une clé, dans
+`shareErrorMessage` (`share.jsx`) et `accountErrorMessage` (`account.jsx`),
+puis l'affiche via `t()` dans la langue active. Les données publiées
+(`shared_drinks`, profils) ne contiennent aucun texte traduit : un ami
+anglophone voit les noms de boissons et de catégories tels que saisis. Le
+transport mock garde ses données fictives (noms propres) hors
+dictionnaire (`i18n-ignore`).

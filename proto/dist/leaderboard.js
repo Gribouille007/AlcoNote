@@ -16,13 +16,19 @@
 const LEADERBOARD_STAT_KEY = 'alconote.leaderboard.stat';
 const LEADERBOARD_GROUPS = [{
   id: 'volume',
-  label: 'Volume'
+  get label() {
+    return t('volume');
+  }
 }, {
   id: 'frequency',
-  label: 'Fréquence'
+  get label() {
+    return t('frequence');
+  }
 }, {
   id: 'bac',
-  label: 'Alcoolémie'
+  get label() {
+    return t('alcoolemie');
+  }
 }];
 
 // Registre des stats classables. `get(profile)` → nombre | null (null = pas
@@ -32,35 +38,45 @@ const LEADERBOARD_GROUPS = [{
 const LEADERBOARD_STATS = [{
   id: 'grams',
   group: 'volume',
-  label: 'Alcool pur',
+  get label() {
+    return t('alcoolPur');
+  },
   total: true,
   get: p => p.grams,
   fmt: v => COMPARE_FMT.grams(v)
 }, {
   id: 'count',
   group: 'volume',
-  label: 'Boissons',
+  get label() {
+    return t('boissons');
+  },
   total: true,
   get: p => p.count,
   fmt: v => COMPARE_FMT.int(v)
 }, {
   id: 'volume',
   group: 'volume',
-  label: 'Volume',
+  get label() {
+    return t('volume');
+  },
   total: true,
   get: p => p.volumeCl,
   fmt: v => COMPARE_FMT.litres(v)
 }, {
   id: 'perDay',
   group: 'volume',
-  label: 'Boissons par jour',
+  get label() {
+    return t('boissonsParJour');
+  },
   multiDay: true,
   get: p => p.perDay,
   fmt: v => COMPARE_FMT.one(v)
 }, {
   id: 'drinkDays',
   group: 'frequency',
-  label: 'Jours avec alcool',
+  get label() {
+    return t('joursAvecAlcool');
+  },
   multiDay: true,
   total: true,
   get: p => p.drinkDays,
@@ -68,7 +84,9 @@ const LEADERBOARD_STATS = [{
 }, {
   id: 'soberDays',
   group: 'frequency',
-  label: 'Jours sobres',
+  get label() {
+    return t('joursSobres');
+  },
   multiDay: true,
   total: true,
   get: p => p.soberDays,
@@ -76,28 +94,36 @@ const LEADERBOARD_STATS = [{
 }, {
   id: 'perWeek',
   group: 'frequency',
-  label: 'Boissons par semaine',
+  get label() {
+    return t('boissonsParSemaine');
+  },
   periods: COMPARE_WEEKLY_PERIODS,
   get: p => p.perWeek,
   fmt: v => COMPARE_FMT.one(v)
 }, {
   id: 'peakBac',
   group: 'bac',
-  label: 'Pic d’alcoolémie',
+  get label() {
+    return t('picDAlcoolemie');
+  },
   bac: true,
   get: p => p.bac ? p.bac.peakBac : null,
   fmt: v => COMPARE_FMT.mgL(v)
 }, {
   id: 'meanBac',
   group: 'bac',
-  label: 'Taux moyen par session',
+  get label() {
+    return t('tauxMoyenParSession');
+  },
   bac: true,
   get: p => p.bac ? p.bac.meanBac : null,
   fmt: v => COMPARE_FMT.mgL(v)
 }, {
   id: 'bourre',
   group: 'bac',
-  label: 'Temps bourré',
+  get label() {
+    return t('tempsBourre');
+  },
   bac: true,
   total: true,
   get: p => p.bac ? p.bac.bourreMs : null,
@@ -105,7 +131,9 @@ const LEADERBOARD_STATS = [{
 }, {
   id: 'sessions',
   group: 'bac',
-  label: 'Sessions',
+  get label() {
+    return t('sessions');
+  },
   bac: true,
   total: true,
   get: p => p.bac ? p.bac.sessions : null,
@@ -145,14 +173,14 @@ function rankLeaderboard(entries, stat) {
     if (e.historyHidden) {
       unranked.push({
         ...e,
-        reason: 'Historique non partagé'
+        reason: t('historiqueNonPartage')
       });
       continue;
     }
     if (stat.bac && !e.bacAvailable) {
       unranked.push({
         ...e,
-        reason: 'BAC non partagé'
+        reason: t('bacNonPartage')
       });
       continue;
     }
@@ -161,7 +189,7 @@ function rankLeaderboard(entries, stat) {
     if (!Number.isFinite(v)) {
       unranked.push({
         ...e,
-        reason: stat.bac ? 'Aucune session' : 'Pas de données'
+        reason: stat.bac ? t('aucuneSession') : t('pasDeDonnees')
       });
       continue;
     }
@@ -195,12 +223,12 @@ function leaderboardAllNote(period, stat, entries) {
   const lo = Math.min(...days),
     hi = Math.max(...days);
   if (hi - lo <= Math.max(1, lo * 0.1)) return null;
-  return 'Depuis la 1re boisson de chacun : les cumuls avantagent les historiques les plus longs.';
+  return t('depuisLa1reBoissonDe2');
 }
 
-// Ordinal français court : « 1er », « 2e », « 3e »…
+// Ordinal court dans la langue active : « 1er », « 2e » / « 1st », « 2nd »…
 function fmtRank(rank) {
-  return rank === 1 ? '1er' : `${rank}e`;
+  return fmtOrdinal(rank);
 }
 
 // Couleurs de médaille par rang (lues AU RENDU : T suit le thème).
@@ -316,7 +344,11 @@ function PodiumColumn({
   return tappable ? /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => onOpen(entry.member),
-    "aria-label": `${fmtRank(entry.rank)} : ${entry.name}, ${entry.display} — voir ses statistiques`,
+    "aria-label": t('voirSesStatistiques', {
+      rank: fmtRank(entry.rank),
+      name: entry.name,
+      display: entry.display
+    }),
     style: {
       ...ghostButton,
       ...colStyle
@@ -335,7 +367,7 @@ function LeaderboardPodium({
 }) {
   const order = [top[1], top[0], top[2]].filter(Boolean);
   return /*#__PURE__*/React.createElement("section", {
-    "aria-label": "Podium",
+    "aria-label": t('podium'),
     style: {
       display: 'flex',
       alignItems: 'flex-end',
@@ -448,11 +480,16 @@ function LeaderboardRow({
     textAlign: 'left',
     borderTop: first ? 'none' : `1px solid ${T.rule}`
   };
-  const label = unranked ? `${entry.name} : non classé (${entry.reason})` : `${fmtRank(entry.rank)} : ${entry.name}, ${entry.display}`;
+  const label = unranked ? t('nonClasse', {
+    name: entry.name,
+    reason: entry.reason
+  }) : `${fmtRank(entry.rank)} : ${entry.name}, ${entry.display}`;
   return tappable ? /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => onOpen(entry.member),
-    "aria-label": `${label} — voir ses statistiques`,
+    "aria-label": t('voirSesStatistiques2', {
+      label: label
+    }),
     style: {
       ...ghostButton,
       ...style
@@ -484,7 +521,7 @@ function LeaderboardStatPicker({
     }
   }, /*#__PURE__*/React.createElement("div", {
     role: "tablist",
-    "aria-label": "Famille de statistiques",
+    "aria-label": t('familleDeStatistiques'),
     style: {
       flex: 1,
       display: 'flex',
@@ -519,7 +556,7 @@ function LeaderboardStatPicker({
     }, g.label);
   }))), /*#__PURE__*/React.createElement("div", {
     role: "group",
-    "aria-label": "Statistique class\xE9e",
+    "aria-label": t('statistiqueClassee'),
     style: {
       display: 'flex',
       gap: 6,
@@ -605,7 +642,7 @@ function LeaderboardView({
   return /*#__PURE__*/React.createElement("div", {
     role: "dialog",
     "aria-modal": "true",
-    "aria-label": "Classement du groupe",
+    "aria-label": t('classementDuGroupe'),
     style: {
       position: 'fixed',
       inset: 0,
@@ -629,7 +666,7 @@ function LeaderboardView({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Retour",
+    "aria-label": t('retour'),
     style: {
       width: 38,
       height: 38,
@@ -661,7 +698,7 @@ function LeaderboardView({
       letterSpacing: -0.3,
       lineHeight: 1.1
     }
-  }, "Classement"), /*#__PURE__*/React.createElement("div", {
+  }, t('classement')), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 9.5,
       color: T.muted,
@@ -670,7 +707,7 @@ function LeaderboardView({
       marginTop: 2,
       fontWeight: 500
     }
-  }, "Le groupe, stat par stat"))), /*#__PURE__*/React.createElement(LeaderboardStatPicker, {
+  }, t('leGroupeStatParStat')))), /*#__PURE__*/React.createElement(LeaderboardStatPicker, {
     stat: stat,
     period: period,
     onChange: setStatId
@@ -693,7 +730,7 @@ function LeaderboardView({
     onReset: () => setAnchor(new Date())
   }), !board && /*#__PURE__*/React.createElement("div", {
     "aria-busy": "true",
-    "aria-label": "Calcul du classement",
+    "aria-label": t('calculDuClassement'),
     style: {
       height: 196,
       marginBottom: 14,
@@ -730,7 +767,7 @@ function LeaderboardView({
       fontWeight: 500,
       flexShrink: 0
     }
-  }, board.ranked.length, " class\xE9", board.ranked.length > 1 ? 's' : '')), nothing && /*#__PURE__*/React.createElement("div", {
+  }, board.ranked.length, ' ', t('classe'), board.ranked.length > 1 ? 's' : '')), nothing && /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 12,
@@ -739,7 +776,7 @@ function LeaderboardView({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, "Personne n'a encore de valeur sur cette p\xE9riode"), podium.length > 0 && /*#__PURE__*/React.createElement(LeaderboardPodium, {
+  }, t('personneNAEncoreDe')), podium.length > 0 && /*#__PURE__*/React.createElement(LeaderboardPodium, {
     top: podium,
     onOpen: onOpenFriend
   }), listRows.length > 0 && /*#__PURE__*/React.createElement("div", {
@@ -771,7 +808,7 @@ function LeaderboardView({
       lineHeight: 1.5,
       textAlign: 'center'
     }
-  }, "Alcool\xE9mie estim\xE9e par le mod\xE8le de Widmark, \xE0 partir du poids et du sexe partag\xE9s \u2014 sans eux, aucun taux n'est calcul\xE9."))));
+  }, t('alcoolemieEstimeeParLeModele')))));
 }
 Object.assign(window, {
   LEADERBOARD_STAT_KEY,

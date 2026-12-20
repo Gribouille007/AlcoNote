@@ -38,6 +38,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 
 | Fichier | Contenu |
 |---|---|
+| `proto/i18n.jsx` | Langue : `STRINGS.fr`/`STRINGS.en` (tout texte affiché), `t`/`tn`, `useLang`, `setLang`, `langList`, `fmtDecimal` — chargé avant `shared` |
 | `proto/shared.jsx` | Tokens (`THEMES`/`T`, `MOTION`, `CAT`), `Ic`/`SvgIcon`, primitives de formulaire, `SheetOverlay` + gestes, `Confirm`/`Toast`, formatteurs, garde-fous (zoom, orientation, Retour) |
 | `proto/data.jsx` | Providers/hooks de données, mutations, familles, recherche tolérante, favoris, prix, géolocalisation |
 | `proto/stats-charts.jsx` | `CHART` + primitives SVG + helpers anti-collision |
@@ -61,7 +62,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `sw.js` | Service worker (cache versionné) |
 
 **Ordre de chargement** (`index.html`, scripts `defer` exécutés dans
-l'ordre) : React/ReactDOM/Dexie → `js/*` → `shared` → `data` →
+l'ordre) : React/ReactDOM/Dexie → `js/*` → `i18n` → `shared` → `data` →
 `stats-charts` → `categories` → `history` → `bac-engine` → `stats-map` → `companions` → `stats` → `sessions` → `share` →
 `account` → `friends` → `compare` → `leaderboard` → `modals` → `wrapped` → `app`. Un fichier ne peut
 utiliser AU CHARGEMENT (top-level) que les globaux des fichiers précédents ;
@@ -107,6 +108,16 @@ l'utilise — jamais de valeur en dur. Les règles d'implémentation :
   par static-checks. Les surfaces HORS React (fond `<html>`, widgets
   natifs via `color-scheme`, `<meta name="theme-color">`) passent toutes
   par `syncThemeToDocument()` — source unique.
+- **Langue (fr/en)** : AUCUN texte affiché (JSX, `aria-label`, toasts,
+  confirmations, canvas du Wrapped) en dur — `t('clé', { x })` / `tn(clé, n)`
+  et la clé dans les DEUX dictionnaires de `proto/i18n.jsx`, mêmes
+  paramètres (test de parité). `I18N.lang` est muté en place comme `T` :
+  **tout `React.memo` qui appelle `t()` appelle `useLang()`**. Une
+  constante évaluée au chargement n'appelle jamais `t()` : getter
+  (`get label() { return t('…'); }`) ou `langList(nom)`. Nombres via
+  `fmtDecimal`, locale Intl via `langLocale()`. Vérifié par static-checks
+  (prose française hors dictionnaire, marqueur `i18n-ignore` pour les
+  données) ; détail : `docs/ui.md` § Langue.
 - **Surfaces, typo, rayons, espacements** : appliquer les échelles de
   `DESIGN.md` (§ 3 typo, § 5 layout, § 6 profondeur) — pas de valeur hors
   échelle (`padding: 13`, rayon inventé). Polices via `fontSans` (défaut),
@@ -172,7 +183,8 @@ l'utilise — jamais de valeur en dur. Les règles d'implémentation :
 - **Toasts** : `Toast.show(msg, { undo })`, jamais `alert` ni d'alerte
   custom.
 - **Accessibilité** : tout contrôle reste clavier-accessible (`role`,
-  `aria-label` en français, `tabIndex` au besoin) ; cibles tactiles ≥ 40 px.
+  `aria-label` via `t()`, en français et en anglais, `tabIndex` au besoin) ;
+  cibles tactiles ≥ 40 px.
 
 Avant de pousser un nouveau composant : relire la liste ci-dessus en
 diagonale, vérifier les deux thèmes. Une couleur en dur ou un `<svg>`
@@ -224,7 +236,12 @@ Node ≥ 20, zéro framework) :
   (triple version identique, `STATIC_FILES` ⊇ scripts locaux et bundles,
   shell en cache), plateforme (portrait, zoom, barre d'état iOS, tuiles sans
   clé), partage (invitations sans expiration, RPC définies et grantées,
-  horodatage serveur, RLS des UPDATE, bans, écritures bornées), gel textuel des formules, onglets mémoïsés.
+  horodatage serveur, RLS des UPDATE, bans, écritures bornées), gel textuel des formules
+  et des messages de jauge (fr + en), onglets mémoïsés, langue (aucune
+  prose française hors `i18n.jsx`, `useLang()` dans les `React.memo`).
+- **Langue** (`unit-i18n.test.js`, `app-english.test.js`) : parité des
+  dictionnaires, `t`/`tn`/`resolveLang`, app bootée en anglais
+  (`bootApp({ languages: ['en-US'] })` ; défaut `fr-BE`) sans mot français.
 - **Backend SQL** (`sql-scenarios.test.js` → `supabase/tests/run.sh`,
   aussi `npm run test:sql`) : rejoue `supabase/schema.sql` deux fois
   (idempotence) sur un PostgreSQL jetable puis `scenarios.sql` (expulser,

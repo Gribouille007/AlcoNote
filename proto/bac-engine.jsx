@@ -318,12 +318,17 @@ function _bacProfile(weight, gender, opts) {
 // Facteurs vers mg/L de SANG. Air : rapport légal français 2000 (le rapport
 // réel ≈ 2100–2300 : 2000 sous-estime légèrement β, sens prudent).
 const BREATH_UNITS = Object.freeze({
-  air_mgl:  Object.freeze({ label: 'mg/L d’air', factor: 2000 }),
-  blood_gl: Object.freeze({ label: 'g/L de sang', factor: 1000 }),
+  air_mgl:  Object.freeze({ label: 'mg/L d’air', factor: 2000 }), // i18n-ignore : libellé affiché via breathUnitLabel()
+  blood_gl: Object.freeze({ label: 'g/L de sang', factor: 1000 }), // i18n-ignore
   permille: Object.freeze({ label: '‰ (g/kg)', factor: 1055 }),
   pct:      Object.freeze({ label: '% BAC (g/dL)', factor: 10000 }),
 });
 const BREATH_DEFAULT_UNIT = 'air_mgl';
+// Libellé affiché d'une unité, dans la langue active.
+function breathUnitLabel(unit) {
+  const k = BREATH_UNITS[unit] ? unit : BREATH_DEFAULT_UNIT;
+  return t(`breathUnit.${k}`);
+}
 const CALIB_MIN_AFTER_DRINK_H = 0.75;   // 45 min après la fin de la dernière boisson
 const CALIB_MIN_AFTER_MEAL_H = 1.5;     // 1 h 30 si un repas dans les 3 h
 const CALIB_MEAL_LOOKBACK_H = 3;
@@ -336,13 +341,14 @@ const CALIB_SLOPE_MAX = 300;
 const BETA_CALIB_MIN = 80;              // borne de β retenu
 const BETA_CALIB_MAX = 250;
 
+// Motifs de rejet, dans la langue active (getters : lus au calcul).
 const BREATH_REASONS = Object.freeze({
-  early: 'trop tôt après ta dernière boisson',
-  earlyMeal: 'trop tôt après ta dernière boisson (repas récent)',
-  low: 'trop bas (sous 200 mg/L de sang)',
-  short: 'série trop courte (3 mesures sur 1 h minimum)',
-  slope: 'pente hors plage (50 à 300 mg/L/h)',
-  value: 'valeur illisible',
+  get early() { return t('breathReason.early'); },
+  get earlyMeal() { return t('breathReason.earlyMeal'); },
+  get low() { return t('breathReason.low'); },
+  get short() { return t('breathReason.short'); },
+  get slope() { return t('breathReason.slope'); },
+  get value() { return t('breathReason.value'); },
 });
 
 function breathToBlood(value, unit) {
@@ -683,7 +689,7 @@ Object.assign(window, {
   eventTs, mealWindows, kaAt, timedDrinks, isDrinkInProgress, drinkEndTs, buildIntakes,
   simulateBac, bacOptsFromSettings, computeBACSessions, computeBacOverTime,
   computeBacForecast, birthdayToday, curveBacAt,
-  BREATH_UNITS, BREATH_DEFAULT_UNIT, BREATH_REASONS, CALIB_MIN_AFTER_DRINK_H, CALIB_MIN_AFTER_MEAL_H,
+  BREATH_UNITS, BREATH_DEFAULT_UNIT, breathUnitLabel, BREATH_REASONS, CALIB_MIN_AFTER_DRINK_H, CALIB_MIN_AFTER_MEAL_H,
   CALIB_MIN_BAC, CALIB_MIN_POINTS, CALIB_MIN_SPAN_H, CALIB_SLOPE_MIN, CALIB_SLOPE_MAX,
   BETA_CALIB_MIN, BETA_CALIB_MAX, breathToBlood, studentT95, breathSeries, calibrateBeta,
   calibrationFromData,

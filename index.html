@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>AlcoNote — Suivi de Consommation d'Alcool</title>
+  <title>AlcoNote</title>
   <meta name="description" content="Application PWA pour suivre votre consommation d'alcool avec scanner de codes-barres, statistiques détaillées et fonctionnement hors ligne.">
   <meta name="keywords" content="alcool, consommation, suivi, PWA, scanner, statistiques, santé">
   <meta name="author" content="AlcoNote">
@@ -196,6 +196,8 @@
   <script defer src="js/share-config.js"></script>
 
   <!-- Proto UI (precompiled from proto/*.jsx → proto/dist/*.js) -->
+  <!-- Langue (t(), dictionnaires fr/en) : avant tout fichier qui affiche du texte. -->
+  <script defer src="proto/dist/i18n.js"></script>
   <script defer src="proto/dist/shared.js"></script>
   <script defer src="proto/dist/data.js"></script>
   <script defer src="proto/dist/stats-charts.js"></script>

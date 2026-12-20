@@ -39,6 +39,7 @@ const SCRIPTS = [
   'js/database.js',
   'js/scanner/product-lookup.js',
   'js/scanner/camera-scanner.js',
+  'proto/dist/i18n.js',
   'proto/dist/shared.js',
   'proto/dist/data.js',
   'proto/dist/stats-charts.js',
@@ -68,7 +69,7 @@ const TEST_CATEGORIES = ['Bière', 'Vin', 'Spiritueux', 'Cocktail', 'Autre'];
 
 // `account` : compte (mock) déjà connecté au lancement — le partage l'exige.
 // `false` = aucun compte (premier lancement, déconnecté).
-async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url = 'http://localhost/', account = true } = {}) {
+async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url = 'http://localhost/', account = true, languages = ['fr-BE'] } = {}) {
   const Dexie = require('dexie');
   // Pré-seed éventuel (ex. base v4 pour tester la migration v5) AVANT que
   // js/database.js n'ouvre la base.
@@ -91,6 +92,10 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
   defineGlobal('window', window);
   defineGlobal('document', window.document);
   defineGlobal('navigator', window.navigator);
+  // Langue du « navigateur » (réglage 'auto') : français par défaut, comme
+  // les assertions de la suite ; `languages: ['en-US']` pour l'app anglaise.
+  Object.defineProperty(window.navigator, 'languages', { value: languages, configurable: true });
+  Object.defineProperty(window.navigator, 'language', { value: languages[0], configurable: true });
   defineGlobal('location', window.location);
   global.IS_REACT_ACT_ENVIRONMENT = true;
   window.IS_REACT_ACT_ENVIRONMENT = true;

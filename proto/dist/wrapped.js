@@ -102,7 +102,7 @@ function _wAddDays(d, n) {
   return r;
 }
 function _wDayLabel(d) {
-  return `${d.getDate() === 1 ? '1er' : d.getDate()} ${FR_MONTHS_LONG[d.getMonth()]}`;
+  return `${d.getDate() === 1 ? t('premierDuMois') : d.getDate()} ${FR_MONTHS_LONG[d.getMonth()]}`;
 }
 const _wPlural = (n, one, many) => n > 1 ? many : one;
 
@@ -138,9 +138,18 @@ function wrappedScopeNote(w) {
   if (!w.partial) return null;
   const from = _wDayLabel(w.observed.start),
     to = _wDayLabel(w.observed.end);
-  if (w.running && w.lateStart) return `Journal commencé le ${from}, période en cours : bilan du ${from} au ${to}.`;
-  if (w.running) return `Période en cours : bilan du ${from} au ${to}.`;
-  return `Journal commencé le ${from} : bilan à partir de cette date.`;
+  if (w.running && w.lateStart) return t('journalCommenceLePeriodeEn', {
+    from: from,
+    from2: from,
+    to: to
+  });
+  if (w.running) return t('periodeEnCoursBilanDu', {
+    from: from,
+    to: to
+  });
+  return t('journalCommenceLeBilanA', {
+    from: from
+  });
 }
 function _firstDrinkDate(drinks) {
   let min = null;
@@ -155,22 +164,22 @@ function buildIntroCard(w, drinks, sessions) {
   const empty = drinks.length === 0;
   return {
     id: 'intro',
-    kicker: 'AlcoNote Wrapped',
+    kicker: t('alconoteWrapped'),
     title: w.label,
     figure: String(agg.count),
-    unit: _wPlural(agg.count, 'boisson', 'boissons'),
-    lines: empty ? ['Aucune boisson enregistrée sur cette période.'] : [],
+    unit: tn('wUnit.drinks', agg.count),
+    lines: empty ? [t('aucuneBoissonEnregistreeSurCette')] : [],
     rows: empty ? [] : [{
-      label: 'Alcool pur',
+      label: t('alcoolPur'),
       value: `${Math.round(agg.grams)} g`
     }, {
-      label: 'Sessions',
+      label: t('sessions'),
       value: String(sessions.length)
     }, {
-      label: 'Jours avec alcool',
+      label: t('joursAvecAlcool'),
       value: String(days)
     }, {
-      label: 'Boissons différentes',
+      label: t('boissonsDifferentes'),
       value: String(agg.uniqueCount)
     }],
     note: w.scopeNote
@@ -186,22 +195,24 @@ function buildFavoriteCard(drinks, favKeys = []) {
   const max = top[0].count;
   const tied = top.filter(t => t.count === max);
   const pinnedNames = new Set((favKeys || []).map(k => String(k).split('::')[0]));
-  const criterion = 'Critère : nombre de saisies sur la période, toutes contenances confondues — tes favoris épinglés n’entrent pas en compte.';
+  const criterion = t('critereNombreDeSaisiesSur');
   if (tied.length > 1) {
     const shown = tied.slice(0, WRAPPED_MAX_ROWS);
     const more = tied.length - shown.length;
     return {
       id: 'favorite',
-      kicker: 'Boisson favorite',
-      title: 'Ex æquo',
+      kicker: t('boissonFavorite'),
+      title: t('exQuo'),
       figure: String(max),
-      unit: 'fois chacune',
-      lines: [`${tied.length} boissons à égalité.`],
+      unit: t('foisChacune'),
+      lines: [t('boissonsAEgalite', {
+        length: tied.length
+      })],
       rows: shown.map(t => ({
-        label: t.name || 'Sans nom',
+        label: t.name || I18N.t('sansNom'),
         value: `${t.count}×`
       })),
-      note: more > 0 ? `+ ${more} autre${more > 1 ? 's' : ''}. ${criterion}` : criterion
+      note: more > 0 ? `${tn('plusNAutres', more)}. ${criterion}` : criterion
     };
   }
   const win = top[0];
@@ -221,17 +232,19 @@ function buildFavoriteCard(drinks, favKeys = []) {
   const variants = [...fam.values()].sort((a, b) => b.count - a.count);
   const fmtVariant = v => {
     const abv = Number(v.abv);
-    return `${v.quantity != null ? v.quantity : '—'} ${v.unit || ''} · ${Number.isFinite(abv) ? String(abv).replace('.', ',') : '—'} %`.replace(/\s+·/, ' ·');
+    return `${v.quantity != null ? v.quantity : '—'} ${v.unit || ''} · ${Number.isFinite(abv) ? fmtDecimal(abv, 3) : '—'} %`.replace(/\s+·/, ' ·');
   };
   const lines = [];
-  if (variants.length > 1) lines.push(`${variants.length} variantes (contenance ou degré).`);
-  if (pinnedNames.has(win.key)) lines.push('Elle fait aussi partie de tes favoris épinglés.');
+  if (variants.length > 1) lines.push(t('variantesContenanceOuDegre', {
+    length: variants.length
+  }));
+  if (pinnedNames.has(win.key)) lines.push(t('elleFaitAussiPartieDe'));
   return {
     id: 'favorite',
-    kicker: 'Boisson favorite',
-    title: win.name || 'Sans nom',
+    kicker: t('boissonFavorite'),
+    title: win.name || t('sansNom'),
     figure: String(win.count),
-    unit: _wPlural(win.count, 'saisie', 'saisies'),
+    unit: tn('wUnit.entries', win.count),
     lines,
     rows: variants.length > 1 ? variants.slice(0, WRAPPED_MAX_ROWS).map(v => ({
       label: fmtVariant(v),
@@ -270,16 +283,16 @@ function buildDiscoveriesCard(allDrinks, range) {
   const more = found.length - shown.length;
   return {
     id: 'discoveries',
-    kicker: 'Découvertes',
-    title: _wPlural(found.length, 'Une nouvelle boisson', 'Nouvelles boissons'),
+    kicker: t('decouvertes'),
+    title: _wPlural(found.length, t('uneNouvelleBoisson'), t('nouvellesBoissons')),
     figure: String(found.length),
-    unit: _wPlural(found.length, 'découverte', 'découvertes'),
-    lines: ['Première saisie connue dans ton journal (casse et accents ignorés).'],
+    unit: tn('wUnit.discoveries', found.length),
+    lines: [t('premiereSaisieConnueDansTon')],
     rows: shown.map(f => ({
-      label: f.name || 'Sans nom',
+      label: f.name || t('sansNom'),
       value: fmtDateMedium(f.date)
     })),
-    note: more > 0 ? `+ ${more} autre${more > 1 ? 's' : ''}.` : null
+    note: more > 0 ? `${tn('plusNAutres', more)}.` : null
   };
 }
 
@@ -291,32 +304,32 @@ function buildBudgetCard(drinks) {
   const cov = priceCoverage(drinks);
   const rows = [];
   if (s.count) rows.push({
-    label: 'Prix moyen',
+    label: t('prixMoyen'),
     value: fmtPrice(s.avg),
     sensitive: 'amount'
   });
   rows.push({
-    label: 'Entrées tarifées',
+    label: t('entreesTarifees'),
     value: String(s.count)
   });
   rows.push({
-    label: 'Sans prix',
+    label: t('sansPrix2'),
     value: String(cov.missing)
   });
   if (cov.free) rows.push({
-    label: 'Gratuites',
+    label: t('gratuites'),
     value: String(cov.free)
   });
   return {
     id: 'budget',
-    kicker: 'Budget',
-    title: s.count ? 'Dépensé sur la période' : 'Aucun prix saisi',
+    kicker: t('budget'),
+    title: s.count ? t('depenseSurLaPeriode') : t('aucunPrixSaisi'),
     figure: s.count ? fmtPrice(s.total) : null,
     unit: null,
     sensitive: 'amount',
-    lines: cov.missing > 0 && s.count ? [`${cov.missing} ${_wPlural(cov.missing, 'entrée sans prix n’est pas comptée', 'entrées sans prix ne sont pas comptées')}.`] : [],
+    lines: cov.missing > 0 && s.count ? [`${cov.missing} ${_wPlural(cov.missing, t('entreeSansPrixNEst'), t('entreesSansPrixNeSont'))}.`] : [],
     rows,
-    note: 'Seuls les prix saisis sur chaque entrée comptent, comme dans la section Dépenses.'
+    note: t('seulsLesPrixSaisisSur')
   };
 }
 
@@ -393,17 +406,23 @@ function buildPlacesCard(drinks) {
   const total = list.reduce((s, z) => s + z.count, 0);
   return {
     id: 'places',
-    kicker: 'Lieux préférés',
+    kicker: t('lieuxPreferes'),
     title: list[0].label,
     sensitive: 'places',
     figure: String(list.length),
-    unit: _wPlural(list.length, 'zone', 'zones'),
-    lines: [`${total} ${_wPlural(total, 'entrée localisée', 'entrées localisées')}, regroupées par ville.`],
+    unit: tn('wUnit.zones', list.length),
+    lines: [t('regroupeesParVille', {
+      total: total,
+      _wPlural: _wPlural(total, t('entreeLocalisee'), t('entreesLocalisees'))
+    })],
     rows: list.slice(0, WRAPPED_MAX_ROWS).map(z => ({
       label: z.label,
       value: `${z.count}×`
     })),
-    note: unlabeled > 0 ? `${unlabeled} ${_wPlural(unlabeled, 'position sans nom de ville n’est pas comptée', 'positions sans nom de ville ne sont pas comptées')}. Calculé sur l’appareil, sans adresse précise.` : 'Calculé sur l’appareil, sans adresse précise.'
+    note: unlabeled > 0 ? t('calculeSurLAppareilSans', {
+      unlabeled: unlabeled,
+      _wPlural: _wPlural(unlabeled, t('positionSansNomDeVille'), t('positionsSansNomDeVille'))
+    }) : t('calculeSurLAppareilSans2')
   };
 }
 
@@ -413,23 +432,23 @@ function buildDuoCard(sessions, people) {
   const duo = people && people.length ? companionDuo(sessions, people) : null;
   if (!duo) return null;
   const rows = [{
-    label: 'Alcool pur moyen / session',
+    label: t('alcoolPurMoyenSession'),
     value: `${Math.round(duo.avgGrams)} g`
   }];
   if (duo.place) rows.push({
-    label: 'Lieu favori ensemble',
+    label: t('lieuFavoriEnsemble'),
     value: duo.place
   });
   return {
     id: 'duo',
-    kicker: 'Ton binôme',
+    kicker: t('tonBinome'),
     title: duo.name,
     sensitive: 'people',
     figure: String(duo.sessions),
-    unit: _wPlural(duo.sessions, 'session ensemble', 'sessions ensemble'),
+    unit: tn('wUnit.duo', duo.sessions),
     lines: [],
     rows,
-    note: 'Compagnons notés avec « Avec… ». Reste sur ton appareil.'
+    note: t('compagnonsNotesAvecAvecReste')
   };
 }
 
@@ -481,7 +500,9 @@ function wrappedBuckets(period, w) {
         start: new Date(cur),
         end: bEnd,
         label: `S${i}`,
-        fullLabel: `Semaine du ${_wDayLabel(cur)}`,
+        fullLabel: t('semaineDu', {
+          _wDayLabel: _wDayLabel(cur)
+        }),
         // Complète = 7 jours, tous observés.
         complete: Math.round((bEnd - cur) / 86400000) === 6 && isComplete(cur, bEnd)
       });
@@ -508,8 +529,8 @@ function buildHabitsCard(drinks, period, w) {
     complete: b.complete
   }));
   const complete = bars.filter(b => b.complete);
-  const unitWords = period === 'year' ? 'mois complets' : 'semaines complètes';
-  const only = period === 'year' ? 'Seuls' : 'Seules';
+  const unitWords = period === 'year' ? t('moisComplets') : t('semainesCompletes');
+  const only = period === 'year' ? t('seulsMois') : t('seulesSemaines');
   const rows = [];
   const lines = [];
   let figure = null,
@@ -518,31 +539,37 @@ function buildHabitsCard(drinks, period, w) {
     const a = complete[0],
       b = complete[complete.length - 1];
     rows.push({
-      label: `Départ · ${a.fullLabel}`,
+      label: t('depart', {
+        fullLabel: a.fullLabel
+      }),
       value: `${a.v} g`
     });
     rows.push({
-      label: `Arrivée · ${b.fullLabel}`,
+      label: t('arrivee', {
+        fullLabel: b.fullLabel
+      }),
       value: `${b.v} g`
     });
     if (a.v === 0) {
-      lines.push(b.v === 0 ? 'Zéro au départ comme à l’arrivée.' : 'Départ à 0 g : pas de pourcentage d’évolution.');
+      lines.push(b.v === 0 ? t('zeroAuDepartCommeA') : t('departA0GPas'));
     } else {
       const pct = (b.v - a.v) / a.v * 100;
       if (Math.abs(pct) < 0.5) {
-        figure = 'Stable';
+        figure = t('stable');
       } else {
         figure = `${pct > 0 ? '+' : '−'}${Math.abs(pct).toFixed(0)} %`;
-        unit = 'du départ à l’arrivée';
+        unit = t('duDepartALArrivee');
       }
     }
   } else {
-    lines.push(`Pas encore deux ${unitWords} : pas de comparaison.`);
+    lines.push(t('pasEncoreDeuxPasDe', {
+      unitWords: unitWords
+    }));
   }
   return {
     id: 'habits',
-    kicker: 'Évolution',
-    title: period === 'year' ? 'Alcool pur par mois' : 'Alcool pur par semaine',
+    kicker: t('evolution'),
+    title: period === 'year' ? t('alcoolPurParMois') : t('alcoolPurParSemaine'),
     figure,
     unit,
     lines,
@@ -559,7 +586,10 @@ function buildHabitsCard(drinks, period, w) {
       })),
       unit: 'g'
     },
-    note: `En grammes d’alcool pur. ${only} les ${unitWords} servent de départ et d’arrivée.`
+    note: t('enGrammesDAlcoolPur', {
+      only: only,
+      unitWords: unitWords
+    })
   };
 }
 
@@ -610,33 +640,38 @@ function buildSoberCard(drinks, w) {
   if (w.observed.end < w.observed.start) return null;
   const r = soberRuns(drinks, w.observed);
   const rows = [{
-    label: 'Jours observés',
+    label: t('joursObserves'),
     value: String(r.total)
   }, {
-    label: 'Avec alcool',
+    label: t('avecAlcool'),
     value: String(r.withAlcohol)
   }];
   if (r.best.len > 0) {
     rows.push({
-      label: 'Plus longue suite sans alcool',
+      label: t('plusLongueSuiteSansAlcool'),
       value: `${r.best.len} j`
     });
   }
   if (r.bestDrink > 0) rows.push({
-    label: 'Plus longue suite avec alcool',
+    label: t('plusLongueSuiteAvecAlcool'),
     value: `${r.bestDrink} j`
   });
   const lines = [];
-  if (r.best.len > 1) lines.push(`Du ${_wDayLabel(r.best.start)} au ${_wDayLabel(r.best.end)}.`);else if (r.best.len === 1) lines.push(`Le ${_wDayLabel(r.best.start)}.`);
+  if (r.best.len > 1) lines.push(t('duAu2', {
+    _wDayLabel: _wDayLabel(r.best.start),
+    _wDayLabel2: _wDayLabel(r.best.end)
+  }));else if (r.best.len === 1) lines.push(t('le', {
+    _wDayLabel: _wDayLabel(r.best.start)
+  }));
   return {
     id: 'sober',
-    kicker: 'Jours sans alcool',
-    title: 'Sans alcool enregistré',
+    kicker: t('joursSansAlcool'),
+    title: t('sansAlcoolEnregistre'),
     figure: String(r.sober),
-    unit: _wPlural(r.sober, 'jour', 'jours'),
+    unit: tn('wUnit.days', r.sober),
     lines,
     rows,
-    note: 'Un jour compte s’il n’a aucune boisson alcoolisée enregistrée (0 % compris) ; un jour sans saisie n’est pas un jour sobre confirmé.'
+    note: t('unJourCompteSIl')
   };
 }
 
@@ -965,14 +1000,14 @@ function wrappedStories(w, ids) {
   }));
   if (chapters.length > 1) stories.push({
     id: 'recap',
-    label: 'Récap',
+    label: t('recap'),
     cardIds: chapters.map(c => c.id)
   });
   return stories;
 }
 function wrappedRecapRow(c) {
-  const label = c.id === 'intro' ? 'Journal' : c.kicker;
-  const title = c.id === 'intro' ? 'Sur la période' : c.id === 'habits' && !c.figure ? c.lines[0] : c.title;
+  const label = c.id === 'intro' ? t('journal') : c.kicker;
+  const title = c.id === 'intro' ? t('surLaPeriode') : c.id === 'habits' && !c.figure ? c.lines[0] : c.title;
   const value = c.unit && ['intro', 'favorite', 'places', 'sober', 'duo'].includes(c.id) ? `${c.figure} ${c.unit}` : c.figure || '';
   return {
     label,
@@ -1002,7 +1037,7 @@ function WrappedRecap({
       fontSize: S.size.title,
       lineHeight: 1.15
     }
-  }, "Ton r\xE9cap"), /*#__PURE__*/React.createElement("div", {
+  }, t('tonRecap')), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: S.size.line,
       color: T.ink2,
@@ -1136,7 +1171,7 @@ function WrappedView({
   }), [drinks, period, anchor, allSessions, favKeys, people]);
   const cards = React.useMemo(() => defaultExportCards(wrapped).length > 1 ? [...wrapped.cards, {
     id: 'recap',
-    kicker: 'Récap'
+    kicker: t('recap')
   }] : wrapped.cards, [wrapped]);
   const [index, setIndex] = React.useState(0);
   const [dir, setDir] = React.useState(1);
@@ -1245,7 +1280,9 @@ function WrappedView({
   return /*#__PURE__*/React.createElement("div", {
     role: "dialog",
     "aria-modal": "true",
-    "aria-label": `Wrapped ${wrapped.label}`,
+    "aria-label": t('wrapped', {
+      label: wrapped.label
+    }),
     style: {
       position: 'fixed',
       inset: 0,
@@ -1313,7 +1350,7 @@ function WrappedView({
       fontSize: 20,
       color: T.ink
     }
-  }, "AlcoNote"), i + 1, " / ", cards.length), iconBtn(paused ? 'Reprendre le défilement' : 'Mettre en pause', paused ? Ic.play : Ic.pause, () => setPaused(p => !p)), iconBtn('Exporter en image', Ic.share, () => setExporting(true)), iconBtn('Fermer le Wrapped', Ic.close, close))), /*#__PURE__*/React.createElement("div", {
+  }, "AlcoNote"), i + 1, " / ", cards.length), iconBtn(paused ? t('reprendreLeDefilement') : t('mettreEnPause'), paused ? Ic.play : Ic.pause, () => setPaused(p => !p)), iconBtn(t('exporterEnImage'), Ic.share, () => setExporting(true)), iconBtn(t('fermerLeWrapped'), Ic.close, close))), /*#__PURE__*/React.createElement("div", {
     onPointerDown: onPointerDown,
     onPointerUp: onPointerUp,
     onPointerCancel: onPointerCancel,
@@ -1330,9 +1367,13 @@ function WrappedView({
   }, /*#__PURE__*/React.createElement("div", {
     key: card.id,
     role: "group",
-    "aria-roledescription": "carte",
+    "aria-roledescription": t('carte'),
     "aria-live": "polite",
-    "aria-label": `Carte ${i + 1} sur ${cards.length} : ${card.kicker}`,
+    "aria-label": t('carteSur', {
+      v: i + 1,
+      length: cards.length,
+      kicker: card.kicker
+    }),
     style: {
       animation: anim,
       minHeight: '100%',
@@ -1360,7 +1401,7 @@ function WrappedView({
     type: "button",
     onClick: () => go(-1),
     disabled: i === 0,
-    "aria-label": "Carte pr\xE9c\xE9dente",
+    "aria-label": t('cartePrecedente'),
     style: {
       flex: 1,
       padding: 12,
@@ -1383,7 +1424,7 @@ function WrappedView({
   })), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: card.id === 'recap' ? () => setExporting(true) : atEnd ? close : () => go(1),
-    "aria-label": card.id === 'recap' ? 'Partager mes stories' : atEnd ? 'Terminer le Wrapped' : 'Carte suivante',
+    "aria-label": card.id === 'recap' ? t('partagerMesStories') : atEnd ? t('terminerLeWrapped') : t('carteSuivante'),
     style: {
       flex: 2,
       padding: 12,
@@ -1403,7 +1444,7 @@ function WrappedView({
   }, card.id === 'recap' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.share,
     size: 16
-  }), " Partager mes stories") : atEnd ? 'Terminer' : /*#__PURE__*/React.createElement(React.Fragment, null, "Suivante ", /*#__PURE__*/React.createElement(SvgIcon, {
+  }), ' ', t('partagerMesStories')) : atEnd ? t('terminer') : /*#__PURE__*/React.createElement(React.Fragment, null, t('suivante'), ' ', /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.chevR,
     size: 14
   })))), exporting && /*#__PURE__*/React.createElement(WrappedExportSheet, {
@@ -1427,7 +1468,9 @@ function WrappedEntry({
     type: "button",
     onClick: onOpen
   }, press.handlers, {
-    "aria-label": `Ouvrir le Wrapped ${label}`,
+    "aria-label": t('ouvrirLeWrapped', {
+      label: label
+    }),
     style: {
       width: '100%',
       display: 'flex',
@@ -1463,7 +1506,7 @@ function WrappedEntry({
       fontStyle: 'italic',
       fontSize: 30
     }
-  }, "Wrapped"), /*#__PURE__*/React.createElement("span", {
+  }, t('wrapped2')), /*#__PURE__*/React.createElement("span", {
     style: {
       display: 'block',
       fontFamily: fontNum,
@@ -1499,7 +1542,7 @@ function maskWrappedCard(card, {
   if (!(hideAmount && card.sensitive === 'amount')) return card;
   return {
     ...card,
-    figure: card.figure == null ? null : 'Montant masqué',
+    figure: card.figure == null ? null : t('montantMasque'),
     unit: null,
     lines: [],
     rows: (card.rows || []).map(r => r.sensitive ? {
@@ -1768,7 +1811,7 @@ function _roundRect(ctx, x, y, w, h, r) {
 async function renderWrappedPoster(w, opts) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext && canvas.getContext('2d');
-  if (!ctx) throw new Error('canvas indisponible');
+  if (!ctx) throw new Error(t('canvasIndisponible'));
   const k = WRAPPED_STYLE.export.scale;
   if (document.fonts && document.fonts.load) {
     try {
@@ -1924,7 +1967,7 @@ function WrappedExportSheet({
           stories,
           hideAmount,
           theme,
-          error: 'Aperçu impossible sur ce navigateur.'
+          error: t('apercuImpossibleSurCeNavigateur')
         });
       }
     })();
@@ -1947,7 +1990,7 @@ function WrappedExportSheet({
       download(url, base + '.zip');
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch {
-      Toast.show('Archive indisponible. Télécharge les cartes séparément.');
+      Toast.show(t('archiveIndisponibleTelechargeLesCart'));
     }
   };
   const share = async selection => {
@@ -1956,7 +1999,7 @@ function WrappedExportSheet({
         files: selection
       });
     } catch (e) {
-      if (e.name !== 'AbortError') Toast.show('Partage indisponible. Télécharge les images pour Instagram.');
+      if (e.name !== 'AbortError') Toast.show(t('partageIndisponibleTelechargeLesImag'));
     }
   };
   const btn = (primary, disabled) => ({
@@ -1985,7 +2028,7 @@ function WrappedExportSheet({
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
-    label: "Exporter le Wrapped en image"
+    label: t('exporterLeWrappedEnImage')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -2010,7 +2053,7 @@ function WrappedExportSheet({
       fontSize: 20,
       color: T.ink
     }
-  }, "Mes stories"), /*#__PURE__*/React.createElement("button", {
+  }, t('mesStories')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => optionsRef.current?.scrollIntoView({
       block: 'start'
@@ -2021,10 +2064,10 @@ function WrappedExportSheet({
       fontSize: 13,
       color: T.accent
     }
-  }, "Choisir les cartes"), /*#__PURE__*/React.createElement("button", {
+  }, t('choisirLesCartes')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Fermer",
+    "aria-label": t('fermer'),
     style: {
       width: 40,
       height: 40,
@@ -2084,7 +2127,10 @@ function WrappedExportSheet({
     }
   }, current ? /*#__PURE__*/React.createElement("img", {
     src: preview.urls[index],
-    alt: `Story ${story.label} · ${wrapped.label}`,
+    alt: t('story', {
+      label: story.label,
+      label2: wrapped.label
+    }),
     style: {
       display: 'block',
       width: '100%'
@@ -2094,10 +2140,10 @@ function WrappedExportSheet({
       fontSize: 12,
       color: T.ink2
     }
-  }, preview?.error || 'Préparation…')) : /*#__PURE__*/React.createElement("button", {
+  }, preview?.error || t('preparation'))) : /*#__PURE__*/React.createElement("button", {
     key: d,
     type: "button",
-    "aria-label": d < 0 ? 'Story précédente' : 'Story suivante',
+    "aria-label": d < 0 ? t('storyPrecedente') : t('storySuivante'),
     disabled: !stories[index + d],
     onClick: () => setActive(stories[index + d].id),
     style: {
@@ -2129,14 +2175,14 @@ function WrappedExportSheet({
     style: {
       fontSize: 13
     }
-  }, "Choisis au moins une carte.")), /*#__PURE__*/React.createElement("div", {
+  }, t('choisisAuMoinsUneCarte'))), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.ink2,
       fontSize: 13,
       lineHeight: 1.4,
       marginBottom: 10
     }
-  }, "Une story par th\xE8me. D\xE8s deux th\xE8mes, le r\xE9cap termine la s\xE9rie."), /*#__PURE__*/React.createElement("div", {
+  }, t('uneStoryParThemeDes')), /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.surface2,
       border: `1px solid ${T.rule}`,
@@ -2148,7 +2194,7 @@ function WrappedExportSheet({
     label: c.kicker,
     on: cardIds.includes(c.id),
     onToggle: () => toggle(c.id),
-    sub: c.sensitive === 'places' ? 'Exclue par défaut · villes seulement, jamais d’adresse ni de coordonnées' : c.sensitive === 'people' ? 'Exclue par défaut · contient le prénom d’une autre personne' : null,
+    sub: c.sensitive === 'places' ? t('exclueParDefautVillesSeulement') : c.sensitive === 'people' ? t('exclueParDefautContientLe') : null,
     last: idx === wrapped.cards.length - 1
   }))), hasBudget && /*#__PURE__*/React.createElement("div", {
     style: {
@@ -2159,8 +2205,8 @@ function WrappedExportSheet({
       marginTop: 10
     }
   }, /*#__PURE__*/React.createElement(ToggleRow, {
-    label: "Masquer le montant",
-    sub: "Le total et le prix moyen sont remplac\xE9s avant la g\xE9n\xE9ration",
+    label: t('masquerLeMontant'),
+    sub: t('leTotalEtLePrix'),
     on: hideAmount,
     onToggle: () => setHideAmount(v => !v),
     last: true
@@ -2171,7 +2217,7 @@ function WrappedExportSheet({
       lineHeight: 1.5,
       marginTop: 8
     }
-  }, "Les images sont g\xE9n\xE9r\xE9es sur l\u2019appareil, sans r\xE9seau. Elles ne contiennent ni identifiant, ni adresse, ni coordonn\xE9es.")), /*#__PURE__*/React.createElement("div", {
+  }, t('lesImagesSontGenereesSur'))), /*#__PURE__*/React.createElement("div", {
     style: {
       padding: '10px 18px 16px',
       display: 'grid',
@@ -2184,28 +2230,28 @@ function WrappedExportSheet({
       fontSize: 12,
       lineHeight: 1.4
     }
-  }, canShareOne || canShareAll ? 'Dans le menu de partage, choisis Instagram puis Story si proposé. Sinon, importe les images depuis ta galerie.' : 'Pour Instagram, télécharge les images puis sélectionne-les dans Story.'), canShareAll && /*#__PURE__*/React.createElement("button", {
+  }, canShareOne || canShareAll ? t('dansLeMenuDePartage') : t('pourInstagramTelechargeLesImages')), canShareAll && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => share(files),
     style: btn(true, false)
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.share,
     size: 16
-  }), " Partager les ", files.length, " stories"), canShareOne && /*#__PURE__*/React.createElement("button", {
+  }), ' ', t('partagerLes'), ' ', files.length, ' ', t('stories')), canShareOne && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => share([current]),
     style: btn(!canShareAll, false)
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.share,
     size: 16
-  }), " Partager cette story"), /*#__PURE__*/React.createElement("div", {
+  }), ' ', t('partagerCetteStory')), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       gap: 8
     }
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
-    "aria-label": "T\xE9l\xE9charger cette image",
+    "aria-label": t('telechargerCetteImage'),
     onClick: () => download(preview.urls[index], current.name),
     disabled: !current,
     style: {
@@ -2216,7 +2262,7 @@ function WrappedExportSheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.download,
     size: 15
-  }), " Cette image"), stories.length > 1 && /*#__PURE__*/React.createElement("button", {
+  }), ' ', t('cetteImage')), stories.length > 1 && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: downloadAll,
     disabled: !current,
@@ -2228,7 +2274,7 @@ function WrappedExportSheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.download,
     size: 15
-  }), " Tout (.zip)")))));
+  }), ' ', t('toutZip'))))));
 }
 Object.assign(window, {
   WRAPPED_STYLE,

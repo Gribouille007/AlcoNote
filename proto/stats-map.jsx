@@ -63,7 +63,7 @@ function groupDrinksForMap(drinks) {
     const key = `${(d.name || '').trim().toLowerCase()}::${d.quantity}::${(d.unit || '').toLowerCase()}::${d.alcoholContent || 0}`;
     if (!map.has(key)) {
       map.set(key, {
-        key, name: d.name || 'Boisson', category: canonicalCat(d.category) || 'Autre',
+        key, name: d.name || t('boisson2'), category: canonicalCat(d.category) || 'Autre',
         quantity: d.quantity, unit: d.unit, alcohol: d.alcoholContent || 0, count: 0,
       });
     }
@@ -101,7 +101,7 @@ function MapDrinksSheet({ drinks, onClose }) {
   }, [drinks]);
 
   return (
-    <SheetOverlay onClose={close} closing={closing} label={sharedPlace || 'Consommations ici'}>
+    <SheetOverlay onClose={close} closing={closing} label={sharedPlace || t('consommationsIci')}>
       <div style={{
         background: T.bg, borderRadius: '22px 22px 0 0', maxHeight: '85dvh',
         display: 'flex', flexDirection: 'column',
@@ -120,13 +120,13 @@ function MapDrinksSheet({ drinks, onClose }) {
             <div style={{
               fontFamily: fontSerif, fontStyle: 'italic', fontSize: 22,
               color: T.ink, letterSpacing: -0.4, lineHeight: 1.15, wordBreak: 'break-word',
-            }}>{sharedPlace || 'Consommations ici'}</div>
+            }}>{sharedPlace || t('consommationsIci')}</div>
             <div style={{
               color: T.muted, fontSize: 9.5, letterSpacing: 0.3,
               textTransform: 'uppercase', marginTop: 6,
-            }}>{total} boisson{total !== 1 ? 's' : ''} · {groups.length} type{groups.length !== 1 ? 's' : ''}</div>
+            }}>{total}{' '}{t('boisson3')}{total !== 1 ? 's' : ''} · {groups.length}{' '}{t('type')}{groups.length !== 1 ? 's' : ''}</div>
           </div>
-          <button type="button" onClick={close} aria-label="Fermer" style={{
+          <button type="button" onClick={close} aria-label={t('fermer')} style={{
             width: 32, height: 32, borderRadius: 99, background: T.surface2,
             display: 'grid', placeItems: 'center', color: T.ink, cursor: 'pointer',
             border: `1px solid ${T.rule}`, padding: 0, fontFamily: 'inherit', flexShrink: 0,
@@ -238,7 +238,7 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
         function fail() {
           clearTimeout(timer);
           s.remove();
-          reject(new Error('Chargement de la carte impossible'));
+          reject(new Error(t('chargementDeLaCarteImpossible')));
         }
         s.onload = () => { clearTimeout(timer); resolve(); };
         s.onerror = fail;
@@ -263,7 +263,7 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
         }
         if (!cancelled) setReady(true);
       } catch (e) {
-        if (!cancelled) setError('Carte indisponible');
+        if (!cancelled) setError(t('carteIndisponible'));
       }
     };
     load();
@@ -346,7 +346,7 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
         const { latitude, longitude } = pos.coords;
         if (mapRef.current === m) m.setView([latitude, longitude], 15);
       } catch (e) {
-        Toast.show('Position indisponible');
+        Toast.show(t('positionIndisponible'));
       } finally {
         btn && btn.setAttribute('aria-pressed', 'false');
       }
@@ -364,8 +364,8 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
       options: { position: 'topright' },
       onAdd() {
         const wrap = L.DomUtil.create('div', 'alco-map-ctrls');
-        wrap.appendChild(mkBtn(MAP_ICON_RECENTER, 'Recentrer', () => recenter()));
-        wrap.appendChild(mkBtn(MAP_ICON_LOCATE, 'Ma position', (b) => locateMe(b)));
+        wrap.appendChild(mkBtn(MAP_ICON_RECENTER, t('recentrer'), () => recenter()));
+        wrap.appendChild(mkBtn(MAP_ICON_LOCATE, t('maPosition'), (b) => locateMe(b)));
         return wrap;
       },
     });
@@ -440,23 +440,23 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
 
   return (
     <>
-    <StatSection id="map" title="Carte des consommations"
-      sub={`${geoPoints.length} consommation${geoPoints.length !== 1 ? 's' : ''} géolocalisée${geoPoints.length !== 1 ? 's' : ''}${scope === 'all' ? ' · tout l’historique' : ''}`}
+    <StatSection id="map" title={t('carteDesConsommations')}
+      sub={tn('consommationGeolocalisee', geoPoints.length, { scope: scope === 'all' ? t('toutLHistorique') : '' })}
       collapsed={collapsed} toggleSection={toggleSection}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
         {/* Page d'une session : la carte reste celle de la session (pas de
             bascule « Tout » — tout l'historique n'a rien à y faire). */}
         {period !== 'session' && (
           <div style={{ display: 'flex', gap: 6 }}>
-            <Pill active={scope === 'period'} onClick={() => setScope('period')}>Période</Pill>
-            <Pill active={scope === 'all'} onClick={() => setScope('all')}>Tout</Pill>
+            <Pill active={scope === 'period'} onClick={() => setScope('period')}>{t('periode')}</Pill>
+            <Pill active={scope === 'all'} onClick={() => setScope('all')}>{t('tout')}</Pill>
           </div>
         )}
         <div style={{ flex: 1 }} />
         {heatReady && (
           <div style={{ display: 'flex', gap: 6 }}>
-            <Pill active={mode === 'points'} onClick={() => setMode('points')}>Points</Pill>
-            <Pill active={mode === 'heat'} onClick={() => setMode('heat')}>Chaleur</Pill>
+            <Pill active={mode === 'points'} onClick={() => setMode('points')}>{t('points')}</Pill>
+            <Pill active={mode === 'heat'} onClick={() => setMode('heat')}>{t('chaleur')}</Pill>
           </div>
         )}
       </div>
@@ -468,17 +468,17 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
         // au-dessus de la carte au lieu d'être masquée par ses contrôles.
         isolation: 'isolate',
       }}>
-        {!ready && !error && overlay('Chargement de la carte…', true)}
+        {!ready && !error && overlay(t('chargementDeLaCarte'), true)}
         {error && overlay(error, false)}
         {ready && geoPoints.length === 0 && overlay(
           scope === 'all'
-            ? 'Aucune consommation géolocalisée'
-            : 'Aucune consommation géolocalisée sur cette période — essayez « Tout »',
+            ? t('aucuneConsommationGeolocalisee')
+            : t('aucuneConsommationGeolocaliseeSurCet'),
           true)}
       </div>
       {ready && !online && (
         <div role="status" style={{ marginTop: 8, fontSize: 11, color: T.muted, textAlign: 'center' }}>
-          Hors ligne : le fond de carte demande Internet, les points restent affichés.
+          {t('horsLigneLeFondDe')}
         </div>
       )}
     </StatSection>

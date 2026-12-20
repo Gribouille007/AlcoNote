@@ -159,7 +159,7 @@ function CompanionsField({ value, onChange }) {
   });
   const pickFriend = async (m) => {
     try { const p = await ensurePersonForFriend(m, people); onChange([...selected, p.uid]); }
-    catch (e) { setErr(e && e.message ? e.message : 'Erreur'); }
+    catch (e) { setErr(e && e.message ? e.message : t('erreur')); }
   };
   const confirm = async () => {
     const n = draft.trim();
@@ -170,11 +170,11 @@ function CompanionsField({ value, onChange }) {
       const p = hit || await addPerson({ name: n });
       if (!selected.includes(p.uid)) onChange([...selected, p.uid]);
       setDraft(''); setCreating(false);
-    } catch (e) { setErr(e && e.message ? e.message : 'Erreur'); }
+    } catch (e) { setErr(e && e.message ? e.message : t('erreur')); }
   };
   return (
     <div>
-      <div role="group" aria-label="Compagnons" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <div role="group" aria-label={t('compagnons')} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {people.map(p => {
           const on = selected.includes(p.uid);
           return (
@@ -185,17 +185,17 @@ function CompanionsField({ value, onChange }) {
         })}
         {friends.map(m => (
           <button key={m.userId} type="button" aria-pressed={false} onClick={() => pickFriend(m)}
-            aria-label={`${m.displayName || 'Ami'} (ami du partage)`} style={chip(false)}>
-            {m.displayName || 'Ami'}
+            aria-label={t('amiDuPartage', { v: m.displayName || t('ami') })} style={chip(false)}>
+            {m.displayName || t('ami')}
           </button>
         ))}
         {!creating && (
           <button type="button" onClick={() => { setDraft(''); setCreating(true); }}
-            aria-label="Nouveau compagnon" style={{
+            aria-label={t('nouveauCompagnon')} style={{
               ...chip(false), border: `1px dashed ${T.rule}`,
               display: 'inline-flex', alignItems: 'center', gap: 4,
             }}>
-            <SvgIcon icon={Ic.plus} size={12} /> Nouveau
+            <SvgIcon icon={Ic.plus} size={12} />{' '}{t('nouveau')}
           </button>
         )}
       </div>
@@ -208,14 +208,14 @@ function CompanionsField({ value, onChange }) {
               if (e.key === 'Escape') { e.stopPropagation(); setCreating(false); }
             }}
             enterKeyHint="done" autoComplete="off" autoCapitalize="words"
-            aria-label="Nom du compagnon"
+            aria-label={t('nomDuCompagnon')}
             style={{ ...inputBaseStyle(), flex: 1, minWidth: 0 }} />
           <button type="button" onClick={confirm} disabled={!draft.trim()} style={{
             border: 'none', fontFamily: 'inherit', cursor: draft.trim() ? 'pointer' : 'default',
             background: T.accent, color: T.accentInk, fontWeight: 600, fontSize: 12.5,
             padding: '0 14px', borderRadius: 12, flexShrink: 0, minHeight: 40,
             opacity: draft.trim() ? 1 : 0.5,
-          }}>Ajouter</button>
+          }}>{t('ajouter')}</button>
         </div>
       )}
       {err && <div role="alert" style={{ color: T.accent2, fontSize: 11, marginTop: 6 }}>{err}</div>}
@@ -233,15 +233,15 @@ function CompanionsSheet({ session, onClose }) {
     setBusy(true);
     try {
       await setDrinksCompanions((session.drinks || []).map(d => d.id), value);
-      Toast.show('Compagnons enregistrés');
+      Toast.show(t('compagnonsEnregistres'));
       close();
     } catch (e) {
-      Toast.show(e && e.message ? e.message : 'Erreur');
+      Toast.show(e && e.message ? e.message : t('erreur'));
       setBusy(false);
     }
   };
   return (
-    <SheetOverlay onClose={close} closing={closing} side="top" label="Compagnons de la session">
+    <SheetOverlay onClose={close} closing={closing} side="top" label={t('compagnonsDeLaSession')}>
       <div style={{
         background: T.bg, color: T.ink, borderRadius: 18, border: `1px solid ${T.rule}`,
         boxShadow: DIALOG_SHADOW, display: 'flex', flexDirection: 'column', overflow: 'hidden',
@@ -250,8 +250,8 @@ function CompanionsSheet({ session, onClose }) {
           <div style={{
             flex: 1, minWidth: 0, fontFamily: fontSerif, fontSize: 22, color: T.ink,
             letterSpacing: -0.3, fontStyle: 'italic', lineHeight: 1.1,
-          }}>Avec qui ?</div>
-          <button type="button" onClick={close} aria-label="Fermer" style={{
+          }}>{t('avecQui')}</div>
+          <button type="button" onClick={close} aria-label={t('fermer')} style={{
             width: 30, height: 30, borderRadius: 99, background: T.surface2, flexShrink: 0,
             display: 'grid', placeItems: 'center', color: T.ink2, cursor: 'pointer',
             border: 'none', padding: 0, fontFamily: 'inherit',
@@ -260,7 +260,7 @@ function CompanionsSheet({ session, onClose }) {
         <div style={{ overflowY: 'auto', padding: '0 18px 12px' }}>
           <CompanionsField value={value} onChange={setValue} />
           <div style={{ color: T.muted, fontSize: 10.5, lineHeight: 1.5, marginTop: 10 }}>
-            S’applique à toutes les boissons de la session. Reste sur ton appareil.
+            {t('sAppliqueAToutesLes')}
           </div>
         </div>
         <div style={{ padding: '0 18px 18px', display: 'flex', gap: 10 }}>
@@ -268,14 +268,14 @@ function CompanionsSheet({ session, onClose }) {
             flex: 1, padding: '12px', textAlign: 'center', borderRadius: 12,
             background: T.surface2, color: T.ink2, fontSize: 13, cursor: 'pointer',
             border: `1px solid ${T.rule}`, fontFamily: 'inherit',
-          }}>Annuler</button>
+          }}>{t('annuler')}</button>
           <button type="button" onClick={save} disabled={busy} style={{
             flex: 1.4, padding: '12px', textAlign: 'center', borderRadius: 12,
             background: T.accent, color: T.accentInk, fontSize: 13, fontWeight: 600,
             cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.5 : 1,
             border: 'none', fontFamily: 'inherit',
             boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
-          }}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button>
+          }}>{busy ? t('enregistrement') : t('enregistrer')}</button>
         </div>
       </div>
     </SheetOverlay>
@@ -309,14 +309,14 @@ function SessionCompanionsRow({ session }) {
   const accept = async (m) => {
     const p = await ensurePersonForFriend(m, people);
     await setDrinksCompanions((session.drinks || []).map(d => d.id), [...uids, p.uid]);
-    Toast.show(`${m.displayName || 'Ami'} ajouté à la session`);
+    Toast.show(t('ajouteALaSession', { v: m.displayName || t('ami') }));
   };
   const refuse = (m) => saveSetting(COMPANION_DISMISSED_KEY,
     JSON.stringify([...dismissed, suggestionKey(session, m.userId)].slice(-200)));
   return (
     <div style={{ marginBottom: 14 }}>
       <button type="button" onClick={() => setEditing(true)}
-        aria-label={names.length ? `Avec ${names.join(', ')}, modifier` : 'Ajouter des compagnons'}
+        aria-label={names.length ? t('avecModifier', { v: names.join(', ') }) : t('ajouterDesCompagnons')}
         style={{
           ...ghostButton, width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 8,
           padding: '10px 14px', textAlign: 'left', borderRadius: 14,
@@ -324,27 +324,27 @@ function SessionCompanionsRow({ session }) {
         }}>
         <SvgIcon icon={Ic.users} size={15} color={T.muted} />
         <span style={{ flex: 1, minWidth: 0, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {names.length ? <>Avec : {names.join(', ')}</> : <span style={{ color: T.muted }}>Avec qui ?</span>}
+          {names.length ? <>{t('avec')}{' '}{names.join(', ')}</> : <span style={{ color: T.muted }}>{t('avecQui')}</span>}
         </span>
-        <span style={{ color: T.accent, fontSize: 12, flexShrink: 0 }}>{names.length ? 'modifier' : 'ajouter'}</span>
+        <span style={{ color: T.accent, fontSize: 12, flexShrink: 0 }}>{names.length ? t('modifier3') : t('ajouter3')}</span>
       </button>
       {suggestions.map(m => (
-        <div key={m.userId} role="group" aria-label={`Suggestion : ${m.displayName || 'Ami'}`} style={{
+        <div key={m.userId} role="group" aria-label={t('suggestion', { v: m.displayName || t('ami') })} style={{
           marginTop: 8, display: 'flex', alignItems: 'center', gap: 8,
           padding: '6px 6px 6px 14px', borderRadius: 14,
           background: T.accentSoft, border: `1px solid ${T.accentSoftBorder}`,
         }}>
           <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: T.ink }}>
-            Tu étais avec {m.displayName || 'cet ami'} ?
+            {t('tuEtaisAvec')}{' '}{m.displayName || t('cetAmi')} ?
           </span>
           <button type="button" onClick={() => accept(m)} style={{
             border: 'none', fontFamily: 'inherit', cursor: 'pointer', minHeight: 40,
             background: T.accent, color: T.accentInk, fontWeight: 600, fontSize: 12,
             padding: '0 14px', borderRadius: 10,
-          }}>Oui</button>
+          }}>{t('oui')}</button>
           <button type="button" onClick={() => refuse(m)} style={{
             ...ghostButton, minHeight: 40, padding: '0 12px', color: T.ink2, fontSize: 12,
-          }}>Non</button>
+          }}>{t('non')}</button>
         </div>
       ))}
       {editing && <CompanionsSheet session={session} onClose={() => setEditing(false)} />}
@@ -356,20 +356,20 @@ function SessionCompanionsRow({ session }) {
 function CompanionsSection({ sessions, hidePrice, collapsed, toggleSection }) {
   const { people } = usePeople();
   const stats = React.useMemo(() => companionStats(sessions, people), [sessions, people]);
-  const sub = 'Avec qui tu bois, sur la période';
+  const sub = t('avecQuiTuBoisSur');
   if (!stats.rows.length) {
     return (
-      <StatSection id="companions" title="Compagnons" sub={sub} collapsed={collapsed} toggleSection={toggleSection}>
+      <StatSection id="companions" title={t('compagnons')} sub={sub} collapsed={collapsed} toggleSection={toggleSection}>
         <Card><div style={{
           color: T.muted, fontSize: 12, padding: '8px 0', textAlign: 'center',
           fontStyle: 'italic', fontFamily: fontSerif,
-        }}>Aucun compagnon sur cette période. Ajoute-les avec « Avec… » en saisissant une boisson.</div></Card>
+        }}>{t('aucunCompagnonSurCettePeriode')}</div></Card>
       </StatSection>
     );
   }
   const fmtG = (g) => (g == null ? '—' : `${Math.round(g)} g`);
   return (
-    <StatSection id="companions" title="Compagnons" sub={sub} collapsed={collapsed} toggleSection={toggleSection}>
+    <StatSection id="companions" title={t('compagnons')} sub={sub} collapsed={collapsed} toggleSection={toggleSection}>
       <Card style={{ marginBottom: 10 }}>
         <div style={{ display: 'grid', gap: 10 }}>
           {stats.rows.slice(0, 5).map(r => (
@@ -377,23 +377,23 @@ function CompanionsSection({ sessions, hidePrice, collapsed, toggleSection }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
                 <span style={{ color: T.ink, fontSize: 13, fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
                 <span style={{ color: T.muted, fontSize: 11, fontFamily: fontNum, flexShrink: 0 }}>
-                  {r.sessions} session{r.sessions > 1 ? 's' : ''}
+                  {r.sessions}{' '}{t('session')}{r.sessions > 1 ? 's' : ''}
                 </span>
               </div>
               <div style={{ display: 'grid', gap: 4 }}>
-                <StatRow label="Alcool pur moyen / session" value={fmtG(r.avgGrams)} />
-                {!hidePrice && r.spend != null && <StatRow label="Dépensé ensemble" value={fmtPrice(r.spend)} />}
-                {r.place && <StatRow label="Lieu le plus fréquent" value={r.place} truncate />}
+                <StatRow label={t('alcoolPurMoyenSession')} value={fmtG(r.avgGrams)} />
+                {!hidePrice && r.spend != null && <StatRow label={t('depenseEnsemble')} value={fmtPrice(r.spend)} />}
+                {r.place && <StatRow label={t('lieuLePlusFrequent')} value={r.place} truncate />}
               </div>
             </div>
           ))}
         </div>
       </Card>
       <Card>
-        <StatRow label="Sans compagnon : alcool pur moyen / session"
+        <StatRow label={t('sansCompagnonAlcoolPurMoyen')}
           value={stats.solo.sessions ? fmtG(stats.solo.avgGrams) : '—'} />
         <div style={{ color: T.muted, fontSize: 10.5, lineHeight: 1.5, marginTop: 8 }}>
-          C’est une corrélation : on boit peut-être plus avec quelqu’un parce qu’on le voit le samedi, pas à cause de lui.
+          {t('cEstUneCorrelationOn')}
         </div>
       </Card>
     </StatSection>
@@ -415,23 +415,23 @@ function MemoryBanner({ onOpen }) {
     [enabled, drinks, weight, gender, bacOpts, people, today]);
   if (!memory || settings[MEMORY_SEEN_KEY] === today) return null;
   const seen = () => saveSetting(MEMORY_SEEN_KEY, today);
-  const when = memory.years === 1 ? 'Il y a un an' : `Il y a ${memory.years} ans`;
-  const text = `${when} : soirée avec ${memory.names.join(', ')}, ${memory.count} conso${memory.count > 1 ? 's' : ''}`;
+  const when = memory.years === 1 ? t('ilYAUnAn') : t('ilYANAns', { n: memory.years });
+  const text = t('soireeAvecConso', { when: when, v: memory.names.join(', '), count: memory.count, v2: memory.count > 1 ? 's' : '' });
   return (
-    <div role="region" aria-label="Souvenir" style={{
+    <div role="region" aria-label={t('souvenir')} style={{
       margin: '0 18px 10px', display: 'flex', alignItems: 'center', gap: 4,
       background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 14,
       animation: reduced ? undefined : `fade ${MOTION.base}ms ${MOTION.easeOut}`,
     }}>
       <button type="button" onClick={() => { seen(); onOpen(memory.sessionId); }}
-        aria-label={`${text}. Ouvrir la session`}
+        aria-label={t('ouvrirLaSession', { text: text })}
         style={{ ...ghostButton, flex: 1, minWidth: 0, textAlign: 'left', padding: '10px 4px 10px 14px', minHeight: 44 }}>
         <div style={{ fontSize: 10, letterSpacing: 0.3, textTransform: 'uppercase', color: T.muted, fontWeight: 500 }}>
-          Souvenir
+          {t('souvenir')}
         </div>
         <div style={{ fontSize: 12.5, color: T.ink2, marginTop: 3 }}>{text}</div>
       </button>
-      <button type="button" onClick={seen} aria-label="Fermer le souvenir" style={{
+      <button type="button" onClick={seen} aria-label={t('fermerLeSouvenir')} style={{
         ...ghostButton, width: 40, height: 40, flexShrink: 0, display: 'grid', placeItems: 'center',
         color: T.muted, marginRight: 4,
       }}><SvgIcon icon={Ic.close} size={14} /></button>
@@ -446,17 +446,17 @@ function CompanionsSettings() {
   const on = settings[MEMORIES_ENABLED_KEY] !== false;
   const remove = async (p) => {
     const ok = await Confirm.ask({
-      title: `Supprimer ${p.name} ?`,
-      message: 'Cette personne sera retirée de toutes tes boissons. Les boissons restent.',
-      confirmText: 'Supprimer', danger: true,
+      title: t('supprimer3', { name: p.name }),
+      message: t('cettePersonneSeraRetireeDe'),
+      confirmText: t('supprimer'), danger: true,
     });
     if (!ok) return;
     await deletePerson(p.id);
-    Toast.show(`${p.name} supprimé`);
+    Toast.show(t('supprime', { name: p.name }));
   };
   return (
-    <SettingsGroup label="Compagnons">
-      <ToggleRow label="Souvenirs" sub="« Il y a un an : soirée avec… » sous l’en-tête"
+    <SettingsGroup label={t('compagnons')}>
+      <ToggleRow label={t('souvenirs')} sub={t('ilYAUnAn2')}
         on={on} onToggle={() => saveSetting(MEMORIES_ENABLED_KEY, !on)} last={!people.length} />
       {people.map((p, i) => (
         <div key={p.uid} style={{
@@ -465,9 +465,9 @@ function CompanionsSettings() {
         }}>
           <span style={{ flex: 1, minWidth: 0, color: T.ink, fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {p.name}
-            {p.friendAuthorId && <span style={{ color: T.muted, fontSize: 11 }}> · ami du partage</span>}
+            {p.friendAuthorId && <span style={{ color: T.muted, fontSize: 11 }}>{' '}{t('amiDuPartage2')}</span>}
           </span>
-          <button type="button" onClick={() => remove(p)} aria-label={`Supprimer ${p.name}`} style={{
+          <button type="button" onClick={() => remove(p)} aria-label={t('supprimer4', { name: p.name })} style={{
             ...ghostButton, width: 40, height: 40, display: 'grid', placeItems: 'center', color: T.muted,
           }}><SvgIcon icon={Ic.trash} size={15} /></button>
         </div>

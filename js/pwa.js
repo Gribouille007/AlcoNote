@@ -24,10 +24,10 @@
             }
             offered = worker;
             const ok = await Confirm.ask({
-                title: 'Mise à jour disponible',
-                message: 'Actualiser AlcoNote maintenant ? Les modifications non enregistrées seront perdues.',
-                confirmText: 'Actualiser',
-                cancelText: 'Plus tard',
+                title: t('miseAJourDisponible'),
+                message: t('actualiserAlconoteMaintenantLesModif'),
+                confirmText: t('actualiser'),
+                cancelText: t('plusTard'),
             });
             if (!ok) return;
             requested = true;

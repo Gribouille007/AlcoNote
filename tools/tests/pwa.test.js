@@ -114,7 +114,7 @@ test('mise à jour : aucun rechargement sans accord, un seul après acceptation'
       navigator: { serviceWorker }, location: { reload() { reloads++; } },
       Confirm: { available: () => true, ask: async () => accepted },
       document: { getElementById: () => ({}), querySelector: () => null, addEventListener() {} },
-      window: { addEventListener() {} }, setInterval() {}, console,
+      window: { addEventListener() {} }, setInterval() {}, console, t: (k) => k,
     });
     change();
     assert.equal(reloads, 0);

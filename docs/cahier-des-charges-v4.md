@@ -634,7 +634,7 @@ Priorité proposée : **V1** = 1, 2, 3, 4 ; **V2** = 5 à 9.
 | D4 | Traîne de Michaelis-Menten (O1), « sobre » = < 50 mg/L ? | **Tranché : oui.** O1 fait partie du lot 2. |
 | D5 | Garder le choix Widmark / Watson dans les Paramètres ? | **Tranché : non**, bascule automatique selon le profil. |
 | D6 | Publier repas et vomis dans le partage ? | **Tranché :** jamais par défaut, réglage séparé. |
-| D7 | Messages anglais de `BAC_LEVELS` | À rédiger et à faire valider |
+| D7 | Messages anglais de `BAC_LEVELS` | Rédigés et gelés en 3.56.0 ; à faire valider |
 | D8 | Calibration | **Tranché :** mesures saisies pendant les soirées, croisées avec l'historique (§ 5), sans test dédié. |
 | D9 | Compagnons | **Tranché :** les 9 idées du § 8.2 sont validées, dans l'ordre V1 puis V2. |
 
@@ -659,8 +659,9 @@ distinct.
    empreinte `backupSent`, l'outbox étant remplie par différence plutôt que par crochet sur chaque mutation).
 7. ✅ **Compagnons, V1** (§ 8.2, points 1 à 4). **Livré en 3.55.0** (Dexie v8 : `people` ; la
    confirmation « des deux côtés » de la suggestion n'est pas faite : elle demanderait de publier).
-8. **Version anglaise** : le lot le plus long, à faire **en dernier** pour
-   traduire aussi les textes ajoutés par les lots 1 à 7.
+8. ✅ **Version anglaise** : le lot le plus long, à faire **en dernier** pour
+   traduire aussi les textes ajoutés par les lots 1 à 7. **Livré en 3.56.0** (messages anglais de la jauge
+   rédigés, D7 reste à valider ; pseudo-locale non faite).
 
 ## 12. Règles du dépôt : celles qu'on lève, celles qu'on garde
 

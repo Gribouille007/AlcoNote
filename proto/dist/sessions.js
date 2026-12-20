@@ -53,15 +53,22 @@ function sessionTimeRange(s, {
   ongoing = false
 } = {}) {
   const a = localTime(new Date(s.startTs));
-  if (ongoing) return `${a} → en cours`;
+  if (ongoing) return `${a} → ${t('enCoursMin')}`;
   const b = localTime(new Date(s.endTs));
   const days = Math.floor((s.endTs - s.startTs) / 86400_000);
   return days >= 1 ? `${a} → ${b} (+${days} j)` : `${a} → ${b}`;
 }
 function sessionCountsLabel(s) {
   const n = (s.drinks || []).length;
-  if (s.light) return `${n} conso${n > 1 ? 's' : ''} · sans alcoolémie`;
-  return `${n} conso${n > 1 ? 's' : ''} · pic ${Math.round(s.peakBac || 0)} mg/L`;
+  if (s.light) return t('consoSansAlcoolemie', {
+    n: n,
+    v: n > 1 ? 's' : ''
+  });
+  return t('consoPicMgL', {
+    n: n,
+    v: n > 1 ? 's' : '',
+    v2: Math.round(s.peakBac || 0)
+  });
 }
 
 // Titre : le nom s'il existe, sinon la date (toujours unique : deux sessions
@@ -135,9 +142,13 @@ function lastAlcoholTs(drinks, nowMs = Date.now()) {
 // « à l'instant », « 42 min », « 1h05 » : durée écoulée, sans jugement.
 function fmtElapsedSince(ms) {
   const min = Math.floor(Math.max(0, ms) / 60_000);
-  if (min < 1) return 'à l’instant';
-  if (min < 60) return `il y a ${min} min`;
-  return `il y a ${fmtDurationHM(min / 60)}`;
+  if (min < 1) return t('aLInstant2');
+  if (min < 60) return t('ilYAMin', {
+    n: min
+  });
+  return t('ilYAPhrase', {
+    phrase: fmtDurationHM(min / 60)
+  });
 }
 
 // Chiffres d'une session (mêmes helpers que Stats : aggregateGeneral,
@@ -219,7 +230,10 @@ function sessionEventMarkers(s, events, refMs, calibPoints = []) {
         bac: Number.isFinite(bac) ? bac : 0,
         ok: !!(p && p.ok),
         color: T.ink,
-        label: `Éthylotest ${Math.round(bac)} mg/L${p && !p.ok ? ' · non retenue' : ''}`
+        label: I18N.t('ethylotestMgL', {
+          v: Math.round(bac),
+          v2: p && !p.ok ? I18N.t('nonRetenue2') : ''
+        })
       };
     }
     return {
@@ -409,6 +423,7 @@ const SessionGroup = React.memo(function SessionGroup({
   readOnly = false
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang(); // idem pour la langue (I18N muté en place)
   const reduced = useReducedMotion();
   const s = group.session;
   const entries = group.entries;
@@ -418,8 +433,11 @@ const SessionGroup = React.memo(function SessionGroup({
   // ligne se tronquait en plein milieu des chiffres (« 5 con… »).
   const when = s ? `${name ? sessionShortDate(s.startTs) + ' · ' : ''}${sessionTimeRange(s, {
     ongoing
-  })}` : 'Hors session · taux resté à 0';
-  const what = s ? sessionCountsLabel(s) : `${entries.length} boisson${entries.length > 1 ? 's' : ''}`;
+  })}` : t('horsSessionTauxResteA');
+  const what = s ? sessionCountsLabel(s) : t('boisson5', {
+    length: entries.length,
+    v: entries.length > 1 ? 's' : ''
+  });
   const sub = `${when} · ${what}`;
   const headerBox = {
     display: 'flex',
@@ -480,7 +498,11 @@ const SessionGroup = React.memo(function SessionGroup({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => onOpenSession && onOpenSession(s),
-    "aria-label": `Statistiques de la session ${title} — ${sub}${ongoing ? ', en cours' : ''}`,
+    "aria-label": t('statistiquesDeLaSession', {
+      title: title,
+      sub: sub,
+      v: ongoing ? t('enCoursSuffixe') : ''
+    }),
     style: {
       ...ghostButton,
       flex: 1,
@@ -514,7 +536,7 @@ const SessionGroup = React.memo(function SessionGroup({
       borderRadius: 99,
       padding: '2px 8px'
     }
-  }, "En cours"), /*#__PURE__*/React.createElement("span", {
+  }, t('enCours3')), /*#__PURE__*/React.createElement("span", {
     style: {
       display: 'flex',
       color: T.muted,
@@ -526,7 +548,10 @@ const SessionGroup = React.memo(function SessionGroup({
   }))), onRenameSession && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => onRenameSession(s, name),
-    "aria-label": `${name ? 'Renommer' : 'Nommer'} la session ${title}`,
+    "aria-label": t('laSession', {
+      v: name ? t('renommer') : t('nommer'),
+      title: title
+    }),
     style: {
       ...ghostButton,
       flexShrink: 0,
@@ -620,10 +645,10 @@ function RenameSessionSheet({
     try {
       const n = normalizeSessionName(value);
       await setSessionName(session, n);
-      Toast.show(n ? 'Session renommée' : 'Nom de la session retiré');
+      Toast.show(n ? t('sessionRenommee') : t('nomDeLaSessionRetire'));
       close();
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     } finally {
       setBusy(false);
       savingRef.current = false;
@@ -638,7 +663,7 @@ function RenameSessionSheet({
     onClose: close,
     closing: closing,
     side: "top",
-    label: "Nommer la session"
+    label: t('nommerLaSession')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -671,10 +696,10 @@ function RenameSessionSheet({
       fontStyle: 'italic',
       lineHeight: 1.1
     }
-  }, initialName ? 'Renommer la session' : 'Nommer la session'), /*#__PURE__*/React.createElement("button", {
+  }, initialName ? t('renommerLaSession') : t('nommerLaSession')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Fermer",
+    "aria-label": t('fermer'),
     style: {
       width: 30,
       height: 30,
@@ -710,7 +735,7 @@ function RenameSessionSheet({
       flex: 1
     }
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Nom de la session"
+    label: t('nomDeLaSession')
   }, /*#__PURE__*/React.createElement("input", {
     value: name,
     autoFocus: true,
@@ -725,7 +750,7 @@ function RenameSessionSheet({
     enterKeyHint: "done",
     autoCapitalize: "sentences",
     autoComplete: "off",
-    "aria-label": "Nom de la session",
+    "aria-label": t('nomDeLaSession'),
     style: {
       ...inputBaseStyle(),
       fontSize: 17,
@@ -744,7 +769,7 @@ function RenameSessionSheet({
       lineHeight: 1.5,
       marginTop: -4
     }
-  }, /*#__PURE__*/React.createElement("span", null, "Le nom suit les boissons de la session."), initialName && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("span", null, t('leNomSuitLesBoissons')), initialName && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: busy ? undefined : () => commit(''),
     disabled: busy,
@@ -758,7 +783,7 @@ function RenameSessionSheet({
       cursor: busy ? 'wait' : 'pointer',
       opacity: busy ? 0.5 : 1
     }
-  }, "Retirer le nom")), err && /*#__PURE__*/React.createElement("div", {
+  }, t('retirerLeNom'))), err && /*#__PURE__*/React.createElement("div", {
     role: "alert",
     style: {
       color: T.accent2,
@@ -790,7 +815,7 @@ function RenameSessionSheet({
       border: `1px solid ${T.rule}`,
       fontFamily: 'inherit'
     }
-  }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+  }, t('annuler')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: busy ? undefined : () => commit(name),
     disabled: busy,
@@ -809,7 +834,7 @@ function RenameSessionSheet({
       fontFamily: 'inherit',
       boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`
     }
-  }, busy ? 'Enregistrement…' : 'Enregistrer'))));
+  }, busy ? t('enregistrement') : t('enregistrer')))));
 }
 
 // ── Ligne de session (liste « Sessions » de Stats) ────────────────
@@ -823,14 +848,21 @@ function SessionListRow({
   const lvl = bacLevel(s.peakBac);
   const title = sessionTitle(s, name);
   const n = (s.drinks || []).length;
-  const sub = `${name ? sessionShortDate(s.startTs) : sessionTimeRange(s, {
-    ongoing
-  })} · ${n} conso${n > 1 ? 's' : ''}`;
+  const sub = t('conso', {
+    v: name ? sessionShortDate(s.startTs) : sessionTimeRange(s, {
+      ongoing
+    }),
+    n: n,
+    v2: n > 1 ? 's' : ''
+  });
   const Tag = onOpen ? 'button' : 'div';
   return /*#__PURE__*/React.createElement(Tag, _extends({}, onOpen ? {
     type: 'button',
     onClick: () => onOpen(s),
-    'aria-label': `Statistiques de la session ${title} — ${sub}`
+    'aria-label': t('statistiquesDeLaSession2', {
+      title: title,
+      sub: sub
+    })
   } : {}, {
     style: {
       ...(onOpen ? ghostButton : {}),
@@ -886,7 +918,7 @@ function SessionListRow({
       fontWeight: 600,
       color: T.accent
     }
-  }, "En cours"), /*#__PURE__*/React.createElement("div", {
+  }, t('enCours3')), /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: fontSerif,
       fontSize: 17,
@@ -964,11 +996,16 @@ function LastSessionRecap({
   const seen = () => saveSetting(RECAP_SEEN_KEY, JSON.stringify((s.drinks || []).map(sessionDrinkKey).filter(Boolean)));
   const m = sessionMetrics(s, now);
   const name = resolveSessionName(s, names);
-  const facts = [`${m.count} conso${m.count > 1 ? 's' : ''}`, `${Math.round(m.grams)} g d’alcool pur`];
+  const facts = [t('conso2', {
+    count: m.count,
+    v: m.count > 1 ? 's' : ''
+  }), t('gDAlcoolPur', {
+    v: Math.round(m.grams)
+  })];
   if (m.spend != null) facts.push(fmtPrice(m.spend));
   return /*#__PURE__*/React.createElement("div", {
     role: "region",
-    "aria-label": "R\xE9sum\xE9 de la derni\xE8re session",
+    "aria-label": t('resumeDeLaDerniereSession'),
     style: {
       margin: '0 18px 10px',
       display: 'flex',
@@ -985,7 +1022,9 @@ function LastSessionRecap({
       seen();
       onOpen(s.id);
     },
-    "aria-label": `Ouvrir la session ${sessionTitle(s, name)}`,
+    "aria-label": t('ouvrirLaSession2', {
+      sessionTitle: sessionTitle(s, name)
+    }),
     style: {
       ...ghostButton,
       flex: 1,
@@ -1002,7 +1041,7 @@ function LastSessionRecap({
       color: T.muted,
       fontWeight: 500
     }
-  }, "Derni\xE8re session \xB7 ", sessionTitle(s, name)), [sessionTimeRange(s), facts.join(' · ')].map(line => /*#__PURE__*/React.createElement("div", {
+  }, t('derniereSession'), ' ', sessionTitle(s, name)), [sessionTimeRange(s), facts.join(' · ')].map(line => /*#__PURE__*/React.createElement("div", {
     key: line,
     style: {
       fontFamily: fontNum,
@@ -1013,7 +1052,7 @@ function LastSessionRecap({
   }, line))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: seen,
-    "aria-label": "Fermer le r\xE9sum\xE9",
+    "aria-label": t('fermerLeResume'),
     style: {
       ...ghostButton,
       width: 40,
@@ -1047,52 +1086,52 @@ function SessionSummarySection({
   const d = k => b ? pctVsBaseline(m[k], b[k]) : null;
   const cells = [m.ongoing ? {
     v: fmtDurationHM(m.elapsedMs / 3600_000),
-    l: 'Écoulé',
+    l: t('ecoule'),
     icon: Ic.hourglass
   } : {
     v: fmtDurationHM(m.durationMs / 3600_000),
-    l: 'Durée',
+    l: t('duree'),
     delta: d('durationMs'),
     icon: Ic.hourglass
   }, {
     v: Math.round(m.peakBac),
-    l: 'Pic (mg/L)',
+    l: t('picMgL'),
     delta: d('peakBac')
   }, {
     v: m.count,
-    l: 'Consos',
+    l: t('consos'),
     delta: d('count')
   }, {
     v: `${(m.volumeCl / 100).toFixed(1)}L`,
-    l: 'Volume',
+    l: t('volume'),
     delta: d('volumeCl')
   }, {
     v: `${Math.round(m.grams)}g`,
-    l: 'Alcool pur',
+    l: t('alcoolPur'),
     delta: d('grams')
   }, {
     v: Math.round(m.avgBac),
-    l: 'Taux moy. (mg/L)',
+    l: t('tauxMoyMgL'),
     delta: d('avgBac')
   }, {
     v: m.aboveLegalMs > 0 ? fmtDurationHM(m.aboveLegalMs / 3600_000) : '—',
-    l: 'Au-delà 0,5 g/L',
+    l: t('auDela05G'),
     delta: d('aboveLegalMs')
   }, {
     v: m.uniqueCount,
-    l: 'Boissons diff.',
+    l: t('boissonsDiff'),
     delta: d('uniqueCount')
   }];
   if (!hidePrice && m.spend != null) cells.push({
     v: fmtPrice(m.spend),
-    l: 'Dépense',
+    l: t('depense'),
     delta: d('spend')
   });
   const pricesNote = priceCoverageLabel(m.prices);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "general",
-    title: "R\xE9sum\xE9 de la session",
-    sub: "Les chiffres cl\xE9s de cette session",
+    title: t('resumeDeLaSession'),
+    sub: t('lesChiffresClesDeCette'),
     collapsed: collapsed,
     toggleSection: toggleSection
   }, /*#__PURE__*/React.createElement("div", {
@@ -1107,7 +1146,7 @@ function SessionSummarySection({
     label: c.l,
     icon: c.icon,
     delta: c.delta,
-    deltaVs: "la session moyenne",
+    deltaVs: t('laSessionMoyenne'),
     period: "session",
     index: i
   }))), (m.ongoing || !hidePrice && pricesNote) && /*#__PURE__*/React.createElement("div", {
@@ -1117,11 +1156,13 @@ function SessionSummarySection({
       gap: 6
     }
   }, !hidePrice && pricesNote && /*#__PURE__*/React.createElement(StatRow, {
-    label: m.spend == null ? 'Dépense' : 'Prix',
-    value: m.spend == null ? `aucun prix · ${pricesNote}` : pricesNote
+    label: m.spend == null ? t('depense') : t('prix'),
+    value: m.spend == null ? t('aucunPrix', {
+      pricesNote: pricesNote
+    }) : pricesNote
   }), m.ongoing && /*#__PURE__*/React.createElement(StatRow, {
-    label: "Derni\xE8re boisson alcoolis\xE9e",
-    value: m.lastAlcoholTs == null ? 'Aucune' : `${localTime(new Date(m.lastAlcoholTs))} · ${fmtElapsedSince(m.nowMs - m.lastAlcoholTs)}`
+    label: t('derniereBoissonAlcoolisee'),
+    value: m.lastAlcoholTs == null ? t('aucune2') : `${localTime(new Date(m.lastAlcoholTs))} · ${fmtElapsedSince(m.nowMs - m.lastAlcoholTs)}`
   })), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
@@ -1131,7 +1172,7 @@ function SessionSummarySection({
       fontFamily: fontSerif,
       lineHeight: 1.5
     }
-  }, b ? `Écarts par rapport à la session moyenne (${b.n} autre${b.n > 1 ? 's' : ''} session${b.n > 1 ? 's' : ''} terminée${b.n > 1 ? 's' : ''}).` : 'Première session : pas encore de moyenne à comparer.'));
+  }, b ? tn('ecartsParRapportALa', b.n) : t('premiereSessionPasEncoreDe')));
 }
 
 // Courbe d'alcoolémie DE la session (sommets exacts du moteur) — pas le
@@ -1156,8 +1197,8 @@ function SessionBacSection({
   const markers = React.useMemo(() => sessionEventMarkers(s, events, refMs, calib.points), [s, events, refMs, calib]);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "bac",
-    title: "Alcool\xE9mie",
-    sub: "Courbe de la session (mod\xE8le v4, prudent)",
+    title: t('alcoolemie'),
+    sub: t('courbeDeLaSessionModele'),
     collapsed: collapsed,
     toggleSection: toggleSection
   }, /*#__PURE__*/React.createElement(Card, null, ongoing && /*#__PURE__*/React.createElement("div", {
@@ -1167,7 +1208,7 @@ function SessionBacSection({
       marginBottom: 8
     }
   }, /*#__PURE__*/React.createElement(ScopeChip, {
-    label: "En cours"
+    label: t('enCours3')
   })), s.light ?
   /*#__PURE__*/
   // Session « légère » (sans alcool / très peu alcoolisée) : le taux
@@ -1182,7 +1223,7 @@ function SessionBacSection({
       fontFamily: fontSerif,
       lineHeight: 1.45
     }
-  }, "Taux d\u2019alcool\xE9mie rest\xE9 \xE0 0 mg/L : boisson sans alcool ou trop peu alcoolis\xE9e pour d\xE9passer l\u2019\xE9limination.") : /*#__PURE__*/React.createElement(ChartAutoWidth, {
+  }, t('tauxDAlcoolemieResteA')) : /*#__PURE__*/React.createElement(ChartAutoWidth, {
     minHeight: 180
   }, width => /*#__PURE__*/React.createElement(SvgBACProjection, {
     points: points,
@@ -1192,7 +1233,7 @@ function SessionBacSection({
     showNow: ongoing,
     focusDefaultT: ongoing ? 0 : peakT,
     markers: markers,
-    ariaLabel: "Alcool\xE9mie au cours de la session"
+    ariaLabel: t('alcoolemieAuCoursDeLa')
   })), !s.light && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
@@ -1201,17 +1242,17 @@ function SessionBacSection({
       marginTop: 12
     }
   }, /*#__PURE__*/React.createElement(StatRow, {
-    label: "D\xE9but",
+    label: t('debut'),
     value: clock(s.startTs)
   }), /*#__PURE__*/React.createElement(StatRow, {
-    label: "Pic",
-    value: `${clock(s.peakTs)}${s.peakTs > Date.now() ? ' (prévu)' : ''}`
+    label: t('pic'),
+    value: `${clock(s.peakTs)}${s.peakTs > Date.now() ? t('prevu') : ''}`
   }), /*#__PURE__*/React.createElement(StatRow, {
-    label: "Sous 0,5 g/L",
-    value: legalTs == null ? 'Jamais au-delà' : clock(legalTs)
+    label: t('sous05GL'),
+    value: legalTs == null ? t('jamaisAuDela') : clock(legalTs)
   }), /*#__PURE__*/React.createElement(StatRow, {
-    label: "Retour \xE0 0",
-    value: `${clock(s.endTs)}${ongoing ? ' (prévu)' : ''}`
+    label: t('retourA0'),
+    value: `${clock(s.endTs)}${ongoing ? t('prevu') : ''}`
   })), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => EventEditor.open({
@@ -1231,7 +1272,7 @@ function SessionBacSection({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.breath,
     size: 14
-  }), " Ajouter une mesure d\u2019\xE9thylotest")));
+  }), ' ', t('ajouterUneMesureDEthylotest'))));
 }
 
 // Boissons bues pendant la session, dans l'ordre. Mes sessions : un tap
@@ -1249,8 +1290,13 @@ function SessionDrinksSection({
   const n = drinks.length;
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "session-drinks",
-    title: "Boissons de la session",
-    sub: `${n} conso${n > 1 ? 's' : ''} · de ${localTime(new Date(s.startTs))} à ${localTime(new Date(s.lastDrinkTs))}`,
+    title: t('boissonsDeLaSession'),
+    sub: t('consoDeA', {
+      n: n,
+      v: n > 1 ? 's' : '',
+      localTime: localTime(new Date(s.startTs)),
+      localTime2: localTime(new Date(s.lastDrinkTs))
+    }),
     collapsed: collapsed,
     toggleSection: toggleSection
   }, /*#__PURE__*/React.createElement(Card, {
@@ -1320,7 +1366,10 @@ function SessionDrinksSection({
       key: d.id || i,
       type: "button",
       onClick: () => onEditDrink(d),
-      "aria-label": `Modifier ${d.name}, ${localTime(dt)}`,
+      "aria-label": t('modifier5', {
+        name: d.name,
+        localTime: localTime(dt)
+      }),
       style: {
         ...ghostButton,
         ...rowStyle,
@@ -1372,11 +1421,21 @@ const SESSION_PAGE_SECTIONS = [{
 // Sections de Stats SANS objet sur une seule session — décision consciente,
 // testée : toute section de STATS_SECTIONS figure dans l'une des deux listes.
 const SESSION_EXCLUDED_SECTIONS = {
-  heatmap: 'Calendrier : une seule soirée = une case',
-  sessions: 'Liste de sessions : la page EST une session',
-  trends: 'Tendances : des mois de données',
-  recap: 'Bilan : compare deux périodes de même durée',
-  companions: 'Compagnons : la ligne « Avec » en tête de page'
+  get heatmap() {
+    return t('calendrierUneSeuleSoireeUne');
+  },
+  get sessions() {
+    return t('listeDeSessionsLaPage');
+  },
+  get trends() {
+    return t('tendancesDesMoisDeDonnees');
+  },
+  get recap() {
+    return t('bilanCompareDeuxPeriodesDe');
+  },
+  get companions() {
+    return t('compagnonsLaLigneAvecEn');
+  }
 };
 
 // Ordre des sections de la page : têtes fixes, puis l'ordre de Stats.
@@ -1434,12 +1493,12 @@ function SessionStatsView({
   const minuteKey = ongoing ? Math.floor(Date.now() / 60_000) : 0;
   const metrics = React.useMemo(() => session ? sessionMetrics(session, Date.now()) : null, [session, minuteKey]);
   const baseline = React.useMemo(() => session ? sessionBaseline(allSessions, session.id) : null, [allSessions, session]);
-  const [collapsed, setCollapsed] = React.useState(() => loadCollapsedSections('session'));
+  const [collapsed, setCollapsed] = React.useState(() => loadCollapsedSections(t('session')));
   const toggleSection = React.useCallback(id => {
     setCollapsed(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);else next.add(id);
-      saveCollapsedSections(next, 'session');
+      saveCollapsedSections(next, t('session'));
       return next;
     });
   }, []);
@@ -1505,7 +1564,9 @@ function SessionStatsView({
   return /*#__PURE__*/React.createElement("div", {
     role: "dialog",
     "aria-modal": "true",
-    "aria-label": `Session ${title}`,
+    "aria-label": t('session2', {
+      title: title
+    }),
     style: {
       position: 'fixed',
       inset: 0,
@@ -1529,7 +1590,7 @@ function SessionStatsView({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Retour",
+    "aria-label": t('retour'),
     style: {
       width: 38,
       height: 38,
@@ -1580,7 +1641,7 @@ function SessionStatsView({
   }, sub)), canEdit && session && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setRenaming(true),
-    "aria-label": name ? 'Renommer la session' : 'Nommer la session',
+    "aria-label": name ? t('renommerLaSession') : t('nommerLaSession'),
     style: {
       width: 38,
       height: 38,

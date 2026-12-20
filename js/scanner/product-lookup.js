@@ -31,9 +31,11 @@ class ProductLookup {
     }
 
     async _getFromOpenFoodFacts(barcode, signal) {
-        const data = await this._getJson(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(barcode)}.json`, signal);
+        // Langue de l'app (proto/i18n.jsx) : nom du produit dans cette langue d'abord.
+        const lang = (window.I18N && window.I18N.lang) || 'fr';
+        const data = await this._getJson(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(barcode)}.json?lc=${lang}`, signal);
         const product = data?.product;
-        const rawName = product?.product_name_fr || product?.product_name;
+        const rawName = product?.[`product_name_${lang}`] || product?.product_name_fr || product?.product_name;
         if (!data?.status || !rawName?.trim()) return null;
         const category = this._mapCategory([product.categories, rawName].join(' '));
         return {

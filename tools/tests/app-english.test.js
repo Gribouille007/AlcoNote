@@ -1,0 +1,86 @@
+// Version anglaise (cahier des charges v4 § 7) : navigateur en anglais →
+// app en anglais (réglage « Automatique »), aucun mot français sur les
+// écrans principaux, bascule à chaud depuis Paramètres › Apparence, réglage
+// `lang` persisté, <html lang> suivi.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { bootApp } = require('./helpers/boot-app');
+
+let ctx;
+const pad2 = (n) => String(n).padStart(2, '0');
+const isoToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+};
+
+test.before(async () => {
+  ctx = await bootApp({ languages: ['en-US', 'en'], categories: ['Beer', 'Wine', 'Spirits', 'Cocktail', 'Other'] });
+  await ctx.waitFor(() => ctx.text().includes('Beer'), { label: 'seed' });
+  await ctx.act(async () => {
+    await ctx.window.addDrink({
+      name: 'Pale Ale', category: 'Beer', quantity: 33, unit: 'cL',
+      alcoholContent: 5, date: isoToday(), time: '18:00', price: 4.5,
+    });
+    await ctx.window.addDrink({
+      name: 'Red wine', category: 'Wine', quantity: 12, unit: 'cL',
+      alcoholContent: 13, date: isoToday(), time: '20:30',
+    });
+    await ctx.sleep(350);
+  });
+});
+test.after(() => ctx && ctx.cleanup());
+
+// Mots qui n'existent que dans le dictionnaire français (cf. static-checks).
+function frenchOnlyWords() {
+  const { STRINGS } = ctx.window;
+  const words = (s) => (s.toLowerCase().replace(/\{\w+\}/g, ' ').match(/[\p{L}’']+/gu) || [])
+    .flatMap((w) => w.split(/[’']/)).filter((w) => w.length >= 3);
+  const en = new Set(Object.values(STRINGS.en).flatMap(words));
+  return { words, fr: new Set(Object.values(STRINGS.fr).flatMap(words).filter((w) => !en.has(w))) };
+}
+function frenchLeftovers() {
+  const { words, fr } = frenchOnlyWords();
+  const labels = ctx.qa('[aria-label]').map((el) => el.getAttribute('aria-label')).join(' ');
+  return [...new Set(words(`${ctx.text()} ${labels}`).filter((w) => fr.has(w)))];
+}
+
+test('navigateur anglais : app en anglais, <html lang="en">', async () => {
+  assert.equal(ctx.window.I18N.lang, 'en');
+  assert.equal(ctx.document.documentElement.getAttribute('lang'), 'en');
+  const tabs = ctx.tabs().map((t) => t.textContent.trim()).slice(-4);
+  assert.deepEqual(tabs, ['Categories', 'History', 'Stats', 'Friends']);
+});
+
+test('aucun mot français sur les quatre onglets', async () => {
+  for (const name of ['Categories', 'History', 'Stats', 'Friends']) {
+    const tab = ctx.tabs().filter((t) => t.textContent.trim() === name).pop();
+    await ctx.act(async () => { ctx.click(tab); await ctx.sleep(400); });
+    assert.deepEqual(frenchLeftovers(), [], `onglet ${name}`);
+  }
+});
+
+test('catégorie anglaise « Beer » : icône et teinte de « Bière »', () => {
+  const { catColor, defaultCatHue } = ctx.window;
+  assert.equal(defaultCatHue('Beer'), defaultCatHue('Bière'));
+  assert.equal(catColor('Beer'), catColor('Bière'));
+});
+
+test('Paramètres › Langue : bascule à chaud vers le français, réglage persisté', async () => {
+  await ctx.clickAria(/^Open settings$/, 400);
+  assert.deepEqual(frenchLeftovers(), [], 'tiroir Paramètres');
+  await ctx.clickText(/^Français$/, 400);
+  assert.equal(ctx.window.I18N.lang, 'fr');
+  assert.equal(ctx.document.documentElement.getAttribute('lang'), 'fr');
+  await ctx.waitFor(() => ctx.tabs().map((t) => t.textContent.trim()).join().endsWith('Catégories,Historique,Stats,Amis'),
+    { label: 'onglets en français' });
+  assert.ok(ctx.qa('[aria-label]').some((el) => el.getAttribute('aria-label') === 'Fermer les paramètres'),
+    'le tiroir ouvert suit la langue');
+  assert.equal(await ctx.window.dbManager.getSetting('lang'), 'fr');
+  assert.equal(ctx.window.localStorage.getItem('alconote.lang'), 'fr');
+  await ctx.clickText(/^Automatique$/, 400);
+  // Le réglage relu de la base converge vers le dernier choix.
+  await ctx.waitFor(() => ctx.window.I18N.lang === 'en' && ctx.window.I18N.pref === 'auto',
+    { label: 'Automatique = langue du navigateur' });
+  assert.equal(await ctx.window.dbManager.getSetting('lang'), 'auto');
+});

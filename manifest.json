@@ -1,7 +1,7 @@
 {
   "name": "AlcoNote - Suivi de Consommation",
   "short_name": "AlcoNote",
-  "description": "Application de suivi de consommation d'alcool avec des statistiques détaillées",
+  "description": "AlcoNote — journal de boissons et d'alcoolémie · drinks & blood-alcohol log",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#100c0a",

@@ -53,6 +53,10 @@ Source UNIQUE : § « Recherche tolérante » de `data.jsx` — jamais de
   et, en mode « Par session », le NOM de la session (option `extraWords`).
 - Saisie via `React.useDeferredValue` : le champ suit la frappe, le filtrage
   de la liste passe en priorité basse.
+- **Alias anglais** (cahier v4 § 7) : les mots d'une famille incluent
+  `categorySearchAliases(catégorie)` — la clé française d'une catégorie
+  connue et ses alias (`CAT_ALIASES`) : « beer » trouve les boissons de
+  « Bière », « bière » celles de « Beer ». Rien pour une catégorie libre.
 - Tests : `unit-search.test.js` (règles, bornes, faux positifs, perf).
 
 ## Catégories
@@ -115,6 +119,16 @@ place corromprait les défauts). Rename-safe (id-keyé, comme les icônes).
 passe par l'abonnement `useCatPalette()` de chaque composant peintre
 (cf. règle DA « Couleurs de catégorie » — la mutation de `CAT` seule ne
 re-rend RIEN, et `React.memo` bloquerait même un re-render parent).
+
+**Alias anglais** (cahier v4 § 7) : les noms ne sont jamais traduits ni
+fusionnés, mais `catDefaultKey(nom)` (`shared.jsx`, table `CAT_ALIASES` :
+Beer, Wine, Spirits, Other, Cider…) ramène un nom anglais à la clé
+française de `CAT_DEFAULT` / `GLYPHS` : une catégorie « Beer » a l'icône et
+la teinte par défaut de « Bière » (`_ensureCat`, `defaultCatHue`,
+`CategoryGlyph`). Les surcharges (icône, teinte) restent rangées sous
+`canonicalCat(nom)`, donc par nom réel. Le scanner propose
+`localCatName(catégorie)` (« Beer » en anglais) quand aucune catégorie
+existante ne correspond.
 
 ## Géolocalisation & permissions
 

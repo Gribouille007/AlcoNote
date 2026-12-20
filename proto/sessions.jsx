@@ -47,7 +47,7 @@ function sessionShortDate(startTs, now = new Date()) {
 // dure 24 h ou plus (sinon « 21:00 → 22:00 » serait ambigu).
 function sessionTimeRange(s, { ongoing = false } = {}) {
   const a = localTime(new Date(s.startTs));
-  if (ongoing) return `${a} → en cours`;
+  if (ongoing) return `${a} → ${t('enCoursMin')}`;
   const b = localTime(new Date(s.endTs));
   const days = Math.floor((s.endTs - s.startTs) / 86400_000);
   return days >= 1 ? `${a} → ${b} (+${days} j)` : `${a} → ${b}`;
@@ -55,8 +55,8 @@ function sessionTimeRange(s, { ongoing = false } = {}) {
 
 function sessionCountsLabel(s) {
   const n = (s.drinks || []).length;
-  if (s.light) return `${n} conso${n > 1 ? 's' : ''} · sans alcoolémie`;
-  return `${n} conso${n > 1 ? 's' : ''} · pic ${Math.round(s.peakBac || 0)} mg/L`;
+  if (s.light) return t('consoSansAlcoolemie', { n: n, v: n > 1 ? 's' : '' });
+  return t('consoPicMgL', { n: n, v: n > 1 ? 's' : '', v2: Math.round(s.peakBac || 0) });
 }
 
 // Titre : le nom s'il existe, sinon la date (toujours unique : deux sessions
@@ -123,9 +123,9 @@ function lastAlcoholTs(drinks, nowMs = Date.now()) {
 // « à l'instant », « 42 min », « 1h05 » : durée écoulée, sans jugement.
 function fmtElapsedSince(ms) {
   const min = Math.floor(Math.max(0, ms) / 60_000);
-  if (min < 1) return 'à l’instant';
-  if (min < 60) return `il y a ${min} min`;
-  return `il y a ${fmtDurationHM(min / 60)}`;
+  if (min < 1) return t('aLInstant2');
+  if (min < 60) return t('ilYAMin', { n: min });
+  return t('ilYAPhrase', { phrase: fmtDurationHM(min / 60) });
 }
 
 // Chiffres d'une session (mêmes helpers que Stats : aggregateGeneral,
@@ -203,7 +203,7 @@ function sessionEventMarkers(s, events, refMs, calibPoints = []) {
       const bac = breathToBlood(e.value, e.unit);
       return {
         t, bac: Number.isFinite(bac) ? bac : 0, ok: !!(p && p.ok), color: T.ink,
-        label: `Éthylotest ${Math.round(bac)} mg/L${p && !p.ok ? ' · non retenue' : ''}`,
+        label: I18N.t('ethylotestMgL', { v: Math.round(bac), v2: p && !p.ok ? I18N.t('nonRetenue2') : '' }),
       };
     }
     return {
@@ -357,6 +357,7 @@ const SessionGroup = React.memo(function SessionGroup({
   onOpenEntry, onDirectAdd, onDelete, first, index = 0, events = null, readOnly = false,
 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang();     // idem pour la langue (I18N muté en place)
   const reduced = useReducedMotion();
   const s = group.session;
   const entries = group.entries;
@@ -364,8 +365,8 @@ const SessionGroup = React.memo(function SessionGroup({
   const title = s ? sessionTitle(s, name) : _capFirst(fmtDayHeader(new Date(entries[0].ts.slice(0, 10) + 'T00:00')));
   // Deux lignes explicites : quand/combien de temps, puis combien — une seule
   // ligne se tronquait en plein milieu des chiffres (« 5 con… »).
-  const when = s ? `${name ? sessionShortDate(s.startTs) + ' · ' : ''}${sessionTimeRange(s, { ongoing })}` : 'Hors session · taux resté à 0';
-  const what = s ? sessionCountsLabel(s) : `${entries.length} boisson${entries.length > 1 ? 's' : ''}`;
+  const when = s ? `${name ? sessionShortDate(s.startTs) + ' · ' : ''}${sessionTimeRange(s, { ongoing })}` : t('horsSessionTauxResteA');
+  const what = s ? sessionCountsLabel(s) : t('boisson5', { length: entries.length, v: entries.length > 1 ? 's' : '' });
   const sub = `${when} · ${what}`;
   const headerBox = {
     display: 'flex', alignItems: 'stretch',
@@ -398,7 +399,7 @@ const SessionGroup = React.memo(function SessionGroup({
       {s ? (
         <div style={headerBox}>
           <button type="button" onClick={() => onOpenSession && onOpenSession(s)}
-            aria-label={`Statistiques de la session ${title} — ${sub}${ongoing ? ', en cours' : ''}`}
+            aria-label={t('statistiquesDeLaSession', { title: title, sub: sub, v: ongoing ? t('enCoursSuffixe') : '' })}
             style={{
               ...ghostButton, flex: 1, minWidth: 0, textAlign: 'left',
               display: 'flex', alignItems: 'center', gap: 10, padding: '12px 4px 12px 12px',
@@ -413,7 +414,7 @@ const SessionGroup = React.memo(function SessionGroup({
                 flexShrink: 0, fontSize: 9.5, letterSpacing: 0.3, textTransform: 'uppercase',
                 fontWeight: 600, color: T.accent, background: T.accentSoft,
                 border: `1px solid ${T.accentSoftBorder}`, borderRadius: 99, padding: '2px 8px',
-              }}>En cours</span>
+              }}>{t('enCours3')}</span>
             )}
             <span style={{ display: 'flex', color: T.muted, flexShrink: 0 }}>
               <SvgIcon icon={Ic.chevR} size={16} />
@@ -421,7 +422,7 @@ const SessionGroup = React.memo(function SessionGroup({
           </button>
           {onRenameSession && (
             <button type="button" onClick={() => onRenameSession(s, name)}
-              aria-label={`${name ? 'Renommer' : 'Nommer'} la session ${title}`}
+              aria-label={t('laSession', { v: name ? t('renommer') : t('nommer'), title: title })}
               style={{
                 ...ghostButton, flexShrink: 0, padding: '0 12px 0 6px',
                 display: 'flex', alignItems: 'center', color: name ? T.accent : T.muted,
@@ -477,10 +478,10 @@ function RenameSessionSheet({ session, name: initialName, onClose }) {
     try {
       const n = normalizeSessionName(value);
       await setSessionName(session, n);
-      Toast.show(n ? 'Session renommée' : 'Nom de la session retiré');
+      Toast.show(n ? t('sessionRenommee') : t('nomDeLaSessionRetire'));
       close();
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     } finally { setBusy(false); savingRef.current = false; }
   };
 
@@ -489,7 +490,7 @@ function RenameSessionSheet({ session, name: initialName, onClose }) {
   // change de hauteur ou se ferme. (L'ancienne sheet ancrée en bas devait
   // être ré-épinglée à chaque mouvement du clavier : tout le bloc sautait.)
   return (
-    <SheetOverlay onClose={close} closing={closing} side="top" label="Nommer la session">
+    <SheetOverlay onClose={close} closing={closing} side="top" label={t('nommerLaSession')}>
       <div style={{
         background: T.bg, color: T.ink, borderRadius: 18, border: `1px solid ${T.rule}`,
         boxShadow: DIALOG_SHADOW, display: 'flex', flexDirection: 'column', overflow: 'hidden',
@@ -499,8 +500,8 @@ function RenameSessionSheet({ session, name: initialName, onClose }) {
             <div style={{
               flex: 1, minWidth: 0, fontFamily: fontSerif, fontSize: 22, color: T.ink,
               letterSpacing: -0.3, fontStyle: 'italic', lineHeight: 1.1,
-            }}>{initialName ? 'Renommer la session' : 'Nommer la session'}</div>
-            <button type="button" onClick={close} aria-label="Fermer" style={{
+            }}>{initialName ? t('renommerLaSession') : t('nommerLaSession')}</div>
+            <button type="button" onClick={close} aria-label={t('fermer')} style={{
               width: 30, height: 30, borderRadius: 99, background: T.surface2, flexShrink: 0,
               display: 'grid', placeItems: 'center', color: T.ink2, cursor: 'pointer',
               border: 'none', padding: 0, fontFamily: 'inherit',
@@ -517,12 +518,12 @@ function RenameSessionSheet({ session, name: initialName, onClose }) {
         <div style={{ overflowY: 'auto', padding: '0 18px 16px', flex: 1 }}>
           {/* Champ mis en avant (grand, bordure d'accent) et SANS texte
               d'exemple : un placeholder se confondait avec une vraie valeur. */}
-          <FieldGroup label="Nom de la session">
+          <FieldGroup label={t('nomDeLaSession')}>
             <input value={name} autoFocus maxLength={SESSION_NAME_MAX}
               onChange={e => setName(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!busy) commit(name); } }}
               enterKeyHint="done" autoCapitalize="sentences" autoComplete="off"
-              aria-label="Nom de la session" style={{
+              aria-label={t('nomDeLaSession')} style={{
                 ...inputBaseStyle(), fontSize: 17, padding: '12px 14px',
                 border: `1px solid ${T.accent}`, boxShadow: `0 0 0 3px ${T.accentSoft}`,
               }} />
@@ -531,13 +532,13 @@ function RenameSessionSheet({ session, name: initialName, onClose }) {
             display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12,
             color: T.muted, fontSize: 10.5, lineHeight: 1.5, marginTop: -4,
           }}>
-            <span>Le nom suit les boissons de la session.</span>
+            <span>{t('leNomSuitLesBoissons')}</span>
             {initialName && (
               <button type="button" onClick={busy ? undefined : () => commit('')} disabled={busy} style={{
                 ...ghostButton, flexShrink: 0, color: T.ink2, fontSize: 12,
                 textDecoration: 'underline', textUnderlineOffset: 3,
                 cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.5 : 1,
-              }}>Retirer le nom</button>
+              }}>{t('retirerLeNom')}</button>
             )}
           </div>
           {err && (
@@ -552,14 +553,14 @@ function RenameSessionSheet({ session, name: initialName, onClose }) {
             flex: 1, padding: '12px', textAlign: 'center', borderRadius: 12,
             background: T.surface2, color: T.ink2, fontSize: 13, cursor: 'pointer',
             border: `1px solid ${T.rule}`, fontFamily: 'inherit',
-          }}>Annuler</button>
+          }}>{t('annuler')}</button>
           <button type="button" onClick={busy ? undefined : () => commit(name)} disabled={busy} style={{
             flex: 1.4, padding: '12px', textAlign: 'center', borderRadius: 12,
             background: T.accent, color: T.accentInk, fontSize: 13, fontWeight: 600,
             cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.5 : 1,
             border: 'none', fontFamily: 'inherit',
             boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
-          }}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button>
+          }}>{busy ? t('enregistrement') : t('enregistrer')}</button>
         </div>
       </div>
     </SheetOverlay>
@@ -571,11 +572,11 @@ function SessionListRow({ session: s, name, ongoing = false, onOpen, last }) {
   const lvl = bacLevel(s.peakBac);
   const title = sessionTitle(s, name);
   const n = (s.drinks || []).length;
-  const sub = `${name ? sessionShortDate(s.startTs) : sessionTimeRange(s, { ongoing })} · ${n} conso${n > 1 ? 's' : ''}`;
+  const sub = t('conso', { v: name ? sessionShortDate(s.startTs) : sessionTimeRange(s, { ongoing }), n: n, v2: n > 1 ? 's' : '' });
   const Tag = onOpen ? 'button' : 'div';
   return (
     <Tag {...(onOpen ? { type: 'button', onClick: () => onOpen(s),
-      'aria-label': `Statistiques de la session ${title} — ${sub}` } : {})}
+      'aria-label': t('statistiquesDeLaSession2', { title: title, sub: sub }) } : {})}
       style={{
         ...(onOpen ? ghostButton : {}), width: '100%', textAlign: 'left',
         display: 'flex', alignItems: 'center', gap: 12, padding: '12px 12px',
@@ -600,7 +601,7 @@ function SessionListRow({ session: s, name, ongoing = false, onOpen, last }) {
         <span style={{
           flexShrink: 0, fontSize: 9.5, letterSpacing: 0.3, textTransform: 'uppercase',
           fontWeight: 600, color: T.accent,
-        }}>En cours</span>
+        }}>{t('enCours3')}</span>
       )}
       <div style={{
         fontFamily: fontSerif, fontSize: 17, color: T.ink, letterSpacing: -0.3,
@@ -658,19 +659,19 @@ function LastSessionRecap({ onOpen }) {
   const seen = () => saveSetting(RECAP_SEEN_KEY, JSON.stringify((s.drinks || []).map(sessionDrinkKey).filter(Boolean)));
   const m = sessionMetrics(s, now);
   const name = resolveSessionName(s, names);
-  const facts = [`${m.count} conso${m.count > 1 ? 's' : ''}`, `${Math.round(m.grams)} g d’alcool pur`];
+  const facts = [t('conso2', { count: m.count, v: m.count > 1 ? 's' : '' }), t('gDAlcoolPur', { v: Math.round(m.grams) })];
   if (m.spend != null) facts.push(fmtPrice(m.spend));
   return (
-    <div role="region" aria-label="Résumé de la dernière session" style={{
+    <div role="region" aria-label={t('resumeDeLaDerniereSession')} style={{
       margin: '0 18px 10px', display: 'flex', alignItems: 'center', gap: 4,
       background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 14,
       animation: reduced ? undefined : `fade ${MOTION.base}ms ${MOTION.easeOut}`,
     }}>
       <button type="button" onClick={() => { seen(); onOpen(s.id); }}
-        aria-label={`Ouvrir la session ${sessionTitle(s, name)}`}
+        aria-label={t('ouvrirLaSession2', { sessionTitle: sessionTitle(s, name) })}
         style={{ ...ghostButton, flex: 1, minWidth: 0, textAlign: 'left', padding: '10px 4px 10px 14px', minHeight: 44 }}>
         <div style={{ fontSize: 10, letterSpacing: 0.3, textTransform: 'uppercase', color: T.muted, fontWeight: 500 }}>
-          Dernière session · {sessionTitle(s, name)}
+          {t('derniereSession')}{' '}{sessionTitle(s, name)}
         </div>
         {[sessionTimeRange(s), facts.join(' · ')].map(line => (
           <div key={line} style={{
@@ -678,7 +679,7 @@ function LastSessionRecap({ onOpen }) {
           }}>{line}</div>
         ))}
       </button>
-      <button type="button" onClick={seen} aria-label="Fermer le résumé" style={{
+      <button type="button" onClick={seen} aria-label={t('fermerLeResume')} style={{
         ...ghostButton, width: 40, height: 40, flexShrink: 0, display: 'grid', placeItems: 'center',
         color: T.muted, marginRight: 4,
       }}><SvgIcon icon={Ic.close} size={14} /></button>
@@ -695,33 +696,33 @@ function SessionSummarySection({ session, metrics, baseline, collapsed, toggleSe
   const d = (k) => (b ? pctVsBaseline(m[k], b[k]) : null);
   const cells = [
     m.ongoing
-      ? { v: fmtDurationHM(m.elapsedMs / 3600_000), l: 'Écoulé', icon: Ic.hourglass }
-      : { v: fmtDurationHM(m.durationMs / 3600_000), l: 'Durée', delta: d('durationMs'), icon: Ic.hourglass },
-    { v: Math.round(m.peakBac), l: 'Pic (mg/L)', delta: d('peakBac') },
-    { v: m.count, l: 'Consos', delta: d('count') },
-    { v: `${(m.volumeCl / 100).toFixed(1)}L`, l: 'Volume', delta: d('volumeCl') },
-    { v: `${Math.round(m.grams)}g`, l: 'Alcool pur', delta: d('grams') },
-    { v: Math.round(m.avgBac), l: 'Taux moy. (mg/L)', delta: d('avgBac') },
-    { v: m.aboveLegalMs > 0 ? fmtDurationHM(m.aboveLegalMs / 3600_000) : '—', l: 'Au-delà 0,5 g/L',
+      ? { v: fmtDurationHM(m.elapsedMs / 3600_000), l: t('ecoule'), icon: Ic.hourglass }
+      : { v: fmtDurationHM(m.durationMs / 3600_000), l: t('duree'), delta: d('durationMs'), icon: Ic.hourglass },
+    { v: Math.round(m.peakBac), l: t('picMgL'), delta: d('peakBac') },
+    { v: m.count, l: t('consos'), delta: d('count') },
+    { v: `${(m.volumeCl / 100).toFixed(1)}L`, l: t('volume'), delta: d('volumeCl') },
+    { v: `${Math.round(m.grams)}g`, l: t('alcoolPur'), delta: d('grams') },
+    { v: Math.round(m.avgBac), l: t('tauxMoyMgL'), delta: d('avgBac') },
+    { v: m.aboveLegalMs > 0 ? fmtDurationHM(m.aboveLegalMs / 3600_000) : '—', l: t('auDela05G'),
       delta: d('aboveLegalMs') },
-    { v: m.uniqueCount, l: 'Boissons diff.', delta: d('uniqueCount') },
+    { v: m.uniqueCount, l: t('boissonsDiff'), delta: d('uniqueCount') },
   ];
-  if (!hidePrice && m.spend != null) cells.push({ v: fmtPrice(m.spend), l: 'Dépense', delta: d('spend') });
+  if (!hidePrice && m.spend != null) cells.push({ v: fmtPrice(m.spend), l: t('depense'), delta: d('spend') });
   const pricesNote = priceCoverageLabel(m.prices);
   return (
-    <StatSection id="general" title="Résumé de la session" sub="Les chiffres clés de cette session"
+    <StatSection id="general" title={t('resumeDeLaSession')} sub={t('lesChiffresClesDeCette')}
       collapsed={collapsed} toggleSection={toggleSection}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
         {cells.map((c, i) => (
           <StatCell key={c.l} value={c.v} label={c.l} icon={c.icon}
-            delta={c.delta} deltaVs="la session moyenne" period="session" index={i} />
+            delta={c.delta} deltaVs={t('laSessionMoyenne')} period="session" index={i} />
         ))}
       </div>
       {(m.ongoing || (!hidePrice && pricesNote)) && (
         <div style={{ marginTop: 10, display: 'grid', gap: 6 }}>
-          {!hidePrice && pricesNote && <StatRow label={m.spend == null ? 'Dépense' : 'Prix'}
-            value={m.spend == null ? `aucun prix · ${pricesNote}` : pricesNote} />}
-          {m.ongoing && <StatRow label="Dernière boisson alcoolisée" value={m.lastAlcoholTs == null ? 'Aucune'
+          {!hidePrice && pricesNote && <StatRow label={m.spend == null ? t('depense') : t('prix')}
+            value={m.spend == null ? t('aucunPrix', { pricesNote: pricesNote }) : pricesNote} />}
+          {m.ongoing && <StatRow label={t('derniereBoissonAlcoolisee')} value={m.lastAlcoholTs == null ? t('aucune2')
             : `${localTime(new Date(m.lastAlcoholTs))} · ${fmtElapsedSince(m.nowMs - m.lastAlcoholTs)}`} />}
         </div>
       )}
@@ -730,8 +731,8 @@ function SessionSummarySection({ session, metrics, baseline, collapsed, toggleSe
         lineHeight: 1.5,
       }}>
         {b
-          ? `Écarts par rapport à la session moyenne (${b.n} autre${b.n > 1 ? 's' : ''} session${b.n > 1 ? 's' : ''} terminée${b.n > 1 ? 's' : ''}).`
-          : 'Première session : pas encore de moyenne à comparer.'}
+          ? tn('ecartsParRapportALa', b.n)
+          : t('premiereSessionPasEncoreDe')}
       </div>
     </StatSection>
   );
@@ -751,12 +752,12 @@ function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
   const calib = useCalibration();
   const markers = React.useMemo(() => sessionEventMarkers(s, events, refMs, calib.points), [s, events, refMs, calib]);
   return (
-    <StatSection id="bac" title="Alcoolémie" sub="Courbe de la session (modèle v4, prudent)"
+    <StatSection id="bac" title={t('alcoolemie')} sub={t('courbeDeLaSessionModele')}
       collapsed={collapsed} toggleSection={toggleSection}>
       <Card>
         {ongoing && (
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-            <ScopeChip label="En cours" />
+            <ScopeChip label={t('enCours3')} />
           </div>
         )}
         {s.light ? (
@@ -765,28 +766,28 @@ function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
           <div style={{
             color: T.muted, fontSize: 12, padding: '14px 4px', textAlign: 'center',
             fontStyle: 'italic', fontFamily: fontSerif, lineHeight: 1.45,
-          }}>Taux d’alcoolémie resté à 0 mg/L : boisson sans alcool ou trop peu alcoolisée pour dépasser l’élimination.</div>
+          }}>{t('tauxDAlcoolemieResteA')}</div>
         ) : (
           <ChartAutoWidth minHeight={180}>
             {(width) => (
               <SvgBACProjection points={points} width={width} height={bacChartHeight(width)}
                 nowMs={refMs} showNow={ongoing} focusDefaultT={ongoing ? 0 : peakT}
-                markers={markers} ariaLabel="Alcoolémie au cours de la session" />
+                markers={markers} ariaLabel={t('alcoolemieAuCoursDeLa')} />
             )}
           </ChartAutoWidth>
         )}
         {!s.light && <div style={{
           display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px 14px', marginTop: 12,
         }}>
-          <StatRow label="Début" value={clock(s.startTs)} />
-          <StatRow label="Pic" value={`${clock(s.peakTs)}${s.peakTs > Date.now() ? ' (prévu)' : ''}`} />
-          <StatRow label="Sous 0,5 g/L" value={legalTs == null ? 'Jamais au-delà' : clock(legalTs)} />
-          <StatRow label="Retour à 0" value={`${clock(s.endTs)}${ongoing ? ' (prévu)' : ''}`} />
+          <StatRow label={t('debut')} value={clock(s.startTs)} />
+          <StatRow label={t('pic')} value={`${clock(s.peakTs)}${s.peakTs > Date.now() ? t('prevu') : ''}`} />
+          <StatRow label={t('sous05GL')} value={legalTs == null ? t('jamaisAuDela') : clock(legalTs)} />
+          <StatRow label={t('retourA0')} value={`${clock(s.endTs)}${ongoing ? t('prevu') : ''}`} />
         </div>}
         <button type="button" onClick={() => EventEditor.open({ type: 'breath' })} style={{
           ...ghostButton, marginTop: 12, minHeight: 40, display: 'flex', alignItems: 'center', gap: 6,
           color: T.accent, fontSize: 12, fontWeight: 600,
-        }}><SvgIcon icon={Ic.breath} size={14} /> Ajouter une mesure d’éthylotest</button>
+        }}><SvgIcon icon={Ic.breath} size={14} />{' '}{t('ajouterUneMesureDEthylotest')}</button>
       </Card>
     </StatSection>
   );
@@ -800,8 +801,8 @@ function SessionDrinksSection({ session: s, collapsed, toggleSection, onEditDrin
   const multiDay = drinks.some(d => d.date !== drinks[0].date);
   const n = drinks.length;
   return (
-    <StatSection id="session-drinks" title="Boissons de la session"
-      sub={`${n} conso${n > 1 ? 's' : ''} · de ${localTime(new Date(s.startTs))} à ${localTime(new Date(s.lastDrinkTs))}`}
+    <StatSection id="session-drinks" title={t('boissonsDeLaSession')}
+      sub={t('consoDeA', { n: n, v: n > 1 ? 's' : '', localTime: localTime(new Date(s.startTs)), localTime2: localTime(new Date(s.lastDrinkTs)) })}
       collapsed={collapsed} toggleSection={toggleSection}>
       <Card style={{ padding: '4px 4px' }}>
         {drinks.map((d, i) => {
@@ -837,7 +838,7 @@ function SessionDrinksSection({ session: s, collapsed, toggleSection, onEditDrin
           };
           return onEditDrink ? (
             <button key={d.id || i} type="button" onClick={() => onEditDrink(d)}
-              aria-label={`Modifier ${d.name}, ${localTime(dt)}`}
+              aria-label={t('modifier5', { name: d.name, localTime: localTime(dt) })}
               style={{ ...ghostButton, ...rowStyle, width: '100%', textAlign: 'left' }}>{row}</button>
           ) : (
             <div key={d.id || i} style={rowStyle}>{row}</div>
@@ -866,11 +867,11 @@ const SESSION_PAGE_SECTIONS = [
 // Sections de Stats SANS objet sur une seule session — décision consciente,
 // testée : toute section de STATS_SECTIONS figure dans l'une des deux listes.
 const SESSION_EXCLUDED_SECTIONS = {
-  heatmap: 'Calendrier : une seule soirée = une case',
-  sessions: 'Liste de sessions : la page EST une session',
-  trends: 'Tendances : des mois de données',
-  recap: 'Bilan : compare deux périodes de même durée',
-  companions: 'Compagnons : la ligne « Avec » en tête de page',
+  get heatmap() { return t('calendrierUneSeuleSoireeUne'); },
+  get sessions() { return t('listeDeSessionsLaPage'); },
+  get trends() { return t('tendancesDesMoisDeDonnees'); },
+  get recap() { return t('bilanCompareDeuxPeriodesDe'); },
+  get companions() { return t('compagnonsLaLigneAvecEn'); },
 };
 
 // Ordre des sections de la page : têtes fixes, puis l'ordre de Stats.
@@ -922,12 +923,12 @@ function SessionStatsView({ sessionId, onClose, canEdit = false, hideMap = false
   const baseline = React.useMemo(() => (session ? sessionBaseline(allSessions, session.id) : null),
     [allSessions, session]);
 
-  const [collapsed, setCollapsed] = React.useState(() => loadCollapsedSections('session'));
+  const [collapsed, setCollapsed] = React.useState(() => loadCollapsedSections(t('session')));
   const toggleSection = React.useCallback((id) => {
     setCollapsed(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id); else next.add(id);
-      saveCollapsedSections(next, 'session');
+      saveCollapsedSections(next, t('session'));
       return next;
     });
   }, []);
@@ -968,7 +969,7 @@ function SessionStatsView({ sessionId, onClose, canEdit = false, hideMap = false
     : '';
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Session ${title}`} style={{
+    <div role="dialog" aria-modal="true" aria-label={t('session2', { title: title })} style={{
       position: 'fixed', inset: 0, zIndex: 61,
       background: T.bg, color: T.ink, display: 'flex', flexDirection: 'column',
       animation: pageAnimation(closing, reduced),
@@ -979,7 +980,7 @@ function SessionStatsView({ sessionId, onClose, canEdit = false, hideMap = false
         display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0,
         borderBottom: `1px solid ${T.rule}`,
       }}>
-        <button type="button" onClick={close} aria-label="Retour" style={{
+        <button type="button" onClick={close} aria-label={t('retour')} style={{
           width: 38, height: 38, borderRadius: 12, background: T.surface2,
           display: 'grid', placeItems: 'center', color: T.ink, cursor: 'pointer',
           border: `1px solid ${T.rule}`, padding: 0, fontFamily: 'inherit', flexShrink: 0,
@@ -1000,7 +1001,7 @@ function SessionStatsView({ sessionId, onClose, canEdit = false, hideMap = false
         </div>
         {canEdit && session && (
           <button type="button" onClick={() => setRenaming(true)}
-            aria-label={name ? 'Renommer la session' : 'Nommer la session'}
+            aria-label={name ? t('renommerLaSession') : t('nommerLaSession')}
             style={{
               width: 38, height: 38, borderRadius: 12, background: T.accentSoft,
               display: 'grid', placeItems: 'center', cursor: 'pointer',

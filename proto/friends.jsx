@@ -19,7 +19,7 @@ const FRIEND_NO_EVENTS = { events: [], loading: false };
 function FriendRow({ member, bac, onOpen, favorite, onToggleFav, index = 0 }) {
   const press = usePressScale();
   const reduced = useReducedMotion();
-  const name = member.displayName || 'Anonyme';
+  const name = member.displayName || t('anonyme');
   return (
     <div style={{
       display: 'flex', alignItems: 'stretch',
@@ -28,7 +28,7 @@ function FriendRow({ member, bac, onOpen, favorite, onToggleFav, index = 0 }) {
     }}>
       {member.shareBac && (
         <button type="button"
-          aria-label={favorite ? `Retirer ${name} des favoris` : `Mettre ${name} en favori`}
+          aria-label={favorite ? t('retirerDesFavoris', { name: name }) : t('mettreEnFavori', { name: name })}
           aria-pressed={!!favorite}
           onClick={() => onToggleFav && onToggleFav()}
           style={{
@@ -40,7 +40,7 @@ function FriendRow({ member, bac, onOpen, favorite, onToggleFav, index = 0 }) {
         </button>
       )}
       <button type="button" {...press.handlers} onClick={() => onOpen(member)}
-        aria-label={`Voir les statistiques de ${name}, ${member.shareBac ? 'Alcoolémie en direct' : 'BAC non partagé'}`}
+        aria-label={t('voirLesStatistiquesDe', { name: name, v: member.shareBac ? t('alcoolemieEnDirect') : t('bacNonPartage') })}
         style={{
           flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10,
           paddingTop: 14, paddingBottom: 14, paddingRight: 16,
@@ -57,10 +57,10 @@ function FriendRow({ member, bac, onOpen, favorite, onToggleFav, index = 0 }) {
           <div style={{
             fontSize: 9.5, color: T.muted, letterSpacing: 0.3,
             textTransform: 'uppercase', marginTop: 2, fontWeight: 500,
-          }}>{member.shareHistory === false ? 'Historique non partagé'
-            : member.shareBac ? 'Alcoolémie en direct' : 'BAC non partagé'}</div>
+          }}>{member.shareHistory === false ? t('historiqueNonPartage')
+            : member.shareBac ? t('alcoolemieEnDirect') : t('bacNonPartage')}</div>
         </div>
-        <BacPill bac={bac} ariaLabel={`Alcoolémie de ${name}`} />
+        <BacPill bac={bac} ariaLabel={t('alcoolemieDe', { name: name })} />
         <span style={{ display: 'flex', color: T.muted, marginLeft: 2 }}>
           <SvgIcon icon={Ic.chevR} size={18} />
         </span>
@@ -81,16 +81,16 @@ function FriendRow({ member, bac, onOpen, favorite, onToggleFav, index = 0 }) {
 // fiche ami : un seul texte, une seule gestion d'erreur. Renvoie true si
 // l'expulsion a eu lieu.
 async function confirmAndExpel(member) {
-  const name = member.displayName || 'Anonyme';
+  const name = member.displayName || t('anonyme');
   const ok = await Confirm.ask({
-    title: `Expulser ${name} du groupe ?`,
-    message: "Son profil et ses boissons partagées seront supprimés du groupe pour tout le monde. Ses données personnelles sur son appareil ne sont pas touchées. Cette personne pourra revenir avec le code d'invitation.",
-    confirmText: 'Expulser', danger: true,
+    title: t('expulserDuGroupe', { name: name }),
+    message: t('sonProfilEtSesBoissons'),
+    confirmText: t('expulser'), danger: true,
   });
   if (!ok) return false;
   try {
     await shareEngine.removeMember(member.userId);
-    Toast.show(`${name} expulsé du groupe`);
+    Toast.show(t('expulseDuGroupe', { name: name }));
     return true;
   } catch (e) {
     Toast.show(shareErrorMessage(e));
@@ -112,32 +112,32 @@ function GroupAdminPanel({ members }) {
   }, [isCreator, s.groupId, reloadBans]);
   if (!isCreator || (sorted.length === 0 && bans.length === 0)) return null;
   const ban = async (m) => {
-    const name = m.displayName || 'Anonyme';
+    const name = m.displayName || t('anonyme');
     const ok = await Confirm.ask({
-      title: `Bannir ${name} ?`,
-      message: "Cette personne sera expulsée et ne pourra plus revenir, même avec le code d'invitation. Le code du groupe change : les membres actuels reçoivent le nouveau automatiquement, mais un code déjà envoyé à quelqu'un d'autre ne marchera plus.",
-      confirmText: 'Bannir', danger: true,
+      title: t('bannir', { name: name }),
+      message: t('cettePersonneSeraExpulseeEt'),
+      confirmText: t('bannir2'), danger: true,
     });
     if (!ok) return;
     try {
       await shareEngine.banMember(m.userId);
-      Toast.show(`${name} banni du groupe`);
+      Toast.show(t('banniDuGroupe', { name: name }));
     } catch (e) {
       Toast.show(shareErrorMessage(e));
     }
     reloadBans();
   };
   const unban = async (b) => {
-    const name = b.displayName || 'Anonyme';
+    const name = b.displayName || t('anonyme');
     const ok = await Confirm.ask({
-      title: `Débannir ${name} ?`,
-      message: "Cette personne pourra de nouveau rejoindre le groupe avec le code d'invitation actuel.",
-      confirmText: 'Débannir',
+      title: t('debannir', { name: name }),
+      message: t('cettePersonnePourraDeNouveau'),
+      confirmText: t('debannir2'),
     });
     if (!ok) return;
     try {
       await shareEngine.unbanMember(b.userId);
-      Toast.show(`${name} débanni`);
+      Toast.show(t('debanni', { name: name }));
     } catch (e) {
       Toast.show(shareErrorMessage(e));
     }
@@ -164,21 +164,21 @@ function GroupAdminPanel({ members }) {
   };
   return (
     <div style={{ marginTop: 18 }}>
-      <SectionHead>Administration du groupe</SectionHead>
+      <SectionHead>{t('administrationDuGroupe')}</SectionHead>
       {sorted.length > 0 && (
         <div style={listStyle}>
           {sorted.map((m, i) => {
-            const name = m.displayName || 'Anonyme';
+            const name = m.displayName || t('anonyme');
             return (
               <div key={m.userId} style={rowStyle(i === sorted.length - 1)}>
                 <div style={nameStyle}>{name}</div>
                 <button type="button" onClick={() => confirmAndExpel(m)}
-                  aria-label={`Expulser ${name} du groupe`} style={btnStyle(false)}>
-                  <SvgIcon icon={Ic.userMinus} size={13} /> Expulser
+                  aria-label={t('expulserDuGroupe2', { name: name })} style={btnStyle(false)}>
+                  <SvgIcon icon={Ic.userMinus} size={13} />{' '}{t('expulser')}
                 </button>
                 <button type="button" onClick={() => ban(m)}
-                  aria-label={`Bannir ${name} du groupe`} style={btnStyle(true)}>
-                  <SvgIcon icon={Ic.ban} size={13} /> Bannir
+                  aria-label={t('bannirDuGroupe', { name: name })} style={btnStyle(true)}>
+                  <SvgIcon icon={Ic.ban} size={13} />{' '}{t('bannir2')}
                 </button>
               </div>
             );
@@ -188,17 +188,17 @@ function GroupAdminPanel({ members }) {
       {bans.length > 0 && (
         <>
           <div style={{ marginTop: 14, color: T.muted, fontSize: 10.5, letterSpacing: 0.5, textTransform: 'uppercase', fontWeight: 500 }}>
-            Bannis
+            {t('bannis')}
           </div>
           <div style={listStyle}>
             {bans.map((b, i) => {
-              const name = b.displayName || 'Anonyme';
+              const name = b.displayName || t('anonyme');
               return (
                 <div key={b.userId} style={rowStyle(i === bans.length - 1)}>
                   <div style={{ ...nameStyle, color: T.muted }}>{name}</div>
                   <button type="button" onClick={() => unban(b)}
-                    aria-label={`Débannir ${name}`} style={btnStyle(false)}>
-                    Débannir
+                    aria-label={t('debannir3', { name: name })} style={btnStyle(false)}>
+                    {t('debannir2')}
                   </button>
                 </div>
               );
@@ -207,8 +207,7 @@ function GroupAdminPanel({ members }) {
         </>
       )}
       <div style={{ marginTop: 8, color: T.muted, fontSize: 10.5, lineHeight: 1.5, letterSpacing: 0.1 }}>
-        Visible uniquement par la personne qui a créé le groupe — le serveur
-        re-vérifie ce droit à chaque action.
+        {t('visibleUniquementParLaPersonne')}
       </div>
     </div>
   );
@@ -255,13 +254,13 @@ function CodeForm({ label, busyLabel = '…', placeholder, ariaLabel, format, is
   );
 }
 
-function JoinGroupForm({ label = 'Rejoindre' }) {
+function JoinGroupForm({ label = t('rejoindre') }) {
   return (
-    <CodeForm label={label} placeholder="ABCD-EFGH" ariaLabel="Code d'invitation"
+    <CodeForm label={label} placeholder={t('abcdEfgh')} ariaLabel={t('codeDInvitation')}
       format={formatInviteCode}
       isReady={(c) => normalizeInviteCode(c).length >= 4}
       onSubmit={async (code) => {
-        try { await shareEngine.joinGroup(code); Toast.show('Groupe rejoint'); return true; }
+        try { await shareEngine.joinGroup(code); Toast.show(t('groupeRejoint')); return true; }
         catch (e) { Toast.show(shareErrorMessage(e)); return false; }
       }} />
   );
@@ -284,25 +283,25 @@ function GroupFooter() {
 
   const onCopy = async () => {
     const code = s.inviteCode || (await shareEngine.ensureInviteCode({ force: true }).catch(() => null));
-    if (!code) { Toast.show("Code d'invitation indisponible — réessaie en ligne"); return; }
-    try { await navigator.clipboard.writeText(code); Toast.show('Code copié'); }
+    if (!code) { Toast.show(t('codeDInvitationIndisponibleReessaie')); return; }
+    try { await navigator.clipboard.writeText(code); Toast.show(t('codeCopie')); }
     catch (e) { Toast.show(code); }
   };
 
   const onLeave = async () => {
     const ok = await Confirm.ask({
-      title: 'Quitter le groupe ?',
-      message: 'Tes données partagées seront retirées du groupe et tu ne verras plus celles des autres membres.',
-      confirmText: 'Quitter', danger: true,
+      title: t('quitterLeGroupe'),
+      message: t('tesDonneesPartageesSerontRetirees'),
+      confirmText: t('quitter'), danger: true,
     });
     if (!ok) return;
-    try { await shareEngine.leaveGroup(); Toast.show('Groupe quitté'); }
+    try { await shareEngine.leaveGroup(); Toast.show(t('groupeQuitte')); }
     catch (e) { Toast.show(shareErrorMessage(e)); }
   };
   return (
     <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <button type="button" onClick={onCopy}
-        aria-label={`Copier le code d'invitation ${s.inviteCode || ''}`.trim()}
+        aria-label={t('copierLeCodeDInvitation', { v: s.inviteCode || '' }).trim()}
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           gap: 10, padding: '12px 14px', borderRadius: 14, cursor: 'pointer',
@@ -312,7 +311,7 @@ function GroupFooter() {
         <span style={{
           fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase',
           color: T.muted, fontWeight: 500,
-        }}>Code d'invitation</span>
+        }}>{t('codeDInvitation')}</span>
         <span style={{
           display: 'flex', alignItems: 'center', gap: 8,
           fontFamily: fontNum, fontSize: 14, letterSpacing: 1,
@@ -328,12 +327,12 @@ function GroupFooter() {
           <button type="button" onClick={() => setJoinOpen(true)} style={{
             ...ghostButton, padding: '10px 12px', cursor: 'pointer',
             color: T.ink2, fontSize: 13, alignSelf: 'center',
-          }}>Rejoindre un autre groupe</button>
+          }}>{t('rejoindreUnAutreGroupe')}</button>
         )}
       <button type="button" onClick={onLeave} style={{
         ...ghostButton, padding: '10px 12px', cursor: 'pointer',
         color: T.accent2, fontSize: 13, fontWeight: 600, alignSelf: 'center',
-      }}>Quitter le groupe</button>
+      }}>{t('quitterLeGroupe2')}</button>
     </div>
   );
 }
@@ -346,15 +345,15 @@ function FriendsEmpty() {
   if (!s.available) {
     return (
       <div style={{ padding: '40px 20px', textAlign: 'center', color: T.muted, fontSize: 13, lineHeight: 1.6 }}>
-        Le partage n'est pas configuré sur cette installation.
+        {t('lePartageNEstPas')}
       </div>
     );
   }
   const enable = async () => {
     const ok = await Confirm.ask({
-      title: 'Activer le partage entre amis ?',
-      message: "Tes boissons (sans localisation) et tes notes seront partagées avec les membres de ton groupe, qui pourront voir tes statistiques. Désactivable à tout moment dans les Paramètres.",
-      confirmText: 'Activer',
+      title: t('activerLePartageEntreAmis'),
+      message: t('tesBoissonsSansLocalisationEt'),
+      confirmText: t('activer'),
     });
     if (!ok) return;
     setBusy(true);
@@ -372,11 +371,10 @@ function FriendsEmpty() {
             <SvgIcon icon={Ic.users} size={32} />
           </div>
           <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: 22, color: T.ink, marginBottom: 6 }}>
-            Partage entre amis
+            {t('partageEntreAmis')}
           </div>
           <div style={{ fontSize: 13, color: T.muted, lineHeight: 1.5 }}>
-            Connecte-toi pour rejoindre tes amis. Ton groupe et ton journal sont
-            liés à ton compte : tu les retrouves sur n’importe quel téléphone.
+            {t('connecteToiPourRejoindreTes')}
           </div>
         </div>
         <AccountPanel />
@@ -391,11 +389,10 @@ function FriendsEmpty() {
           <SvgIcon icon={Ic.users} size={34} />
         </div>
         <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: 22, color: T.ink, marginBottom: 8 }}>
-          Partage entre amis
+          {t('partageEntreAmis')}
         </div>
         <div style={{ fontSize: 13, color: T.muted, lineHeight: 1.6, maxWidth: 300, margin: '0 auto' }}>
-          Vois l'alcoolémie et les statistiques de tes amis ici. Tes boissons
-          (sans lieu) et tes notes seront partagées avec ton groupe.
+          {t('voisLAlcoolemieEtLes')}
         </div>
         {/* Action DIRECTE ici plutôt qu'un renvoi vers les Paramètres : c'est
             dans cet onglet qu'on a envie d'activer le partage. Même
@@ -405,14 +402,14 @@ function FriendsEmpty() {
           background: T.accent, color: T.accentInk, border: 'none',
           fontFamily: 'inherit', fontSize: 13, fontWeight: 600,
           cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.5 : 1,
-        }}>Activer le partage</button>
+        }}>{t('activerLePartage')}</button>
       </div>
     );
   }
 
   const create = async () => {
     setBusy(true);
-    try { await shareEngine.createGroup(); Toast.show('Groupe créé'); }
+    try { await shareEngine.createGroup(); Toast.show(t('groupeCree')); }
     catch (e) { Toast.show(shareErrorMessage(e)); }
     finally { setBusy(false); }
   };
@@ -424,10 +421,10 @@ function FriendsEmpty() {
           <SvgIcon icon={Ic.users} size={32} />
         </div>
         <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: 22, color: T.ink, marginBottom: 6 }}>
-          Rejoins tes amis
+          {t('rejoinsTesAmis')}
         </div>
         <div style={{ fontSize: 13, color: T.muted, lineHeight: 1.5 }}>
-          Crée un groupe et partage le code, ou saisis le code d'un ami.
+          {t('creeUnGroupeEtPartage')}
         </div>
       </div>
 
@@ -435,11 +432,11 @@ function FriendsEmpty() {
         padding: '13px 18px', borderRadius: 14, fontSize: 14, fontWeight: 600,
         background: T.accent, color: T.accentInk, border: 'none',
         cursor: busy ? 'default' : 'pointer', fontFamily: 'inherit', opacity: busy ? 0.6 : 1,
-      }}>Créer un groupe</button>
+      }}>{t('creerUnGroupe')}</button>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: T.muted, fontSize: 11 }}>
         <div style={{ flex: 1, height: 1, background: T.rule }} />
-        OU
+        {t('ou')}
         <div style={{ flex: 1, height: 1, background: T.rule }} />
       </div>
 
@@ -459,7 +456,7 @@ function SyncStatusLabel({ syncing, lastPullAt }) {
   }, [lastPullAt]);
   return (
     <div style={{ fontSize: 9.5, color: T.muted, letterSpacing: 0.3, textTransform: 'uppercase', fontWeight: 500 }}>
-      {syncing ? 'Synchronisation…' : (lastPullAt ? `Mis à jour ${fmtRelTime(lastPullAt)}` : 'Prêt')}
+      {syncing ? t('synchronisation') : (lastPullAt ? t('misAJour', { relTime: fmtRelTime(lastPullAt) }) : t('pret'))}
     </div>
   );
 }
@@ -505,16 +502,16 @@ function FriendsEntryCard({ icon, title, sub, ariaLabel, onOpen, last = false })
 // Entrée « Comparer » : moi face à un ami.
 function CompareEntry({ onOpen, last }) {
   return (
-    <FriendsEntryCard icon={Ic.compare} title="Comparer" sub="Toi face à un ami, stat par stat"
-      ariaLabel="Comparer mes statistiques avec un ami" onOpen={onOpen} last={last} />
+    <FriendsEntryCard icon={Ic.compare} title={t('comparer')} sub={t('toiFaceAUnAmi')}
+      ariaLabel={t('comparerMesStatistiquesAvecUn')} onOpen={onOpen} last={last} />
   );
 }
 
 // Entrée « Classement » : tout le groupe classé sur une stat.
 function LeaderboardEntry({ onOpen, last }) {
   return (
-    <FriendsEntryCard icon={Ic.trophy} title="Classement" sub="Le groupe, stat par stat"
-      ariaLabel="Voir le classement du groupe" onOpen={onOpen} last={last} />
+    <FriendsEntryCard icon={Ic.trophy} title={t('classement')} sub={t('leGroupeStatParStat')}
+      ariaLabel={t('voirLeClassementDuGroupe')} onOpen={onOpen} last={last} />
   );
 }
 
@@ -529,14 +526,13 @@ function LinkAccountBanner() {
       display: 'grid', gap: 10, gridTemplateColumns: 'minmax(0, 1fr)',
     }}>
       <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.5 }}>
-        <strong>Crée ton compte pour garder ton groupe.</strong> Ton rôle et tes
-        boissons partagées passent sur ton compte, et ton journal est sauvegardé en ligne.
+        <strong>{t('creeTonComptePourGarder')}</strong>{' '}{t('tonRoleEtTesBoissons')}
       </div>
       {open ? <AccountPanel /> : (
         <button type="button" onClick={() => setOpen(true)} style={{
           ...ghostButton, minHeight: 40, padding: '10px 14px', borderRadius: 12, textAlign: 'center',
           background: T.accent, color: T.accentInk, fontSize: 13, fontWeight: 600,
-        }}>Créer mon compte ou me connecter</button>
+        }}>{t('creerMonCompteOuMe')}</button>
       )}
     </div>
   );
@@ -572,13 +568,13 @@ function FriendsTab({ onOpenFriend, onOpenCompare, onOpenLeaderboard }) {
           padding: '10px 16px', gap: 10,
         }}>
           <SyncStatusLabel syncing={s.syncing} lastPullAt={s.lastPullAt} />
-          <button type="button" onClick={onRefresh} aria-label="Rafraîchir"
+          <button type="button" onClick={onRefresh} aria-label={t('rafraichir')}
             disabled={s.syncing} style={{
               ...ghostButton, display: 'flex', alignItems: 'center', gap: 6,
               color: T.accent, fontSize: 12, fontWeight: 600, cursor: 'pointer',
               opacity: s.syncing ? 0.5 : 1, padding: '4px 6px',
             }}>
-            <SvgIcon icon={Ic.refresh} size={15} /> Rafraîchir
+            <SvgIcon icon={Ic.refresh} size={15} />{' '}{t('rafraichir')}
           </button>
         </div>
       )}
@@ -590,7 +586,7 @@ function FriendsTab({ onOpenFriend, onOpenCompare, onOpenLeaderboard }) {
           margin: '0 16px 8px', padding: '8px 12px', borderRadius: 10,
           background: T.surface2, border: `1px solid ${T.rule}`,
           color: T.ink2, fontSize: 11.5, lineHeight: 1.4, textAlign: 'center',
-        }}>Vous n'êtes pas connecté·e à Internet</div>
+        }}>{t('vousNEtesPasConnecte')}</div>
       )}
 
       {hasGroup && s.online && s.errorDetail && (
@@ -606,9 +602,9 @@ function FriendsTab({ onOpenFriend, onOpenCompare, onOpenLeaderboard }) {
 
         {hasGroup && members.length === 0 && (
           <div style={{ padding: '32px 22px 8px', textAlign: 'center' }}>
-            <div style={{ fontSize: 14, color: T.ink, marginBottom: 8 }}>Aucun ami pour l'instant</div>
+            <div style={{ fontSize: 14, color: T.ink, marginBottom: 8 }}>{t('aucunAmiPourLInstant')}</div>
             <div style={{ fontSize: 12.5, color: T.muted, lineHeight: 1.6 }}>
-              Partage ton code d'invitation ci-dessous pour que tes amis te rejoignent.
+              {t('partageTonCodeDInvitation')}
             </div>
           </div>
         )}
@@ -645,10 +641,10 @@ function FriendsTab({ onOpenFriend, onOpenCompare, onOpenLeaderboard }) {
 // Libellé relatif court ("à l'instant", "il y a 8 min", "il y a 2 h").
 function fmtRelTime(ts) {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
-  if (s < 30) return "à l'instant";
-  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
-  if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
-  return `il y a ${Math.round(s / 86400)} j`;
+  if (s < 30) return t('aLInstant');
+  if (s < 3600) return t('ilYAMin', { n: Math.round(s / 60) });
+  if (s < 86400) return t('ilYAH', { n: Math.round(s / 3600) });
+  return t('ilYAJ', { n: Math.round(s / 86400) });
 }
 
 // Vue plein écran : stats d'un ami via StatsTab + contextes surchargés.
@@ -658,8 +654,8 @@ function fmtRelTime(ts) {
 // (montée = piège posé, fermée = piège retiré, comme une sheet).
 // Onglets de la fiche d'un ami : ses statistiques et son historique.
 const FRIEND_VIEWS = [
-  { id: 'stats', label: 'Statistiques', icon: 'bars' },
-  { id: 'history', label: 'Historique', icon: 'clockArrow' },
+  { id: 'stats', get label() { return t('statistiques'); }, icon: 'bars' },
+  { id: 'history', get label() { return t('historique'); }, icon: 'clockArrow' },
 ];
 
 // Catégories d'un ami (pur) : dérivées de SES boissons (il n'a pas de table
@@ -703,7 +699,7 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
   // re-vérifie ces droits dans remove_member quoi qu'affiche l'UI. Bannir
   // reste dans le panneau d'administration (créateur uniquement).
   const canRemove = !!s.groupId && (s.creatorId == null || s.creatorId === s.userId);
-  const name = friend.displayName || 'Anonyme';
+  const name = friend.displayName || t('anonyme');
   const onRemove = async () => { if (await confirmAndExpel(friend)) close(); };
 
   const drinksValue = React.useMemo(
@@ -741,7 +737,7 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
         display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0,
         borderBottom: `1px solid ${T.rule}`,
       }}>
-        <button type="button" onClick={close} aria-label="Retour" style={{
+        <button type="button" onClick={close} aria-label={t('retour')} style={{
           width: 38, height: 38, borderRadius: 12, background: T.surface2,
           display: 'grid', placeItems: 'center', color: T.ink, cursor: 'pointer',
           border: `1px solid ${T.rule}`, padding: 0, fontFamily: 'inherit', flexShrink: 0,
@@ -758,11 +754,11 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
             fontSize: 9.5, color: T.muted, letterSpacing: 0.5, textTransform: 'uppercase',
             marginTop: 2, fontWeight: 500,
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}>{view === 'history' ? 'Historique partagé' : 'Statistiques partagées'}</div>
+          }}>{view === 'history' ? t('historiquePartage') : t('statistiquesPartagees')}</div>
         </div>
         {onCompare && (
           <button type="button"
-            aria-label={`Comparer mes statistiques avec ${name}`}
+            aria-label={t('comparerMesStatistiquesAvec', { name: name })}
             onClick={() => onCompare({ a: COMPARE_ME, b: friend.userId })}
             style={{
               width: 38, height: 38, borderRadius: 12, background: T.accentSoft,
@@ -774,11 +770,11 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
           </button>
         )}
         <button type="button"
-          aria-label="Télécharger tout l'historique"
+          aria-label={t('telechargerToutLHistorique')}
           disabled={s.syncing}
           onClick={async () => {
             const errDetail = await shareEngine.pullFullHistory();
-            Toast.show(errDetail ? 'Échec du téléchargement' : 'Historique à jour');
+            Toast.show(errDetail ? t('echecDuTelechargement') : t('historiqueAJour'));
           }}
           style={{
             width: 38, height: 38, borderRadius: 12, background: T.surface2,
@@ -790,7 +786,7 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
         </button>
         {canRemove && (
           <button type="button"
-            aria-label={`Expulser ${name} du groupe`}
+            aria-label={t('expulserDuGroupe2', { name: name })}
             onClick={onRemove}
             style={{
               width: 38, height: 38, borderRadius: 12, background: T.surface2,
@@ -803,7 +799,7 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
         )}
         {friend.shareBac && (
           <button type="button"
-            aria-label={isFav ? 'Retirer des favoris' : 'Mettre en favori'}
+            aria-label={isFav ? t('retirerDesFavoris2') : t('mettreEnFavori2')}
             aria-pressed={isFav}
             onClick={() => shareEngine.toggleFavorite(friend.userId)}
             style={{
@@ -818,7 +814,7 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
       </div>
 
       <div style={{ padding: '10px 16px 4px', flexShrink: 0 }}>
-        <div role="tablist" aria-label={`Vue de ${name}`} style={{
+        <div role="tablist" aria-label={t('vueDe', { name: name })} style={{
           display: 'flex', gap: 2, padding: 3, background: T.surface2,
           borderRadius: 12, border: `1px solid ${T.rule}`,
         }}>
@@ -846,7 +842,7 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
         <div role="note" style={{
           margin: '10px 16px 0', color: T.muted, fontSize: 12, lineHeight: 1.5,
           fontStyle: 'italic', fontFamily: fontSerif, textAlign: 'center',
-        }}>{name} ne partage pas son historique détaillé : ni statistiques, ni historique, ni Comparer, ni classement pour ce membre.</div>
+        }}>{name}{' '}{t('nePartagePasSonHistorique2')}</div>
       )}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <DrinksContext.Provider value={drinksValue}>
@@ -904,7 +900,7 @@ function HeaderBacStack({ onOpenMine, onOpenFriend } = {}) {
   const fav = useFavoriteFriend();
   const bacMap = useFriendsBac(fav ? [fav] : []);
   const two = !!fav;
-  const favName = fav ? (fav.displayName || 'mon favori') : '';
+  const favName = fav ? (fav.displayName || t('monFavori')) : '';
   const pillBtn = { ...ghostButton, display: 'flex', flexDirection: 'column', alignItems: 'stretch' };
   return (
     <div style={{
@@ -913,15 +909,15 @@ function HeaderBacStack({ onOpenMine, onOpenFriend } = {}) {
       alignItems: two ? 'stretch' : 'flex-end', gap: two ? 4 : 0,
     }}>
       <button type="button" onClick={() => onOpenMine && onOpenMine()}
-        aria-label="Voir le détail de mon taux" style={pillBtn}>
+        aria-label={t('voirLeDetailDeMon')} style={pillBtn}>
         <BacPill bac={bacInfo.current || 0} compact={two} />
       </button>
       {two && (
         <button type="button" onClick={() => onOpenFriend && onOpenFriend(fav)}
-          aria-label={`Voir les statistiques de ${favName}`} style={pillBtn}>
+          aria-label={t('voirLesStatistiquesDe2', { favName: favName })} style={pillBtn}>
           <BacPill bac={bacMap[fav.userId] == null ? null : bacMap[fav.userId]}
             tone="good" compact
-            ariaLabel={`Alcoolémie de ${favName}`} />
+            ariaLabel={t('alcoolemieDe2', { favName: favName })} />
         </button>
       )}
     </div>

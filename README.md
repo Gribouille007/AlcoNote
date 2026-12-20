@@ -63,6 +63,10 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
   de session, suggestion « Tu étais avec Paul ? » quand un ami qui partage
   son historique buvait au même moment ; section Stats « Compagnons »,
   souvenir « Il y a un an : soirée avec… », carte Wrapped « Ton binôme ».
+- **Français ou anglais** : Paramètres › Apparence › Automatique (langue du
+  téléphone) · Français · English, bascule immédiate ; dates, nombres et
+  ordinaux suivent la langue. Les noms que tu saisis ne sont jamais
+  traduits ; une catégorie « Beer » garde l'icône de la bière.
 
 ### Statistiques
 Onze sections, toutes pliables, avec navigation par période
@@ -111,6 +115,7 @@ AlcoNote/
 ├── manifest.json           # Manifest PWA
 ├── sw.js                   # Service worker (cache versionnée)
 ├── proto/                  # Source UI (React + JSX)
+│   ├── i18n.jsx            # Langue : dictionnaires fr/en, t(), useLang()
 │   ├── shared.jsx          # Tokens, icônes, primitives
 │   ├── data.jsx            # Hooks IndexedDB + adapter
 │   ├── stats-charts.jsx    # SVG charts (interactifs)
@@ -119,6 +124,7 @@ AlcoNote/
 │   ├── bac-engine.jsx      # Moteur d'alcoolémie unique (sessions, taux, prévision)
 │   ├── stats.jsx           # Onglet Statistiques
 │   ├── stats-map.jsx       # Section Carte des Stats
+│   ├── companions.jsx      # Compagnons de soirée (« Avec… », section Stats, Souvenir)
 │   ├── sessions.jsx        # Sessions : historique par session, page d'une session
 │   ├── modals.jsx          # Sheets : ajout, détail, édition, settings
 │   ├── app.jsx             # Shell, navigation, header, FAB

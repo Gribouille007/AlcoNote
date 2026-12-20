@@ -1,7 +1,7 @@
-const CACHE_NAME = 'alconote-v3.55.0';
-const STATIC_CACHE = 'alconote-static-v3.55.0';
-const DYNAMIC_CACHE = 'alconote-dynamic-v3.55.0';
-const BUILD_ID = '0e0d03fb217cecb69201';
+const CACHE_NAME = 'alconote-v3.56.0';
+const STATIC_CACHE = 'alconote-static-v3.56.0';
+const DYNAMIC_CACHE = 'alconote-dynamic-v3.56.0';
+const BUILD_ID = '8b1c67fe1fd50b3bc85e';
 const SHELL_CACHE = STATIC_CACHE + '-' + BUILD_ID;
 const STATIC_FILES = [
     '/index.html',
@@ -29,6 +29,7 @@ const STATIC_FILES = [
     '/js/scanner/camera-scanner.js',
     '/js/share-config.js',
     // React UI (precompiled JSX)
+    '/proto/dist/i18n.js',
     '/proto/dist/shared.js',
     '/proto/dist/data.js',
     '/proto/dist/stats-charts.js',
@@ -154,7 +155,8 @@ async function staticFirst(request, key) {
     try {
         return await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS);
     } catch {
-        return new Response('AlcoNote est indisponible hors ligne. Reconnectez-vous puis actualisez.', {
+        // Bilingue : le service worker ne connaît pas le réglage de langue de l'app.
+        return new Response('AlcoNote est indisponible hors ligne. Reconnectez-vous puis actualisez.\nAlcoNote is unavailable offline. Reconnect, then refresh.', {
             status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         });
     }

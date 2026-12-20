@@ -49,14 +49,14 @@ class AppErrorBoundary extends React.Component {
         fontSize: 28,
         marginBottom: 12
       }
-    }, "Une erreur est survenue"), /*#__PURE__*/React.createElement("div", {
+    }, t('uneErreurEstSurvenue')), /*#__PURE__*/React.createElement("div", {
       style: {
         fontSize: 13,
         opacity: 0.7,
         marginBottom: 18,
         lineHeight: 1.5
       }
-    }, "L'application a rencontr\xE9 un probl\xE8me. Vos donn\xE9es restent intactes."), /*#__PURE__*/React.createElement("button", {
+    }, t('lApplicationARencontreUn')), /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: () => location.reload(),
       style: {
@@ -70,7 +70,7 @@ class AppErrorBoundary extends React.Component {
         cursor: 'pointer',
         fontFamily: 'inherit'
       }
-    }, "Recharger")));
+    }, t('recharger'))));
   }
 }
 
@@ -232,6 +232,16 @@ function AppShell() {
   // NB: `settings` (boolean) est déjà l'état d'ouverture du tiroir Paramètres
   // plus haut — d'où `userSettings` pour la map de réglages (prix de réf.).
   const userSettings = useSettings();
+  // Langue : le réglage `lang` (base, export/import) prime sur le cache
+  // localStorage lu au chargement — seulement une fois chargé (sinon le
+  // premier rendu, réglages encore vides, basculerait sur « auto »). Une
+  // bascule re-monte l'en-tête et les onglets (texte des composants
+  // mémoïsés) ; le tiroir ouvert reste.
+  const lang = useLang();
+  const langPref = userSettings[LANG_SETTING_KEY];
+  React.useEffect(() => {
+    if (langPref && langPref !== I18N.pref) setLang(langPref);
+  }, [langPref]);
   // BAC (header pill + Stats gauge) is owned by <BacProvider> above, so its
   // 60s decay tick no longer re-renders this shell or the tabs.
   // Category-icon overrides are owned by <CategoryIconsProvider> which
@@ -312,13 +322,15 @@ function AppShell() {
       });
       // Ajout en UN tap (« + », favori, « Ajouter » de la fiche) : un tap
       // accidentel doit rester réversible → toast avec « Annuler ».
-      Toast.show(`« ${family.name} » en cours`, created && created.id != null ? {
+      Toast.show(t('enCours2', {
+        name: family.name
+      }), created && created.id != null ? {
         undo: async () => {
           try {
             await deleteDrink(created.id);
-            Toast.show('Ajout annulé');
+            Toast.show(t('ajoutAnnule'));
           } catch (err) {
-            Toast.show('Erreur lors de l\'annulation');
+            Toast.show(t('erreurLorsDeLAnnulation'));
           }
         }
       } : undefined);
@@ -326,7 +338,7 @@ function AppShell() {
       // survit à la fermeture, reverse-geocode borné + retry).
       if (created && created.id != null) attachLocationToDrink(created.id, created.uid);
     } catch (e) {
-      Toast.show('Erreur lors de l\'ajout');
+      Toast.show(t('erreurLorsDeLAjout'));
     }
   }, []);
   const onAddAgain = React.useCallback(f => {
@@ -435,6 +447,8 @@ function AppShell() {
       position: 'relative',
       overflow: 'hidden'
     }
+  }, /*#__PURE__*/React.createElement(React.Fragment, {
+    key: lang
   }, /*#__PURE__*/React.createElement(AppHeader, {
     tab: tab,
     onMenu: () => setSettings(true),
@@ -471,7 +485,7 @@ function AppShell() {
       tabRefs.current.friends = el;
     },
     style: tabContainer('friends')
-  }, friendsEl)), /*#__PURE__*/React.createElement(Fab, {
+  }, friendsEl))), /*#__PURE__*/React.createElement(Fab, {
     open: fabMenu,
     onClick: () => setFabMenu(v => !v)
   }), fabMenu && /*#__PURE__*/React.createElement(FabMenu, {
@@ -611,7 +625,7 @@ function AppShell() {
       flexShrink: 0,
       letterSpacing: 0.1
     }
-  }, "Annuler"))));
+  }, t('annuler')))));
 }
 
 // Outer App: hosts the data providers so AppShell's hooks read from
@@ -644,10 +658,10 @@ function AppHeader({
   onOpenFriend
 }) {
   const titles = {
-    categories: 'Catégories',
-    history: 'Historique',
-    stats: 'Statistiques',
-    friends: 'Amis'
+    categories: t('categories'),
+    history: t('historique'),
+    stats: t('statistiques'),
+    friends: t('amis')
   };
   const today = new Date();
   const dateStr = `${FR_DAYS_LONG[today.getDay()]} ${today.getDate()} ${FR_MONTHS_LONG[today.getMonth()]}`;
@@ -663,7 +677,7 @@ function AppHeader({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: onMenu,
-    "aria-label": "Ouvrir les param\xE8tres",
+    "aria-label": t('ouvrirLesParametres'),
     style: {
       width: 38,
       height: 38,
@@ -768,19 +782,19 @@ function BottomNav({
   const reduced = useReducedMotion();
   const items = [{
     id: 'categories',
-    label: 'Catégories',
+    label: t('categories'),
     icon: Ic.grid
   }, {
     id: 'history',
-    label: 'Historique',
+    label: t('historique'),
     icon: Ic.clockArrow
   }, {
     id: 'stats',
-    label: 'Stats',
+    label: t('stats'),
     icon: Ic.bars
   }, {
     id: 'friends',
-    label: 'Amis',
+    label: t('amis'),
     icon: Ic.users
   }];
   const activeIdx = Math.max(0, items.findIndex(it => it.id === tab));
@@ -801,7 +815,7 @@ function BottomNav({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: onReorder,
-    "aria-label": "Personnaliser les sections (ordre, masquage)",
+    "aria-label": t('personnaliserLesSectionsOrdreMasquag'),
     style: {
       ...ghostButton,
       display: 'flex',
@@ -817,9 +831,9 @@ function BottomNav({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.grip,
     size: 12
-  }), " Personnaliser")), /*#__PURE__*/React.createElement("div", {
+  }), ' ', t('personnaliser'))), /*#__PURE__*/React.createElement("div", {
     role: "tablist",
-    "aria-label": "Navigation principale",
+    "aria-label": t('navigationPrincipale'),
     style: {
       display: 'flex',
       justifyContent: 'space-around',
@@ -864,7 +878,7 @@ function Fab({
   return /*#__PURE__*/React.createElement("button", _extends({
     type: "button",
     onClick: onClick,
-    "aria-label": "Ajouter",
+    "aria-label": t('ajouter'),
     "aria-haspopup": "menu",
     "aria-expanded": open
   }, press.handlers, {
@@ -946,7 +960,7 @@ function FabMenu({
     }
   }), /*#__PURE__*/React.createElement("div", {
     role: "menu",
-    "aria-label": "Ajouter",
+    "aria-label": t('ajouter'),
     style: {
       position: 'absolute',
       right: 14,
@@ -959,7 +973,7 @@ function FabMenu({
       transformOrigin: 'bottom right',
       animation: reduced ? undefined : `scaleIn ${MOTION.base}ms ${MOTION.easeOut}`
     }
-  }, item('Éthylotest', 'Noter une mesure d’éthylotest', Ic.breath, () => onEvent('breath')), item('Vomi', 'Noter un vomi', Ic.vomit, () => onEvent('vomit')), item('Repas', 'Noter un repas', Ic.meal, () => onEvent('meal')), item('Boisson', 'Ajouter une boisson', Ic.plus, onDrink, true)));
+  }, item(t('ethylotest'), t('noterUneMesureDEthylotest'), Ic.breath, () => onEvent('breath')), item(t('vomi'), t('noterUnVomi'), Ic.vomit, () => onEvent('vomit')), item(t('repas'), t('noterUnRepas'), Ic.meal, () => onEvent('meal')), item(t('boisson2'), t('ajouterUneBoisson'), Ic.plus, onDrink, true)));
 }
 
 // Ouvre la feuille d'événement depuis n'importe où (Historique, bandeau,
@@ -1032,7 +1046,10 @@ function InProgressBanner() {
       if (now - start <= DRINK_MAX_OPEN_H * 3600_000 || _liveAutoKept.has(drink.id)) continue;
       _liveAutoKept.add(drink.id);
       finishDrink(drink, start + DRINK_MAX_OPEN_H * 3600_000).then(() => {
-        Toast.show(`« ${drink.name} » close à ${localTime(new Date(start + DRINK_MAX_OPEN_H * 3600_000))}`, {
+        Toast.show(t('closeA', {
+          name: drink.name,
+          localTime: localTime(new Date(start + DRINK_MAX_OPEN_H * 3600_000))
+        }), {
           undo: () => updateDrink(drink.id, {
             endedAt: null
           })
@@ -1052,13 +1069,16 @@ function InProgressBanner() {
     setPicking(null);
     try {
       await finishDrink(drink, endMs);
-      Toast.show(`« ${drink.name} » finie à ${localTime(new Date(Math.max(endMs, 0)))}`, {
+      Toast.show(t('finieA', {
+        name: drink.name,
+        localTime: localTime(new Date(Math.max(endMs, 0)))
+      }), {
         undo: () => updateDrink(drink.id, {
           endedAt: null
         })
       });
     } catch (e) {
-      Toast.show('Erreur lors de l\'enregistrement');
+      Toast.show(t('erreurLorsDeLEnregistrement'));
     }
   };
   const finishAll = async () => {
@@ -1067,9 +1087,11 @@ function InProgressBanner() {
       for (const {
         drink
       } of live) await finishDrink(drink, t);
-      Toast.show(`${live.length} boissons finies`);
+      Toast.show(I18N.t('boissonsFinies', {
+        length: live.length
+      }));
     } catch (e) {
-      Toast.show('Erreur lors de l\'enregistrement');
+      Toast.show(I18N.t('erreurLorsDeLEnregistrement'));
     }
   };
   const small = {
@@ -1092,7 +1114,7 @@ function InProgressBanner() {
   };
   return /*#__PURE__*/React.createElement("div", {
     role: "region",
-    "aria-label": "Boissons en cours",
+    "aria-label": t('boissonsEnCours'),
     style: {
       margin: '0 18px 10px',
       padding: '8px 10px 8px 14px',
@@ -1110,7 +1132,7 @@ function InProgressBanner() {
       fontWeight: 500,
       paddingTop: 2
     }
-  }, "En cours"), live.map(({
+  }, t('enCours3')), live.map(({
     drink,
     start
   }) => {
@@ -1144,19 +1166,23 @@ function InProgressBanner() {
         textOverflow: 'ellipsis',
         whiteSpace: 'nowrap'
       }
-    }, ask ? `Tu as fini ta ${drink.name} ?` : drink.name), /*#__PURE__*/React.createElement("div", {
+    }, ask ? t('tuAsFiniTa', {
+      name: drink.name
+    }) : drink.name), /*#__PURE__*/React.createElement("div", {
       style: {
         fontFamily: fontNum,
         fontSize: 11.5,
         color: T.ink2,
         marginTop: 2
       }
-    }, "depuis ", drink.time, " \xB7 ", fmtDurationHM(Math.max(0, now - start) / 3600_000))), !ask && !isPicking && /*#__PURE__*/React.createElement("button", {
+    }, t('depuis'), ' ', drink.time, " \xB7 ", fmtDurationHM(Math.max(0, now - start) / 3600_000))), !ask && !isPicking && /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: () => finish(drink, Date.now()),
-      "aria-label": `${drink.name} : fini`,
+      "aria-label": t('fini', {
+        name: drink.name
+      }),
       style: primary
-    }, "Fini")), ask && !isPicking && /*#__PURE__*/React.createElement("div", {
+    }, t('fini2'))), ask && !isPicking && /*#__PURE__*/React.createElement("div", {
       style: {
         display: 'flex',
         gap: 6,
@@ -1167,21 +1193,21 @@ function InProgressBanner() {
       type: "button",
       onClick: () => finish(drink, proposal),
       style: primary
-    }, "Oui, \xE0 ", localTime(new Date(proposal))), /*#__PURE__*/React.createElement("button", {
+    }, t('ouiA'), ' ', localTime(new Date(proposal))), /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: () => {
         _liveDismissed.add(drink.id);
         rerender();
       },
       style: small
-    }, "Encore en cours"), /*#__PURE__*/React.createElement("button", {
+    }, t('encoreEnCours')), /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: () => setPicking({
         id: drink.id,
         time: localTime(new Date(proposal))
       }),
       style: small
-    }, "Choisir l'heure")), isPicking && /*#__PURE__*/React.createElement("div", {
+    }, t('choisirLHeure'))), isPicking && /*#__PURE__*/React.createElement("div", {
       style: {
         display: 'flex',
         gap: 6,
@@ -1198,7 +1224,9 @@ function InProgressBanner() {
         id: drink.id,
         time: t
       }),
-      ariaLabel: `Heure de fin de ${drink.name}`
+      ariaLabel: t('heureDeFinDe', {
+        name: drink.name
+      })
     })), /*#__PURE__*/React.createElement("button", {
       type: "button",
       style: primary,
@@ -1206,7 +1234,7 @@ function InProgressBanner() {
         const iso = drinkEndedAtFor(drink.date, drink.time, picking.time || drink.time);
         finish(drink, Date.parse(iso));
       }
-    }, "Valider")));
+    }, t('valider'))));
   }), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
@@ -1223,7 +1251,7 @@ function InProgressBanner() {
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.meal,
     size: 13
-  }), " J'ai mang\xE9"), /*#__PURE__*/React.createElement("button", {
+  }), ' ', t('jAiMange')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => EventEditor.open({
       type: 'vomit'
@@ -1232,7 +1260,7 @@ function InProgressBanner() {
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.vomit,
     size: 13
-  }), " Vomi"), /*#__PURE__*/React.createElement("button", {
+  }), ' ', t('vomi')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => EventEditor.open({
       type: 'breath'
@@ -1241,14 +1269,14 @@ function InProgressBanner() {
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.breath,
     size: 13
-  }), " \xC9thylotest"), live.length > 1 && /*#__PURE__*/React.createElement("button", {
+  }), ' ', t('ethylotest')), live.length > 1 && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: finishAll,
     style: {
       ...primary,
       marginLeft: 'auto'
     }
-  }, "Tout fini")));
+  }, t('toutFini'))));
 }
 
 // ── Anniversaire (cahier des charges v4 § 3.5) ──────────────────────
@@ -1288,10 +1316,10 @@ function BirthdayBanner() {
       fontSize: 18,
       color: T.ink
     }
-  }, "Joyeux anniversaire, ", age, " ans ! \uD83C\uDF82"), /*#__PURE__*/React.createElement("button", {
+  }, t('joyeuxAnniversaire'), ' ', age, ' ', t('ans')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setAge(false),
-    "aria-label": "Fermer le message d'anniversaire",
+    "aria-label": t('fermerLeMessageDAnniversaire'),
     style: {
       ...ghostButton,
       width: 40,

@@ -282,6 +282,17 @@ test('gel — bacLevel : bornes et messages verbatim', () => {
     'Brieuc t\'abuses',
     'Y a qu\'une personne pour arriver ici',
   ], `messages BAC_LEVELS verbatim — ${FROZEN}`);
+  // Version anglaise (cahier v4 § 7, D7) : gelée elle aussi.
+  setLang('en');
+  try {
+    assert.deepEqual(BAC_LEVELS.map(l => l.text), [
+      'OK GARMIN, find my car keys',
+      'Fancy a swim in the BDC lake?',
+      '1 million beers please',
+      'Brieuc, you’re overdoing it',
+      'Only one person could make it this far',
+    ], `messages BAC_LEVELS (en) verbatim — ${FROZEN}`);
+  } finally { setLang('fr'); }
 });
 
 // ── Helpers de sections (extraits pour être testables) ─────────────

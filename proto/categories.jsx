@@ -82,7 +82,7 @@ function CategoriesTab({ onOpenFamily, onDirectAdd, onEditFamily, onAddInCategor
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div style={{ padding: '4px 18px 14px' }}>
         <SearchInput value={query || ''} onChange={setQuery}
-          placeholder={openCat ? `Rechercher dans ${openCat}…` : 'Rechercher boisson ou catégorie…'} />
+          placeholder={openCat ? t('rechercherDans', { openCat: openCat }) : t('rechercherBoissonOuCategorie')} />
       </div>
 
       {/* Navigation en profondeur : la liste d'une catégorie ARRIVE par la
@@ -139,7 +139,7 @@ function CategoryGrid({ cats, families, favorites = [], query, onOpen, onOpenFam
       )}
       {!q && (
         <>
-          <SectionHead>Vos catégories</SectionHead>
+          <SectionHead>{t('vosCategories')}</SectionHead>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 10 }}>
             {cats.map((c, i) => <CategoryCard key={c.id || c.name} cat={c} index={i}
               onOpen={onOpen}
@@ -150,20 +150,20 @@ function CategoryGrid({ cats, families, favorites = [], query, onOpen, onOpenFam
               color: T.muted, fontSize: 13, padding: '40px 0 16px', textAlign: 'center',
               lineHeight: 1.5,
             }}>
-              Aucune catégorie pour le moment.
+              {t('aucuneCategoriePourLeMoment')}
               <div style={{ fontSize: 11.5, marginTop: 4 }}>
-                Crée les tiennes ci-dessous, ou ajoute directement une boisson avec « + ».
+                {t('creeLesTiennesCiDessous')}
               </div>
             </div>
           )}
           <button type="button" onClick={onAddCategory}
-            aria-label="Créer une nouvelle catégorie" style={{
+            aria-label={t('creerUneNouvelleCategorie')} style={{
               width: '100%', marginTop: 12, padding: '12px', borderRadius: 14,
               background: T.surface, border: `1px dashed ${T.rule}`, color: T.ink2,
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
               cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, letterSpacing: -0.1,
             }}>
-            <SvgIcon icon={Ic.plus} size={15} /> Nouvelle catégorie
+            <SvgIcon icon={Ic.plus} size={15} />{' '}{t('nouvelleCategorie')}
           </button>
         </>
       )}
@@ -174,7 +174,7 @@ function CategoryGrid({ cats, families, favorites = [], query, onOpen, onOpenFam
               s'affiche (pas de « 0 résultat » au-dessus). */}
           {(matchedFams.length > 0 || approxFams.length === 0) && (
             <>
-              <SectionHead>{matchedFams.length} résultat{matchedFams.length > 1 ? 's' : ''}</SectionHead>
+              <SectionHead>{matchedFams.length}{' '}{t('resultat')}{matchedFams.length > 1 ? 's' : ''}</SectionHead>
               <div style={{ marginTop: 10 }}>
                 {matchedFams.map((f, i) => (
                   <FamilyRow key={f.id} family={f} index={i} onOpen={onOpenFamily}
@@ -183,14 +183,14 @@ function CategoryGrid({ cats, families, favorites = [], query, onOpen, onOpenFam
                 {matchedFams.length === 0 && (
                   <div style={{
                     color: T.muted, fontSize: 13, padding: '40px 0', textAlign: 'center',
-                  }}>Aucun résultat pour « {query.trim()} »</div>
+                  }}>{t('aucunResultatPour', { q: query.trim() })}</div>
                 )}
               </div>
             </>
           )}
           {approxFams.length > 0 && (
             <div style={{ marginTop: matchedFams.length ? 18 : 0 }}>
-              <SectionHead>Résultats approchants</SectionHead>
+              <SectionHead>{t('resultatsApprochants')}</SectionHead>
               <div style={{ marginTop: 10 }}>
                 {approxFams.map((f, i) => (
                   <FamilyRow key={f.id} family={f} index={matchedFams.length + i}
@@ -207,6 +207,7 @@ function CategoryGrid({ cats, families, favorites = [], query, onOpen, onOpenFam
 
 const CategoryCard = React.memo(function CategoryCard({ cat, onOpen, onEdit, index = 0 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang();     // idem pour la langue (I18N muté en place)
   // Repaint garanti quand une teinte de catégorie change : le contexte
   // traverse React.memo (les props `cat` ne bougent pas sur un changement
   // de couleur seul). Cf. useCatPalette (shared.jsx).
@@ -216,7 +217,7 @@ const CategoryCard = React.memo(function CategoryCard({ cat, onOpen, onEdit, ind
   const reduced = useReducedMotion();
   const press = usePressScale();
   return (
-    <div {...clickable(() => onOpen && onOpen(cat.name), `Ouvrir la catégorie ${cat.name} — ${cat.entries} entrée${cat.entries !== 1 ? 's' : ''}, ${cat.families} type${cat.families !== 1 ? 's' : ''}`)}
+    <div {...clickable(() => onOpen && onOpen(cat.name), t('ouvrirLaCategorieEntreeType', { name: cat.name, entries: cat.entries, v: cat.entries !== 1 ? 's' : '', families: cat.families, v2: cat.families !== 1 ? 's' : '' }))}
       {...press.handlers} style={{
       background: T.surface, borderRadius: 18, padding: 14,
       border: `1px solid ${T.rule}`, cursor: 'pointer',
@@ -228,7 +229,7 @@ const CategoryCard = React.memo(function CategoryCard({ cat, onOpen, onEdit, ind
     }}>
       <button type="button"
         onClick={(e) => { e.stopPropagation(); onEdit && onEdit(cat.name); }}
-        aria-label={`Modifier ${cat.name}`}
+        aria-label={t('modifier', { name: cat.name })}
         style={{
           position: 'absolute', top: 10, right: 10, width: 26, height: 26,
           borderRadius: 8, background: T.surface2, border: `1px solid ${T.rule}`,
@@ -255,9 +256,9 @@ const CategoryCard = React.memo(function CategoryCard({ cat, onOpen, onEdit, ind
           display: 'flex', alignItems: 'center', gap: 6,
         }}>
           <span style={{ color }}>●</span>
-          {cat.entries} entrée{cat.entries !== 1 ? 's' : ''}
+          {cat.entries}{' '}{t('entree')}{cat.entries !== 1 ? 's' : ''}
           <span style={{ opacity: 0.4 }}>·</span>
-          {cat.families} type{cat.families !== 1 ? 's' : ''}
+          {cat.families}{' '}{t('type')}{cat.families !== 1 ? 's' : ''}
         </div>
       </div>
     </div>
@@ -271,7 +272,7 @@ const CategoryCard = React.memo(function CategoryCard({ cat, onOpen, onEdit, ind
 function FavoritesStrip({ favorites, onAdd }) {
   return (
     <div style={{ marginBottom: 18 }}>
-      <SectionHead>Favoris</SectionHead>
+      <SectionHead>{t('favoris')}</SectionHead>
       {favorites.length === 0 ? (
         <div style={{
           marginTop: 10, padding: '12px 14px', borderRadius: 14,
@@ -279,10 +280,10 @@ function FavoritesStrip({ favorites, onAdd }) {
           display: 'flex', alignItems: 'center', gap: 10,
         }}>
           <SvgIcon icon={Ic.starOutline} size={16} />
-          <span>Épingle tes boissons habituelles avec l'étoile de leur fiche pour les ajouter ici en un tap.</span>
+          <span>{t('epingleTesBoissonsHabituellesAvec')}</span>
         </div>
       ) : (
-        <div role="list" aria-label="Favoris" style={{
+        <div role="list" aria-label={t('favoris')} style={{
           display: 'flex', gap: 10, marginTop: 10, overflowX: 'auto',
           scrollbarWidth: 'none', paddingBottom: 2,
         }}>
@@ -303,7 +304,7 @@ function FavoriteChip({ family: f, onAdd, index = 0 }) {
     <div role="listitem" style={{ flexShrink: 0 }}>
       <button type="button" {...press.handlers}
         onClick={() => onAdd && onAdd(f)}
-        aria-label={`Ajouter ${f.name} (${f.quantity} ${f.unit}, ${f.alcohol}°)`}
+        aria-label={t('ajouter2', { name: f.name, quantity: f.quantity, unit: f.unit, alcohol: f.alcohol })}
         style={{
           ...ghostButton, width: 132, padding: 12, borderRadius: 14,
           background: T.surface, border: `1px solid ${T.rule}`,
@@ -384,22 +385,22 @@ function FamilyList({ category, families, query = '', approx = false, onBack, on
         display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14,
         justifyContent: 'space-between',
       }}>
-        <button type="button" onClick={onBack} aria-label="Retour aux catégories" style={{
+        <button type="button" onClick={onBack} aria-label={t('retourAuxCategories')} style={{
           ...ghostButton,
           color: T.ink2, display: 'flex', alignItems: 'center', gap: 6,
           fontSize: 13, cursor: 'pointer',
         }}>
           <SvgIcon icon={Ic.chevL} size={16} />
-          <span>Catégories</span>
+          <span>{t('categories')}</span>
         </button>
-        <button type="button" onClick={onEditCat} aria-label={`Modifier la catégorie ${category}`} style={{
+        <button type="button" onClick={onEditCat} aria-label={t('modifierLaCategorie', { category: category })} style={{
           ...ghostButton,
           display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer',
           padding: '6px 10px', borderRadius: 10, background: T.surface2,
           border: `1px solid ${T.rule}`, color: T.ink2, fontSize: 11,
         }}>
           <SvgIcon icon={Ic.edit} size={11} />
-          <span>Modifier</span>
+          <span>{t('modifier2')}</span>
         </button>
       </div>
       <div style={{
@@ -407,8 +408,8 @@ function FamilyList({ category, families, query = '', approx = false, onBack, on
         letterSpacing: -0.8, lineHeight: 1, marginBottom: 4,
       }}>{category}</div>
       <div style={{ color: T.muted, fontSize: 12, marginBottom: 18, letterSpacing: 0.1 }}>
-        {sortedLen} variante{sortedLen !== 1 ? 's' : ''} ·
-        {' '}{entriesTotal} entrées au total
+        {sortedLen}{' '}{t('variante')}{sortedLen !== 1 ? 's' : ''} ·
+        {' '}{entriesTotal}{' '}{t('entreesAuTotal')}
       </div>
 
       {approx && rows.length > 0 && (
@@ -416,7 +417,7 @@ function FamilyList({ category, families, query = '', approx = false, onBack, on
           color: T.muted, fontSize: 12, fontFamily: fontSerif, fontStyle: 'italic',
           padding: '0 2px 6px',
         }}>
-          Aucune correspondance exacte — résultats approchants pour « {query.trim()} »
+          {t('aucuneCorrespondanceExacteResultatsA', { q: query.trim() })}
         </div>
       )}
       {rows.map(({ f, idx, total }, i) => (
@@ -427,7 +428,7 @@ function FamilyList({ category, families, query = '', approx = false, onBack, on
 
       {rows.length === 0 && (query.trim() ? (
         <div style={{ color: T.muted, fontSize: 13, padding: '40px 0', textAlign: 'center' }}>
-          Aucun résultat pour « {query.trim()} »
+          {t('aucunResultatPour', { q: query.trim() })}
         </div>
       ) : (
         // Catégorie vide : on dit pourquoi et on propose l'action logique
@@ -437,19 +438,19 @@ function FamilyList({ category, families, query = '', approx = false, onBack, on
           <div style={{
             fontFamily: fontSerif, fontStyle: 'italic', fontSize: 18, color: T.ink,
             letterSpacing: -0.3, marginBottom: 6,
-          }}>Aucune boisson ici</div>
+          }}>{t('aucuneBoissonIci')}</div>
           <div style={{ color: T.muted, fontSize: 12, lineHeight: 1.6, marginBottom: 16 }}>
-            Les boissons ajoutées depuis cette page iront dans « {category} ».
+            {t('lesBoissonsAjouteesDepuisCette', { category })}
           </div>
           {onAddInCategory && (
             <button type="button" onClick={() => onAddInCategory(category)}
-              aria-label={`Ajouter une boisson dans ${category}`} style={{
+              aria-label={t('ajouterUneBoissonDans', { category: category })} style={{
                 padding: '12px 18px', borderRadius: 12, border: 'none',
                 background: T.accent, color: T.accentInk, fontFamily: 'inherit',
                 fontSize: 13, fontWeight: 600, cursor: 'pointer',
                 display: 'inline-flex', alignItems: 'center', gap: 6,
               }}>
-              <SvgIcon icon={Ic.plus} size={14} /> Ajouter une boisson
+              <SvgIcon icon={Ic.plus} size={14} />{' '}{t('ajouterUneBoisson')}
             </button>
           )}
         </div>
@@ -460,6 +461,7 @@ function FamilyList({ category, families, query = '', approx = false, onBack, on
 
 const FamilyRow = React.memo(function FamilyRow({ family: f, variantIndex = 0, variantCount = 1, onOpen, onDirectAdd, index = 0 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang();     // idem pour la langue (I18N muté en place)
   // Cf. CategoryCard : abonnement palette → repaint sur changement de teinte.
   useCatPalette();
   const color = catColor(f.category, 70);
@@ -470,7 +472,7 @@ const FamilyRow = React.memo(function FamilyRow({ family: f, variantIndex = 0, v
   const reduced = useReducedMotion();
   const press = usePressScale();
   return (
-    <div {...clickable(() => onOpen && onOpen(f), `Voir les détails de ${f.name}`)}
+    <div {...clickable(() => onOpen && onOpen(f), t('voirLesDetailsDe', { name: f.name }))}
       {...press.handlers} style={{
       display: 'flex', alignItems: 'center', gap: 14,
       padding: '14px 14px', background: T.surface,
@@ -512,14 +514,14 @@ const FamilyRow = React.memo(function FamilyRow({ family: f, variantIndex = 0, v
           <span>{f.alcohol}°</span>
         </div>
       </div>
-      <div title={`${totalEntries} entrée${totalEntries > 1 ? 's' : ''}`} style={{
+      <div title={t('entree2', { totalEntries: totalEntries, v: totalEntries > 1 ? 's' : '' })} style={{
         fontFamily: fontNum, fontSize: 14, fontWeight: 600,
         color: T.ink2, letterSpacing: 0.2, lineHeight: 1,
         fontVariantNumeric: 'tabular-nums', marginRight: 6, flexShrink: 0,
       }}>×{totalEntries}</div>
       <QuickAddButton
         onAdd={() => onDirectAdd && onDirectAdd(f)}
-        label={`Ajouter ${f.name} (${f.quantity} ${f.unit}, ${f.alcohol}°) à nouveau`}
+        label={t('ajouterANouveau', { name: f.name, quantity: f.quantity, unit: f.unit, alcohol: f.alcohol })}
       />
     </div>
   );
@@ -565,7 +567,7 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
   // override, so the highlighted tile matches the card.
   const displayedGlyph = (glyph && glyph !== '__reset__')
     ? glyph
-    : (GLYPH_OPTIONS.includes(category) ? category : 'Autre');
+    : (GLYPH_OPTIONS.includes(catDefaultKey(category)) ? catDefaultKey(category) : 'Autre');
 
   // Keep the form in sync if the sheet is reused for a different
   // category (rare in current routing, but cheap to guard against).
@@ -602,13 +604,13 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
     if (savingRef.current) return;
     setErr('');
     const trimmed = (name || '').trim();
-    if (!trimmed) { setErr('Le nom ne peut pas être vide'); return; }
+    if (!trimmed) { setErr(t('leNomNePeutPas')); return; }
 
     // ── Create mode: add a brand-new category (+ optional icon) ──────
     if (isCreate) {
       const dup = categories.some(c =>
         canonicalCat(c.name).toLowerCase() === canonicalCat(trimmed).toLowerCase());
-      if (dup) { setErr('Une catégorie avec ce nom existe déjà'); return; }
+      if (dup) { setErr(t('uneCategorieAvecCeNom')); return; }
       savingRef.current = true;
       setBusy(true);
       try {
@@ -619,10 +621,10 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
         if (row && row.id != null && userTouchedColorRef.current && hue != null) {
           await setCategoryColor(row.id, hue);
         }
-        Toast.show(`Catégorie « ${trimmed} » créée`);
+        Toast.show(t('categorieCreee', { trimmed: trimmed }));
         onClose && onClose();
       } catch (e) {
-        setErr(e && e.message ? e.message : 'Erreur lors de la création');
+        setErr(e && e.message ? e.message : t('erreurLorsDeLaCreation'));
       } finally {
         setBusy(false);
         savingRef.current = false;
@@ -652,7 +654,7 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
       const dup = categories.some(c =>
         canonicalCat(c.name).toLowerCase() === canonicalCat(trimmed).toLowerCase() &&
         canonicalCat(c.name) !== canonicalCat(category));
-      if (dup) { setErr('Une catégorie avec ce nom existe déjà'); return; }
+      if (dup) { setErr(t('uneCategorieAvecCeNom')); return; }
     }
     savingRef.current = true;
     setBusy(true);
@@ -678,7 +680,7 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
         // touching the icon; the sheet stays open with the error. Sans ligne
         // résolue on THROW : jamais de toast « mise à jour » sur un rename
         // silencieusement sauté (bug historique).
-        if (!row) throw new Error('Catégorie introuvable — ferme et rouvre la fiche');
+        if (!row) throw new Error(t('categorieIntrouvableFermeEtRouvre'));
         await renameCategory(row.name, trimmed);
         finalName = trimmed;
         // Let the parent re-point its name-keyed state (open drill-down,
@@ -695,7 +697,7 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
         // Skip the write when the user picked Reset on a category that had
         // no override to begin with — nothing to delete.
         if (next || (glyph === '__reset__' && hadOverride)) {
-          if (!row) throw new Error('Catégorie introuvable pour enregistrer l\'icône');
+          if (!row) throw new Error(t('categorieIntrouvablePourEnregistrerL'));
           await setCategoryIcon(row.id, next);
         }
       }
@@ -703,14 +705,14 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
         // `hue === null` = « Auto » → supprime la surcharge (repli défaut).
         // Skip si Auto sur une catégorie sans surcharge (rien à supprimer).
         if (hue != null || hadColorOverride) {
-          if (!row) throw new Error('Catégorie introuvable pour enregistrer la couleur');
+          if (!row) throw new Error(t('categorieIntrouvablePourEnregistrerL2'));
           await setCategoryColor(row.id, hue);
         }
       }
-      Toast.show(`Catégorie « ${finalName} » mise à jour`);
+      Toast.show(t('categorieMiseAJour', { finalName: finalName }));
       close();
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur lors de l\'enregistrement');
+      setErr(e && e.message ? e.message : t('erreurLorsDeLEnregistrement'));
     } finally {
       setBusy(false);
       savingRef.current = false;
@@ -727,7 +729,7 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
     // of silently no-op'ing.
     const fresh = categories.find(c => canonicalCat(c.name) === canonicalCat(category));
     if (!fresh) {
-      setErr('Catégorie introuvable — elle a peut-être déjà été supprimée.');
+      setErr(t('categorieIntrouvableElleAPeut'));
       return;
     }
     // `catObj.drinkCount` is a cached counter on the row and can drift
@@ -739,11 +741,11 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
     let realCount = 0;
     try {
       const db = await waitForDb();
-      if (!db) throw new Error('Base de données indisponible');
+      if (!db) throw new Error(t('baseDeDonneesIndisponible'));
       const drinksOfCat = await db.getDrinksByCategory(category);
       realCount = drinksOfCat.length;
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Impossible de lire les boissons.');
+      setErr(e && e.message ? e.message : t('impossibleDeLireLesBoissons'));
       return;
     }
     let reassignTo = null;
@@ -751,22 +753,22 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
       const others = categories.filter(c => canonicalCat(c.name) !== canonicalCat(category));
       const fallback = others.find(c => canonicalCat(c.name) === canonicalCat('Autre')) || others[0];
       if (!fallback) {
-        setErr('Impossible : créez d\'abord une autre catégorie pour y déplacer les boissons.');
+        setErr(t('impossibleCreezDAbordUne'));
         return;
       }
       const ok = await Confirm.ask({
-        title: `Supprimer « ${category} » ?`,
-        message: `${realCount} boisson${realCount > 1 ? 's' : ''} sera${realCount > 1 ? 'ont' : ''} déplacée${realCount > 1 ? 's' : ''} dans « ${fallback.name} ». Cette action est irréversible.`,
-        confirmText: 'Supprimer',
+        title: t('supprimer2', { category: category }),
+        message: tn('boissonSeraDeplaceeDansCette', realCount, { name: fallback.name }),
+        confirmText: t('supprimer'),
         danger: true,
       });
       if (!ok) return;
       reassignTo = fallback.name;
     } else {
       const ok = await Confirm.ask({
-        title: `Supprimer « ${category} » ?`,
-        message: 'Cette action est irréversible.',
-        confirmText: 'Supprimer',
+        title: t('supprimer2', { category: category }),
+        message: t('cetteActionEstIrreversible'),
+        confirmText: t('supprimer'),
         danger: true,
       });
       if (!ok) return;
@@ -775,10 +777,10 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
     setBusy(true);
     try {
       await deleteCategory(fresh.id, { reassignTo, name: category });
-      Toast.show(`Catégorie supprimée`);
+      Toast.show(t('categorieSupprimee'));
       close();
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur lors de la suppression');
+      setErr(e && e.message ? e.message : t('erreurLorsDeLaSuppression'));
     } finally {
       setBusy(false);
       removingRef.current = false;
@@ -828,7 +830,7 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
   };
 
   return (
-    <SheetOverlay onClose={close} closing={closing} label={isCreate ? 'Nouvelle catégorie' : 'Modifier la catégorie'}>
+    <SheetOverlay onClose={close} closing={closing} label={isCreate ? t('nouvelleCategorie') : t('modifierLaCategorie2')}>
       <div style={{
         background: T.bg, borderRadius: '22px 22px 0 0',
         padding: '18px 20px 28px',
@@ -844,13 +846,13 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
           fontFamily: fontSerif, fontSize: 22, color: T.ink,
           letterSpacing: -0.3, fontStyle: 'italic', marginBottom: 18,
           textAlign: 'center',
-        }}>{isCreate ? 'Nouvelle catégorie' : 'Modifier la catégorie'}</div>
+        }}>{isCreate ? t('nouvelleCategorie') : t('modifierLaCategorie2')}</div>
 
         <div style={{
           color: T.muted, fontSize: 10, letterSpacing: 1.2,
           textTransform: 'uppercase', marginBottom: 8,
-        }}>Nom</div>
-        <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Nom de la catégorie" style={{
+        }}>{t('nom')}</div>
+        <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t('nomDeLaCategorie')} style={{
           width: '100%', background: T.surface2, border: `1px solid ${T.rule}`,
           borderRadius: 12, padding: '12px 14px', color: T.ink,
           fontFamily: fontSans, fontSize: 14, outline: 'none',
@@ -860,14 +862,14 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
         <div style={{
           color: T.muted, fontSize: 10, letterSpacing: 1.2,
           textTransform: 'uppercase', marginBottom: 8,
-        }}>Icône</div>
-        <div role="radiogroup" aria-label="Icône de catégorie"
+        }}>{t('icone')}</div>
+        <div role="radiogroup" aria-label={t('iconeDeCategorie')}
           style={{ display: 'flex', gap: 10, marginBottom: 22, flexWrap: 'wrap' }}>
           {GLYPH_OPTIONS.map(g => {
             const selected = displayedGlyph === g && glyph !== '__reset__';
             return (
               <button key={g} type="button" role="radio" aria-checked={selected}
-                aria-label={`Icône ${g}`}
+                aria-label={t('icone2', { g: g })}
                 onClick={() => setGlyph(g)} style={{
                 width: 52, height: 52, borderRadius: 12,
                 background: selected ? catBg(g) : T.surface2,
@@ -885,9 +887,9 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
           {showResetTile && (
             <button type="button" role="radio"
               aria-checked={glyph === '__reset__'}
-              aria-label="Réinitialiser l'icône"
+              aria-label={t('reinitialiserLIcone')}
               onClick={() => setGlyph('__reset__')}
-              title="Revenir à l'icône par défaut"
+              title={t('revenirALIconePar')}
               style={{
                 width: 52, height: 52, borderRadius: 12,
                 background: glyph === '__reset__' ? T.surface3 : T.surface2,
@@ -908,11 +910,11 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
         }}>
           <div style={{
             color: T.muted, fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase',
-          }}>Couleur</div>
+          }}>{t('couleur')}</div>
           <button type="button" onClick={() => setHue(null)}
-            aria-label="Couleur automatique"
+            aria-label={t('couleurAutomatique')}
             aria-pressed={isAuto}
-            title="Revenir à la couleur par défaut"
+            title={t('revenirALaCouleurPar')}
             style={{
               ...ghostButton, display: 'inline-flex', alignItems: 'center', gap: 5,
               padding: '3px 9px', borderRadius: 99, cursor: 'pointer',
@@ -921,7 +923,7 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
               color: isAuto ? T.accent : T.muted,
               fontSize: 10, letterSpacing: 0.3, textTransform: 'uppercase',
             }}>
-            <SvgIcon icon={Ic.refresh} size={11} /> Auto
+            <SvgIcon icon={Ic.refresh} size={11} />{' '}{t('auto')}
           </button>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 22 }}>
@@ -939,7 +941,7 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
               ref={trackRef}
               role="slider"
               tabIndex={0}
-              aria-label="Teinte de la catégorie"
+              aria-label={t('teinteDeLaCategorie')}
               aria-valuemin={0}
               aria-valuemax={359}
               aria-valuenow={effHue}
@@ -974,7 +976,7 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
             </div>
             <div style={{
               color: T.muted, fontSize: 10, marginTop: 6, fontFamily: fontNum, letterSpacing: 0.2,
-            }}>{isAuto ? `Auto · teinte ${effHue}°` : `Teinte ${effHue}°`}</div>
+            }}>{isAuto ? t('autoTeinte', { effHue: effHue }) : t('teinte', { effHue: effHue })}</div>
           </div>
         </div>
 
@@ -993,7 +995,7 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
           fontSize: 13, fontWeight: 600, cursor: busy ? 'wait' : 'pointer',
           opacity: busy ? 0.5 : 1, border: 'none', fontFamily: 'inherit',
           boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
-        }}>{busy ? (isCreate ? 'Création…' : 'Enregistrement…') : (isCreate ? 'Créer la catégorie' : 'Enregistrer')}</button>
+        }}>{busy ? (isCreate ? t('creation') : t('enregistrement')) : (isCreate ? t('creerLaCategorie') : t('enregistrer'))}</button>
 
         {!isCreate && (
           <button type="button" onClick={busy ? undefined : remove} disabled={busy} style={{
@@ -1008,7 +1010,7 @@ function EditCategorySheet({ category, onClose, mode = 'edit', onRenamed }) {
             fontFamily: 'inherit',
           }}>
             <SvgIcon icon={Ic.trash} size={13} />
-            Supprimer la catégorie
+            {t('supprimerLaCategorie')}
           </button>
         )}
       </div>

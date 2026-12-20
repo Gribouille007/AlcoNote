@@ -26,7 +26,7 @@ const COMPARE_PERIOD_KEY = 'alconote.compare.period';
 const LEADERBOARD_PERIOD_KEY = 'alconote.leaderboard.period';
 const COMPARE_COLLAPSED_KEY = 'alconote.compare.collapsed';
 const COMPARE_WEEKLY_PERIODS = ['month', 'year', 'school', 'all'];
-const COMPARE_DAY_NAMES = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+const COMPARE_DAY_NAMES = FR_DAYS_LONG;   // liste résolue dans la langue active (langList)
 
 // ── Helpers purs (testables sous stub-globals) ────────────────────
 
@@ -41,7 +41,7 @@ function defaultCompareTarget(members, favoriteId = null) {
 function resolveComparePerson(id, members, mySettings = {}) {
   if (id === COMPARE_ME) {
     return {
-      id, isMe: true, name: 'Toi', bacAvailable: true,
+      id, isMe: true, name: t('toiNom'), bacAvailable: true,
       weight: Number(mySettings.userWeight) || DEFAULT_WEIGHT_KG,
       gender: mySettings.userGender || 'male',
     };
@@ -49,7 +49,7 @@ function resolveComparePerson(id, members, mySettings = {}) {
   const m = (members || []).find(x => x.userId === id);
   if (!m) return null;
   return {
-    id, isMe: false, name: m.displayName || 'Anonyme',
+    id, isMe: false, name: m.displayName || t('anonyme'),
     // Sans partage du BAC, pas de poids/sexe publiés : les métriques Widmark
     // seraient inventées → masquées (même règle que la fiche ami).
     bacAvailable: !!m.shareBac,
@@ -206,59 +206,59 @@ function buildCompareSections(pa, pb, period, live = null) {
   // L'alcool pur total n'y figure pas : c'est le HÉROS de la vue (en très
   // grand, juste au-dessus) — le répéter serait du bruit.
   const volume = [
-    { id: 'count', label: 'Boissons', a: pa.count, b: pb.count, fmt: _fmtInt },
-    { id: 'volume', label: 'Volume', a: pa.volumeCl, b: pb.volumeCl, fmt: _fmtLitres },
-    { id: 'unique', label: 'Boissons différentes', a: pa.unique, b: pb.unique, fmt: _fmtInt },
-    { id: 'gramsPerDrink', label: 'Alcool pur par verre', a: pa.gramsPerDrink, b: pb.gramsPerDrink,
+    { id: 'count', label: t('boissons'), a: pa.count, b: pb.count, fmt: _fmtInt },
+    { id: 'volume', label: t('volume'), a: pa.volumeCl, b: pb.volumeCl, fmt: _fmtLitres },
+    { id: 'unique', label: t('boissonsDifferentes'), a: pa.unique, b: pb.unique, fmt: _fmtInt },
+    { id: 'gramsPerDrink', label: t('alcoolPurParVerre'), a: pa.gramsPerDrink, b: pb.gramsPerDrink,
       fmt: (v) => `${_fmt1(v)}g` },
   ];
   if (multiDay) {
     volume.push(
-      { id: 'perDay', label: 'Boissons par jour', a: pa.perDay, b: pb.perDay, fmt: _fmt1 },
-      { id: 'gramsPerDay', label: 'Alcool pur par jour', a: pa.gramsPerDay, b: pb.gramsPerDay,
+      { id: 'perDay', label: t('boissonsParJour'), a: pa.perDay, b: pb.perDay, fmt: _fmt1 },
+      { id: 'gramsPerDay', label: t('alcoolPurParJour'), a: pa.gramsPerDay, b: pb.gramsPerDay,
         fmt: (v) => `${_fmt1(v)}g` },
     );
   }
   if (COMPARE_WEEKLY_PERIODS.includes(period)) {
-    volume.push({ id: 'perWeek', label: 'Boissons par semaine', a: pa.perWeek, b: pb.perWeek, fmt: _fmt1 });
+    volume.push({ id: 'perWeek', label: t('boissonsParSemaine'), a: pa.perWeek, b: pb.perWeek, fmt: _fmt1 });
   }
   if (multiDay) {
     volume.push(
-      { id: 'drinkDays', label: 'Jours avec alcool', a: pa.drinkDays, b: pb.drinkDays, fmt: _fmtInt },
-      { id: 'soberDays', label: 'Jours sobres', a: pa.soberDays, b: pb.soberDays, fmt: _fmtInt },
+      { id: 'drinkDays', label: t('joursAvecAlcool'), a: pa.drinkDays, b: pb.drinkDays, fmt: _fmtInt },
+      { id: 'soberDays', label: t('joursSobres'), a: pa.soberDays, b: pb.soberDays, fmt: _fmtInt },
     );
   }
 
   const bacRows = (pa.bac && pb.bac) ? [
-    { id: 'sessions', label: 'Sessions', a: pa.bac.sessions, b: pb.bac.sessions, fmt: _fmtInt },
-    { id: 'bourre', label: 'Temps bourré', a: pa.bac.bourreMs, b: pb.bac.bourreMs, fmt: fmtBourreTime },
-    { id: 'meanBac', label: 'Taux moyen par session', a: pa.bac.meanBac, b: pb.bac.meanBac, fmt: _fmtMgL },
-    { id: 'peakBac', label: 'Pic de la période', a: pa.bac.peakBac, b: pb.bac.peakBac, fmt: _fmtMgL },
-    { id: 'duration', label: 'Durée moyenne de session', a: pa.bac.avgDurationH, b: pb.bac.avgDurationH,
+    { id: 'sessions', label: t('sessions'), a: pa.bac.sessions, b: pb.bac.sessions, fmt: _fmtInt },
+    { id: 'bourre', label: t('tempsBourre'), a: pa.bac.bourreMs, b: pb.bac.bourreMs, fmt: fmtBourreTime },
+    { id: 'meanBac', label: t('tauxMoyenParSession'), a: pa.bac.meanBac, b: pb.bac.meanBac, fmt: _fmtMgL },
+    { id: 'peakBac', label: t('picDeLaPeriode'), a: pa.bac.peakBac, b: pb.bac.peakBac, fmt: _fmtMgL },
+    { id: 'duration', label: t('dureeMoyenneDeSession'), a: pa.bac.avgDurationH, b: pb.bac.avgDurationH,
       fmt: fmtDurationHM },
-    ...(live ? [{ id: 'current', label: 'Alcoolémie actuelle', a: live.a, b: live.b, fmt: _fmtMgL,
-      chip: 'En direct' }] : []),
+    ...(live ? [{ id: 'current', label: t('alcoolemieActuelle'), a: live.a, b: live.b, fmt: _fmtMgL,
+      chip: t('enDirect') }] : []),
   ] : null;
 
   const catLabel = (c) => c ? { text: c.name, sub: `${Math.round(c.share * 100)}%`, cat: c.name } : null;
   const habits = {
     text: [
-      { id: 'topCat', label: 'Catégorie favorite', a: catLabel(pa.topCat), b: catLabel(pb.topCat) },
-      { id: 'topDrink', label: 'Boisson favorite',
+      { id: 'topCat', label: t('categorieFavorite'), a: catLabel(pa.topCat), b: catLabel(pb.topCat) },
+      { id: 'topDrink', label: t('boissonFavorite'),
         a: pa.topDrink ? { text: pa.topDrink.name, sub: `${pa.topDrink.count}×` } : null,
         b: pb.topDrink ? { text: pb.topDrink.name, sub: `${pb.topDrink.count}×` } : null },
-      ...(multiDay ? [{ id: 'peakDow', label: 'Jour de pointe',
+      ...(multiDay ? [{ id: 'peakDow', label: t('jourDePointe'),
         a: pa.peakDow != null ? { text: COMPARE_DAY_NAMES[pa.peakDow] } : null,
         b: pb.peakDow != null ? { text: COMPARE_DAY_NAMES[pb.peakDow] } : null }] : []),
-      { id: 'peakHour', label: 'Heure de pointe',
+      { id: 'peakHour', label: t('heureDePointe'),
         a: pa.peakHour != null ? { text: `${pa.peakHour}h` } : null,
         b: pb.peakHour != null ? { text: `${pb.peakHour}h` } : null },
     ],
     numeric: [
       // Déjà des pourcentages / une échelle bornée : écart en POINTS.
-      { id: 'avgAbv', label: 'Degré moyen', a: pa.avgAbv, b: pb.avgAbv,
+      { id: 'avgAbv', label: t('degreMoyen'), a: pa.avgAbv, b: pb.avgAbv,
         fmt: (v) => `${_fmt1(v)}%`, mode: 'abs', fmtAbs: (v) => `${_fmt1(v)} pt` },
-      { id: 'avgRating', label: 'Note moyenne', a: pa.avgRating, b: pb.avgRating,
+      { id: 'avgRating', label: t('noteMoyenne'), a: pa.avgRating, b: pb.avgRating,
         fmt: (v) => `${_fmt1(v)}/5`, mode: 'abs', fmtAbs: (v) => `${_fmt1(v)}★`, bar: false },
     ],
   };
@@ -363,21 +363,21 @@ function compareVerdict(pa, pb, A, B) {
   const useGrams = pa.grams > 0 || pb.grams > 0;
   const va = useGrams ? pa.grams : pa.count;
   const vb = useGrams ? pb.grams : pb.count;
-  if (!(va > 0) && !(vb > 0)) return "Aucune boisson de part et d'autre sur cette période.";
+  if (!(va > 0) && !(vb > 0)) return t('aucuneBoissonDePartEt');
   const d = compareDiff(va, vb, useGrams ? _fmtGrams : _fmtInt);
-  const what = useGrams ? "d'alcool pur" : 'de boissons';
-  if (d.equal) return `Autant ${what} de part et d'autre.`;
+  const what = useGrams ? t('dAlcoolPur') : t('deBoissons');
+  if (d.equal) return t('autantDePartEtD', { what: what });
   const L = d.leader === 'a' ? A : B;
   const O = d.leader === 'a' ? B : A;
   if (d.pct == null) {
-    return L.isMe ? 'Tu es la seule personne à avoir bu sur cette période.'
-      : `${L.name} est la seule personne à avoir bu sur cette période.`;
+    return L.isMe ? t('tuEsLaSeulePersonne')
+      : t('estLaSeulePersonneA', { name: L.name });
   }
-  const subj = L.isMe ? 'Tu as bu' : `${L.name} a bu`;
-  const obj = O.isMe ? 'toi' : O.name;
+  const subj = L.isMe ? t('tuAsBu') : `${L.name} a bu`;
+  const obj = O.isMe ? t('toi') : O.name;
   // Au-delà du double, le rapport se lit mieux que « +250% » seul.
   const ratio = d.pct >= 100 ? ` (×${_fmt1(1 + d.pct / 100)})` : '';
-  return `${subj} ${fmtComparePct(d.pct)}% ${what} de plus que ${obj}${ratio}.`;
+  return t('dePlusQue', { subj: subj, comparePct: fmtComparePct(d.pct), what: what, obj: obj, ratio: ratio });
 }
 
 // « Tout » : historiques de longueurs différentes → avertissement explicite
@@ -386,8 +386,8 @@ function compareAllPeriodNote(pa, pb, A, B, period) {
   if (period !== 'all' || !pa.days || !pb.days) return null;
   const lo = Math.min(pa.days, pb.days), hi = Math.max(pa.days, pb.days);
   if (hi - lo <= Math.max(1, lo * 0.1)) return null;
-  return `Depuis la 1re boisson de chacun : ${A.name} ${pa.days} j, ${B.name} ${pb.days} j. ` +
-    'Les totaux avantagent l\'historique le plus long — fie-toi aux moyennes par jour.';
+  return t('depuisLa1reBoissonDe', { name: A.name, days: pa.days, name2: B.name, days2: pb.days }) +
+    t('lesTotauxAvantagentLHistorique');
 }
 
 // ── Composants ────────────────────────────────────────────────────
@@ -429,7 +429,7 @@ function CompareDiffBadge({ leader, text, leaderName }) {
   const equal = text === '=';
   const c = equal ? null : compareSide(leader);
   return (
-    <span aria-label={equal ? 'Égalité' : `${leaderName} : ${text} de plus`} style={{
+    <span aria-label={equal ? t('egalite') : t('dePlus', { leaderName: leaderName, text: text })} style={{
       display: 'inline-flex', alignItems: 'center', gap: 2, justifySelf: 'center',
       padding: '4px 8px', borderRadius: 99, whiteSpace: 'nowrap',
       fontFamily: fontNum, fontSize: 12, fontWeight: 600, lineHeight: 1,
@@ -520,7 +520,7 @@ function CompareTextRow({ row, first }) {
     </div>
   );
   return (
-    <div role="group" aria-label={`${row.label} : ${row.a ? row.a.text : 'aucune'} contre ${row.b ? row.b.text : 'aucune'}`}
+    <div role="group" aria-label={t('aContreB', { label: row.label, a: row.a ? row.a.text : t('aucune'), b: row.b ? row.b.text : t('aucune') })}
       style={{ padding: '12px 2px', borderTop: first ? 'none' : `1px solid ${T.rule}` }}>
       <CompareRowLabel>{row.label}</CompareRowLabel>
       <div style={{
@@ -625,11 +625,11 @@ function CompareHero({ pa, pb, A, B, period }) {
     }}>{fmt(v)}</div>
   );
   return (
-    <section aria-label="Résumé de la comparaison" style={{
+    <section aria-label={t('resumeDeLaComparaison')} style={{
       background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 16,
       padding: '16px 16px 14px', marginBottom: 14,
     }}>
-      <CompareRowLabel>{useGrams ? 'Alcool pur' : 'Boissons'}</CompareRowLabel>
+      <CompareRowLabel>{useGrams ? t('alcoolPur') : t('boissons')}</CompareRowLabel>
       <div style={{
         display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'end', gap: 8, marginTop: 12,
       }}>
@@ -659,7 +659,7 @@ function ComparePersonChip({ person, side, onClick }) {
   const c = compareSide(side);
   return (
     <button type="button" onClick={onClick}
-      aria-label={`Changer la personne ${side === 'a' ? 'de gauche' : 'de droite'} (${person.name})`}
+      aria-label={t('changerLaPersonne', { v: side === 'a' ? t('deGauche') : t('deDroite'), name: person.name })}
       style={{
         display: 'flex', alignItems: 'center', gap: 8, minWidth: 0,
         padding: '10px 10px', borderRadius: 12, cursor: 'pointer',
@@ -685,7 +685,7 @@ function ComparePersonSheet({ side, people, pair, onPick, onClose }) {
   const other = side === 'a' ? pair.b : pair.a;
   return (
     <SheetOverlay onClose={close} closing={closing}
-      label={side === 'a' ? 'Choisir la personne de gauche' : 'Choisir la personne de droite'}>
+      label={side === 'a' ? t('choisirLaPersonneDeGauche') : t('choisirLaPersonneDeDroite')}>
       <div style={{
         background: T.bg, borderRadius: '22px 22px 0 0',
         maxHeight: '80dvh', display: 'flex', flexDirection: 'column',
@@ -698,7 +698,7 @@ function ComparePersonSheet({ side, people, pair, onPick, onClose }) {
         <div style={{
           padding: '6px 18px 10px', fontFamily: fontSerif, fontStyle: 'italic',
           fontSize: 20, color: T.ink, letterSpacing: -0.3,
-        }}>{side === 'a' ? 'À gauche' : 'À droite'}</div>
+        }}>{side === 'a' ? t('aGauche') : t('aDroite')}</div>
         <div style={{ overflow: 'auto', padding: '0 16px calc(env(safe-area-inset-bottom) + 18px)' }}>
           <div style={{
             background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 14, overflow: 'hidden',
@@ -722,9 +722,9 @@ function ComparePersonSheet({ side, people, pair, onPick, onClose }) {
                     <span style={{
                       display: 'block', fontSize: 9.5, color: T.muted, letterSpacing: 0.3,
                       textTransform: 'uppercase', marginTop: 2, fontWeight: 500,
-                    }}>{opposite ? 'En face — les deux côtés seront inversés'
-                      : p.isMe ? 'Mes statistiques'
-                      : p.bacAvailable ? 'Alcoolémie partagée' : 'BAC non partagé'}</span>
+                    }}>{opposite ? t('enFaceLesDeuxCotes')
+                      : p.isMe ? t('mesStatistiques')
+                      : p.bacAvailable ? t('alcoolemiePartagee') : t('bacNonPartage')}</span>
                   </span>
                   {selected && (
                     <span style={{ display: 'flex', color: compareSide(side).fg }}>
@@ -1056,8 +1056,8 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
   );
 
   const people = React.useMemo(() => [
-    { id: COMPARE_ME, name: 'Toi', isMe: true, bacAvailable: true },
-    ...members.map(m => ({ id: m.userId, name: m.displayName || 'Anonyme', isMe: false, bacAvailable: !!m.shareBac })),
+    { id: COMPARE_ME, name: t('toiNom'), isMe: true, bacAvailable: true },
+    ...members.map(m => ({ id: m.userId, name: m.displayName || t('anonyme'), isMe: false, bacAvailable: !!m.shareBac })),
   ], [members]);
 
   const pick = (side, id) => setPair(p => {
@@ -1081,7 +1081,7 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
   const block = (rows, Row) => rows.map((r, i) => <Row key={r.id} row={r} names={names} first={i === 0} />);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Comparaison des statistiques" style={{
+    <div role="dialog" aria-modal="true" aria-label={t('comparaisonDesStatistiques')} style={{
       position: 'fixed', inset: 0, zIndex: 62,
       background: T.bg, color: T.ink, display: 'flex', flexDirection: 'column',
       animation: pageAnimation(closing, reduced),
@@ -1092,7 +1092,7 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
         display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0,
         borderBottom: `1px solid ${T.rule}`,
       }}>
-        <button type="button" onClick={close} aria-label="Retour" style={{
+        <button type="button" onClick={close} aria-label={t('retour')} style={{
           width: 38, height: 38, borderRadius: 12, background: T.surface2,
           display: 'grid', placeItems: 'center', color: T.ink, cursor: 'pointer',
           border: `1px solid ${T.rule}`, padding: 0, fontFamily: 'inherit', flexShrink: 0,
@@ -1103,11 +1103,11 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
           <div style={{
             fontFamily: fontSerif, fontStyle: 'italic', fontSize: 19, color: T.ink,
             letterSpacing: -0.3, lineHeight: 1.1,
-          }}>Comparaison</div>
+          }}>{t('comparaison')}</div>
           <div style={{
             fontSize: 9.5, color: T.muted, letterSpacing: 0.5, textTransform: 'uppercase',
             marginTop: 2, fontWeight: 500,
-          }}>Statistiques côte à côte</div>
+          }}>{t('statistiquesCoteACote')}</div>
         </div>
       </div>
 
@@ -1117,7 +1117,7 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
           gap: 8, padding: '12px 16px 10px', flexShrink: 0,
         }}>
           <ComparePersonChip person={A} side="a" onClick={() => setPicking('a')} />
-          <button type="button" aria-label="Inverser les deux personnes"
+          <button type="button" aria-label={t('inverserLesDeuxPersonnes')}
             onClick={() => setPair(p => ({ a: p.b, b: p.a }))}
             style={{
               width: 36, height: 36, borderRadius: 12, background: T.surface2,
@@ -1140,7 +1140,7 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
         {ready ? <CompareHero pa={profA} pb={profB} A={A} B={B} period={period} /> : (
           // Réserve la place du héros le temps d'une image de calcul : pas
           // de saut de mise en page quand le contenu arrive.
-          <div aria-busy="true" aria-label="Calcul de la comparaison" style={{
+          <div aria-busy="true" aria-label={t('calculDeLaComparaison')} style={{
             height: 196, marginBottom: 14, borderRadius: 16,
             background: T.surface2, border: `1px solid ${T.rule}`,
           }} />
@@ -1151,27 +1151,27 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
             color: T.muted, fontSize: 12, padding: '0 4px 12px', textAlign: 'center',
             fontStyle: 'italic', fontFamily: fontSerif, lineHeight: 1.5,
           }}>{[A, B].filter(p => p.historyHidden).length > 1
-            ? `${A.name} et ${B.name} ne partagent pas leur historique détaillé : leurs chiffres restent vides.`
-            : `${[A, B].find(p => p.historyHidden).name} ne partage pas son historique détaillé : ses chiffres restent vides.`}</div>
+            ? t('etNePartagentPasLeur', { name: A.name, name2: B.name })
+            : t('nePartagePasSonHistorique', { name: [A, B].find(p => p.historyHidden).name })}</div>
         )}
         {ready && bothEmpty && (
           <div style={{
             color: T.muted, fontSize: 12, padding: '12px 0', textAlign: 'center',
             fontStyle: 'italic', fontFamily: fontSerif,
-          }}>Pas de données disponibles sur cette période</div>
+          }}>{t('pasDeDonneesDisponiblesSur')}</div>
         )}
 
         {ready && !bothEmpty && (
           <>
-            <StatSection id="cmp-volume" title="Volume & fréquence"
-              sub="Quantités et rythme sur la période"
+            <StatSection id="cmp-volume" title={t('volumeFrequence')}
+              sub={t('quantitesEtRythmeSurLa')}
               collapsed={collapsed} toggleSection={toggleSection}>
               {block(sections.volume, CompareRow)}
             </StatSection>
 
             {stage >= 2 && <>
-            <StatSection id="cmp-bac" title="Alcoolémie"
-              sub="Sessions et taux (modèle de Widmark)"
+            <StatSection id="cmp-bac" title={t('alcoolemie')}
+              sub={t('sessionsEtTauxModeleDe')}
               collapsed={collapsed} toggleSection={toggleSection}>
               {sections.bac ? block(sections.bac, CompareRow) : (
                 <div style={{
@@ -1179,22 +1179,21 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
                   fontStyle: 'italic', fontFamily: fontSerif, lineHeight: 1.5,
                 }}>
                   {noBac.length > 1
-                    ? `${noBac.join(' et ')} ne partagent pas leur alcoolémie`
-                    : `${noBac[0]} ne partage pas son alcoolémie`} — sans poids ni sexe,
-                  aucun taux ne peut être calculé honnêtement.
+                    ? t('nePartagentPasLeurAlcoolemie', { v: noBac.join(t('et')) })
+                    : t('nePartagePasSonAlcoolemie', { v: noBac[0] })}{' '}{t('sansPoidsNiSexeAucun')}
                 </div>
               )}
             </StatSection>
 
-            <StatSection id="cmp-habits" title="Habitudes"
-              sub="Ce que chacun boit, et quand"
+            <StatSection id="cmp-habits" title={t('habitudes')}
+              sub={t('ceQueChacunBoitEt')}
               collapsed={collapsed} toggleSection={toggleSection}>
               {block(sections.habits.text, CompareTextRow)}
               {sections.habits.numeric.map(r => <CompareRow key={r.id} row={r} names={names} first={false} />)}
             </StatSection>
 
-            <StatSection id="cmp-categories" title="Répartition par catégorie"
-              sub="Catégories communes, part dans les boissons de chacun"
+            <StatSection id="cmp-categories" title={t('repartitionParCategorie')}
+              sub={t('categoriesCommunesPartDansLes')}
               collapsed={collapsed} toggleSection={toggleSection}>
               {sections.categories.length ? sections.categories.map((c, i) => (
                 <CompareCategoryRow key={c.name} cat={c} names={names} first={i === 0} />
@@ -1202,7 +1201,7 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
                 <div style={{
                   color: T.muted, fontSize: 12, padding: '10px 4px', textAlign: 'center',
                   fontStyle: 'italic', fontFamily: fontSerif,
-                }}>Aucune catégorie en commun sur cette période</div>
+                }}>{t('aucuneCategorieEnCommunSur')}</div>
               )}
             </StatSection>
             </>}

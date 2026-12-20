@@ -276,3 +276,53 @@ un seul `alcoholDates` entre sections. Limites : machine de CI, pas un
 téléphone (un milieu de gamme est plus lent qu'un CPU ×4 sur desktop) ;
 journal régulier (pas de photos, de partage, ni de catégories nombreuses) ;
 variance d'une passe à l'autre de ±30 %.
+
+## Langue (fr / en)
+
+Cahier v4 § 7, livré en 3.56.0. Réglage **Paramètres › Apparence** :
+Automatique · Français · English (`settings.lang` = `auto` | `fr` | `en`,
+suit l'export/import ; recopié dans `localStorage['alconote.lang']` pour le
+premier rendu, avant le chargement des réglages). « Automatique » prend la
+première langue du navigateur qu'on sait afficher, sinon l'anglais.
+
+- **Dictionnaires** : `proto/i18n.jsx` (chargé avant `shared.jsx`),
+  `STRINGS.fr` / `STRINGS.en`, une clé par texte, **mêmes clés et mêmes
+  paramètres `{x}`** (`unit-i18n.test.js`). Clé absente en anglais → repli
+  français, puis la clé elle-même. Pluriels : `tn('clé', n, params)` lit
+  `clé.one` / `clé.other` selon `Intl.PluralRules` (en français 0 est
+  singulier, en anglais pluriel). Ordinaux : `fmtOrdinal(n)` (« 1er » /
+  « 1st »).
+- **Bascule à chaud** : `setLang(pref)` mute `I18N.lang`, met à jour
+  `<html lang>` et notifie les abonnés de `useLang()`. `AppShell` re-monte
+  l'en-tête, les bandeaux et les onglets (clé = langue) ; le tiroir
+  Paramètres ouvert reste et se re-rend. Tout `React.memo` qui affiche du
+  texte appelle `useLang()` (static-checks), comme `useTheme()`.
+- **Constantes de chargement** (onglets, périodes, `STATS_SECTIONS`,
+  `BAC_LEVELS`, types d'événement, motifs de calibration…) : getters
+  `get label() { return t('…'); }` ; jours et mois via `langList('daysLong')`
+  (Proxy résolu à chaque accès) derrière les anciens `FR_DAYS_*` /
+  `FR_MONTHS_*`.
+- **Nombres et dates** : `fmtDecimal(v, max, min)` (virgule / point, sans
+  séparateur de milliers), `fmtPrice`, locale Intl via `langLocale()`
+  (`fr-FR` / `en-GB` : horloge 24 h). `parseDecimal` accepte les deux.
+- **Hors React** : le service worker répond en bilingue (il ignore le
+  réglage) ; `manifest.json` est statique (description bilingue,
+  raccourcis en français : limite connue) ; le scanner passe `lc` à
+  OpenFoodFacts et préfère `product_name_<langue>`.
+- **Messages de la jauge** (`BAC_LEVELS`, décision propriétaire) : version
+  anglaise rédigée (D7, à valider par le propriétaire) et gelée comme la
+  française (`unit-formulas.test.js` + gel textuel de `i18n.jsx`).
+- **Vérification statique** « aucune prose française hors dictionnaire »
+  (`static-checks.test.js`) : sur l'AST de `proto/*.jsx`, `js/database.js`,
+  `js/pwa.js`, un littéral est signalé s'il contient un mot présent
+  uniquement dans `STRINGS.fr`, « il y a » ou un accent français et
+  ressemble à une phrase. Exemptés : clé de `t()`, clés d'objet,
+  `console.*`, polices, noms canoniques des catégories ; marqueur
+  `// i18n-ignore` (ligne, ou gabarit entier) et blocs
+  `// i18n-ignore-start` … `// i18n-ignore-end` pour les DONNÉES (seed
+  du mock, alias de catégories, CSS commenté). Jamais pour un texte
+  affiché.
+- **Ajouter un texte** : choisir une clé (camelCase du sens, ou
+  `domaine.sens`), l'ajouter aux deux blocs de `STRINGS`, appeler `t()` —
+  les noms créés par l'utilisateur (catégories, boissons, sessions) ne
+  sont jamais traduits.

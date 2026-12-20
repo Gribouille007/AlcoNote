@@ -127,7 +127,8 @@ hors du graphe) + un anneau pointillé discret au pic sur la courbe (prop
   elles intègrent l'absorption en cours (le taux peut encore monter).
   Les cellules « Sobriété » (sous 50 mg/L) et « Conduite (<500) » affichent le délai puis
   l’heure locale estimée. La jauge reprend les cinq messages historiques
-  de `BAC_LEVELS`. Les valeurs par défaut du profil apparaissent dans
+  de `BAC_LEVELS` (clés `bacLevel.1`…`5` de `i18n.jsx` ; version anglaise
+  gelée elle aussi, D7). Les valeurs par défaut du profil apparaissent dans
   Paramètres › Profil tant que le poids ou le sexe manque.
 
 Modèle (cahier v4, lots 2-4 — `proto/bac-engine.jsx`, moteur UNIQUE) :

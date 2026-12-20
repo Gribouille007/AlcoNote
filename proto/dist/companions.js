@@ -209,7 +209,7 @@ function CompanionsField({
       const p = await ensurePersonForFriend(m, people);
       onChange([...selected, p.uid]);
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     }
   };
   const confirm = async () => {
@@ -225,12 +225,12 @@ function CompanionsField({
       setDraft('');
       setCreating(false);
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     }
   };
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     role: "group",
-    "aria-label": "Compagnons",
+    "aria-label": t('compagnons'),
     style: {
       display: 'flex',
       gap: 6,
@@ -250,15 +250,17 @@ function CompanionsField({
     type: "button",
     "aria-pressed": false,
     onClick: () => pickFriend(m),
-    "aria-label": `${m.displayName || 'Ami'} (ami du partage)`,
+    "aria-label": t('amiDuPartage', {
+      v: m.displayName || t('ami')
+    }),
     style: chip(false)
-  }, m.displayName || 'Ami')), !creating && /*#__PURE__*/React.createElement("button", {
+  }, m.displayName || t('ami'))), !creating && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => {
       setDraft('');
       setCreating(true);
     },
-    "aria-label": "Nouveau compagnon",
+    "aria-label": t('nouveauCompagnon'),
     style: {
       ...chip(false),
       border: `1px dashed ${T.rule}`,
@@ -269,7 +271,7 @@ function CompanionsField({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.plus,
     size: 12
-  }), " Nouveau")), creating && /*#__PURE__*/React.createElement("div", {
+  }), ' ', t('nouveau'))), creating && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       gap: 8,
@@ -293,7 +295,7 @@ function CompanionsField({
     enterKeyHint: "done",
     autoComplete: "off",
     autoCapitalize: "words",
-    "aria-label": "Nom du compagnon",
+    "aria-label": t('nomDuCompagnon'),
     style: {
       ...inputBaseStyle(),
       flex: 1,
@@ -317,7 +319,7 @@ function CompanionsField({
       minHeight: 40,
       opacity: draft.trim() ? 1 : 0.5
     }
-  }, "Ajouter")), err && /*#__PURE__*/React.createElement("div", {
+  }, t('ajouter'))), err && /*#__PURE__*/React.createElement("div", {
     role: "alert",
     style: {
       color: T.accent2,
@@ -340,10 +342,10 @@ function CompanionsSheet({
     setBusy(true);
     try {
       await setDrinksCompanions((session.drinks || []).map(d => d.id), value);
-      Toast.show('Compagnons enregistrés');
+      Toast.show(t('compagnonsEnregistres'));
       close();
     } catch (e) {
-      Toast.show(e && e.message ? e.message : 'Erreur');
+      Toast.show(e && e.message ? e.message : t('erreur'));
       setBusy(false);
     }
   };
@@ -351,7 +353,7 @@ function CompanionsSheet({
     onClose: close,
     closing: closing,
     side: "top",
-    label: "Compagnons de la session"
+    label: t('compagnonsDeLaSession')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -381,10 +383,10 @@ function CompanionsSheet({
       fontStyle: 'italic',
       lineHeight: 1.1
     }
-  }, "Avec qui ?"), /*#__PURE__*/React.createElement("button", {
+  }, t('avecQui')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Fermer",
+    "aria-label": t('fermer'),
     style: {
       width: 30,
       height: 30,
@@ -417,7 +419,7 @@ function CompanionsSheet({
       lineHeight: 1.5,
       marginTop: 10
     }
-  }, "S\u2019applique \xE0 toutes les boissons de la session. Reste sur ton appareil.")), /*#__PURE__*/React.createElement("div", {
+  }, t('sAppliqueAToutesLes'))), /*#__PURE__*/React.createElement("div", {
     style: {
       padding: '0 18px 18px',
       display: 'flex',
@@ -438,7 +440,7 @@ function CompanionsSheet({
       border: `1px solid ${T.rule}`,
       fontFamily: 'inherit'
     }
-  }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+  }, t('annuler')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: save,
     disabled: busy,
@@ -457,7 +459,7 @@ function CompanionsSheet({
       fontFamily: 'inherit',
       boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`
     }
-  }, busy ? 'Enregistrement…' : 'Enregistrer'))));
+  }, busy ? t('enregistrement') : t('enregistrer')))));
 }
 
 // Sessions des amis qui partagent leur historique (même moteur, même cache).
@@ -492,7 +494,9 @@ function SessionCompanionsRow({
   const accept = async m => {
     const p = await ensurePersonForFriend(m, people);
     await setDrinksCompanions((session.drinks || []).map(d => d.id), [...uids, p.uid]);
-    Toast.show(`${m.displayName || 'Ami'} ajouté à la session`);
+    Toast.show(t('ajouteALaSession', {
+      v: m.displayName || t('ami')
+    }));
   };
   const refuse = m => saveSetting(COMPANION_DISMISSED_KEY, JSON.stringify([...dismissed, suggestionKey(session, m.userId)].slice(-200)));
   return /*#__PURE__*/React.createElement("div", {
@@ -502,7 +506,9 @@ function SessionCompanionsRow({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setEditing(true),
-    "aria-label": names.length ? `Avec ${names.join(', ')}, modifier` : 'Ajouter des compagnons',
+    "aria-label": names.length ? t('avecModifier', {
+      v: names.join(', ')
+    }) : t('ajouterDesCompagnons'),
     style: {
       ...ghostButton,
       width: '100%',
@@ -530,20 +536,22 @@ function SessionCompanionsRow({
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap'
     }
-  }, names.length ? /*#__PURE__*/React.createElement(React.Fragment, null, "Avec : ", names.join(', ')) : /*#__PURE__*/React.createElement("span", {
+  }, names.length ? /*#__PURE__*/React.createElement(React.Fragment, null, t('avec'), ' ', names.join(', ')) : /*#__PURE__*/React.createElement("span", {
     style: {
       color: T.muted
     }
-  }, "Avec qui ?")), /*#__PURE__*/React.createElement("span", {
+  }, t('avecQui'))), /*#__PURE__*/React.createElement("span", {
     style: {
       color: T.accent,
       fontSize: 12,
       flexShrink: 0
     }
-  }, names.length ? 'modifier' : 'ajouter')), suggestions.map(m => /*#__PURE__*/React.createElement("div", {
+  }, names.length ? t('modifier3') : t('ajouter3'))), suggestions.map(m => /*#__PURE__*/React.createElement("div", {
     key: m.userId,
     role: "group",
-    "aria-label": `Suggestion : ${m.displayName || 'Ami'}`,
+    "aria-label": t('suggestion', {
+      v: m.displayName || t('ami')
+    }),
     style: {
       marginTop: 8,
       display: 'flex',
@@ -561,7 +569,7 @@ function SessionCompanionsRow({
       fontSize: 13,
       color: T.ink
     }
-  }, "Tu \xE9tais avec ", m.displayName || 'cet ami', " ?"), /*#__PURE__*/React.createElement("button", {
+  }, t('tuEtaisAvec'), ' ', m.displayName || t('cetAmi'), " ?"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => accept(m),
     style: {
@@ -576,7 +584,7 @@ function SessionCompanionsRow({
       padding: '0 14px',
       borderRadius: 10
     }
-  }, "Oui"), /*#__PURE__*/React.createElement("button", {
+  }, t('oui')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => refuse(m),
     style: {
@@ -586,7 +594,7 @@ function SessionCompanionsRow({
       color: T.ink2,
       fontSize: 12
     }
-  }, "Non"))), editing && /*#__PURE__*/React.createElement(CompanionsSheet, {
+  }, t('non')))), editing && /*#__PURE__*/React.createElement(CompanionsSheet, {
     session: session,
     onClose: () => setEditing(false)
   }));
@@ -603,11 +611,11 @@ function CompanionsSection({
     people
   } = usePeople();
   const stats = React.useMemo(() => companionStats(sessions, people), [sessions, people]);
-  const sub = 'Avec qui tu bois, sur la période';
+  const sub = t('avecQuiTuBoisSur');
   if (!stats.rows.length) {
     return /*#__PURE__*/React.createElement(StatSection, {
       id: "companions",
-      title: "Compagnons",
+      title: t('compagnons'),
       sub: sub,
       collapsed: collapsed,
       toggleSection: toggleSection
@@ -620,12 +628,12 @@ function CompanionsSection({
         fontStyle: 'italic',
         fontFamily: fontSerif
       }
-    }, "Aucun compagnon sur cette p\xE9riode. Ajoute-les avec \xAB Avec\u2026 \xBB en saisissant une boisson.")));
+    }, t('aucunCompagnonSurCettePeriode'))));
   }
   const fmtG = g => g == null ? '—' : `${Math.round(g)} g`;
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "companions",
-    title: "Compagnons",
+    title: t('compagnons'),
     sub: sub,
     collapsed: collapsed,
     toggleSection: toggleSection
@@ -664,23 +672,23 @@ function CompanionsSection({
       fontFamily: fontNum,
       flexShrink: 0
     }
-  }, r.sessions, " session", r.sessions > 1 ? 's' : '')), /*#__PURE__*/React.createElement("div", {
+  }, r.sessions, ' ', t('session'), r.sessions > 1 ? 's' : '')), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gap: 4
     }
   }, /*#__PURE__*/React.createElement(StatRow, {
-    label: "Alcool pur moyen / session",
+    label: t('alcoolPurMoyenSession'),
     value: fmtG(r.avgGrams)
   }), !hidePrice && r.spend != null && /*#__PURE__*/React.createElement(StatRow, {
-    label: "D\xE9pens\xE9 ensemble",
+    label: t('depenseEnsemble'),
     value: fmtPrice(r.spend)
   }), r.place && /*#__PURE__*/React.createElement(StatRow, {
-    label: "Lieu le plus fr\xE9quent",
+    label: t('lieuLePlusFrequent'),
     value: r.place,
     truncate: true
   })))))), /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement(StatRow, {
-    label: "Sans compagnon : alcool pur moyen / session",
+    label: t('sansCompagnonAlcoolPurMoyen'),
     value: stats.solo.sessions ? fmtG(stats.solo.avgGrams) : '—'
   }), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -689,7 +697,7 @@ function CompanionsSection({
       lineHeight: 1.5,
       marginTop: 8
     }
-  }, "C\u2019est une corr\xE9lation : on boit peut-\xEAtre plus avec quelqu\u2019un parce qu\u2019on le voit le samedi, pas \xE0 cause de lui.")));
+  }, t('cEstUneCorrelationOn'))));
 }
 
 // ── Souvenir dans le bandeau d'accueil (discret, désactivable) ─────
@@ -714,11 +722,18 @@ function MemoryBanner({
   const memory = React.useMemo(() => enabled && people.length ? companionMemory(cachedBACSessions(drinks, weight, gender, bacOpts), people) : null, [enabled, drinks, weight, gender, bacOpts, people, today]);
   if (!memory || settings[MEMORY_SEEN_KEY] === today) return null;
   const seen = () => saveSetting(MEMORY_SEEN_KEY, today);
-  const when = memory.years === 1 ? 'Il y a un an' : `Il y a ${memory.years} ans`;
-  const text = `${when} : soirée avec ${memory.names.join(', ')}, ${memory.count} conso${memory.count > 1 ? 's' : ''}`;
+  const when = memory.years === 1 ? t('ilYAUnAn') : t('ilYANAns', {
+    n: memory.years
+  });
+  const text = t('soireeAvecConso', {
+    when: when,
+    v: memory.names.join(', '),
+    count: memory.count,
+    v2: memory.count > 1 ? 's' : ''
+  });
   return /*#__PURE__*/React.createElement("div", {
     role: "region",
-    "aria-label": "Souvenir",
+    "aria-label": t('souvenir'),
     style: {
       margin: '0 18px 10px',
       display: 'flex',
@@ -735,7 +750,9 @@ function MemoryBanner({
       seen();
       onOpen(memory.sessionId);
     },
-    "aria-label": `${text}. Ouvrir la session`,
+    "aria-label": t('ouvrirLaSession', {
+      text: text
+    }),
     style: {
       ...ghostButton,
       flex: 1,
@@ -752,7 +769,7 @@ function MemoryBanner({
       color: T.muted,
       fontWeight: 500
     }
-  }, "Souvenir"), /*#__PURE__*/React.createElement("div", {
+  }, t('souvenir')), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 12.5,
       color: T.ink2,
@@ -761,7 +778,7 @@ function MemoryBanner({
   }, text)), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: seen,
-    "aria-label": "Fermer le souvenir",
+    "aria-label": t('fermerLeSouvenir'),
     style: {
       ...ghostButton,
       width: 40,
@@ -787,20 +804,24 @@ function CompanionsSettings() {
   const on = settings[MEMORIES_ENABLED_KEY] !== false;
   const remove = async p => {
     const ok = await Confirm.ask({
-      title: `Supprimer ${p.name} ?`,
-      message: 'Cette personne sera retirée de toutes tes boissons. Les boissons restent.',
-      confirmText: 'Supprimer',
+      title: t('supprimer3', {
+        name: p.name
+      }),
+      message: t('cettePersonneSeraRetireeDe'),
+      confirmText: t('supprimer'),
       danger: true
     });
     if (!ok) return;
     await deletePerson(p.id);
-    Toast.show(`${p.name} supprimé`);
+    Toast.show(t('supprime', {
+      name: p.name
+    }));
   };
   return /*#__PURE__*/React.createElement(SettingsGroup, {
-    label: "Compagnons"
+    label: t('compagnons')
   }, /*#__PURE__*/React.createElement(ToggleRow, {
-    label: "Souvenirs",
-    sub: "\xAB Il y a un an : soir\xE9e avec\u2026 \xBB sous l\u2019en-t\xEAte",
+    label: t('souvenirs'),
+    sub: t('ilYAUnAn2'),
     on: on,
     onToggle: () => saveSetting(MEMORIES_ENABLED_KEY, !on),
     last: !people.length
@@ -828,10 +849,12 @@ function CompanionsSettings() {
       color: T.muted,
       fontSize: 11
     }
-  }, " \xB7 ami du partage")), /*#__PURE__*/React.createElement("button", {
+  }, ' ', t('amiDuPartage2'))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => remove(p),
-    "aria-label": `Supprimer ${p.name}`,
+    "aria-label": t('supprimer4', {
+      name: p.name
+    }),
     style: {
       ...ghostButton,
       width: 40,

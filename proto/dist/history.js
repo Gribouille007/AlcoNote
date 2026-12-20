@@ -8,11 +8,15 @@ const HIST_COLLAPSED_KEY = 'alconote.hist.collapsed';
 const HIST_MODE_KEY = 'alconote.hist.mode';
 const HIST_MODES = [{
   id: 'day',
-  label: 'Par jour',
+  get label() {
+    return t('parJour');
+  },
   icon: 'cal'
 }, {
   id: 'session',
-  label: 'Par session',
+  get label() {
+    return t('parSession');
+  },
   icon: 'hourglass'
 }];
 
@@ -24,7 +28,7 @@ function _histKey(base, scope) {
 }
 function loadHistMode(scope = '') {
   try {
-    return localStorage.getItem(_histKey(HIST_MODE_KEY, scope)) === 'session' ? 'session' : 'day';
+    return localStorage.getItem(_histKey(HIST_MODE_KEY, scope)) === 'session' ? t('session') : 'day';
   } catch {
     return 'day';
   }
@@ -128,20 +132,20 @@ function HistoryTab({
   const onDeleteEntry = React.useCallback(async entry => {
     try {
       const row = await deleteDrinkWithSnapshot(entry.id);
-      Toast.show('Boisson supprimée', {
+      Toast.show(t('boissonSupprimee'), {
         undo: async () => {
           try {
             await restoreDrinks([row]);
-            Toast.show('Suppression annulée');
+            Toast.show(t('suppressionAnnulee'));
           } catch (err) {
             console.warn('AlcoNote: restoreDrinks failed', err);
-            Toast.show('Erreur lors de l\'annulation');
+            Toast.show(t('erreurLorsDeLAnnulation'));
           }
         }
       });
     } catch (err) {
       console.warn('AlcoNote: deleteDrinkWithSnapshot failed', err);
-      Toast.show('Erreur lors de la suppression');
+      Toast.show(t('erreurLorsDeLaSuppression'));
     }
   }, []);
   const toggleDay = React.useCallback(day => {
@@ -299,14 +303,14 @@ function HistoryTab({
   }, /*#__PURE__*/React.createElement(SearchInput, {
     value: query,
     onChange: setQuery,
-    placeholder: bySession ? 'Boisson, lieu ou nom de session…' : "Rechercher dans l'historique…"
+    placeholder: bySession ? t('boissonLieuOuNomDe') : t('rechercherDansLHistorique')
   })), allowSessions && /*#__PURE__*/React.createElement("div", {
     style: {
       padding: '0 18px 10px'
     }
   }, /*#__PURE__*/React.createElement("div", {
     role: "tablist",
-    "aria-label": "Affichage de l'historique",
+    "aria-label": t('affichageDeLHistorique'),
     style: {
       display: 'flex',
       gap: 2,
@@ -357,7 +361,7 @@ function HistoryTab({
   }, /*#__PURE__*/React.createElement(Pill, {
     active: filter === 'all',
     onClick: () => setFilter('all')
-  }, "Tous"), categories.map(c => /*#__PURE__*/React.createElement(Pill, {
+  }, t('tous')), categories.map(c => /*#__PURE__*/React.createElement(Pill, {
     key: c.id,
     active: filter === c.name,
     onClick: () => setFilter(c.name),
@@ -379,14 +383,18 @@ function HistoryTab({
       fontStyle: 'italic',
       padding: '0 2px 6px'
     }
-  }, "Aucune correspondance exacte \u2014 r\xE9sultats approchants pour \xAB ", deferredQuery.trim(), " \xBB"), groupCount === 0 && /*#__PURE__*/React.createElement("div", {
+  }, t('aucuneCorrespondanceExacteResultatsA', {
+    q: deferredQuery.trim()
+  })), groupCount === 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 13,
       padding: '60px 0',
       textAlign: 'center'
     }
-  }, deferredQuery.trim() ? `Aucun résultat pour « ${deferredQuery.trim()} »` : 'Aucune entrée trouvée'), bySession ? sessionGroups.slice(0, visibleCount).map((g, i) => /*#__PURE__*/React.createElement(SessionGroup, {
+  }, deferredQuery.trim() ? t('aucunResultatPour2', {
+    v: deferredQuery.trim()
+  }) : t('aucuneEntreeTrouvee')), bySession ? sessionGroups.slice(0, visibleCount).map((g, i) => /*#__PURE__*/React.createElement(SessionGroup, {
     key: g.key,
     group: g,
     name: g.name,
@@ -453,13 +461,16 @@ const DayGroup = React.memo(function DayGroup({
   index = 0
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang(); // idem pour la langue (I18N muté en place)
   const reduced = useReducedMotion();
   const d = new Date(day + 'T00:00');
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diff = Math.round((today - d) / 86400000);
   let rel = null;
-  if (diff === 0) rel = "Aujourd'hui";else if (diff === 1) rel = 'Hier';else if (diff >= 2 && diff < 7) rel = `il y a ${diff} jours`;
+  if (diff === 0) rel = t('aujourdHui');else if (diff === 1) rel = t('hier');else if (diff >= 2 && diff < 7) rel = t('ilYAJours', {
+    diff: diff
+  });
   return /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: first ? 4 : 14,
@@ -478,7 +489,14 @@ const DayGroup = React.memo(function DayGroup({
     type: "button",
     onClick: () => onToggle(day),
     "aria-expanded": !isCollapsed,
-    "aria-label": `${isCollapsed ? 'Déplier' : 'Replier'} ${fmtDayHeader(d)} — ${entries.length} boisson${entries.length > 1 ? 's' : ''}, ${totalCl.toFixed(0)} cL${rel ? `, ${rel}` : ''}`,
+    "aria-label": t('boissonCl', {
+      v: isCollapsed ? t('deplier') : t('replier'),
+      dayHeader: fmtDayHeader(d),
+      length: entries.length,
+      v2: entries.length > 1 ? 's' : '',
+      v3: totalCl.toFixed(0),
+      v4: rel ? `, ${rel}` : ''
+    }),
     style: {
       width: '100%',
       textAlign: 'left',
@@ -535,7 +553,7 @@ const DayGroup = React.memo(function DayGroup({
       marginTop: 3,
       fontFamily: fontNum
     }
-  }, entries.length, " boisson", entries.length > 1 ? 's' : '', " \xB7 ", totalCl.toFixed(0), " cL", rel && /*#__PURE__*/React.createElement("span", null, " \xB7 ", rel)))), /*#__PURE__*/React.createElement(Collapse, {
+  }, entries.length, ' ', t('boisson3'), entries.length > 1 ? 's' : '', " \xB7 ", totalCl.toFixed(0), " cL", rel && /*#__PURE__*/React.createElement("span", null, " \xB7 ", rel)))), /*#__PURE__*/React.createElement(Collapse, {
     open: !isCollapsed
   }, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -582,6 +600,7 @@ const EntryRow = React.memo(function EntryRow({
   last
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang(); // idem pour la langue (I18N muté en place)
   // Abonnement palette : repaint sur changement de teinte de catégorie
   // malgré React.memo (cf. useCatPalette dans shared.jsx).
   useCatPalette();
@@ -607,7 +626,7 @@ const EntryRow = React.memo(function EntryRow({
       marginTop: 2,
       letterSpacing: 0.1
     }
-  }, e.family.quantity, " ", e.family.unit, " \xB7 ", e.family.alcohol, "\xB0", e.raw && e.raw.endedAt === null && /*#__PURE__*/React.createElement("span", null, " \xB7 en cours"), e.place && /*#__PURE__*/React.createElement("span", null, " \xB7 ", e.place)));
+  }, e.family.quantity, " ", e.family.unit, " \xB7 ", e.family.alcohol, "\xB0", e.raw && e.raw.endedAt === null && /*#__PURE__*/React.createElement("span", null, ' ', I18N.t('enCours4')), e.place && /*#__PURE__*/React.createElement("span", null, " \xB7 ", e.place)));
   return /*#__PURE__*/React.createElement("div", {
     style: {
       position: 'relative',
@@ -633,7 +652,7 @@ const EntryRow = React.memo(function EntryRow({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.trash,
     size: 15
-  }), /*#__PURE__*/React.createElement("span", null, "Supprimer")), /*#__PURE__*/React.createElement("div", _extends({}, canDelete ? swipe.handlers : null, {
+  }), /*#__PURE__*/React.createElement("span", null, I18N.t('supprimer'))), /*#__PURE__*/React.createElement("div", _extends({}, canDelete ? swipe.handlers : null, {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -673,7 +692,13 @@ const EntryRow = React.memo(function EntryRow({
   }), onOpenEntry ? /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => onOpenEntry(e),
-    "aria-label": `Modifier ${e.family.name}, ${e.family.quantity} ${e.family.unit}, ${e.family.alcohol}°${e.place ? `, ${e.place}` : ''}`,
+    "aria-label": I18N.t('modifier4', {
+      name: e.family.name,
+      quantity: e.family.quantity,
+      unit: e.family.unit,
+      alcohol: e.family.alcohol,
+      v: e.place ? `, ${e.place}` : ''
+    }),
     style: {
       ...ghostButton,
       flex: 1,
@@ -696,7 +721,9 @@ const EntryRow = React.memo(function EntryRow({
   }, t), onDirectAdd && /*#__PURE__*/React.createElement(QuickAddButton, {
     size: 30,
     onAdd: () => onDirectAdd(e.family),
-    label: `Ajouter ${e.family.name} à nouveau`
+    label: I18N.t('ajouterANouveau2', {
+      name: e.family.name
+    })
   })));
 });
 
@@ -775,6 +802,7 @@ const EventRow = React.memo(function EventRow({
   last
 }) {
   useTheme();
+  useLang(); // idem pour la langue (I18N muté en place)
   const calib = useCalibration();
   const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.meal;
   const t = new Date(eventTs(ev));
@@ -783,11 +811,13 @@ const EventRow = React.memo(function EventRow({
   const remove = async () => {
     try {
       const row = await deleteEvent(ev.id);
-      Toast.show(`${meta.label} supprimé`, row ? {
+      Toast.show(I18N.t('supprime2', {
+        label: meta.label
+      }), row ? {
         undo: () => addEvent(row)
       } : undefined);
     } catch (e) {
-      Toast.show('Erreur lors de la suppression');
+      Toast.show(I18N.t('erreurLorsDeLaSuppression'));
     }
   };
   const swipe = useSwipeToDelete(remove);
@@ -848,7 +878,7 @@ const EventRow = React.memo(function EventRow({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.trash,
     size: 15
-  }), /*#__PURE__*/React.createElement("span", null, "Supprimer")), /*#__PURE__*/React.createElement("div", _extends({}, readOnly ? null : swipe.handlers, {
+  }), /*#__PURE__*/React.createElement("span", null, I18N.t('supprimer'))), /*#__PURE__*/React.createElement("div", _extends({}, readOnly ? null : swipe.handlers, {
     style: {
       position: 'relative',
       background: T.surface,
@@ -865,7 +895,10 @@ const EventRow = React.memo(function EventRow({
   }, body) : /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => EventEditor.open(ev),
-    "aria-label": `Modifier ${meta.label.toLowerCase()} de ${localTime(t)}`,
+    "aria-label": I18N.t('modifierDe', {
+      v: meta.label.toLowerCase(),
+      localTime: localTime(t)
+    }),
     style: {
       ...ghostButton,
       width: '100%',
@@ -882,7 +915,9 @@ const EventRow = React.memo(function EventRow({
 // Libellé d'une mesure dans l'Historique : { value, note } (helper pur).
 function breathRowNote(ev, calib) {
   const p = (calib && calib.points || []).find(x => x.event.id === ev.id);
-  const note = !p ? null : p.ok ? 'retenue pour la calibration' : `non retenue : ${p.reason}`;
+  const note = !p ? null : p.ok ? t('retenuePourLaCalibration') : t('nonRetenue', {
+    reason: p.reason
+  });
   return {
     value: fmtBreath(ev.value, ev.unit),
     note

@@ -50,6 +50,15 @@ ci-dessous.
   … ? » (Oui ajoute, Non ne revient plus) ; Stats › Compagnons ; Wrapped de
   l'année : carte « Ton binôme » décochée à l'export ; le même jour un an
   après : bandeau Souvenir, refermable ; Paramètres › Compagnons › supprimer.
+- **v4 — langue anglaise** : téléphone en anglais, premier lancement →
+  app en anglais ; Paramètres › Apparence › Français / English / Automatique
+  bascule tout (en-tête, onglets, tiroir ouvert, dates « Monday 3 March »,
+  décimales « 0.25 » / « 0,25 », ordinaux du Classement « 1st ») sans
+  recharger ; le choix survit à un redémarrage et à un export/import ;
+  Wrapped exporté en image : texte en anglais ; à 320 px aucun libellé
+  anglais ne déborde (boutons, puces, onglets) ; une catégorie « Beer »
+  a l'icône de la bière ; scanner : nom du produit en anglais si
+  OpenFoodFacts l'a.
 - **Recherche Catégories** : taper le « + » sur un résultat de recherche
   ajoute bien la boisson (régression historique).
 - **Recherche tolérante** : « BIERE », « biere » et « Bière » donnent la même
