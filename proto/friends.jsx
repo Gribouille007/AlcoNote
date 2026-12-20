@@ -216,7 +216,7 @@ function GroupAdminPanel({ members }) {
 // groupe ». Le champ affiche/normalise le code en direct (XXXX-XXXX) : casse,
 // tirets et espaces d'un copier-coller n'ont aucune importance, et le bouton
 // ne s'active qu'avec un code plausible.
-// Champ de code + bouton (code d'invitation, clé de récupération) : la
+// Champ de code + bouton (code d'invitation) : la
 // saisie est re-formatée à la volée (casse, tirets) et validée par `isReady`.
 function CodeForm({ label, busyLabel = '…', placeholder, ariaLabel, format, isReady, onSubmit }) {
   const [code, setCode] = React.useState('');
@@ -260,25 +260,6 @@ function JoinGroupForm({ label = 'Rejoindre' }) {
       onSubmit={async (code) => {
         try { await shareEngine.joinGroup(code); Toast.show('Groupe rejoint'); return true; }
         catch (e) { Toast.show(shareErrorMessage(e)); return false; }
-      }} />
-  );
-}
-
-// Restauration après réinstallation : la clé de récupération ramène groupe,
-// rôle (créateur) et historique partagé de l'ancienne identité.
-function RecoveryKeyForm() {
-  return (
-    <CodeForm label="Restaurer" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
-      ariaLabel="Clé de récupération"
-      format={formatRecoveryKey} isReady={isRecoveryKeyComplete}
-      onSubmit={async (key) => {
-        try {
-          const r = await shareEngine.restoreWithKey(key);
-          Toast.show(r.groupId
-            ? (r.isCreator ? 'Compte restauré — tu es toujours admin du groupe' : 'Compte restauré — groupe retrouvé')
-            : 'Clé reconnue');
-          return true;
-        } catch (e) { Toast.show(shareErrorMessage(e)); return false; }
       }} />
   );
 }
@@ -379,6 +360,27 @@ function FriendsEmpty() {
     finally { setBusy(false); }
   };
 
+  // Le partage est lié au compte : sans compte, on se connecte ICI.
+  if (!hasAccount()) {
+    return (
+      <div style={{ padding: '28px 18px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12, color: T.accent }}>
+            <SvgIcon icon={Ic.users} size={32} />
+          </div>
+          <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: 22, color: T.ink, marginBottom: 6 }}>
+            Partage entre amis
+          </div>
+          <div style={{ fontSize: 13, color: T.muted, lineHeight: 1.5 }}>
+            Connecte-toi pour rejoindre tes amis. Ton groupe et ton journal sont
+            liés à ton compte : tu les retrouves sur n’importe quel téléphone.
+          </div>
+        </div>
+        <AccountPanel />
+      </div>
+    );
+  }
+
   if (!s.enabled) {
     return (
       <div style={{ padding: '36px 22px', textAlign: 'center' }}>
@@ -439,31 +441,7 @@ function FriendsEmpty() {
       </div>
 
       <JoinGroupForm />
-      <RestoreAccountLink />
     </div>
-  );
-}
-
-// Lien replié « J'avais déjà un compte » sous l'écran d'amorçage : c'est là
-// qu'arrive quelqu'un qui vient de réinstaller l'app.
-function RestoreAccountLink() {
-  const [open, setOpen] = React.useState(false);
-  if (open) {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ fontSize: 12, color: T.muted, lineHeight: 1.5 }}>
-          Saisis la clé de récupération de ton ancienne installation
-          (Paramètres › Partage) : tu retrouves ton groupe, ton rôle et ton historique.
-        </div>
-        <RecoveryKeyForm />
-      </div>
-    );
-  }
-  return (
-    <button type="button" onClick={() => setOpen(true)} style={{
-      ...ghostButton, padding: '10px 12px', cursor: 'pointer',
-      color: T.ink2, fontSize: 13, alignSelf: 'center',
-    }}>J'avais déjà un compte — restaurer avec ma clé</button>
   );
 }
 
@@ -537,8 +515,33 @@ function LeaderboardEntry({ onOpen, last }) {
   );
 }
 
+// Ancienne identité anonyme encore dans un groupe : sans compte, une
+// réinstallation lui ferait perdre groupe et rôle. Créer le compte les garde.
+function LinkAccountBanner() {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div style={{
+      margin: '0 16px 10px', padding: '12px 14px', borderRadius: 14,
+      background: T.accentSoft, border: `1px solid ${T.accentSoftBorder}`,
+      display: 'grid', gap: 10, gridTemplateColumns: 'minmax(0, 1fr)',
+    }}>
+      <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.5 }}>
+        <strong>Crée ton compte pour garder ton groupe.</strong> Ton rôle et tes
+        boissons partagées passent sur ton compte, et ton journal est sauvegardé en ligne.
+      </div>
+      {open ? <AccountPanel /> : (
+        <button type="button" onClick={() => setOpen(true)} style={{
+          ...ghostButton, minHeight: 40, padding: '10px 14px', borderRadius: 12, textAlign: 'center',
+          background: T.accent, color: T.accentInk, fontSize: 13, fontWeight: 600,
+        }}>Créer mon compte ou me connecter</button>
+      )}
+    </div>
+  );
+}
+
 function FriendsTab({ onOpenFriend, onOpenCompare, onOpenLeaderboard }) {
   const s = useShare();
+  const account = useAccount();
   const rawMembers = useGroupMembers();
   // Ordre STABLE (favori puis alphabétique) : l'ordre serveur variait d'un
   // pull à l'autre.
@@ -576,6 +579,8 @@ function FriendsTab({ onOpenFriend, onOpenCompare, onOpenLeaderboard }) {
           </button>
         </div>
       )}
+
+      {hasGroup && account.user && account.user.anonymous && <LinkAccountBanner />}
 
       {hasGroup && !s.online && (
         <div style={{
@@ -919,6 +924,6 @@ function HeaderBacStack({ onOpenMine, onOpenFriend } = {}) {
 
 Object.assign(window, {
   FriendsTab, FriendStatsView, friendCategoriesFromDrinks, FRIEND_VIEWS, FriendRow, GroupFooter, GroupAdminPanel,
-  HeaderBacStack, JoinGroupForm, RecoveryKeyForm, SyncStatusLabel, CompareEntry, LeaderboardEntry,
+  HeaderBacStack, JoinGroupForm, LinkAccountBanner, SyncStatusLabel, CompareEntry, LeaderboardEntry,
   FriendsEntryCard, fmtRelTime,
 });

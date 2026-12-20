@@ -169,23 +169,22 @@ test('ensureInvite (Supabase) — RPC ensure_invite pour (re)obtenir un code', a
   delete global.supabase;
 });
 
-test('ensureIdentity (Supabase) — hors-ligne : JAMAIS de nouvelle identité anonyme', async () => {
-  // Régression majeure : sans session récupérable et hors-ligne, forger une
-  // identité anonyme remplacerait la mienne — mes lignes serveur appartenant
-  // à l'ancien uid, je serais silencieusement sorti de mon groupe.
+test('ensureIdentity (Supabase) — sans session : compte requis, JAMAIS d’identité anonyme', async () => {
+  // Le partage exige un vrai compte : plus aucun compte anonyme créé en
+  // silence (en ligne comme hors ligne).
   const calls = fakeSupabase({ session: null });
   const t = global.SupabaseShareTransport({ SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'k' });
-  global.navigator.onLine = false;
-  try {
-    await assert.rejects(() => t.ensureIdentity(), /offline/i);
-    assert.equal(calls.signIn, 0, 'aucune création d’identité hors-ligne');
-  } finally {
-    global.navigator.onLine = true;
+  for (const online of [false, true]) {
+    global.navigator.onLine = online;
+    await assert.rejects(() => t.ensureIdentity(), /account required/);
   }
-  // En ligne, la même situation crée bien une identité.
-  const id = await t.ensureIdentity();
-  assert.equal(id.userId, 'user-new');
-  assert.equal(calls.signIn, 1);
+  global.navigator.onLine = true;
+  assert.equal(calls.signIn, 0, 'aucune création d’identité');
+  assert.match(global.shareErrorMessage(new Error('account required')), /connecte-toi/i);
+  // Une session existante (compte ou ancienne identité anonyme) est reprise.
+  fakeSupabase({ session: { user: { id: 'user-1' } } });
+  const t2 = global.SupabaseShareTransport({ SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'k' });
+  assert.equal((await t2.ensureIdentity()).userId, 'user-1');
   delete global.supabase;
 });
 
@@ -276,49 +275,25 @@ test('sharedFingerprint / sharedNeedsPublish — toute correction publiée chang
   assert.equal(sharedNeedsPublish({ u: 1, h, r: 0 }, h, 4), true, 'note changée');
 });
 
-// ── Clé de récupération (identité qui survit à une réinstallation) ─────────
-test('genRecoveryKey — 20 caractères de l’alphabet, XXXXX-XXXXX-XXXXX-XXXXX', () => {
-  const { genRecoveryKey, INVITE_ALPHABET, RECOVERY_KEY_LEN, isRecoveryKeyComplete } = global;
-  for (let i = 0; i < 50; i++) {
-    const k = genRecoveryKey();
-    assert.match(k, /^[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}$/);
-    const raw = k.replace(/-/g, '');
-    assert.equal(raw.length, RECOVERY_KEY_LEN);
-    for (const ch of raw) assert.ok(INVITE_ALPHABET.includes(ch), `caractère ambigu ${ch}`);
-    assert.ok(isRecoveryKeyComplete(k));
-  }
-  // Source d'aléa injectable → déterministe.
-  assert.equal(genRecoveryKey(() => 0), 'AAAAA-AAAAA-AAAAA-AAAAA');
-  assert.notEqual(genRecoveryKey(), genRecoveryKey(), 'deux clés différentes');
+// ── Comptes ─────────────────────────────────────────────────────────────
+test('parseGroupsResult — réponse RPC (snake_case) → forme moteur', () => {
+  const { parseGroupsResult } = global;
+  const rows = [
+    { group_id: 'g1', created_by: 'me', invite_code: 'ABCD-EFGH', display_name: 'Bob', share_bac: true },
+    { group_id: null }, null,
+  ];
+  const expected = [{ groupId: 'g1', createdBy: 'me', inviteCode: 'ABCD-EFGH', displayName: 'Bob', shareBac: true }];
+  assert.deepEqual(parseGroupsResult(rows), expected);
+  assert.deepEqual(parseGroupsResult({ groups: rows }), expected, 'ancienne enveloppe acceptée');
+  assert.deepEqual(parseGroupsResult(null), []);
 });
 
-test('formatRecoveryKey / isRecoveryKeyComplete — casse, espaces et tirets indifférents', () => {
-  const { formatRecoveryKey, isRecoveryKeyComplete } = global;
-  assert.equal(formatRecoveryKey('abcde fghjk-lmnpq rstuv'), 'ABCDE-FGHJK-LMNPQ-RSTUV');
-  assert.equal(formatRecoveryKey('abcdefg'), 'ABCDE-FG');
-  assert.equal(formatRecoveryKey(''), '');
-  assert.ok(isRecoveryKeyComplete('abcde-fghjk-lmnpq-rstuv'));
-  assert.ok(!isRecoveryKeyComplete('ABCDE-FGHJK-LMNPQ-RSTU'), 'clé tronquée');
-  assert.ok(!isRecoveryKeyComplete('ABCD-EFGH'), 'un code d’invitation n’est pas une clé');
-});
-
-test('parseClaimResult — réponse RPC (snake_case) → forme moteur', () => {
-  const { parseClaimResult } = global;
-  const r = parseClaimResult({
-    status: 'restored', previous_user_id: 'old',
-    groups: [
-      { group_id: 'g1', created_by: 'me', invite_code: 'ABCD-EFGH', display_name: 'Bob', share_bac: true },
-      { group_id: null }, null,
-    ],
-  });
-  assert.equal(r.status, 'restored');
-  assert.equal(r.previousUserId, 'old');
-  assert.deepEqual(r.groups, [
-    { groupId: 'g1', createdBy: 'me', inviteCode: 'ABCD-EFGH', displayName: 'Bob', shareBac: true },
-  ]);
-  const empty = parseClaimResult(null);
-  assert.equal(empty.status, 'registered');
-  assert.deepEqual(empty.groups, []);
+test('authUserFromSupabase — vrai compte vs ancienne identité anonyme', () => {
+  const { authUserFromSupabase } = global;
+  assert.deepEqual(authUserFromSupabase({ id: 'u', email: 'a@b.c', is_anonymous: false, app_metadata: { provider: 'google' } }),
+    { userId: 'u', email: 'a@b.c', anonymous: false, provider: 'google' });
+  assert.equal(authUserFromSupabase({ id: 'v', is_anonymous: true }).anonymous, true);
+  assert.equal(authUserFromSupabase(null), null);
 });
 
 test('pickRestoredGroup — garde le groupe courant s’il en fait partie, sinon le plus ancien', () => {

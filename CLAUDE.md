@@ -12,7 +12,7 @@ concernée** (chaque information n'existe qu'à un seul endroit).
 | Formulaires, navigation entre onglets, ajout de boisson, sheets/overlays, clavier, Retour système, perf des onglets (Historique) | `docs/ui.md` |
 | Familles, prix, recherche, catégories (création, renommage, icônes, couleurs), géolocalisation, caméra | `docs/donnees.md` |
 | Charts, BAC (modèle, prévision), sessions, sections de l'onglet Stats, calendrier, carte | `docs/stats.md` |
-| Partage entre amis : moteur, pull/push, groupes, invitations, Comparer, Classement, pastille favori | `docs/partage.md` (+ `docs/PARTAGE-SETUP.md` pour le backend Supabase) |
+| Partage entre amis : moteur, pull/push, groupes, invitations, comptes et sauvegarde en ligne, Comparer, Classement, pastille favori | `docs/partage.md` (+ `docs/PARTAGE-SETUP.md` pour le backend Supabase) |
 | `js/database.js` : schéma Dexie, migrations, import/export, backups | `docs/base-de-donnees.md` |
 | Zoom, barre d'état iOS, orientation portrait | `docs/plateforme.md` |
 | Fiches de travail validées (backlog) et leurs prompts | `docs/AlcoNote-prompts.md` |
@@ -46,6 +46,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/sessions.jsx` | Historique « Par session », noms, page d'une session |
 | `proto/modals.jsx` | `AddDrinkSheet`, `ScannerSheet`, `DrinkDetailSheet`, `EditEntrySheet`, `EditFamilySheet`… |
 | `proto/share.jsx` | Moteur de partage (`shareEngine`, transports, `sharedPool`) |
+| `proto/account.jsx` | Compte (`accountEngine` : connexion, liaison de l'ancienne identité anonyme, sauvegarde en ligne), `AccountPanel`, `AccountSettings` |
 | `proto/friends.jsx` / `compare.jsx` / `leaderboard.jsx` | Onglet Amis, Comparer, Classement |
 | `proto/app.jsx` | `AppShell` (onglets, en-tête, FAB, tiroir Paramètres), boot |
 | `js/database.js` | Dexie : schéma, migrations, import/export, backups |
@@ -57,7 +58,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 **Ordre de chargement** (`index.html`, scripts `defer` exécutés dans
 l'ordre) : React/ReactDOM/Dexie → `js/*` → `shared` → `data` →
 `stats-charts` → `categories` → `history` → `stats` → `sessions` → `share` →
-`friends` → `compare` → `leaderboard` → `modals` → `app`. Un fichier ne peut
+`account` → `friends` → `compare` → `leaderboard` → `modals` → `app`. Un fichier ne peut
 utiliser AU CHARGEMENT (top-level) que les globaux des fichiers précédents ;
 dans un composant (exécuté après le boot), tout est disponible.
 

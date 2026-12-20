@@ -1543,7 +1543,6 @@ function DataSettings({ close }) {
   const [mode, setMode] = React.useState('');
   const [file, setFile] = React.useState('');
   const [secret, setSecret] = React.useState('');
-  const [repeat, setRepeat] = React.useState('');
   const [problem, setProblem] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [backups, setBackups] = React.useState([]);
@@ -1554,7 +1553,6 @@ function DataSettings({ close }) {
     setPicked(null);
     setFile(content);
     setSecret('');
-    setRepeat('');
     setProblem('');
   };
   const run = async (action, failure) => {
@@ -1566,32 +1564,23 @@ function DataSettings({ close }) {
     finally { setBusy(false); }
   };
 
-  const download = (encrypted) => run(async () => {
-    if (encrypted) {
-      if (secret.trim().length < 12) return setProblem('Choisis au moins 12 caractères.');
-      if (secret !== repeat) return setProblem('Les mots de passe sont différents.');
-    } else if (!await Confirm.ask({
-      title: 'Exporter sans chiffrement ?',
-      message: 'Toute personne ayant le fichier pourra lire ton journal, tes lieux et ton profil. Les réglages de partage et la clé de récupération sont exclus.',
-      confirmText: 'Exporter en clair',
-    })) return;
-    const json = await window.dbManager.exportData(encrypted ? { password: secret } : {});
+  const download = () => run(async () => {
+    const json = await window.dbManager.exportData();
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `alconote-${encrypted ? 'chiffre' : 'journal'}-${localDate(new Date())}.json`;
+    a.download = `alconote-${localDate(new Date())}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    change();
-    Toast.show('Export préparé');
+    Toast.show('Données exportées');
   }, 'Export impossible. Réessaie sans fermer l’application.');
 
   const restore = async (text, password) => {
     const ok = await Confirm.ask({
       title: 'Remplacer tes données ?',
-      message: 'L’import remplace ton journal et tes réglages. Une sauvegarde complète restaure aussi le partage. Si le partage est actif, le journal importé sera visible par ton groupe.',
+      message: 'L’import remplace ton journal et tes réglages. Si le partage est actif, le journal importé sera visible par ton groupe.',
       confirmText: 'Importer', danger: true,
     });
     if (!ok) return;
@@ -1616,7 +1605,7 @@ function DataSettings({ close }) {
   const erase = (permanent) => run(async () => {
     const ok = await Confirm.ask(permanent ? {
       title: 'Effacer les données locales ?',
-      message: 'Le journal, les sauvegardes locales, la clé de récupération et les données de partage locales seront supprimés sans retour possible. Les fichiers exportés et les données sur le serveur restent intacts.',
+      message: 'Le journal, les sauvegardes locales et les données de partage locales seront supprimés de cet appareil. Les fichiers exportés, ton compte et sa sauvegarde en ligne restent intacts.',
       confirmText: 'Effacer définitivement', danger: true,
     } : {
       title: 'Réinitialiser le journal ?',
@@ -1655,7 +1644,6 @@ function DataSettings({ close }) {
     Toast.show('Sauvegarde restaurée');
   }, 'Restauration impossible. Tes données n’ont pas été modifiées.');
 
-  const exporting = mode === 'export';
   const hint = { color: T.ink2, fontSize: 13, lineHeight: 1.5 };
   const action = {
     ...ghostButton, background: T.accent, color: T.accentInk, fontWeight: 600,
@@ -1665,33 +1653,26 @@ function DataSettings({ close }) {
     <SettingsGroup label="Données">
       <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {!mode && <>
-          <SettingRow label="Exporter" icon={Ic.download} onClick={() => change('export')} />
+          <SettingRow label="Exporter" icon={Ic.download} onClick={download} />
           <SettingRow label="Importer" icon={Ic.upload} onClick={() => fileInput.current.click()} />
           <SettingRow label="Sauvegardes locales" icon={Ic.clockArrow} onClick={openBackups} />
           <SettingRow label="Tout effacer" danger onClick={() => change('erase')} last />
         </>}
-        {(exporting || mode === 'import') && <>
+        {mode === 'import' && (
           <div style={{ padding: 14, display: 'grid', gap: 10, gridTemplateColumns: 'minmax(0, 1fr)' }}>
-            <strong style={hint}>{exporting ? 'Sauvegarde complète chiffrée' : 'Importer la sauvegarde chiffrée'}</strong>
-            <div style={hint}>{exporting
-              ? 'Inclut tes lieux, ton profil et ta clé de récupération si tu partages tes données. Conserve le mot de passe séparément. Il est indispensable pour restaurer le fichier.'
-              : 'Saisis le mot de passe choisi lors de l’export.'}</div>
+            <strong style={hint}>Fichier chiffré</strong>
+            <div style={hint}>Ce fichier vient d’un ancien export protégé. Saisis le mot de passe choisi à ce moment-là.</div>
             {supported ? <>
               <input type="password" style={{ ...inputS(), fontSize: 16 }} aria-label="Mot de passe de sauvegarde"
-                autoComplete={exporting ? 'new-password' : 'current-password'}
-                value={secret} onChange={e => setSecret(e.target.value)}
-                placeholder={exporting ? '12 caractères minimum' : 'Mot de passe'} />
-              {exporting && <input type="password" style={{ ...inputS(), fontSize: 16 }} aria-label="Confirmer le mot de passe"
-                autoComplete="new-password" value={repeat} onChange={e => setRepeat(e.target.value)}
-                placeholder="Confirmer le mot de passe" />}
-              <button type="button" style={action} onClick={() => exporting ? download(true)
-                : run(() => restore(file, secret), 'Mot de passe incorrect ou fichier illisible.')}>
-                {busy ? 'En cours…' : exporting ? 'Exporter avec chiffrement' : 'Déchiffrer et importer'}
+                autoComplete="current-password" value={secret} onChange={e => setSecret(e.target.value)}
+                placeholder="Mot de passe" />
+              <button type="button" style={action}
+                onClick={() => run(() => restore(file, secret), 'Mot de passe incorrect ou fichier illisible.')}>
+                {busy ? 'En cours…' : 'Déchiffrer et importer'}
               </button>
-            </> : <div role="alert" style={hint}>Chiffrement indisponible. Ouvre AlcoNote en HTTPS dans un navigateur récent.</div>}
+            </> : <div role="alert" style={hint}>Déchiffrement indisponible. Ouvre AlcoNote en HTTPS dans un navigateur récent.</div>}
           </div>
-          {exporting && <SettingRow label="JSON en clair sans partage" onClick={() => download(false)} />}
-        </>}
+        )}
         {mode === 'backups' && !picked && <>
           <div style={{ ...hint, padding: 14 }}>
             AlcoNote garde sur cet appareil une copie par jour (les 5 dernières) et une copie avant chaque import, restauration ou réinitialisation.
@@ -1717,7 +1698,7 @@ function DataSettings({ close }) {
         {mode === 'erase' && <>
           <div style={{ ...hint, padding: 14 }}>
             Pour retirer tes données partagées du serveur, quitte ton groupe avant l’effacement.
-            Conserve une sauvegarde chiffrée si tu veux retrouver ton groupe.
+            Ton compte et sa sauvegarde en ligne restent intacts : reconnecte-toi pour tout retrouver.
           </div>
           <SettingRow label="Réinitialiser en gardant les sauvegardes" onClick={() => erase(false)} />
           <SettingRow label="Tout effacer sur cet appareil" danger onClick={() => erase(true)} />
@@ -1769,6 +1750,8 @@ function SettingsDrawer({ open, onClose }) {
         </div>
 
         <div style={{ flex: 1, overflow: 'auto', padding: '14px 20px' }}>
+          <AccountSettings />
+
           <SettingsGroup label="Apparence">
             <ThemePicker />
           </SettingsGroup>
@@ -2019,19 +2002,18 @@ function SharingSection() {
     try { await navigator.clipboard.writeText(code); Toast.show('Code copié'); }
     catch (e) { Toast.show(code); }
   };
-  // Clé de récupération : la SEULE chose à garder pour retrouver groupe et
-  // rôle après une désinstallation (elle est aussi incluse dans la sauvegarde
-  // chiffrée). Un tap la copie.
-  const onCopyKey = async () => {
-    let key = s.recoveryKey;
-    if (!key) { try { key = await shareEngine.getRecoveryKey(); } catch (e) { key = null; } }
-    if (!key) { Toast.show('Clé indisponible — réessaie'); return; }
-    try { await navigator.clipboard.writeText(key); Toast.show('Clé copiée — garde-la en lieu sûr'); }
-    catch (e) { Toast.show(key); }
-  };
-  const [restoreOpen, setRestoreOpen] = React.useState(false);
-
   const memberCount = (s.members || []).filter(m => m.userId !== s.userId).length;
+
+  // Le partage exige un compte, sauf pour une ancienne identité déjà en groupe.
+  if (!hasAccount() && !s.groupId) {
+    return (
+      <SettingsGroup label="Partage entre amis">
+        <div style={{ color: T.ink2, fontSize: 13, lineHeight: 1.5, padding: '12px 14px' }}>
+          Connecte-toi (section Compte, en haut) pour partager avec tes amis.
+        </div>
+      </SettingsGroup>
+    );
+  }
 
   return (
     <SettingsGroup label="Partage entre amis">
@@ -2049,19 +2031,13 @@ function SharingSection() {
               on={s.shareBac} onToggle={onToggleBac} />
           </>}
           {!s.groupId ? (
-            <SettingRow label="Créer un groupe" icon={Ic.users} onClick={onCreate} />
+            <SettingRow label="Créer un groupe" icon={Ic.users} onClick={onCreate} last />
           ) : (
             <>
               <SettingRow label="Code d'invitation" value={s.inviteCode || '—'} onClick={onCopyCode} />
               <SettingRow label="Membres" value={String(memberCount)} />
-              <SettingRow label="Quitter le groupe" danger onClick={onLeave} />
+              <SettingRow label="Quitter le groupe" danger onClick={onLeave} last />
             </>
-          )}
-          <SettingRow label="Clé de récupération" value={s.recoveryKey || '—'} icon={Ic.copy} onClick={onCopyKey} />
-          <SettingRow label="Restaurer avec une clé" icon={Ic.upload}
-            onClick={() => setRestoreOpen(o => !o)} last={!restoreOpen} />
-          {restoreOpen && (
-            <div style={{ padding: '10px 14px' }}><RecoveryKeyForm /></div>
           )}
         </>
       )}

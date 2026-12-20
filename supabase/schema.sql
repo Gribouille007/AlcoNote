@@ -286,33 +286,79 @@ update public.invites
 create schema if not exists admin;
 revoke all on schema admin from public, anon, authenticated;
 
--- ── Clé de récupération (identité qui survit à une réinstallation) ─────────
--- L'identité d'un membre est un compte Supabase ANONYME, dont la session vit
--- dans le stockage du navigateur : désinstaller la PWA la détruit, et la
--- réinstallation crée un AUTRE compte — qui perdait le groupe, son rôle de
--- créateur et son historique partagé (ses anciennes lignes restaient sous
--- l'ancien uid, en « fantôme »). Chaque appareil génère donc une clé secrète
--- (≈ 100 bits, alphabet des codes d'invitation), dont seul le HASH est stocké
--- ici. Présenter la clé depuis une nouvelle identité (saisie, ou import d'une
--- sauvegarde de l'app qui la contient) transfère TOUT à cette identité :
--- appartenance, rôle de créateur, profil, boissons partagées.
-create table if not exists public.member_recovery (
-  key_hash      text primary key,
-  user_id       uuid not null unique,
-  created_at    timestamptz not null default now(),
-  last_claim_at timestamptz
+-- ── Comptes (remplacent les clés de récupération) ──────────────────────────
+-- Un membre a désormais un VRAI compte (Google, Apple… ou e-mail + mot de
+-- passe) : se reconnecter après une réinstallation redonne le même uid, donc
+-- le même groupe et le même rôle. Les anciens comptes ANONYMES rejoignent
+-- leur compte via un ticket à usage unique (start/finish_account_link).
+-- Ancien mécanisme de clé : retiré (la vue admin.members, qui le lisait, est
+-- recréée plus bas).
+drop view if exists admin.members;
+drop function if exists public.claim_identity(text, boolean);
+drop function if exists public.recovery_key_hash(text);
+drop table if exists public.member_recovery;
+
+-- Vrai compte (pas une session anonyme). SECURITY DEFINER : le rôle client
+-- ne lit pas auth.users. Utilisée par la RLS de personal_backups.
+create or replace function public.account_is_permanent()
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+  select exists (select 1 from auth.users
+                  where id = auth.uid() and not coalesce(is_anonymous, false));
+$$;
+
+-- Sauvegarde personnelle complète (le JSON de l'export) : UNE ligne par
+-- compte, remplacée à chaque envoi. Lisible et modifiable par son seul
+-- propriétaire, et seulement avec un vrai compte. Supprimée avec le compte.
+create table if not exists public.personal_backups (
+  user_id    uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  data       jsonb not null,
+  drinks     int not null default 0,
+  updated_at timestamptz not null default now(),
+  constraint personal_backups_size check (pg_column_size(data) <= 20 * 1024 * 1024)
 );
--- RLS sans AUCUNE policy + aucun privilège : table illisible et
--- inscriptible uniquement via les fonctions SECURITY DEFINER ci-dessous.
-alter table public.member_recovery enable row level security;
-revoke all on public.member_recovery from anon, authenticated;
+alter table public.personal_backups enable row level security;
+revoke all on public.personal_backups from anon, authenticated;
+grant select, insert, update, delete on public.personal_backups to authenticated;
+drop policy if exists personal_backups_own on public.personal_backups;
+create policy personal_backups_own on public.personal_backups for all to authenticated
+  using (user_id = (select auth.uid()) and public.account_is_permanent())
+  with check (user_id = (select auth.uid()) and public.account_is_permanent());
+-- Horodatage SERVEUR (l'horloge du téléphone peut mentir).
+create or replace function public.personal_backups_stamp()
+returns trigger language plpgsql
+set search_path = public
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+drop trigger if exists personal_backups_stamp on public.personal_backups;
+create trigger personal_backups_stamp
+  before insert or update on public.personal_backups
+  for each row execute function public.personal_backups_stamp();
+
+-- Tickets de liaison : un compte anonyme (ancienne installation) dépose le
+-- HASH d'un secret aléatoire juste avant la connexion ; le compte connecté
+-- le présente ensuite pour reprendre groupes, rôle et boissons partagées.
+-- Usage unique, valable 1 jour. RLS sans policy, aucun privilège client.
+create table if not exists public.account_links (
+  ticket_hash text primary key,
+  anon_id     uuid not null unique,
+  created_at  timestamptz not null default now()
+);
+alter table public.account_links enable row level security;
+revoke all on public.account_links from anon, authenticated;
 
 -- ── Bannissements ──────────────────────────────────────────────────────────
 -- Expulser (remove_member) retire quelqu'un, qui peut revenir avec le code
 -- d'invitation. Bannir l'en empêche : join_group refuse un uid banni, et
 -- ban_member change le code du groupe (un banni qui recrée un compte
 -- anonyme n'a plus de code valide). Le ban suit la personne si elle
--- présente sa clé de récupération depuis un nouveau compte (merge_user).
+-- est fusionné dans un autre compte (merge_user).
 -- `display_name` = pseudo au moment du ban, pour la liste des bannis (le
 -- profil du banni est supprimé).
 create table if not exists public.group_bans (
@@ -324,19 +370,10 @@ create table if not exists public.group_bans (
   primary key (group_id, user_id)
 );
 create index if not exists group_bans_user_idx on public.group_bans (user_id);
--- Comme member_recovery : RLS sans policy, aucun privilège client. Lecture
+-- Comme account_links : RLS sans policy, aucun privilège client. Lecture
 -- et écriture UNIQUEMENT via list_bans / ban_member / unban_member.
 alter table public.group_bans enable row level security;
 revoke all on public.group_bans from anon, authenticated;
-
--- Hash d'une clé : SHA-256 de sa forme CANONIQUE (mêmes règles que les codes
--- d'invitation : casse, tirets, espaces indifférents).
-create or replace function public.recovery_key_hash(p_key text)
-returns text language sql immutable
-set search_path = public
-as $$
-  select encode(sha256(convert_to(public.normalize_invite_code(p_key), 'UTF8')), 'hex');
-$$;
 
 -- Rôle de créateur toujours tenu par un MEMBRE : si `created_by` désigne
 -- quelqu'un qui n'est plus dans le groupe, le rôle passe au membre le plus
@@ -368,10 +405,8 @@ end;
 $$;
 
 -- Retire `p_user_id` du groupe et supprime ses données PARTAGÉES dans ce
--- groupe (boissons, profil). Ses données personnelles restent sur son
--- appareil, et sa clé de récupération est conservée : elle lui permet de
--- revenir avec sa même identité (expulsion), et fait suivre son ban s'il
--- change de compte. S'il revient, l'app republie tout son historique.
+-- groupe (boissons, profil). Ses données personnelles et son compte restent
+-- intacts : s'il revient (expulsion), l'app republie tout son historique.
 create or replace function admin.purge_member(p_group_id uuid, p_user_id uuid)
 returns void
 language plpgsql security definer
@@ -402,11 +437,11 @@ $$;
 
 -- Fusionne l'identité `p_old` dans `p_new` : appartenances (date d'arrivée
 -- d'origine conservée), rôle de créateur, invitations, profil (pseudo/BAC de
--- l'ancienne identité), boissons partagées, clé de récupération. Le trigger
+-- l'ancienne identité), boissons partagées. Le trigger
 -- shared_drinks_stamp ré-horodate les boissons transférées : les autres
 -- membres les re-tirent sous le nouvel auteur, et purgent l'ancien (parti de
--- la liste des membres). Appelée par claim_identity, ou à la main depuis le
--- SQL Editor pour réparer un ami qui a réinstallé SANS sa clé :
+-- la liste des membres). Appelée par finish_account_link, ou à la main depuis
+-- le SQL Editor pour réparer un ami qui a recréé un autre compte :
 --   select admin.merge_user('<ancien uuid>', '<nouvel uuid>');
 create or replace function admin.merge_user(p_old uuid, p_new uuid)
 returns int
@@ -435,8 +470,7 @@ begin
   update public.shared_drinks set author_id  = p_new where author_id  = p_old;
   update public.groups        set created_by = p_new where created_by = p_old;
   update public.invites       set created_by = p_new where created_by = p_old;
-  -- Un ban suit la personne : présenter sa clé depuis un nouveau compte ne
-  -- doit pas lever le ban.
+  -- Un ban suit la personne : changer de compte ne lève pas le ban.
   insert into public.group_bans (group_id, user_id, display_name, banned_by, banned_at)
     select group_id, p_new, display_name, banned_by, banned_at
       from public.group_bans where user_id = p_old
@@ -450,47 +484,20 @@ begin
   update public.group_bans set banned_by = p_new where banned_by = p_old;
   delete from public.shared_profiles where user_id = p_old;
   delete from public.group_members   where user_id = p_old;
-  if exists (select 1 from public.member_recovery where user_id = p_old) then
-    delete from public.member_recovery where user_id = p_new;
-    update public.member_recovery set user_id = p_new where user_id = p_old;
-  end if;
   return n;
 end;
 $$;
 
--- Enregistre (p_register) ou présente une clé de récupération.
---   · clé inconnue  → enregistrée pour moi (remplace mon ancienne clé)
---                     → status 'registered' ; refusée si p_register = false
---                     (saisie manuelle : une faute de frappe ne doit pas
---                     créer une nouvelle clé en silence) ;
---   · clé à moi     → 'same' ;
---   · clé d'un AUTRE uid (= moi avant réinstallation) → fusion → 'restored'.
--- Renvoie aussi mes groupes (après fusion) pour que l'app les ré-adopte.
-create or replace function public.claim_identity(p_key text, p_register boolean default true)
+-- Mes groupes, avec ce qu'il faut pour les ré-adopter sur un nouvel appareil
+-- (créateur, code d'invitation valide, mon pseudo et mon choix BAC).
+create or replace function public.my_groups()
 returns json
-language plpgsql security definer
+language plpgsql stable security definer
 set search_path = public
 as $$
-declare v_hash text; v_old uuid; v_status text; v_groups json;
+declare v json;
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
-  if length(public.normalize_invite_code(p_key)) < 16 then
-    raise exception 'invalid recovery key';
-  end if;
-  v_hash := public.recovery_key_hash(p_key);
-  select user_id into v_old from public.member_recovery where key_hash = v_hash;
-  if v_old is null then
-    if not p_register then raise exception 'unknown recovery key'; end if;
-    delete from public.member_recovery where user_id = auth.uid();
-    insert into public.member_recovery (key_hash, user_id) values (v_hash, auth.uid());
-    v_status := 'registered';
-  elsif v_old = auth.uid() then
-    v_status := 'same';
-  else
-    perform admin.merge_user(v_old, auth.uid());
-    v_status := 'restored';
-  end if;
-  update public.member_recovery set last_claim_at = now() where key_hash = v_hash;
   select coalesce(json_agg(json_build_object(
            'group_id',     gm.group_id,
            'created_by',   g.created_by,
@@ -502,16 +509,75 @@ begin
                                and i.uses < i.max_uses
                              order by i.created_at desc limit 1)
          ) order by gm.joined_at), '[]'::json)
-    into v_groups
+    into v
     from public.group_members gm
     join public.groups g on g.id = gm.group_id
     left join public.shared_profiles sp
       on sp.group_id = gm.group_id and sp.user_id = gm.user_id
    where gm.user_id = auth.uid();
-  return json_build_object(
-    'status', v_status,
-    'previous_user_id', case when v_status = 'restored' then v_old end,
-    'groups', v_groups);
+  return v;
+end;
+$$;
+
+-- 1re étape de la liaison, depuis la session ANONYME : dépose le hash du
+-- ticket (≥ 32 caractères, tiré au hasard par l'app). Un nouveau ticket
+-- remplace le précédent.
+create or replace function public.start_account_link(p_ticket text)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if public.account_is_permanent() then raise exception 'already an account'; end if;
+  if length(coalesce(p_ticket, '')) < 32 then raise exception 'invalid ticket'; end if;
+  delete from public.account_links where anon_id = auth.uid() or created_at < now() - interval '1 day';
+  insert into public.account_links (ticket_hash, anon_id)
+    values (encode(sha256(convert_to(p_ticket, 'UTF8')), 'hex'), auth.uid());
+end;
+$$;
+
+-- 2e étape, depuis le VRAI compte : consomme le ticket et fusionne l'ancienne
+-- identité anonyme dans la mienne (appartenances, rôle, boissons partagées),
+-- puis supprime le compte anonyme devenu vide. Renvoie mes groupes.
+create or replace function public.finish_account_link(p_ticket text)
+returns json
+language plpgsql security definer
+set search_path = public
+as $$
+declare v_anon uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if not public.account_is_permanent() then raise exception 'account required'; end if;
+  delete from public.account_links
+   where ticket_hash = encode(sha256(convert_to(coalesce(p_ticket, ''), 'UTF8')), 'hex')
+     and created_at > now() - interval '1 day'
+  returning anon_id into v_anon;
+  if v_anon is null then raise exception 'invalid ticket'; end if;
+  if v_anon <> auth.uid()
+     and exists (select 1 from auth.users where id = v_anon and coalesce(is_anonymous, false)) then
+    perform admin.merge_user(v_anon, auth.uid());
+    begin
+      delete from auth.users where id = v_anon;
+    exception when insufficient_privilege then null;  -- reste en compte orphelin
+    end;
+  end if;
+  return public.my_groups();
+end;
+$$;
+
+-- Supprime MON compte : données partagées, sauvegarde, puis le compte
+-- lui-même (le rôle de créateur passe au membre suivant).
+create or replace function public.delete_my_account()
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+declare v uuid := auth.uid();
+begin
+  if v is null then raise exception 'not authenticated'; end if;
+  delete from public.personal_backups where user_id = v;
+  perform admin.remove_user(v);
 end;
 $$;
 
@@ -659,8 +725,7 @@ begin
   if v_creator is not null and v_creator <> auth.uid() then
     raise exception 'only the group creator can remove members';
   end if;
-  -- La clé de récupération n'est PLUS supprimée ici : l'expulsé peut
-  -- revenir, et doit pouvoir retrouver son identité s'il réinstalle.
+  -- Compte et sauvegarde de l'expulsé restent intacts : il peut revenir.
   perform admin.purge_member(p_group_id, p_user_id);
 end;
 $$;
@@ -733,7 +798,11 @@ grant execute on function public.join_group(text)            to anon, authentica
 grant execute on function public.ensure_invite(uuid)         to anon, authenticated;
 grant execute on function public.leave_group(uuid)           to anon, authenticated;
 grant execute on function public.remove_member(uuid, uuid)   to anon, authenticated;
-grant execute on function public.claim_identity(text, boolean) to anon, authenticated;
+grant execute on function public.my_groups()                to authenticated;
+grant execute on function public.start_account_link(text)   to authenticated;
+grant execute on function public.finish_account_link(text)  to authenticated;
+grant execute on function public.delete_my_account()        to authenticated;
+grant execute on function public.account_is_permanent()     to authenticated;
 grant execute on function public.touch_member(uuid)          to anon, authenticated;
 grant execute on function public.ban_member(uuid, uuid)      to anon, authenticated;
 grant execute on function public.unban_member(uuid, uuid)    to anon, authenticated;
@@ -763,7 +832,7 @@ select
            to_timestamp(d.last_push_ms / 1000.0),
            to_timestamp(sp.updated_at / 1000.0),
            u.last_sign_in_at, gm.joined_at))::int      as days_inactive,
-  (r.user_id is not null)                              as has_recovery_key,
+  not coalesce(u.is_anonymous, true)                   as has_account,
   u.created_at                                         as account_created_at
 from public.group_members gm
 join public.groups g on g.id = gm.group_id
@@ -776,8 +845,7 @@ left join lateral (
     from public.shared_drinks sd
    where sd.group_id = gm.group_id and sd.author_id = gm.user_id
 ) d on true
-left join auth.users u on u.id = gm.user_id
-left join public.member_recovery r on r.user_id = gm.user_id;
+left join auth.users u on u.id = gm.user_id;
 
 -- Comptes anonymes qui ne sont membres d'AUCUN groupe (réinstallations
 -- abandonnées, partage activé puis jamais utilisé…).
@@ -787,8 +855,8 @@ select u.id as user_id, u.created_at, u.last_sign_in_at, u.is_anonymous
  where not exists (select 1 from public.group_members gm where gm.user_id = u.id);
 
 -- Supprime un utilisateur de PARTOUT : boissons partagées, profils,
--- appartenances (le rôle de créateur passe au membre suivant), clé de
--- récupération et — par défaut — son compte d'authentification.
+-- appartenances (le rôle de créateur passe au membre suivant), sauvegarde
+-- personnelle et — par défaut — son compte d'authentification.
 --   select admin.remove_user('<uuid>');
 create or replace function admin.remove_user(p_user_id uuid, p_delete_account boolean default true)
 returns void
@@ -803,7 +871,7 @@ begin
   end loop;
   delete from public.shared_drinks   where author_id = p_user_id;
   delete from public.shared_profiles where user_id   = p_user_id;
-  delete from public.member_recovery where user_id   = p_user_id;
+  delete from public.personal_backups where user_id  = p_user_id;
   if p_delete_account then
     -- Selon les droits du projet sur le schéma auth, la suppression du
     -- compte peut être refusée : les données partagées sont déjà purgées,

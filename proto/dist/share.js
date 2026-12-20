@@ -76,59 +76,22 @@ function _inviteCode() {
   return s.slice(0, 4) + '-' + s.slice(4);
 }
 
-// ── Clé de récupération ──────────────────────────────────────────────────
-// L'identité de partage est un compte ANONYME dont la session vit dans le
-// stockage du navigateur : une désinstallation la détruit et la
-// réinstallation en crée une autre (groupe, rôle de créateur et historique
-// partagé perdus). La clé de récupération, générée UNE fois par appareil et
-// dont le serveur ne garde que le hash (claim_identity, supabase/schema.sql),
-// permet à la nouvelle identité de reprendre l'ancienne. 20 caractères de
-// l'alphabet des codes (≈ 100 bits), affichés XXXXX-XXXXX-XXXXX-XXXXX ; même
-// normalisation que les codes d'invitation (casse, tirets indifférents).
-const RECOVERY_KEY_LEN = 20;
-function genRecoveryKey(rand) {
-  const A = INVITE_ALPHABET;
-  const bytes = new Uint8Array(RECOVERY_KEY_LEN);
-  if (typeof rand === 'function') {
-    for (let i = 0; i < bytes.length; i++) bytes[i] = rand(i) & 255;
-  } else if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  }
-  // 256 est un multiple de 32 : `% 32` reste uniforme.
-  let k = '';
-  for (let i = 0; i < bytes.length; i++) k += A[bytes[i] % A.length];
-  return formatRecoveryKey(k);
-}
-function formatRecoveryKey(raw) {
-  const n = normalizeInviteCode(raw);
-  return (n.match(/.{1,5}/g) || []).join('-');
-}
-function isRecoveryKeyComplete(raw) {
-  return normalizeInviteCode(raw).length === RECOVERY_KEY_LEN;
+// Liste de groupes renvoyée par my_groups / finish_account_link → forme
+// moteur (pur, testable). Accepte aussi l'ancienne enveloppe `{ groups }`.
+function parseGroupsResult(data) {
+  const groups = Array.isArray(data) ? data : data && Array.isArray(data.groups) ? data.groups : [];
+  return groups.filter(g => g && (g.group_id || g.groupId)).map(g => ({
+    groupId: g.group_id || g.groupId,
+    createdBy: g.created_by || g.createdBy || null,
+    inviteCode: g.invite_code || g.inviteCode || null,
+    displayName: g.display_name || g.displayName || '',
+    shareBac: !!(g.share_bac != null ? g.share_bac : g.shareBac)
+  }));
 }
 
-// Réponse de la RPC claim_identity → forme moteur (pur, testable).
-function parseClaimResult(data) {
-  const d = data && typeof data === 'object' ? data : {};
-  const groups = Array.isArray(d.groups) ? d.groups : [];
-  return {
-    status: d.status || 'registered',
-    previousUserId: d.previous_user_id || d.previousUserId || null,
-    groups: groups.filter(g => g && (g.group_id || g.groupId)).map(g => ({
-      groupId: g.group_id || g.groupId,
-      createdBy: g.created_by || g.createdBy || null,
-      inviteCode: g.invite_code || g.inviteCode || null,
-      displayName: g.display_name || g.displayName || '',
-      shareBac: !!(g.share_bac != null ? g.share_bac : g.shareBac)
-    }))
-  };
-}
-
-// Groupe à adopter après une restauration (pur) : celui où je suis déjà
-// (localement) s'il en fait partie, sinon le plus ancien de l'identité
-// restaurée (le serveur trie par date d'arrivée).
+// Groupe à adopter à la connexion (pur) : celui où je suis déjà (localement)
+// s'il en fait partie, sinon le plus ancien du compte (le serveur trie par
+// date d'arrivée).
 function pickRestoredGroup(groups, currentGroupId) {
   if (!Array.isArray(groups) || !groups.length) return null;
   return groups.find(g => g.groupId === currentGroupId) || groups[0];
@@ -162,8 +125,6 @@ const shareState = {
   // [{ userId, displayName, shareBac, shareHistory, bacWeight, bacGender }]
   favoriteId: null,
   // userId de l'ami favori (pastille verte du header) | null
-  recoveryKey: null,
-  // ma clé de récupération (XXXXX-XXXXX-XXXXX-XXXXX) | null
   lastPullAt: 0,
   lastLocalDrinkTs: 0,
   // instant de ma dernière boisson (cadence du pull en soirée)
@@ -187,7 +148,7 @@ function shareErrorMessage(e) {
   } catch (_) {}
   const msg = String(e && (e.message || e.error_description || e.error) || e || '').toLowerCase();
   const code = (e && (e.code || e.status)) != null ? String(e.code || e.status) : '';
-  if (/anonymous|signups? not allowed|sign-?ins? are disabled/.test(msg)) return "Active « Anonymous sign-ins » dans Supabase (Auth › Providers)";
+  if (/account required/.test(msg)) return "Connecte-toi à ton compte pour utiliser le partage";
   if (/could not find the function|function .*does not exist|pgrst202|schema cache/.test(msg) || code === '404') return "Exécute supabase/schema.sql dans Supabase (SQL Editor)";
   if (/permission denied|must be owner|insufficient privilege/.test(msg) || code === '42501') return "Droits manquants : ré-exécute supabase/schema.sql (GRANT/RLS)";
   if (/violates row-level security|new row violates/.test(msg) || code === '42501') return "RLS : ré-exécute supabase/schema.sql (policies)";
@@ -205,7 +166,6 @@ function shareErrorMessage(e) {
   if (/banned from group/.test(msg)) return "Tu as été banni de ce groupe";
   if (/only the group creator/.test(msg)) return "Réservé à la personne qui a créé le groupe";
   if (/cannot ban yourself/.test(msg)) return "Tu ne peux pas te bannir toi-même";
-  if (/unknown recovery key|invalid recovery key/.test(msg)) return "Clé de récupération inconnue — vérifie-la (20 caractères)";
   if (/not authenticated|offline: identité/.test(msg)) return "Session de partage à rétablir — réessaie dans un instant";
   if (/invite/.test(msg)) return "Code d'invitation invalide";
   return "Échec partage — voir la console (F12) pour le détail";
@@ -373,6 +333,316 @@ const PULL_OVERLAP_MS = 10 * 60 * 1000;
 //  Transports
 // ════════════════════════════════════════════════════════════════════════
 
+// ── Comptes : API d'authentification des transports ─────────────────────
+// Consommée par le moteur de compte (account.jsx). Utilisateur normalisé :
+// { userId, email, provider, anonymous }. `anonymous` = ancienne identité
+// de partage sans compte (à lier à un vrai compte, cf. start_account_link).
+function authUserFromSupabase(u) {
+  if (!u || !u.id) return null;
+  return {
+    userId: u.id,
+    email: u.email || null,
+    anonymous: !!u.is_anonymous,
+    provider: u.app_metadata && u.app_metadata.provider || null
+  };
+}
+function supabaseAccountApi(ensureClient) {
+  const back = () => location.origin + location.pathname;
+  const must = ({
+    data,
+    error
+  }) => {
+    if (error) throw error;
+    return data;
+  };
+  const me = async sb => {
+    const {
+      data
+    } = await sb.auth.getSession();
+    const u = data && data.session && data.session.user;
+    if (!u) throw new Error('not authenticated');
+    return u.id;
+  };
+  return {
+    async session() {
+      const sb = await ensureClient();
+      const {
+        data
+      } = await sb.auth.getSession();
+      return authUserFromSupabase(data && data.session && data.session.user);
+    },
+    // Redirige vers le fournisseur : la page part, la session revient dans
+    // l'URL au retour (traitée par le SDK, cf. initAccount).
+    async signInOAuth(provider) {
+      const sb = await ensureClient();
+      must(await sb.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: back()
+        }
+      }));
+      return {
+        redirected: true
+      };
+    },
+    async signInPassword(email, password) {
+      const sb = await ensureClient();
+      return authUserFromSupabase(must(await sb.auth.signInWithPassword({
+        email,
+        password
+      })).user);
+    },
+    // Sans session au retour : le projet exige la confirmation de l'e-mail.
+    async signUp(email, password) {
+      const sb = await ensureClient();
+      const data = must(await sb.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: back()
+        }
+      }));
+      return {
+        user: authUserFromSupabase(data.user),
+        needsConfirm: !data.session
+      };
+    },
+    async resetPassword(email) {
+      const sb = await ensureClient();
+      must(await sb.auth.resetPasswordForEmail(email, {
+        redirectTo: back()
+      }));
+    },
+    async updatePassword(password) {
+      const sb = await ensureClient();
+      must(await sb.auth.updateUser({
+        password
+      }));
+    },
+    async signOut() {
+      const sb = await ensureClient();
+      await sb.auth.signOut({
+        scope: 'local'
+      });
+    },
+    async startLink(ticket) {
+      const sb = await ensureClient();
+      must(await sb.rpc('start_account_link', {
+        p_ticket: ticket
+      }));
+    },
+    async finishLink(ticket) {
+      const sb = await ensureClient();
+      return parseGroupsResult(must(await sb.rpc('finish_account_link', {
+        p_ticket: ticket
+      })));
+    },
+    async myGroups() {
+      const sb = await ensureClient();
+      return parseGroupsResult(must(await sb.rpc('my_groups')));
+    },
+    async deleteAccount() {
+      const sb = await ensureClient();
+      must(await sb.rpc('delete_my_account'));
+      await sb.auth.signOut({
+        scope: 'local'
+      });
+    },
+    async backupMeta() {
+      const sb = await ensureClient();
+      const row = must(await sb.from('personal_backups').select('drinks, updated_at').maybeSingle());
+      return row ? {
+        drinks: row.drinks || 0,
+        updatedAt: Date.parse(row.updated_at) || 0
+      } : null;
+    },
+    async pullBackup() {
+      const sb = await ensureClient();
+      const row = must(await sb.from('personal_backups').select('data, drinks, updated_at').maybeSingle());
+      return row ? {
+        data: row.data,
+        drinks: row.drinks || 0,
+        updatedAt: Date.parse(row.updated_at) || 0
+      } : null;
+    },
+    async pushBackup(data, drinks) {
+      const sb = await ensureClient();
+      const user_id = await me(sb);
+      must(await sb.from('personal_backups').upsert({
+        user_id,
+        data,
+        drinks
+      }, {
+        onConflict: 'user_id'
+      }));
+    }
+  };
+}
+
+// Miroir local de l'API ci-dessus (développement, tests) : comptes, liens et
+// sauvegardes dans localStorage. La session courante = `alconote.mock.uid`
+// (+ `alconote.mock.session` pour un vrai compte, absent = anonyme).
+function mockAccountApi(read, write) {
+  const get = (k, d) => {
+    try {
+      return JSON.parse(localStorage.getItem(k) || 'null') || d;
+    } catch (e) {
+      return d;
+    }
+  };
+  const put = (k, v) => {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch (e) {}
+  };
+  const ACC = 'alconote.mock.accounts',
+    SES = 'alconote.mock.session';
+  const BK = 'alconote.mock.backups',
+    LK = 'alconote.mock.links';
+  const uid = () => localStorage.getItem('alconote.mock.uid');
+  function login(key, email, provider, password) {
+    const accs = get(ACC, {});
+    if (!accs[key]) accs[key] = {
+      uid: _uid(),
+      email,
+      provider,
+      password
+    };
+    put(ACC, accs);
+    localStorage.setItem('alconote.mock.uid', accs[key].uid);
+    put(SES, {
+      email,
+      provider,
+      key
+    });
+    return {
+      userId: accs[key].uid,
+      email,
+      provider,
+      anonymous: false
+    };
+  }
+  const api = {
+    async session() {
+      const id = uid();
+      if (!id) return null;
+      const ses = get(SES, null);
+      return {
+        userId: id,
+        email: ses ? ses.email : null,
+        provider: ses ? ses.provider : null,
+        anonymous: !ses
+      };
+    },
+    async signInOAuth(provider) {
+      return {
+        redirected: false,
+        user: login(`${provider}:demo`, `demo@${provider}.test`, provider)
+      };
+    },
+    async signInPassword(email, password) {
+      const a = get(ACC, {})[String(email).toLowerCase()];
+      if (!a || a.password !== password) throw new Error('Invalid login credentials');
+      return login(String(email).toLowerCase(), a.email, 'email', password);
+    },
+    async signUp(email, password) {
+      const key = String(email).toLowerCase();
+      if (get(ACC, {})[key]) throw new Error('User already registered');
+      if (String(password).length < 6) throw new Error('Password should be at least 6 characters');
+      return {
+        user: login(key, email, 'email', password),
+        needsConfirm: false
+      };
+    },
+    async resetPassword() {},
+    async updatePassword(password) {
+      const ses = get(SES, null);
+      const accs = get(ACC, {});
+      if (ses && accs[ses.key]) {
+        accs[ses.key].password = password;
+        put(ACC, accs);
+      }
+    },
+    async signOut() {
+      localStorage.removeItem('alconote.mock.uid');
+      localStorage.removeItem(SES);
+    },
+    async startLink(ticket) {
+      const s = await api.session();
+      if (!s) throw new Error('not authenticated');
+      if (!s.anonymous) throw new Error('already an account');
+      put(LK, {
+        ...get(LK, {}),
+        [ticket]: s.userId
+      });
+    },
+    // Miroir de merge_user : rôle de créateur, membre et boissons passent au compte.
+    async finishLink(ticket) {
+      const links = get(LK, {});
+      const anon = links[ticket];
+      const id = uid();
+      delete links[ticket];
+      put(LK, links);
+      if (!anon) throw new Error('invalid ticket');
+      const srv = read();
+      if (srv && anon !== id) {
+        if (srv.creatorId === anon) srv.creatorId = id;
+        srv.uids = (srv.uids || []).map(u => u === anon ? id : u);
+        srv.mine = (srv.mine || []).map(r => r.authorId === anon ? {
+          ...r,
+          authorId: id
+        } : r);
+        write(srv);
+      }
+      return api.myGroups();
+    },
+    async myGroups() {
+      const srv = read();
+      return srv && !srv.kickedSelf && (srv.uids || []).includes(uid()) ? [{
+        groupId: srv.groupId,
+        createdBy: srv.creatorId || null,
+        inviteCode: srv.inviteCode || null,
+        displayName: '',
+        shareBac: false
+      }] : [];
+    },
+    async deleteAccount() {
+      const ses = get(SES, null);
+      const accs = get(ACC, {});
+      const bk = get(BK, {});
+      delete bk[uid()];
+      put(BK, bk);
+      if (ses) {
+        delete accs[ses.key];
+        put(ACC, accs);
+      }
+      await api.signOut();
+    },
+    async backupMeta() {
+      const b = get(BK, {})[uid()];
+      return b ? {
+        drinks: b.drinks,
+        updatedAt: b.updatedAt
+      } : null;
+    },
+    async pullBackup() {
+      return get(BK, {})[uid()] || null;
+    },
+    async pushBackup(data, drinks) {
+      if (!get(SES, null)) throw new Error('new row violates row-level security policy');
+      put(BK, {
+        ...get(BK, {}),
+        [uid()]: {
+          data,
+          drinks,
+          updatedAt: Date.now()
+        }
+      });
+    }
+  };
+  return api;
+}
+
 // Mock : « serveur » en localStorage. Sur un seul navigateur il ne synchronise
 // pas réellement entre appareils, mais il SEED des amis fictifs pour développer
 // et tester l'onglet Amis (liste, pastilles BAC live, vue stats d'un ami).
@@ -450,12 +720,11 @@ function MockShareTransport() {
   }
   return {
     kind: 'mock',
+    // Session = `alconote.mock.uid` (posée par la connexion mock, cf.
+    // mockAccountApi). Sans session : compte requis, comme Supabase.
     async ensureIdentity() {
-      let id = localStorage.getItem('alconote.mock.uid');
-      if (!id) {
-        id = _uid();
-        localStorage.setItem('alconote.mock.uid', id);
-      }
+      const id = localStorage.getItem('alconote.mock.uid');
+      if (!id) throw new Error('account required');
       return {
         userId: id
       };
@@ -476,6 +745,7 @@ function MockShareTransport() {
       const groupId = 'grp-' + _uid().slice(0, 8);
       const srv = seed(groupId);
       srv.creatorId = shareState.userId; // je suis le créateur du groupe mock
+      srv.uids = [shareState.userId]; // miroir de group_members (my_groups)
       write(srv);
       return {
         groupId,
@@ -493,6 +763,7 @@ function MockShareTransport() {
         srv = seed('grp-demo');
       }
       srv.kickedSelf = false; // revenir dans le groupe ré-active ma membership
+      srv.uids = [...new Set([...(srv.uids || []), shareState.userId])];
       srv.inviteCode = formatInviteCode(code) || srv.inviteCode || _inviteCode();
       write(srv);
       return {
@@ -624,59 +895,7 @@ function MockShareTransport() {
         error: null
       };
     },
-    // Miroir de claim_identity : table clé → uid en localStorage. Une clé
-    // d'un AUTRE uid transfère le rôle de créateur et mes boissons au mien.
-    async claimIdentity(key, {
-      register = true
-    } = {}) {
-      const RK = 'alconote.mock.recovery';
-      let map = {};
-      try {
-        map = JSON.parse(localStorage.getItem(RK) || '{}') || {};
-      } catch (e) {}
-      const me = (await this.ensureIdentity()).userId;
-      const k = normalizeInviteCode(key);
-      if (k.length < 16) throw new Error('invalid recovery key');
-      const old = map[k];
-      let status;
-      if (!old) {
-        if (!register) throw new Error('unknown recovery key');
-        for (const kk of Object.keys(map)) if (map[kk] === me) delete map[kk];
-        map[k] = me;
-        status = 'registered';
-      } else if (old === me) {
-        status = 'same';
-      } else {
-        for (const kk of Object.keys(map)) if (map[kk] === me) delete map[kk];
-        map[k] = me;
-        status = 'restored';
-        const srv = read();
-        if (srv) {
-          if (srv.creatorId === old) srv.creatorId = me;
-          srv.mine = (srv.mine || []).map(r => r.authorId === old ? {
-            ...r,
-            authorId: me
-          } : r);
-          srv.kickedSelf = false;
-          write(srv);
-        }
-      }
-      try {
-        localStorage.setItem(RK, JSON.stringify(map));
-      } catch (e) {}
-      const srv = read();
-      return {
-        status,
-        previousUserId: status === 'restored' ? old : null,
-        groups: srv && !srv.kickedSelf ? [{
-          groupId: srv.groupId,
-          createdBy: srv.creatorId || null,
-          inviteCode: srv.inviteCode || null,
-          displayName: '',
-          shareBac: false
-        }] : []
-      };
-    },
+    ...mockAccountApi(read, write),
     async touchMember() {/* no-op en mock */}
   };
 }
@@ -765,22 +984,9 @@ function SupabaseShareTransport(cfg) {
       if (data && data.session && data.session.user) return {
         userId: data.session.user.id
       };
-      // Aucune session utilisable. HORS-LIGNE on n'en crée SURTOUT pas une
-      // nouvelle : signInAnonymously() forgerait une identité différente qui
-      // remplacerait la mienne et me sortirait de mon groupe (mes lignes
-      // serveur appartiennent à l'ancien uid). On échoue franchement ;
-      // ensureIdentityNow retombe sur l'identité en cache et retentera en ligne.
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        throw new Error('offline: identité non vérifiable');
-      }
-      const res = await sb.auth.signInAnonymously();
-      if (res.error) throw res.error;
-      const sess = res.data && (res.data.session || res.data);
-      const uid = sess && sess.user ? sess.user.id : null;
-      if (!uid) throw new Error('not authenticated');
-      return {
-        userId: uid
-      };
+      // Aucune session : le partage exige un compte (connexion dans
+      // Paramètres › Compte). Plus de compte anonyme créé en silence.
+      throw new Error('account required');
     },
     async setProfile(p) {
       const sb = await ensureClient();
@@ -1043,23 +1249,7 @@ function SupabaseShareTransport(cfg) {
         error: d.error || m && m.error || p && p.error || null
       };
     },
-    // Enregistre / présente ma clé de récupération (cf. claim_identity).
-    // L'ancien export de session (jetons d'accès) ne survivait pas à la
-    // rotation des refresh tokens : la clé, elle, ne périme jamais.
-    async claimIdentity(key, {
-      register = true
-    } = {}) {
-      const sb = await ensureClient();
-      const {
-        data,
-        error
-      } = await sb.rpc('claim_identity', {
-        p_key: formatRecoveryKey(key),
-        p_register: !!register
-      });
-      if (error) throw error;
-      return parseClaimResult(data);
-    },
+    ...supabaseAccountApi(ensureClient),
     async touchMember(groupId) {
       const sb = await ensureClient();
       const {
@@ -1429,26 +1619,6 @@ async function _pullOnce(attempt) {
       // session anonyme a changé entre-temps ».
       const me = shareState.userId;
       if (me && authUserId === me && !memberIds.has(me)) {
-        // Identité NOUVELLE (réinstallation, session perdue, sauvegarde
-        // importée) pas encore réconciliée avec l'ancienne : je ne suis
-        // « pas membre » uniquement parce que la clé de récupération n'a pas
-        // encore été présentée. On la présente — jamais de reset ici.
-        if (await _recoveryPending(me)) {
-          let res = null,
-            transient = false;
-          try {
-            res = await _syncRecovery(me);
-          } catch (e) {
-            transient = /fetch|network|load failed|offline|timeout|abort/i.test(String(e && e.message || e));
-          }
-          if (res && res.status === 'restored') {
-            pull();
-            return;
-          }
-          // Réseau en carafe : on retentera au prochain pull. Toute autre
-          // issue (clé inconnue, backend sans la RPC) = vraie exclusion.
-          if (transient) return;
-        }
         await _resetGroupLocal();
         try {
           if (typeof Toast !== 'undefined' && Toast.show) Toast.show('Tu ne fais plus partie du groupe');
@@ -1650,14 +1820,14 @@ async function _resetGroupLocal() {
   _emit();
 }
 
-// Crée OU VÉRIFIE l'identité (anonyme) à la demande — jamais au boot si le
+// VÉRIFIE l'identité (session du compte) à la demande — jamais au boot si le
 // partage est désactivé, pour ne pas créer un compte anonyme inutile à chaque
 // ouverture.
 //
 // On interroge le transport à CHAQUE appel, même quand un userId est déjà en
 // mémoire : `share.userId` n'est qu'un cache Dexie, qui survit à la perte de
 // la session d'authentification (jeton périmé non rafraîchissable, stockage
-// du navigateur purgé, identité restaurée depuis une clé de récup.). Se fier
+// du navigateur purgé, déconnexion). Se fier
 // au cache laissait alors partir les RPC SANS jeton — `auth.uid()` NULL côté
 // serveur, donc « rejoindre un groupe » échouait pour toujours avec une
 // erreur opaque. Côté Supabase la vérification est locale (getSession) : ce
@@ -1683,76 +1853,14 @@ async function ensureIdentityNow() {
     await _sset('share.userId', userId);
     _emit();
   }
-  // Clé de récupération : générée au besoin, (re)présentée au serveur dès
-  // que l'identité a changé depuis le dernier enregistrement — c'est ICI
-  // qu'une réinstallation (+ sauvegarde importée) retrouve groupe et rôle,
-  // AVANT le premier pull. Best-effort : hors-ligne on retentera.
-  try {
-    await _syncRecovery(userId);
-  } catch (e) {
-    try {
-      console.warn('[AlcoNote partage] clé de récupération', e);
-    } catch (_) {}
-  }
   return userId;
 }
 
-// ── Clé de récupération : moteur ─────────────────────────────────────────
-// `share.recoveryKey`    : ma clé (incluse dans la sauvegarde chiffrée,
-//                          donc restaurée avec une sauvegarde) ;
-// `share.recoveryKeyUid` : l'identité pour laquelle elle a été présentée au
-//                          serveur pour la dernière fois.
-// Tant que les deux uid diffèrent, l'identité a changé (réinstallation,
-// import) : on présente la clé. Un appareil dont l'identité n'a PAS changé ne
-// la représente jamais — deux téléphones porteurs de la même clé ne se
-// « volent » donc pas l'identité en boucle : le dernier à la présenter gagne,
-// l'autre se voit exclu (toast) comme lors d'un retrait.
-async function _ensureRecoveryKey() {
-  let key = shareState.recoveryKey || (await _sget('share.recoveryKey')) || null;
-  if (!key || !isRecoveryKeyComplete(key)) {
-    key = genRecoveryKey();
-    await _sset('share.recoveryKey', key);
-    await _sset('share.recoveryKeyUid', null);
-  }
-  if (key !== shareState.recoveryKey) {
-    shareState.recoveryKey = key;
-    _emit();
-  }
-  return key;
-}
-async function _recoveryPending(userId) {
-  const t = getTransport();
-  if (typeof t.claimIdentity !== 'function' || !userId) return false;
-  const key = shareState.recoveryKey || (await _sget('share.recoveryKey'));
-  if (!key) return false;
-  return (await _sget('share.recoveryKeyUid')) !== userId;
-}
-let _recoveryPromise = null;
-function _syncRecovery(userId) {
-  if (_recoveryPromise) return _recoveryPromise;
-  _recoveryPromise = (async () => {
-    const t = getTransport();
-    if (typeof t.claimIdentity !== 'function' || !userId) return null;
-    const key = await _ensureRecoveryKey();
-    if ((await _sget('share.recoveryKeyUid')) === userId) return null;
-    const res = await t.claimIdentity(key, {
-      register: true
-    });
-    await _sset('share.recoveryKeyUid', userId);
-    if (res && res.status === 'restored') await _adoptRestored(res);
-    return res;
-  })().finally(() => {
-    _recoveryPromise = null;
-  });
-  return _recoveryPromise;
-}
-
-// Après une restauration : ré-adopte le groupe et le rôle de l'ancienne
-// identité, reprend son pseudo/BAC si cet appareil n'en a pas (installation
-// neuve), puis republie TOUT mon historique local sous la nouvelle identité
-// et retélécharge celui des amis.
-async function _adoptRestored(res) {
-  const g = pickRestoredGroup(res.groups, shareState.groupId);
+// À la connexion : adopte le groupe et le rôle du compte, reprend son
+// pseudo/BAC si cet appareil n'en a pas (installation neuve), puis republie
+// TOUT mon historique local sous le compte et retélécharge celui des amis.
+async function _adoptRestored(groups) {
+  const g = pickRestoredGroup(groups, shareState.groupId);
   if (!g) return;
   if (shareState.groupId && shareState.groupId !== g.groupId) {
     // L'identité NEUVE avait rejoint un autre groupe : on le quitte (l'ancienne
@@ -2132,40 +2240,33 @@ const shareEngine = {
     if (!shareState.groupId) return [];
     return getTransport().listBans(shareState.groupId);
   },
-  // Ma clé de récupération (générée si besoin). Pas d'appel réseau.
-  async getRecoveryKey() {
-    return _ensureRecoveryKey();
-  },
-  // Restaure une identité antérieure depuis sa clé (saisie après une
-  // réinstallation) : groupe, rôle de créateur, profil et boissons partagées
-  // passent à l'identité courante. Une clé inconnue est REFUSÉE (pas
-  // enregistrée) : une faute de frappe ne doit rien créer en silence.
-  async restoreWithKey(rawKey) {
-    if (!isRecoveryKeyComplete(rawKey)) throw new Error('invalid recovery key');
-    const key = formatRecoveryKey(rawKey);
-    const userId = await ensureIdentityNow();
-    const t = getTransport();
-    if (typeof t.claimIdentity !== 'function') throw new Error('unknown recovery key');
-    const res = await t.claimIdentity(key, {
-      register: false
-    });
-    shareState.recoveryKey = key;
-    await _sset('share.recoveryKey', key);
-    await _sset('share.recoveryKeyUid', userId);
-    if (res.status === 'restored' || res.groups.length && !shareState.groupId) {
-      await _adoptRestored(res);
+  // Connexion à un compte (moteur de compte, account.jsx) : `groups` = mes
+  // groupes côté serveur (après fusion éventuelle de l'ancienne identité
+  // anonyme). Une identité qui change republie tout sous le nouveau uid ; un
+  // groupe local qui n'appartient pas au compte est quitté localement.
+  async adoptAccount(userId, groups) {
+    if (!userId) return;
+    const changed = userId !== shareState.userId;
+    if (changed) {
+      shareState.userId = userId;
+      await _sset('share.userId', userId);
+      await _savePubIndex({});
+      if (shareState.groupId) await _sset(`share.cursor.${shareState.groupId}`, 0);
     }
+    const list = Array.isArray(groups) ? groups : [];
+    if (pickRestoredGroup(list, shareState.groupId)) await _adoptRestored(list);else if (shareState.groupId) await _resetGroupLocal();
     _emit();
-    if (shareState.groupId) await pull();
-    return {
-      status: res.status,
-      groupId: shareState.groupId,
-      isCreator: !!shareState.creatorId && shareState.creatorId === shareState.userId
-    };
+    if (shareState.enabled && shareState.groupId) await pull();
   },
-  // Relit tout l'état depuis Dexie (après un import de sauvegarde, qui
-  // remplace les settings `share.*`) : l'identité importée est réconciliée —
-  // clé présentée, groupe et rôle retrouvés.
+  // Déconnexion : le groupe appartient au compte, il quitte CET appareil
+  // (rien n'est supprimé côté serveur). Le journal local reste intact.
+  async signedOut() {
+    await _resetGroupLocal();
+    shareState.userId = null;
+    await _sset('share.userId', null);
+    _emit();
+  },
+  // Relit tout l'état depuis Dexie (après un import ou une restauration).
   reload: () => initShare()
 };
 
@@ -2186,7 +2287,6 @@ async function initShare() {
     shareState.inviteCode = await db.getSetting('share.inviteCode');
     shareState.favoriteId = (await db.getSetting('share.favoriteId')) || null;
     shareState.creatorId = (await db.getSetting('share.creatorId')) || null;
-    shareState.recoveryKey = (await db.getSetting('share.recoveryKey')) || null;
     // N'amorce l'identité au boot que pour un utilisateur déjà actif ; sinon
     // on attend qu'il active le partage (évite un compte anonyme inutile).
     // Pour un utilisateur ACTIF on la VÉRIFIE à chaque boot, même si un
@@ -2486,10 +2586,7 @@ Object.assign(window, {
   normalizeInviteCode,
   formatInviteCode,
   INVITE_ALPHABET,
-  genRecoveryKey,
-  formatRecoveryKey,
-  isRecoveryKeyComplete,
-  parseClaimResult,
+  parseGroupsResult,
   pickRestoredGroup,
-  RECOVERY_KEY_LEN
+  authUserFromSupabase
 });

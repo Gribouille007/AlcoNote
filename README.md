@@ -147,9 +147,12 @@ clé `cat.icon.<nom>`.
   les notes. Le partage de l’alcoolémie ajoute le poids et le sexe.
 - APIs externes : OpenFoodFacts (scan), Nominatim (géocodage inverse),
   tiles.openstreetmap.org (carte). Aucun tracking.
-- Dans Paramètres › Données, la sauvegarde complète chiffrée inclut la clé
-  de récupération. Conserver le mot de passe séparément. Le JSON en clair
-  exclut les réglages de partage et contient le profil et les lieux.
+- Paramètres › Données › Exporter télécharge un JSON en clair (profil et
+  lieux inclus, réglages de partage exclus).
+- Avec un compte (Google ou e-mail), le journal est sauvegardé en ligne
+  automatiquement (Supabase, accessible au seul titulaire du compte et à
+  l’administrateur du projet) et restauré à la connexion sur un nouveau
+  téléphone. Sans compte, rien ne quitte l’appareil.
 - La réinitialisation conserve les sauvegardes locales. L’effacement
   définitif supprime aussi ces copies. Les fichiers téléchargés et les
   données déjà transmises au groupe restent indépendants de cet effacement.

@@ -85,24 +85,23 @@ test('lignes cliquables : plus aucune flèche de déroulement à droite', () => 
   }
 });
 
-test('export — chiffrement proposé en premier, avertissement et annulation du JSON', async () => {
-  await ctx.clickText(/^Exporter$/);
-  assert.match(ctx.text(), /Sauvegarde complète chiffrée/);
-  assert.match(ctx.text(), /clé de récupération/);
-  await ctx.clickText(/^Exporter avec chiffrement$/);
-  assert.match(ctx.text(), /Choisis au moins 12/);
-  await ctx.clickText(/^JSON en clair/);
-  assert.match(ctx.text(), /Toute personne ayant le fichier/);
-  const cancel = ctx.q('[aria-labelledby="alco-confirm-title"] button');
-  await ctx.act(async () => { ctx.click(cancel); await ctx.sleep(350); });
-  await ctx.clickText(/^Annuler$/);
+test('export — un tap télécharge le JSON en clair, sans mot de passe', async () => {
+  const created = [];
+  const orig = ctx.window.URL.createObjectURL;
+  ctx.window.URL.createObjectURL = (blob) => { created.push(blob); return 'blob:mock'; };
+  await ctx.clickText(/^Exporter$/, 300);
+  ctx.window.URL.createObjectURL = orig;
+  assert.equal(created.length, 1, 'fichier produit directement');
+  const json = JSON.parse(await created[0].text());
+  assert.ok(Array.isArray(json.drinks) && json.personalOnly, 'JSON lisible');
+  assert.doesNotMatch(ctx.text(), /mot de passe/i);
 });
 
 test('effacement définitif — annuler le dialogue conserve toutes les données', async () => {
   const before = await db().getAllCategories();
   await ctx.clickText(/^Tout effacer$/);
   await ctx.clickText(/^Tout effacer sur cet appareil$/);
-  assert.match(ctx.text(), /sans retour possible/);
+  assert.match(ctx.text(), /seront supprimés de cet appareil/);
   const cancel = ctx.q('[aria-labelledby="alco-confirm-title"] button');
   await ctx.act(async () => { ctx.click(cancel); await ctx.sleep(350); });
   assert.deepEqual(await db().getAllCategories(), before);
