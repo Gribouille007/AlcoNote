@@ -1034,6 +1034,24 @@ const Ic = {
     cy: "18",
     r: "1.6"
   })),
+  // Bannir (cercle barré : accès interdit au groupe).
+  ban: /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.6",
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  }, /*#__PURE__*/React.createElement("circle", {
+    cx: "12",
+    cy: "12",
+    r: "9"
+  }), /*#__PURE__*/React.createElement("line", {
+    x1: "5.6",
+    y1: "5.6",
+    x2: "18.4",
+    y2: "18.4"
+  })),
   userMinus: /*#__PURE__*/React.createElement("svg", {
     viewBox: "0 0 24 24",
     fill: "none",
