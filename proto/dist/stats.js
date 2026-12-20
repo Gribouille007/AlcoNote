@@ -3193,7 +3193,7 @@ function TopDrinksSection({
       }
       const e = map[key];
       e.count++;
-      e.kcal += ethanolKcal([d]);
+      e.kcal += drinkAlcoholGrams(d) * ETHANOL_KCAL_PER_G;
       e.volumeCl += toCl(d.quantity, d.unit);
       if (!e.lastDate || (d.date || '') > e.lastDate) e.lastDate = d.date;
     }

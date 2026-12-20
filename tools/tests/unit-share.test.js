@@ -349,6 +349,24 @@ test('scrubTombstone / scrubTombstoneRow — le serveur ne garde aucun contenu',
   }
 });
 
+test('scrubTombstone / scrubTombstoneRow — vident TOUT champ publié par localDrinkToShared', () => {
+  // Garde-fou : un nouveau champ publié sans être ajouté aux listes de
+  // tombstone resterait lisible par le groupe après suppression.
+  const { scrubTombstone, scrubTombstoneRow } = global;
+  const identity = new Set(['uid', 'groupId', 'authorId', 'updatedAt', 'deleted']);
+  const published = localDrinkToShared({ uid: 'u1', name: 'Pils', date: '2026-01-01', time: '20:00',
+    quantity: 33, unit: 'cL', quantityInCL: 33, alcoholContent: 5, category: 'Bière' }, 4);
+  const content = Object.keys(published).filter(k => !identity.has(k));
+  assert.ok(content.length > 0);
+  const t = scrubTombstone(published, 1);
+  const row = scrubTombstoneRow(1);
+  for (const k of content) {
+    assert.equal(t[k], null, `champ ${k} vidé`);
+    const col = k.replace(/[A-Z]+/g, m => '_' + m.toLowerCase());
+    assert.ok(col in row && row[col] === null, `colonne ${col} vidée`);
+  }
+});
+
 test('profileNeedsRepublish — retrait d’historique non publié (hors ligne) ⇒ republication', () => {
   const { profileNeedsRepublish } = global;
   const exp = { shareBac: false, shareHistory: false, displayName: 'Moi' };
