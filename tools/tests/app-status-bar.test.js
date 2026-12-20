@@ -38,7 +38,7 @@ test('teinte par défaut = fond de l’app (thème courant)', () => {
 });
 
 test('feuille du bas : teinte du voile, puis retour au fond à la fermeture', async () => {
-  await ctx.clickAria(/^Ajouter une boisson$/, 400);
+  await ctx.openAddDrink(400);
   await ctx.waitFor(() => /color-mix/.test(ctx.window.statusTintColor()), { label: 'teinte voile' });
   assert.equal(ctx.window.statusTintColor(), ctx.window.scrimEdgeColor());
   await ctx.act(async () => {

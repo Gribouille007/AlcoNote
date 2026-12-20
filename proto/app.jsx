@@ -160,6 +160,12 @@ function AppShell() {
   const [openLeaderboard, setOpenLeaderboard] = React.useState(false);
   // Résumé du lendemain : page de la session ouverte depuis le bandeau.
   const [recapSession, setRecapSession] = React.useState(null);
+  // Feuille d'événement (repas / vomi) : { type } ou la ligne à modifier.
+  const [eventSheet, setEventSheet] = React.useState(null);
+  React.useEffect(() => { EventEditor.open = (initial) => setEventSheet(initial || { type: 'meal' }); }, []);
+  // Menu court du FAB : Boisson · Repas · Vomi.
+  const [fabMenu, setFabMenu] = React.useState(false);
+  useBackButton(fabMenu, React.useCallback(() => setFabMenu(false), []));
   const statsReorderRef = React.useRef();
   // Demande de focus d'une section Stats (tap sur la pastille BAC). Un objet
   // neuf à chaque demande → l'effet de StatsTab re-court même pour la même
@@ -350,6 +356,8 @@ function AppShell() {
     }}>
       <AppHeader tab={tab} onMenu={() => setSettings(true)}
         onOpenBac={openBacStats} onOpenFriend={setOpenFriend} />
+      <BirthdayBanner />
+      <InProgressBanner />
       <LastSessionRecap onOpen={setRecapSession} />
       <main style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         {activated.has('categories') && (
@@ -374,7 +382,12 @@ function AppShell() {
         )}
       </main>
 
-      <Fab onClick={() => openAdd(tab === 'categories' ? catOpen : null)} />
+      <Fab open={fabMenu} onClick={() => setFabMenu(v => !v)} />
+      {fabMenu && (
+        <FabMenu onClose={() => setFabMenu(false)}
+          onDrink={() => { setFabMenu(false); openAdd(tab === 'categories' ? catOpen : null); }}
+          onEvent={(type) => { setFabMenu(false); setEventSheet({ type }); }} />
+      )}
       <BottomNav tab={tab} onChange={onTabPress}
         onReorder={() => statsReorderRef.current && statsReorderRef.current()} />
 
@@ -399,6 +412,10 @@ function AppShell() {
       )}
       {editFamily && (
         <EditFamilySheet key={editFamily.id} family={editFamily} onClose={() => setEditFamily(null)} />
+      )}
+      {eventSheet && (
+        <EventSheet key={eventSheet.id != null ? 'e' + eventSheet.id : 'new-' + eventSheet.type}
+          initial={eventSheet} onClose={() => setEventSheet(null)} />
       )}
       {recapSession && (
         <SessionStatsPortal sessionId={recapSession} canEdit onClose={() => setRecapSession(null)} />
@@ -476,11 +493,13 @@ function App() {
       <CategoriesProvider>
         <RatingsProvider>
           <DrinksProvider>
-            <CategoryIconsProvider>
-              <BacProvider>
-                <AppShell />
-              </BacProvider>
-            </CategoryIconsProvider>
+            <EventsProvider>
+              <CategoryIconsProvider>
+                <BacProvider>
+                  <AppShell />
+                </BacProvider>
+              </CategoryIconsProvider>
+            </EventsProvider>
           </DrinksProvider>
         </RatingsProvider>
       </CategoriesProvider>
@@ -623,11 +642,12 @@ function BottomNav({ tab, onChange, onReorder }) {
     </nav>
   );
 }
-function Fab({ onClick }) {
+function Fab({ onClick, open = false }) {
   const reduced = useReducedMotion();
   const press = usePressScale();
   return (
-    <button type="button" onClick={onClick} aria-label="Ajouter une boisson"
+    <button type="button" onClick={onClick} aria-label="Ajouter"
+      aria-haspopup="menu" aria-expanded={open}
       {...press.handlers} style={{
       position: 'absolute',
       bottom: 'calc(78px + env(safe-area-inset-bottom))',
@@ -640,8 +660,247 @@ function Fab({ onClick }) {
       ...press.style,
       ...(reduced ? null : { animation: `scaleIn ${MOTION.base}ms ${MOTION.ease}` }),
     }}>
-      <SvgIcon icon={Ic.plus} size={26} />
+      <span style={{
+        display: 'grid', transform: open ? 'rotate(45deg)' : 'none',
+        transition: reduced ? undefined : `transform ${MOTION.base}ms ${MOTION.easeOut}`,
+      }}><SvgIcon icon={Ic.plus} size={26} /></span>
     </button>
+  );
+}
+
+// Menu court du FAB (cahier des charges v4 § 3.2) : Boisson · Repas · Vomi.
+function FabMenu({ onDrink, onEvent, onClose }) {
+  const reduced = useReducedMotion();
+  const item = (label, aria, icon, onClick, primary) => (
+    <button type="button" role="menuitem" aria-label={aria} onClick={onClick} style={{
+      display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, padding: '0 16px',
+      borderRadius: 14, border: `1px solid ${T.rule}`, fontFamily: 'inherit', cursor: 'pointer',
+      background: primary ? T.accent : T.surface, color: primary ? T.accentInk : T.ink,
+      fontSize: 14, fontWeight: primary ? 600 : 500, boxShadow: TOAST_SHADOW,
+    }}><SvgIcon icon={icon} size={16} /> {label}</button>
+  );
+  return (
+    <>
+      <div aria-hidden="true" onClick={onClose} style={{
+        position: 'absolute', inset: 0, zIndex: 29, background: withAlpha(T.bg, 0.6),
+        animation: reduced ? undefined : `fade ${MOTION.base}ms ${MOTION.easeOut}`,
+      }}/>
+      <div role="menu" aria-label="Ajouter" style={{
+        position: 'absolute', right: 14, zIndex: 31,
+        bottom: 'calc(146px + env(safe-area-inset-bottom))',
+        display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8,
+        transformOrigin: 'bottom right',
+        animation: reduced ? undefined : `scaleIn ${MOTION.base}ms ${MOTION.easeOut}`,
+      }}>
+        {item('Éthylotest', 'Noter une mesure d’éthylotest', Ic.breath, () => onEvent('breath'))}
+        {item('Vomi', 'Noter un vomi', Ic.vomit, () => onEvent('vomit'))}
+        {item('Repas', 'Noter un repas', Ic.meal, () => onEvent('meal'))}
+        {item('Boisson', 'Ajouter une boisson', Ic.plus, onDrink, true)}
+      </div>
+    </>
+  );
+}
+
+// Ouvre la feuille d'événement depuis n'importe où (Historique, bandeau,
+// page de session) : branché par AppShell, comme Toast.
+const EventEditor = { open: () => {} };
+
+// ── Boisson en cours (cahier des charges v4 § 3.1) ──────────────────
+
+// Heure de fin proposée pour « Tu as fini ta X ? » (helper pur) : début +
+// durée moyenne des boissons finies de la même catégorie (30 min à défaut),
+// jamais après maintenant.
+function suggestDrinkEnd(drink, drinks, nowMs = Date.now()) {
+  const start = new Date(`${drink.date}T${drink.time}`).getTime();
+  let sum = 0, n = 0;
+  for (const d of drinks || []) {
+    if (!d || !d.endedAt || canonicalCat(d.category) !== canonicalCat(drink.category)) continue;
+    const s0 = new Date(`${d.date}T${d.time}`).getTime(), e = Date.parse(d.endedAt);
+    if (Number.isFinite(s0) && Number.isFinite(e) && e > s0 && e - s0 <= DRINK_MAX_OPEN_H * 3600_000) { sum += e - s0; n++; }
+  }
+  const dur = n ? sum / n : 30 * 60_000;
+  return Math.min(nowMs, start + dur);
+}
+
+// Boissons en cours triées par début : [{ drink, start }].
+function liveDrinks(drinks, nowMs = Date.now()) {
+  return (drinks || [])
+    .filter(isDrinkInProgress)
+    .map(d => ({ drink: d, start: new Date(`${d.date}T${d.time}`).getTime() }))
+    .filter(x => Number.isFinite(x.start) && x.start <= nowMs + 60_000)
+    .sort((a, b) => a.start - b.start);
+}
+
+const LIVE_PROMPT_AFTER_MS = 90 * 60_000;   // « Tu as fini ta X ? » après 1 h 30
+// Réponses de cette ouverture de l'app : « Encore en cours », clôtures
+// automatiques annulées (pas de nouvelle question / clôture d'ici la relance).
+const _liveDismissed = new Set();
+const _liveAutoKept = new Set();
+
+function InProgressBanner() {
+  const { drinks } = useDrinks();
+  const reduced = useReducedMotion();
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    const wake = () => { if (document.visibilityState !== 'hidden') setNow(Date.now()); };
+    document.addEventListener('visibilitychange', wake);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', wake); };
+  }, []);
+  const [, rerender] = React.useReducer(x => x + 1, 0);
+  const [picking, setPicking] = React.useState(null); // { id, time }
+  const live = React.useMemo(() => liveDrinks(drinks, now), [drinks, now]);
+
+  // Fermeture automatique au-delà de DRINK_MAX_OPEN_H : finie à début + 4 h.
+  React.useEffect(() => {
+    for (const { drink, start } of live) {
+      if (now - start <= DRINK_MAX_OPEN_H * 3600_000 || _liveAutoKept.has(drink.id)) continue;
+      _liveAutoKept.add(drink.id);
+      finishDrink(drink, start + DRINK_MAX_OPEN_H * 3600_000).then(() => {
+        Toast.show(`« ${drink.name} » close à ${localTime(new Date(start + DRINK_MAX_OPEN_H * 3600_000))}`, {
+          undo: () => updateDrink(drink.id, { endedAt: null }),
+        });
+      }).catch(() => {});
+    }
+  }, [live, now]);
+
+  // Badge d'icône (PWA installée) : nombre de boissons en cours.
+  React.useEffect(() => {
+    try {
+      if (live.length && navigator.setAppBadge) navigator.setAppBadge(live.length);
+      else if (!live.length && navigator.clearAppBadge) navigator.clearAppBadge();
+    } catch (e) { /* Badging API absente : sans effet */ }
+  }, [live.length]);
+
+  if (!live.length) return null;
+  const finish = async (drink, endMs) => {
+    setPicking(null);
+    try {
+      await finishDrink(drink, endMs);
+      Toast.show(`« ${drink.name} » finie à ${localTime(new Date(Math.max(endMs, 0)))}`, {
+        undo: () => updateDrink(drink.id, { endedAt: null }),
+      });
+    } catch (e) { Toast.show('Erreur lors de l\'enregistrement'); }
+  };
+  const finishAll = async () => {
+    const t = Date.now();
+    try {
+      for (const { drink } of live) await finishDrink(drink, t);
+      Toast.show(`${live.length} boissons finies`);
+    } catch (e) { Toast.show('Erreur lors de l\'enregistrement'); }
+  };
+  const small = {
+    ...ghostButton, minHeight: 40, padding: '0 12px', borderRadius: 10, fontSize: 12.5,
+    background: T.surface, border: `1px solid ${T.rule}`, color: T.ink, fontWeight: 500,
+  };
+  const primary = { ...small, background: T.accent, color: T.accentInk, border: 'none', fontWeight: 600 };
+
+  return (
+    <div role="region" aria-label="Boissons en cours" style={{
+      margin: '0 18px 10px', padding: '8px 10px 8px 14px',
+      background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 14,
+      animation: reduced ? undefined : `fade ${MOTION.base}ms ${MOTION.easeOut}`,
+    }}>
+      <div style={{ fontSize: 10, letterSpacing: 0.3, textTransform: 'uppercase', color: T.muted, fontWeight: 500, paddingTop: 2 }}>
+        En cours
+      </div>
+      {live.map(({ drink, start }) => {
+        const ask = now - start > LIVE_PROMPT_AFTER_MS && !_liveDismissed.has(drink.id);
+        const proposal = suggestDrinkEnd(drink, drinks, now);
+        const isPicking = picking && picking.id === drink.id;
+        return (
+          <div key={drink.id} style={{ padding: '6px 0', borderTop: `1px solid ${T.rule}`, marginTop: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ color: T.ink, fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {ask ? `Tu as fini ta ${drink.name} ?` : drink.name}
+                </div>
+                <div style={{ fontFamily: fontNum, fontSize: 11.5, color: T.ink2, marginTop: 2 }}>
+                  depuis {drink.time} · {fmtDurationHM(Math.max(0, now - start) / 3600_000)}
+                </div>
+              </div>
+              {!ask && !isPicking && (
+                <button type="button" onClick={() => finish(drink, Date.now())}
+                  aria-label={`${drink.name} : fini`} style={primary}>Fini</button>
+              )}
+            </div>
+            {ask && !isPicking && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                <button type="button" onClick={() => finish(drink, proposal)} style={primary}>
+                  Oui, à {localTime(new Date(proposal))}
+                </button>
+                <button type="button" onClick={() => { _liveDismissed.add(drink.id); rerender(); }} style={small}>
+                  Encore en cours
+                </button>
+                <button type="button" onClick={() => setPicking({ id: drink.id, time: localTime(new Date(proposal)) })} style={small}>
+                  Choisir l'heure
+                </button>
+              </div>
+            )}
+            {isPicking && (
+              <div style={{ display: 'flex', gap: 6, marginTop: 8, alignItems: 'center' }}>
+                <div style={{ flex: 1 }}>
+                  <TimeField value={picking.time} onChange={(t) => setPicking({ id: drink.id, time: t })}
+                    ariaLabel={`Heure de fin de ${drink.name}`} />
+                </div>
+                <button type="button" style={primary} onClick={() => {
+                  const iso = drinkEndedAtFor(drink.date, drink.time, picking.time || drink.time);
+                  finish(drink, Date.parse(iso));
+                }}>Valider</button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+        <button type="button" onClick={() => EventEditor.open({ type: 'meal' })} style={small}>
+          <SvgIcon icon={Ic.meal} size={13} /> J'ai mangé
+        </button>
+        <button type="button" onClick={() => EventEditor.open({ type: 'vomit' })} style={small}>
+          <SvgIcon icon={Ic.vomit} size={13} /> Vomi
+        </button>
+        <button type="button" onClick={() => EventEditor.open({ type: 'breath' })} style={small}>
+          <SvgIcon icon={Ic.breath} size={13} /> Éthylotest
+        </button>
+        {live.length > 1 && (
+          <button type="button" onClick={finishAll} style={{ ...primary, marginLeft: 'auto' }}>Tout fini</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Anniversaire (cahier des charges v4 § 3.5) ──────────────────────
+// Le jour J, une fois par an (`profile.birthdayShownYear`), bandeau refermable.
+const BIRTHDAY_SHOWN_KEY = 'profile.birthdayShownYear';
+
+function BirthdayBanner() {
+  const settings = useSettings();
+  const reduced = useReducedMotion();
+  const [age, setAge] = React.useState(null);
+  React.useEffect(() => {
+    if (age != null) return;
+    const now = new Date();
+    const a = birthdayToday(settings.userBirthDate, now);
+    if (a == null || Number(settings[BIRTHDAY_SHOWN_KEY]) === now.getFullYear()) return;
+    setAge(a);
+    saveSetting(BIRTHDAY_SHOWN_KEY, now.getFullYear());
+  }, [settings.userBirthDate, settings[BIRTHDAY_SHOWN_KEY], age]);
+  if (age == null || age === false) return null;
+  return (
+    <div role="status" style={{
+      margin: '0 18px 10px', display: 'flex', alignItems: 'center', gap: 4,
+      background: T.accentSoft, border: `1px solid ${T.rule}`, borderRadius: 14,
+      animation: reduced ? undefined : `alcoRise ${MOTION.base}ms ${MOTION.easeOut}`,
+    }}>
+      <div style={{ flex: 1, padding: '12px 4px 12px 14px', fontFamily: fontSerif, fontStyle: 'italic', fontSize: 18, color: T.ink }}>
+        Joyeux anniversaire, {age} ans ! 🎂
+      </div>
+      <button type="button" onClick={() => setAge(false)} aria-label="Fermer le message d'anniversaire" style={{
+        ...ghostButton, width: 40, height: 40, flexShrink: 0, display: 'grid', placeItems: 'center',
+        color: T.muted, marginRight: 4,
+      }}><SvgIcon icon={Ic.close} size={14} /></button>
+    </div>
   );
 }
 
@@ -694,4 +953,7 @@ if (document.readyState === 'loading') {
   mountAlcoNote();
 }
 
-Object.assign(window, { App, AppShell, AppErrorBoundary, AppHeader, BottomNav, Fab, mountAlcoNote, scrollTabToTop });
+Object.assign(window, {
+  App, AppShell, AppErrorBoundary, AppHeader, BottomNav, Fab, FabMenu, mountAlcoNote, scrollTabToTop,
+  EventEditor, suggestDrinkEnd, liveDrinks, InProgressBanner, BirthdayBanner, BIRTHDAY_SHOWN_KEY,
+});

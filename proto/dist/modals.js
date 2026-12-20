@@ -53,6 +53,21 @@ function alcoholError(value) {
 // catégorie) — le sélecteur est remplacé par une étiquette, la boisson y va
 // d'office et l'autocomplétion ne propose que les boissons de cette catégorie.
 // Sinon la catégorie par défaut est la DERNIÈRE UTILISÉE (lastUsedCategory).
+// `endedAt` d'une nouvelle entrée (helper pur, testé). Sans heure de fin, la
+// boisson est EN COURS (null) — sauf si elle a commencé il y a plus de
+// DRINK_MAX_OPEN_H : saisie après coup, finie à son début (bolus). Une fin
+// antérieure au début passe au lendemain (soirée à cheval sur minuit).
+function drinkEndedAtFor(date, time, endTime, nowMs = Date.now()) {
+  const start = new Date(`${date}T${time}`).getTime();
+  if (!Number.isFinite(start)) return null;
+  if (endTime == null) {
+    return nowMs - start > DRINK_MAX_OPEN_H * 3600_000 ? new Date(start).toISOString() : null;
+  }
+  let end = new Date(`${date}T${endTime}`).getTime();
+  if (!Number.isFinite(end)) end = start;
+  if (end < start) end += 86400_000;
+  return new Date(end).toISOString();
+}
 function AddDrinkSheet({
   open,
   prefill,
@@ -85,6 +100,10 @@ function AddDrinkSheet({
   const [alc, setAlc] = React.useState('');
   const [date, setDate] = React.useState(() => _now().date);
   const [time, setTime] = React.useState(() => _now().time);
+  // « Déjà finie » : saisie après coup avec une heure de fin. Sinon la boisson
+  // est EN COURS (endedAt = null) jusqu'au bouton « Fini » du bandeau.
+  const [already, setAlready] = React.useState(false);
+  const [endTime, setEndTime] = React.useState(() => _now().time);
   const [rating, setRating] = React.useState(0);
   // Prix de CETTE entrée (string, parsé au submit). `priceIsReference` coché ⇒
   // ce prix devient/maj le prix de référence de la famille (repris par le
@@ -120,6 +139,8 @@ function AddDrinkSheet({
     setTime(n.time);
     setErr('');
     setBusy(false);
+    setAlready(false);
+    setEndTime(n.time);
     submittingRef.current = false;
     setLoc(null);
     setLocTouched(false);
@@ -248,7 +269,11 @@ function AddDrinkSheet({
       // Catégorie nommée dans le formulaire (« + Nouvelle », ou proposée par
       // le scan) : créée maintenant, au moment où l'utilisateur enregistre.
       const category = await ensureCategory(cat);
+      const startDate = date || _now().date,
+        startTime = time || _now().time;
+      const endedAt = drinkEndedAtFor(startDate, startTime, already ? endTime || startTime : null);
       const created = await addDrink({
+        endedAt,
         name: drinkName,
         category,
         quantity: qtyNum,
@@ -277,7 +302,7 @@ function AddDrinkSheet({
           alcohol: alcNum
         }, priceNum);
       }
-      Toast.show(`« ${drinkName} » ajoutée`);
+      Toast.show(endedAt === null ? `« ${drinkName} » en cours` : `« ${drinkName} » ajoutée`);
       close();
       // Géolocalisation fiable et non bloquante (centralisée dans data.jsx :
       // survit à la fermeture, reverse-geocode borné + retry). Un lieu
@@ -677,12 +702,29 @@ function AddDrinkSheet({
       appearance: 'none'
     }
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Heure"
+    label: already ? 'Début' : 'Heure'
   }, /*#__PURE__*/React.createElement(TimeField, {
     value: time,
     onChange: setTime,
     ariaLabel: "Heure"
-  }))), /*#__PURE__*/React.createElement(FieldGroup, {
+  }))), already && /*#__PURE__*/React.createElement(FieldGroup, {
+    label: "Fin"
+  }, /*#__PURE__*/React.createElement(TimeField, {
+    value: endTime,
+    onChange: setEndTime,
+    ariaLabel: "Heure de fin"
+  })), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setAlready(v => !v),
+    "aria-pressed": already,
+    style: {
+      ...ghostButton,
+      color: T.accent,
+      fontSize: 13,
+      minHeight: 40,
+      marginBottom: 8
+    }
+  }, already ? 'Je la bois encore' : 'Déjà finie ?'), /*#__PURE__*/React.createElement(FieldGroup, {
     label: "Note (optionnelle)"
   }, /*#__PURE__*/React.createElement(RatingField, {
     value: rating,
@@ -764,7 +806,7 @@ function AddDrinkSheet({
       fontFamily: 'inherit',
       boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`
     }
-  }, busy ? 'Enregistrement…' : 'Enregistrer'))), scan && /*#__PURE__*/React.createElement(ScannerSheet, {
+  }, busy ? 'Enregistrement…' : already ? 'Enregistrer' : 'Je commence'))), scan && /*#__PURE__*/React.createElement(ScannerSheet, {
     onClose: () => setScan(false),
     onScanned: product => {
       setScan(false);
@@ -1654,6 +1696,455 @@ function DrinkDetailSheet({
 // Edit a single drink entry — touches `db.drinks[id]` only and does
 // NOT cascade to its sibling entries. After save, IndexedDB rebucketing
 // happens naturally because `buildFamilies` keys on (name+qty+unit+abv).
+// ── Événements : repas, grignotage, vomi (cahier des charges v4 § 3.2) ──
+// Ajout ou modification d'un événement horodaté. `initial` : { type } pour
+// un ajout, ou la ligne complète { id, uid, type, at } pour une modification.
+// L'heure peut être passée (« il y a 20 min »). Le vomi affiche une carte de
+// sécurité sobre (D2 : sans effet sur le taux).
+const EVENT_AGO_MIN = [0, 15, 30, 60];
+function EventSheet({
+  initial,
+  onClose
+}) {
+  const editing = !!(initial && initial.id != null);
+  const startAt = editing ? new Date(initial.at) : new Date();
+  const [type, setType] = React.useState(initial && initial.type || 'meal');
+  const [date, setDate] = React.useState(localDate(startAt));
+  const [time, setTime] = React.useState(localTime(startAt));
+  const [busy, setBusy] = React.useState(false);
+  const busyRef = React.useRef(false);
+  const [closing, close] = useSheetClose(onClose);
+  const isMealish = type === 'meal' || type === 'snack';
+  // Mesure d'éthylotest (§ 5.4) : unité de l'appareil choisie dans les
+  // Paramètres, figée sur la mesure ; deux souffles → la moyenne.
+  const settings = useSettings();
+  const unit = editing && initial.unit || settings['bac.breathUnit'] || BREATH_DEFAULT_UNIT;
+  const [breath1, setBreath1] = React.useState(editing && initial.value != null ? String(initial.value) : '');
+  const [breath2, setBreath2] = React.useState('');
+  const [error, setError] = React.useState('');
+  const setAgo = min => {
+    const d = new Date(Date.now() - min * 60_000);
+    setDate(localDate(d));
+    setTime(localTime(d));
+  };
+  const atIso = () => {
+    const ms = new Date(`${date || localDate(new Date())}T${time || localTime(new Date())}`).getTime();
+    return new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString();
+  };
+  const label = EVENT_TYPES[type].label;
+  const save = async () => {
+    if (busyRef.current) return;
+    let extra = {};
+    if (type === 'breath') {
+      const vals = [breath1, breath2].map(parseDecimal).filter(v => Number.isFinite(v) && v >= 0);
+      if (!Number.isFinite(parseDecimal(breath1))) {
+        setError('Indique la valeur affichée par l’éthylotest');
+        return;
+      }
+      extra = {
+        value: Math.round(vals.reduce((a, v) => a + v, 0) / vals.length * 10000) / 10000,
+        unit
+      };
+    }
+    setError('');
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      if (editing) {
+        await updateEvent(initial.id, {
+          type,
+          at: atIso(),
+          ...extra
+        });
+        Toast.show(`${label} modifié`);
+      } else {
+        const row = await addEvent({
+          type,
+          at: atIso(),
+          ...extra
+        });
+        Toast.show(`${label} noté`, row && row.id != null ? {
+          undo: async () => {
+            try {
+              await deleteEvent(row.id);
+            } catch (e) {
+              Toast.show('Erreur lors de l\'annulation');
+            }
+          }
+        } : undefined);
+      }
+      close();
+    } catch (e) {
+      Toast.show('Erreur lors de l\'enregistrement');
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      const row = await deleteEvent(initial.id);
+      Toast.show(`${label} supprimé`, row ? {
+        undo: () => addEvent(row)
+      } : undefined);
+      close();
+    } catch (e) {
+      Toast.show('Erreur lors de la suppression');
+    } finally {
+      busyRef.current = false;
+    }
+  };
+  const segBtn = on => ({
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 10,
+    fontSize: 13,
+    cursor: 'pointer',
+    border: `1px solid ${on ? T.accent : T.rule}`,
+    fontFamily: 'inherit',
+    background: on ? T.accentSoft : T.surface,
+    color: on ? T.ink : T.ink2,
+    fontWeight: on ? 600 : 400,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6
+  });
+  return /*#__PURE__*/React.createElement(SheetOverlay, {
+    onClose: close,
+    closing: closing,
+    label: editing ? 'Modifier l\'événement' : 'Nouvel événement'
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: T.bg,
+      borderRadius: '22px 22px 0 0',
+      padding: '10px 0 0',
+      maxHeight: '92dvh',
+      display: 'flex',
+      flexDirection: 'column',
+      borderTop: `1px solid ${T.rule}`,
+      borderLeft: `1px solid ${T.rule}`,
+      borderRight: `1px solid ${T.rule}`,
+      overflowX: 'hidden'
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'grid',
+      placeItems: 'center',
+      padding: '6px 0 4px'
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      width: 42,
+      height: 4,
+      borderRadius: 99,
+      background: T.rule
+    }
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      padding: '8px 18px 14px'
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      width: 30
+    }
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontFamily: fontSerif,
+      fontSize: 22,
+      color: T.ink,
+      letterSpacing: -0.3,
+      fontStyle: 'italic'
+    }
+  }, isMealish ? 'J\'ai mangé' : type === 'breath' ? 'Éthylotest' : 'Vomi'), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: close,
+    "aria-label": "Fermer",
+    style: {
+      width: 30,
+      height: 30,
+      borderRadius: 99,
+      background: T.surface2,
+      display: 'grid',
+      placeItems: 'center',
+      color: T.ink2,
+      cursor: 'pointer',
+      border: 'none',
+      padding: 0,
+      fontFamily: 'inherit'
+    }
+  }, /*#__PURE__*/React.createElement(SvgIcon, {
+    icon: Ic.close,
+    size: 14
+  }))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      overflowY: 'auto',
+      overflowX: 'hidden',
+      padding: '0 18px 20px',
+      flex: 1
+    }
+  }, /*#__PURE__*/React.createElement(FieldGroup, {
+    label: "Type"
+  }, /*#__PURE__*/React.createElement("div", {
+    role: "radiogroup",
+    "aria-label": "Type d'\xE9v\xE9nement",
+    style: {
+      display: 'grid',
+      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+      gap: 8
+    }
+  }, ['snack', 'meal', 'vomit', 'breath'].map(k => /*#__PURE__*/React.createElement("button", {
+    key: k,
+    type: "button",
+    role: "radio",
+    "aria-checked": type === k,
+    onClick: () => setType(k),
+    style: segBtn(type === k)
+  }, /*#__PURE__*/React.createElement(SvgIcon, {
+    icon: EVENT_TYPES[k].icon,
+    size: 14
+  }), " ", EVENT_TYPES[k].label)))), /*#__PURE__*/React.createElement(FieldGroup, {
+    label: "Quand"
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 6,
+      flexWrap: 'wrap',
+      marginBottom: 10
+    }
+  }, EVENT_AGO_MIN.map(m => /*#__PURE__*/React.createElement("button", {
+    key: m,
+    type: "button",
+    onClick: () => setAgo(m),
+    style: {
+      ...segBtn(false),
+      flex: '0 0 auto',
+      padding: '0 12px',
+      fontSize: 12
+    }
+  }, m === 0 ? 'Maintenant' : m < 60 ? `Il y a ${m} min` : 'Il y a 1 h'))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'grid',
+      gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+      gap: 10
+    }
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    value: date,
+    onChange: e => setDate(e.target.value),
+    "aria-label": "Date",
+    style: {
+      ...inputS(),
+      padding: '10px 12px',
+      minWidth: 0,
+      maxWidth: '100%',
+      width: '100%',
+      WebkitAppearance: 'none',
+      appearance: 'none'
+    }
+  }), /*#__PURE__*/React.createElement(TimeField, {
+    value: time,
+    onChange: setTime,
+    ariaLabel: "Heure"
+  }))), isMealish ? /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      fontSize: 12,
+      lineHeight: 1.5
+    }
+  }, type === 'meal' ? 'Un repas ralentit l\'absorption pendant 3 h.' : 'Un grignotage ralentit l\'absorption pendant 1 h 30.') : type === 'breath' ? /*#__PURE__*/React.createElement(BreathFields, {
+    unit: unit,
+    value: breath1,
+    onChange: v => {
+      setBreath1(v);
+      setError('');
+    },
+    value2: breath2,
+    onChange2: setBreath2,
+    error: error
+  }) : /*#__PURE__*/React.createElement(VomitSafetyCard, null)), /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: '12px 18px calc(22px + env(safe-area-inset-bottom))',
+      borderTop: `1px solid ${T.rule}`,
+      display: 'flex',
+      gap: 10
+    }
+  }, editing ? /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: remove,
+    style: {
+      flex: 1,
+      padding: '14px',
+      textAlign: 'center',
+      borderRadius: 12,
+      background: T.dangerSoftBg,
+      color: T.accent2,
+      fontSize: 13,
+      cursor: 'pointer',
+      border: `1px solid ${T.dangerSoftBorder}`,
+      fontFamily: 'inherit'
+    }
+  }, "Supprimer") : /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: close,
+    style: {
+      flex: 1,
+      padding: '14px',
+      textAlign: 'center',
+      borderRadius: 12,
+      background: T.surface2,
+      color: T.ink2,
+      fontSize: 13,
+      cursor: 'pointer',
+      border: `1px solid ${T.rule}`,
+      fontFamily: 'inherit'
+    }
+  }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: busy ? undefined : save,
+    disabled: busy,
+    style: {
+      flex: 2,
+      padding: '14px',
+      textAlign: 'center',
+      borderRadius: 12,
+      background: T.accent,
+      color: T.accentInk,
+      fontSize: 13,
+      fontWeight: 600,
+      cursor: busy ? 'wait' : 'pointer',
+      opacity: busy ? 0.5 : 1,
+      border: 'none',
+      fontFamily: 'inherit',
+      boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`
+    }
+  }, editing ? 'Enregistrer' : 'Noter'))));
+}
+
+// Carte de sécurité du vomi : sobre, jamais bloquante, appel direct.
+// Saisie d'une mesure + conditions de mesure (cahier v4 § 5.3).
+const BREATH_TIPS = ['Pas de souffle moins de 20 min après une gorgée (l’alcool en bouche fausse la mesure).', 'Rien manger, fumer, vapoter ni bain de bouche dans les 15 min ; de l’eau jusqu’à 5 min avant.', 'Toujours le même appareil, chargé, à température ambiante, après sa chauffe.', 'L’idéal : 3 à 5 mesures espacées de 20 à 30 min, après la dernière boisson.'];
+function BreathFields({
+  unit,
+  value,
+  onChange,
+  value2,
+  onChange2,
+  error
+}) {
+  const u = BREATH_UNITS[unit] || BREATH_UNITS[BREATH_DEFAULT_UNIT];
+  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(FieldGroup, {
+    label: `Mesure (${u.label})`
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'grid',
+      gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+      gap: 10
+    }
+  }, /*#__PURE__*/React.createElement(NumberField, {
+    value: value,
+    onChange: onChange,
+    ariaLabel: "Valeur mesur\xE9e",
+    placeholder: "0,25"
+  }), /*#__PURE__*/React.createElement(NumberField, {
+    value: value2,
+    onChange: onChange2,
+    ariaLabel: "Deuxi\xE8me souffle (facultatif)",
+    placeholder: "2\u1D49 souffle"
+  })), error && /*#__PURE__*/React.createElement("div", {
+    role: "alert",
+    style: {
+      color: T.accent2,
+      fontSize: 12,
+      marginTop: 6
+    }
+  }, error)), /*#__PURE__*/React.createElement("div", {
+    role: "note",
+    "aria-label": "Conditions de mesure",
+    style: {
+      padding: 14,
+      borderRadius: 14,
+      background: T.surface,
+      border: `1px solid ${T.rule}`,
+      color: T.ink2,
+      fontSize: 12,
+      lineHeight: 1.5
+    }
+  }, BREATH_TIPS.map((t, i) => /*#__PURE__*/React.createElement("div", {
+    key: i,
+    style: {
+      marginTop: i ? 6 : 0
+    }
+  }, "\xB7 ", t)), /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      marginTop: 8
+    }
+  }, "Unit\xE9 de l\u2019appareil : Param\xE8tres \u203A Profil. Les mesures prises en descente r\xE8glent l\u2019\xE9limination retenue.")));
+}
+function VomitSafetyCard() {
+  const link = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    padding: '0 14px',
+    borderRadius: 10,
+    background: T.surface2,
+    color: T.ink,
+    fontSize: 13,
+    fontWeight: 600,
+    textDecoration: 'none',
+    border: `1px solid ${T.rule}`
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    role: "note",
+    "aria-label": "S\xE9curit\xE9",
+    style: {
+      padding: 14,
+      borderRadius: 14,
+      background: T.surface,
+      border: `1px solid ${T.rule}`
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.ink,
+      fontSize: 13,
+      lineHeight: 1.5
+    }
+  }, "Ne reste pas seul\xB7e \xB7 position lat\xE9rale de s\xE9curit\xE9 si quelqu'un est inconscient \xB7 15 / 112"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 8,
+      marginTop: 10
+    }
+  }, /*#__PURE__*/React.createElement("a", {
+    href: "tel:15",
+    "aria-label": "Appeler le 15",
+    style: link
+  }, /*#__PURE__*/React.createElement(SvgIcon, {
+    icon: Ic.phone,
+    size: 14
+  }), " 15"), /*#__PURE__*/React.createElement("a", {
+    href: "tel:112",
+    "aria-label": "Appeler le 112",
+    style: link
+  }, /*#__PURE__*/React.createElement(SvgIcon, {
+    icon: Ic.phone,
+    size: 14
+  }), " 112")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      fontSize: 11.5,
+      marginTop: 8
+    }
+  }, "Not\xE9 dans l'historique, sans effet sur l'alcool\xE9mie affich\xE9e."));
+}
 function EditEntrySheet({
   entry,
   onClose
@@ -1670,6 +2161,11 @@ function EditEntrySheet({
   const [cat, setCat] = React.useState(raw.category || '');
   const [date, setDate] = React.useState(raw.date || _now().date);
   const [time, setTime] = React.useState(raw.time || _now().time);
+  // Heure de fin (v6) : '' = en cours (endedAt null) ou ancienne entrée sans fin.
+  const [endTime, setEndTime] = React.useState(() => {
+    const e = raw.endedAt ? new Date(raw.endedAt) : null;
+    return e && Number.isFinite(e.getTime()) ? localTime(e) : '';
+  });
   // Ratings are keyed by the canonical drink name; editing an entry's
   // rating moves the value to whatever name the user saves under.
   const [rating, setRating] = React.useState(ratings[ratingKey(raw.name)] != null ? ratings[ratingKey(raw.name)] : 0);
@@ -1725,6 +2221,10 @@ function EditEntrySheet({
         // l'entrée plutôt que d'écrire une date/heure fantôme.
         date: date || raw.date,
         time: time || raw.time,
+        // Fin saisie → recalculée sur le (nouveau) début ; vide → inchangée.
+        ...(endTime ? {
+          endedAt: drinkEndedAtFor(date || raw.date, time || raw.time, endTime)
+        } : null),
         location: loc,
         price: hasPrice ? priceNum : null,
         // Saisir un prix sur UNE entrée la rend personnalisée (protégée des
@@ -1929,12 +2429,18 @@ function EditEntrySheet({
       appearance: 'none'
     }
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Heure"
+    label: "D\xE9but"
   }, /*#__PURE__*/React.createElement(TimeField, {
     value: time,
     onChange: setTime,
     ariaLabel: "Heure"
   }))), /*#__PURE__*/React.createElement(FieldGroup, {
+    label: raw.endedAt === null && !endTime ? 'Fin (en cours)' : 'Fin'
+  }, /*#__PURE__*/React.createElement(TimeField, {
+    value: endTime,
+    onChange: setEndTime,
+    ariaLabel: "Heure de fin"
+  })), /*#__PURE__*/React.createElement(FieldGroup, {
     label: "Note"
   }, /*#__PURE__*/React.createElement(RatingField, {
     value: rating,
@@ -2705,6 +3211,7 @@ function SettingsDrawer({
   onClose
 }) {
   const settings = useSettings();
+  const calib = useCalibration();
   // Read the running SW's reported version so the footer always
   // matches the cache actually shipping. Falls back to "—" when no
   // SW is registered (browser preview, file://).
@@ -2788,16 +3295,33 @@ function SettingsDrawer({
     }
   }), /*#__PURE__*/React.createElement(GenderPicker, {
     value: settings.userGender || '',
-    onChange: v => saveSetting('userGender', v || null),
+    onChange: v => saveSetting('userGender', v || null)
+  }), /*#__PURE__*/React.createElement(ProfileRow, {
+    label: "Taille (cm)",
+    numeric: true,
+    min: 50,
+    max: 250,
+    step: 1,
+    value: settings.userHeight != null ? String(settings.userHeight) : '',
+    onSave: v => {
+      const n = parseDecimal(v);
+      saveSetting('userHeight', v && n > 0 ? Math.round(n) : null);
+    }
+  }), /*#__PURE__*/React.createElement(BirthDateRow, {
+    value: settings.userBirthDate || '',
+    onSave: v => saveSetting('userBirthDate', v || null)
+  }), /*#__PURE__*/React.createElement(BreathUnitPicker, {
+    value: settings['bac.breathUnit'] || BREATH_DEFAULT_UNIT,
+    onChange: v => saveSetting('bac.breathUnit', v),
     last: true
-  }), defaults.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.ink2,
       fontSize: 12,
       lineHeight: 1.5,
       padding: '0 14px 12px'
     }
-  }, "Le calcul d\u2019alcool\xE9mie utilise par d\xE9faut ", defaults.join(' et '), ".")), /*#__PURE__*/React.createElement(DataSettings, {
+  }, bacModelLine(settings, calib.calibration), defaults.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " Le calcul d\u2019alcool\xE9mie utilise par d\xE9faut ", defaults.join(' et '), "."))), /*#__PURE__*/React.createElement(DataSettings, {
     close: close
   }), /*#__PURE__*/React.createElement(SharingSection, null), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -2849,6 +3373,89 @@ function ThemePicker() {
     icon: icon,
     size: 15
   }), label)));
+}
+
+// Ligne « modèle utilisé » du profil (helper pur) : Watson si date de
+// naissance et taille, sinon Widmark ; β retenu (sans calibration au lot 2).
+function bacModelLine(settings, calibration = null) {
+  const s = settings || {};
+  const watson = bacUsesWatson({
+    birthDate: s.userBirthDate,
+    height: Number(s.userHeight)
+  });
+  const model = watson ? 'Modèle : Watson.' : 'Modèle : Widmark — renseigne ta date de naissance et ta taille pour plus de précision.';
+  if (!calibration) return `${model} Élimination retenue : ${BAC_BETA0} mg/L/h.`;
+  const {
+    nights,
+    points
+  } = calibration;
+  return `${model} Élimination retenue : ${Math.round(calibration.beta)} mg/L/h · ` + `${nights} soirée${nights > 1 ? 's' : ''}, ${points} mesure${points > 1 ? 's' : ''}.`;
+}
+
+// Date de naissance : sélecteur natif, sans limite d'âge ; seule une date
+// future est refusée. Reste sur l'appareil (jamais publiée dans le partage).
+function BirthDateRow({
+  value,
+  onSave,
+  last
+}) {
+  const [v, setV] = React.useState(value);
+  const [err, setErr] = React.useState('');
+  React.useEffect(() => setV(value), [value]);
+  const commit = next => {
+    setV(next);
+    if (next && next > localDate(new Date())) {
+      setErr('Date dans le futur');
+      return;
+    }
+    setErr('');
+    if (next !== value) onSave(next);
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: '10px 14px',
+      borderBottom: last ? 'none' : `1px solid ${T.rule}`
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: T.ink,
+      fontSize: 13.5,
+      letterSpacing: -0.1
+    }
+  }, "Date de naissance"), /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    value: v,
+    max: localDate(new Date()),
+    "aria-label": "Date de naissance",
+    onChange: e => commit(e.target.value),
+    style: {
+      width: 150,
+      background: T.surface2,
+      border: `1px solid ${err ? T.accent2 : T.rule}`,
+      borderRadius: 8,
+      padding: '6px 10px',
+      color: T.ink,
+      fontSize: 13,
+      fontFamily: fontNum,
+      outline: 'none',
+      WebkitAppearance: 'none',
+      appearance: 'none'
+    }
+  })), err && /*#__PURE__*/React.createElement("div", {
+    role: "alert",
+    style: {
+      color: T.accent2,
+      fontSize: 12,
+      marginTop: 6
+    }
+  }, err));
 }
 function ProfileRow({
   label,
@@ -2970,6 +3577,68 @@ function GenderPicker({
       fontFamily: 'inherit'
     }
   }, label))));
+}
+
+// Unité affichée par l'éthylotest (cahier v4 § 5.4), réglage `bac.breathUnit`.
+const BREATH_UNIT_SHORT = {
+  air_mgl: 'mg/L air',
+  blood_gl: 'g/L',
+  permille: '‰',
+  pct: '%'
+};
+function BreathUnitPicker({
+  value,
+  onChange,
+  last
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      padding: '10px 14px',
+      borderBottom: last ? 'none' : `1px solid ${T.rule}`,
+      gap: 10
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: T.ink,
+      fontSize: 13.5,
+      letterSpacing: -0.1
+    }
+  }, "\xC9thylotest"), /*#__PURE__*/React.createElement("div", {
+    role: "radiogroup",
+    "aria-label": "Unit\xE9 de l\u2019\xE9thylotest",
+    style: {
+      display: 'flex',
+      gap: 4,
+      padding: 3,
+      background: T.surface2,
+      borderRadius: 10,
+      border: `1px solid ${T.rule}`
+    }
+  }, Object.keys(BREATH_UNITS).map(k => /*#__PURE__*/React.createElement("button", {
+    key: k,
+    type: "button",
+    role: "radio",
+    "aria-checked": value === k,
+    "aria-label": BREATH_UNITS[k].label,
+    onClick: () => onChange(k),
+    style: {
+      padding: '6px 8px',
+      borderRadius: 7,
+      textAlign: 'center',
+      fontSize: 11,
+      cursor: 'pointer',
+      letterSpacing: -0.1,
+      background: value === k ? T.ink : 'transparent',
+      color: value === k ? T.bg : T.ink2,
+      fontWeight: value === k ? 600 : 400,
+      minWidth: 32,
+      border: 'none',
+      fontFamily: 'inherit'
+    }
+  }, BREATH_UNIT_SHORT[k]))));
 }
 function SettingsGroup({
   label,
@@ -3274,6 +3943,14 @@ Object.assign(window, {
   SettingsDrawer,
   ImpactStat,
   FactCell,
+  drinkEndedAtFor,
+  bacModelLine,
+  BirthDateRow,
+  EventSheet,
+  VomitSafetyCard,
+  BreathFields,
+  BreathUnitPicker,
+  BREATH_TIPS,
   ThemePicker,
   ProfileRow,
   GenderPicker,

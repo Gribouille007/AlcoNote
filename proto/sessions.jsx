@@ -2,7 +2,7 @@
 // renommage, et page de statistiques d'UNE session.
 //
 // Une session = un épisode d'alcoolémie (de la sortie de 0 au retour à 0),
-// calculé par le moteur Widmark UNIQUE `computeBACSessions` (stats.jsx), via
+// calculé par le moteur Widmark UNIQUE `computeBACSessions` (bac-engine.jsx), via
 // le cache `cachedBACSessions` (compare.jsx) : l'Historique, Stats et la page
 // d'une session lisent les MÊMES objets — aucune recomputation par écran.
 // Le NOM d'une session est accroché à ses boissons (data.jsx › § Noms de
@@ -188,6 +188,31 @@ function pctVsBaseline(cur, base) {
 
 // Courbe d'une session pour SvgBACProjection : t en heures relatives à
 // `refMs` (maintenant pour une session en cours, sa fin sinon).
+// Repas / grignotages / vomis de la session → marqueurs de la courbe.
+// Les mesures d'éthylotest deviennent des POINTS (taux mesuré, plein si
+// retenu pour la calibration, creux sinon) ; `calibPoints` : useCalibration().points.
+function sessionEventMarkers(s, events, refMs, calibPoints = []) {
+  if (!s || !events || !events.length) return [];
+  return events.filter(e => {
+    const ts = eventTs(e);
+    return ts >= s.startTs && ts <= s.endTs;
+  }).map(e => {
+    const t = (eventTs(e) - refMs) / 3600_000;
+    if (e.type === 'breath') {
+      const p = calibPoints.find(x => x.event.id === e.id);
+      const bac = breathToBlood(e.value, e.unit);
+      return {
+        t, bac: Number.isFinite(bac) ? bac : 0, ok: !!(p && p.ok), color: T.ink,
+        label: `Éthylotest ${Math.round(bac)} mg/L${p && !p.ok ? ' · non retenue' : ''}`,
+      };
+    }
+    return {
+      t, color: e.type === 'vomit' ? T.bacDanger : T.good,
+      label: (EVENT_TYPES[e.type] || EVENT_TYPES.meal).label,
+    };
+  });
+}
+
 function sessionCurvePoints(s, refMs) {
   return ((s && s.curve) || []).map(p => ({ t: (p.ts - refMs) / 3600_000, bac: p.bac }));
 }
@@ -329,7 +354,7 @@ function useMinuteTick(active) {
 // page de stats de la session ; le crayon (frère, pas imbriqué) la renomme.
 const SessionGroup = React.memo(function SessionGroup({
   group, name, ongoing = false, onOpenSession, onRenameSession,
-  onOpenEntry, onDirectAdd, onDelete, first, index = 0,
+  onOpenEntry, onDirectAdd, onDelete, first, index = 0, events = null, readOnly = false,
 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   const reduced = useReducedMotion();
@@ -428,11 +453,8 @@ const SessionGroup = React.memo(function SessionGroup({
           borderBottom: `1px solid ${T.rule}`, borderTop: `1px solid ${T.rule}`,
           marginLeft: -24, overflow: 'hidden',
         }}>
-          {entries.map((e, i) => (
-            <EntryRow key={e.id || i} entry={e} onOpenEntry={onOpenEntry}
-              onDirectAdd={onDirectAdd} onDelete={onDelete}
-              first={i === 0} last={i === entries.length - 1} />
-          ))}
+          <TimelineRows entries={entries} events={events} readOnly={readOnly}
+            onOpenEntry={onOpenEntry} onDirectAdd={onDirectAdd} onDelete={onDelete} />
         </div>
       </div>
     </div>
@@ -626,7 +648,8 @@ function LastSessionRecap({ onOpen }) {
   const settings = useSettings();
   const names = useSessionNames();
   const { weight, gender } = widmarkParams(settings);
-  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender), [drinks, weight, gender]);
+  const bacOpts = useBacOpts();
+  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender, bacOpts), [drinks, weight, gender, bacOpts]);
   useMinuteTick(true);   // retour au premier plan : réévalue « terminée »
   const now = useSessionEndTick(allSessions);
   const s = pendingRecapSession(allSessions, parseRecapSeen(settings[RECAP_SEEN_KEY]), now);
@@ -724,8 +747,11 @@ function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
   const legalTs = React.useMemo(() => curveLastDropBelow(s.curve, BAC_LEGAL_LIMIT), [s]);
   const clock = (ts) => localTime(new Date(ts));
   const peakT = (s.peakTs - refMs) / 3600_000;
+  const { events } = useEvents();
+  const calib = useCalibration();
+  const markers = React.useMemo(() => sessionEventMarkers(s, events, refMs, calib.points), [s, events, refMs, calib]);
   return (
-    <StatSection id="bac" title="Alcoolémie" sub="Courbe de la session (modèle Widmark)"
+    <StatSection id="bac" title="Alcoolémie" sub="Courbe de la session (modèle v4, prudent)"
       collapsed={collapsed} toggleSection={toggleSection}>
       <Card>
         {ongoing && (
@@ -745,7 +771,7 @@ function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
             {(width) => (
               <SvgBACProjection points={points} width={width} height={bacChartHeight(width)}
                 nowMs={refMs} showNow={ongoing} focusDefaultT={ongoing ? 0 : peakT}
-                ariaLabel="Alcoolémie au cours de la session" />
+                markers={markers} ariaLabel="Alcoolémie au cours de la session" />
             )}
           </ChartAutoWidth>
         )}
@@ -757,6 +783,10 @@ function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
           <StatRow label="Sous 0,5 g/L" value={legalTs == null ? 'Jamais au-delà' : clock(legalTs)} />
           <StatRow label="Retour à 0" value={`${clock(s.endTs)}${ongoing ? ' (prévu)' : ''}`} />
         </div>}
+        <button type="button" onClick={() => EventEditor.open({ type: 'breath' })} style={{
+          ...ghostButton, marginTop: 12, minHeight: 40, display: 'flex', alignItems: 'center', gap: 6,
+          color: T.accent, fontSize: 12, fontWeight: 600,
+        }}><SvgIcon icon={Ic.breath} size={14} /> Ajouter une mesure d’éthylotest</button>
       </Card>
     </StatSection>
   );
@@ -868,7 +898,8 @@ function SessionStatsView({ sessionId, onClose, canEdit = false, hideMap = false
   const { drinks } = useDrinks();
   const settings = useSettings();
   const { weight, gender } = widmarkParams(settings);
-  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender), [drinks, weight, gender]);
+  const bacOpts = useBacOpts();
+  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender, bacOpts), [drinks, weight, gender, bacOpts]);
   // Suivi de la session à travers les recalculs (id puis boissons connues).
   const knownRef = React.useRef([]);
   const session = React.useMemo(
@@ -1002,7 +1033,7 @@ function SessionStatsPortal(props) {
 Object.assign(window, {
   widmarkParams, isSessionOngoing, sessionDateLabel, sessionShortDate, sessionTimeRange,
   sessionCountsLabel, sessionTitle, sessionSubtitle, curveTimeAbove, curveLastDropBelow,
-  sessionMetrics, lastAlcoholTs, fmtElapsedSince, sessionBaseline, SESSION_BASELINE_KEYS, pctVsBaseline, sessionCurvePoints,
+  sessionMetrics, lastAlcoholTs, fmtElapsedSince, sessionBaseline, SESSION_BASELINE_KEYS, pctVsBaseline, sessionCurvePoints, sessionEventMarkers,
   sessionHourlyBuckets, sessionIndexByDrinkId, groupEntriesBySession, stabilizeSessionGroups,
   findSessionForView, useSessionEndTick, useMinuteTick,
   SessionGroup, RenameSessionSheet, SessionListRow,

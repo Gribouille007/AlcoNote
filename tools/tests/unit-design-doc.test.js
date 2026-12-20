@@ -105,7 +105,7 @@ test('DESIGN.md : palette de catégories = CAT_DEFAULT', () => {
 });
 
 test('DESIGN.md § 11 : la table du Wrapped = WRAPPED_STYLE', () => {
-  loadDist('data', 'stats-charts', 'stats-map', 'stats', 'wrapped');
+  loadDist('data', 'stats-charts', 'bac-engine', 'stats-map', 'stats', 'wrapped');
   const S = global.WRAPPED_STYLE;
   const flat = {};
   for (const group of ['color', 'size', 'story', 'export']) {

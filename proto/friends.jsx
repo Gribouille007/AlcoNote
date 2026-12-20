@@ -13,6 +13,9 @@
 // stopPropagation : un clic/Entrée sur l'étoile ne remonte pas au bouton voisin.
 // `favorite`/`onToggleFav` viennent de FriendsTab (piloté par props → aucun
 // abonnement share par ligne).
+// Contexte d'événements d'un ami : vide (repas et vomis jamais publiés).
+const FRIEND_NO_EVENTS = { events: [], loading: false };
+
 function FriendRow({ member, bac, onOpen, favorite, onToggleFav, index = 0 }) {
   const press = usePressScale();
   const reduced = useReducedMotion();
@@ -851,6 +854,8 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
             <RatingsContext.Provider value={friendRatings}>
               <CategoriesContext.Provider value={categoriesValue}>
                 <FamiliesContext.Provider value={friendFamilies}>
+                  {/* Repas et vomis ne sont jamais publiés (D6) : aucun événement chez un ami. */}
+                  <EventsContext.Provider value={FRIEND_NO_EVENTS}><CalibrationContext.Provider value={CALIB_EMPTY}>
                   <BacProvider>
                     <div style={{
                       flex: 1, minHeight: 0, flexDirection: 'column',
@@ -870,6 +875,7 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
                       </div>
                     )}
                   </BacProvider>
+                  </CalibrationContext.Provider></EventsContext.Provider>
                 </FamiliesContext.Provider>
               </CategoriesContext.Provider>
             </RatingsContext.Provider>

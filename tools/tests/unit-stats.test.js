@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { installStubs, loadDist } = require('./helpers/stub-globals');
 
 installStubs();
-loadDist('shared', 'data', 'stats-map', 'stats');
+loadDist('shared', 'data', 'bac-engine', 'stats-map', 'stats');
 
 const {
   getPeriodRange, shiftAnchor, periodLabel, filterDrinksInRange,
@@ -16,7 +16,8 @@ const {
   bucketDailyAlcohol, buildCalendarModel, heatmapScaleMax, calendarCellTitle,
   buildSessionList, buildSessionPeakHistogram,
   buildCumulativeComparison, bucketSpend, sessionsForRange, elapsedDays, comparisonRange,
-  BAC_ELIM_RATE, BAC_ABSORPTION_H, BAC_LEGAL_LIMIT, DEFAULT_WEIGHT_KG, widmarkR,
+  BAC_BETA0, BAC_SOBER, SESSION_MIN_TAIL_H, BAC_LEGAL_LIMIT, DEFAULT_WEIGHT_KG, widmarkR,
+  simulateBac, buildIntakes,
   localDate, localTime, drinkAlcoholGrams,
 } = global;
 
@@ -131,20 +132,20 @@ const beer = (date, time) => ({
 });
 const P = (19.725 * 1000) / (70 * 0.68);
 
-test('computeBACSessions — pic, fin de session et bornes exactes', () => {
+test('computeBACSessions — pic, fin de session et bornes', () => {
   const sessions = computeBACSessions([beer('2026-06-01', '20:00')], 70, 'male');
   assert.equal(sessions.length, 1);
   const s = sessions[0];
   const t0 = new Date('2026-06-01T20:00').getTime();
   assert.equal(s.startTs, t0);
-  // L'élimination court PENDANT l'absorption : pic réel = P − elim×T_abs
-  // atteint exactement à t0 + 30 min.
-  const expectedPeak = P - BAC_ELIM_RATE * BAC_ABSORPTION_H;
-  assert.ok(Math.abs(s.peakBac - expectedPeak) < 1e-6, `peakBac ${s.peakBac} ≈ ${expectedPeak}`);
-  assert.equal(s.peakTs, t0 + BAC_ABSORPTION_H * HOUR);
-  // Fin de session : tout l'alcool éliminé à taux constant → t0 + P/elim heures.
-  const expectedEnd = t0 + (P / BAC_ELIM_RATE) * HOUR;
-  assert.ok(Math.abs(s.endTs - expectedEnd) < 1000, `endTs ${s.endTs} ≈ ${expectedEnd}`);
+  // Absorption du 1er ordre (k_a = 7) : pic sous la dose totale P, à moins
+  // de 40 min, et au-dessus de P − β·(fenêtre d'absorption).
+  assert.ok(s.peakBac < P && s.peakBac > P - BAC_BETA0 * 0.75, `peakBac ${s.peakBac}`);
+  assert.ok(s.peakTs > t0 && s.peakTs - t0 <= 40 * 60_000);
+  // Fin = retour sous BAC_SOBER ; la traîne MM est plus lente que β : au plus
+  // tôt (pic − seuil)/β après le pic.
+  assert.ok(s.endTs >= s.peakTs + ((s.peakBac - BAC_SOBER) / BAC_BETA0) * HOUR);
+  assert.ok(s.endTs - t0 < 8 * HOUR);
   assert.ok(s.avgBac > 0 && s.avgBac < s.peakBac, 'moyenne entre 0 et le pic');
   assert.ok(Math.abs(s.grams - 19.725) < 1e-9);
   assert.equal(s.drinks.length, 1);
@@ -183,11 +184,11 @@ test('computeBACSessions — une boisson sans alcool à jeun ouvre une session �
   assert.equal(l.peakBac, 0);
   assert.equal(l.drinks.length, 1);
   assert.equal(l.startTs, new Date('2026-06-01T20:00').getTime());
-  assert.equal(l.endTs - l.startTs, 0.5 * HOUR, 'dure la fenêtre d’absorption');
+  assert.equal(l.endTs - l.startTs, SESSION_MIN_TAIL_H * HOUR, 'reste ouverte 30 min');
   assert.equal(s.light, false);
   assert.equal(s.startTs, new Date('2026-06-05T21:00').getTime());
   assert.equal(s.drinks.length, 1);
-  assert.ok(s.endTs - s.startTs < 4 * HOUR, 'durée d’une soirée, pas de 4 jours');
+  assert.ok(s.endTs - s.startTs < 8 * HOUR, 'durée d’une soirée, pas de 4 jours');
   // Seule : une session légère.
   const alone = computeBACSessions([zero], 70, 'male');
   assert.equal(alone.length, 1);
@@ -222,7 +223,7 @@ test('computeBACSessions — boisson trop faible pour dépasser l’élimination
   assert.equal(pctBourreAllTime([sessions[0]], sessions[0].startTs, sessions[0].startTs + 10 * HOUR), 0);
 });
 
-test('computeBACSessions — courbe exacte : sommets du début au retour à 0, pic inclus', () => {
+test('computeBACSessions — courbe : du début à la fin, pic inclus, aire cohérente', () => {
   const sessions = computeBACSessions(
     [beer('2026-06-01', '20:00'), beer('2026-06-01', '20:45'), beer('2026-06-01', '22:00')], 70, 'male');
   assert.equal(sessions.length, 1);
@@ -232,39 +233,34 @@ test('computeBACSessions — courbe exacte : sommets du début au retour à 0, p
   assert.equal(c[0].ts, s.startTs);
   assert.ok(c[0].bac < 1e-6, 'démarre à 0');
   assert.equal(c[c.length - 1].ts, s.endTs);
-  assert.equal(c[c.length - 1].bac, 0, 'finit à 0');
+  assert.ok(c[c.length - 1].bac < BAC_SOBER, 'finit sous le seuil « sobre »');
   for (let i = 1; i < c.length; i++) assert.ok(c[i].ts > c[i - 1].ts, 'ts strictement croissants');
   const top = c.reduce((a, b) => (b.bac > a.bac ? b : a));
-  assert.ok(Math.abs(top.bac - s.peakBac) < 1e-9, 'le pic est un sommet de la courbe');
+  assert.ok(Math.abs(top.bac - s.peakBac) < 1e-9, 'le pic est un point de la courbe');
   assert.equal(top.ts, s.peakTs);
-  // Aire du polygone (trapèzes) = aire intégrée par le moteur.
+  // Courbe décimée (un point / 5 min) : son aire reste à 1 % de l'intégrale.
   let area = 0;
   for (let i = 1; i < c.length; i++) area += (c[i].bac + c[i - 1].bac) / 2 * (c[i].ts - c[i - 1].ts) / HOUR;
-  assert.ok(Math.abs(area - s.area) < 1e-6, `aire ${area} ≈ ${s.area}`);
+  assert.ok(Math.abs(area - s.area) / s.area < 0.01, `aire ${area} ≈ ${s.area}`);
 });
 
 // ── Moteur Widmark : courbe temps réel ─────────────────────────────
 
 test('computeBacOverTime — pas d’élimination avant la 1re boisson, courbe bornée', () => {
-  const twoHoursAgo = new Date(Date.now() - 2 * HOUR);
+  const now = Date.now();
+  const twoHoursAgo = new Date(now - 2 * HOUR);
   const d = beer(localDate(twoHoursAgo), localTime(twoHoursAgo));
-  const out = computeBacOverTime([d], 70, 'male');
-
+  const out = computeBacOverTime([d], 70, 'male', { nowMs: now });
   assert.equal(out.points[0].bac, 0, 'la courbe démarre à 0 à la 1re boisson');
   assert.ok(Math.abs(out.points[0].t - out.firstT) < 1e-3);
-  // Pic au point firstT + 0,5 h ≈ P − 75.
   const peakPt = out.points.reduce((a, b) => (b.bac > a.bac ? b : a));
-  assert.ok(Math.abs(peakPt.bac - (P - 75)) < 2, `pic ${peakPt.bac} ≈ ${P - 75}`);
-  assert.ok(Math.abs(peakPt.t - (out.firstT + BAC_ABSORPTION_H)) < 0.02);
-  // current = P − élimination depuis la 1re boisson (timestamp à la minute →
-  // petite tolérance sur l'horloge).
-  const ts = new Date(`${d.date}T${d.time}`).getTime();
-  const elapsedH = (Date.now() - ts) / HOUR;
-  const expected = Math.round(Math.max(0, P - elapsedH * BAC_ELIM_RATE));
-  assert.ok(Math.abs(out.current - expected) <= 1, `current ${out.current} ≈ ${expected}`);
-  // La courbe s'étend au moins 30 min après maintenant.
+  assert.ok(peakPt.t - out.firstT < 0.7 && peakPt.t > out.firstT);
+  // Même moteur que les sessions : le taux courant suit la courbe de session.
+  const s = computeBACSessions([d], 70, 'male')[0];
+  assert.ok(Math.abs(peakPt.bac - s.peakBac) < 2, `pic ${peakPt.bac} ≈ ${s.peakBac}`);
+  assert.ok(out.current > 0 && out.current < s.peakBac);
   assert.ok(out.points[out.points.length - 1].t >= 0.5 - 1e-6);
-  assert.ok(Math.abs(out.sobrietyT - (out.firstT + P / BAC_ELIM_RATE)) < 1e-6);
+  assert.ok(Math.abs(out.sobrietyT - (s.endTs - now) / HOUR) < 2 / 60);
 });
 
 test('computeBacOverTime — lookback 48 h et boissons futures exclues', () => {
@@ -307,27 +303,19 @@ test('computeBacOverTime — poids/genre par défaut', () => {
 // d'éliminer pendant le creux à zéro : la bière de la veille (−20 h) générait
 // 20 h × 150 = 3000 mg/L de « dette » virtuelle et écrasait le taux du soir à 0.
 test('computeBacOverTime — deux épisodes : l\'élimination s\'arrête à zéro', () => {
-  const lastNight = new Date(Date.now() - 20 * HOUR);
-  const oneHourAgo = new Date(Date.now() - 1 * HOUR);
+  const now = Date.now();
+  const lastNight = new Date(now - 20 * HOUR);
+  const oneHourAgo = new Date(now - 1 * HOUR);
   const old = beer(localDate(lastNight), localTime(lastNight));
   const fresh = beer(localDate(oneHourAgo), localTime(oneHourAgo));
-  const out = computeBacOverTime([old, fresh], 70, 'male');
-
+  const out = computeBacOverTime([old, fresh], 70, 'male', { nowMs: now });
+  const alone = computeBacOverTime([fresh], 70, 'male', { nowMs: now });
   // Le taux courant ne dépend QUE de l'épisode en cours (la veille est éliminée).
-  const ts = new Date(`${fresh.date}T${fresh.time}`).getTime();
-  const elapsedH = (Date.now() - ts) / HOUR;
-  const expected = Math.round(Math.max(0, P - elapsedH * BAC_ELIM_RATE));
-  assert.ok(expected > 200, 'précondition : l\'épisode du soir est bien actif');
-  assert.ok(Math.abs(out.current - expected) <= 1, `current ${out.current} ≈ ${expected}`);
+  assert.ok(alone.current > 200, 'précondition : l\'épisode du soir est bien actif');
+  assert.equal(out.current, alone.current);
   assert.equal(out.drinks.length, 2, 'les deux boissons restent comptées');
-
-  // Sobriété exacte : retour à 0 de l'épisode en cours, pas de dette héritée.
-  const expectedSober = Math.max(0, P / BAC_ELIM_RATE - elapsedH);
-  assert.ok(Math.abs(out.soberInH - expectedSober) < 0.02,
-    `soberInH ${out.soberInH} ≈ ${expectedSober}`);
+  assert.ok(Math.abs(out.soberInH - alone.soberInH) < 1e-9);
   assert.equal(out.legalInH, 0, 'une bière ne dépasse jamais 500 mg/L');
-
-  // La courbe affichée démarre au DERNIER épisode (≈ −1 h), pas à −20 h.
   assert.ok(out.points[0].t > -1.5, `points[0].t ${out.points[0].t} > -1.5`);
   assert.equal(out.points[0].bac, 0, 'départ à zéro au début de l\'épisode');
 });
@@ -339,30 +327,27 @@ test('computeBacOverTime — soberInH compte la montée d\'absorption restante',
   const justNow = new Date(Date.now() - 6 * 60_000); // il y a ~6 min
   const d = beer(localDate(justNow), localTime(justNow));
   const out = computeBacOverTime([d], 70, 'male');
-  const naive = out.current / BAC_ELIM_RATE;
+  const naive = out.current / BAC_BETA0;
   assert.ok(out.soberInH > naive + 0.3,
     `soberInH ${out.soberInH} doit dépasser largement la division naïve ${naive}`);
-  // Mono-épisode : zéro final exactement à firstT + P/élim.
-  assert.ok(Math.abs(out.soberInH - (out.firstT + P / BAC_ELIM_RATE)) < 1e-6);
-  assert.ok(Math.abs(out.sobrietyT - (out.firstT + P / BAC_ELIM_RATE)) < 1e-6);
+  // Retour sous le seuil = fin de session (à un pas près).
+  assert.ok(Math.abs(out.soberInH - out.sobrietyT) < 2 / 60);
 });
 
 // legalInH : heures avant de repasser sous BAC_LEGAL_LIMIT (500 mg/L).
 test('computeBacOverTime — legalInH au-dessus du seuil légal', () => {
-  const { BAC_LEGAL_LIMIT } = global;
   assert.equal(BAC_LEGAL_LIMIT, 500);
   const twoHoursAgo = new Date(Date.now() - 2 * HOUR);
   const d1 = beer(localDate(twoHoursAgo), localTime(twoHoursAgo));
   const d2 = beer(localDate(twoHoursAgo), localTime(twoHoursAgo));
   const out = computeBacOverTime([d1, d2], 70, 'male');
-  const ts = new Date(`${d1.date}T${d1.time}`).getTime();
-  const elapsedH = (Date.now() - ts) / HOUR;
-  const bacNow = 2 * P - elapsedH * BAC_ELIM_RATE; // absorption finie depuis longtemps
-  assert.ok(bacNow > BAC_LEGAL_LIMIT, 'précondition : au-dessus du seuil');
-  assert.ok(Math.abs(out.current - Math.round(bacNow)) <= 1);
-  assert.ok(Math.abs(out.legalInH - (bacNow - BAC_LEGAL_LIMIT) / BAC_ELIM_RATE) < 0.02,
+  assert.ok(out.current > BAC_LEGAL_LIMIT, 'précondition : au-dessus du seuil');
+  // Au-dessus de C_réf l'élimination vaut exactement β : descente linéaire.
+  assert.ok(Math.abs(out.legalInH - (out.current - BAC_LEGAL_LIMIT) / BAC_BETA0) < 0.03,
     `legalInH ${out.legalInH}`);
-  assert.ok(Math.abs(out.soberInH - bacNow / BAC_ELIM_RATE) < 0.02);
+  // Sous C_réf, la traîne MM est plus lente que β : sobriété au plus tôt
+  // (current − seuil)/β.
+  assert.ok(out.soberInH >= (out.current - BAC_SOBER) / BAC_BETA0);
 });
 
 // Épisode terminé depuis longtemps : sobre, et la courbe n'étire plus une
@@ -376,7 +361,7 @@ test('computeBacOverTime — sobre depuis longtemps : courbe bornée à l\'épis
   assert.equal(out.legalInH, 0);
   const lastT = out.points[out.points.length - 1].t;
   assert.ok(lastT < 0, `la courbe s'arrête après l'épisode (${lastT}), pas à maintenant`);
-  assert.ok(Math.abs(lastT - (out.sobrietyT + 0.5)) < 0.05, '≈ 30 min après le retour à zéro');
+  assert.ok(Math.abs(lastT - (out.sobrietyT + 0.5)) < 0.05, '≈ 30 min après la fin de session');
 });
 
 // ── Temps bourré / streaks / formats ───────────────────────────────
@@ -850,16 +835,19 @@ test('computeBacForecast — verre récent : la courbe MONTE d’abord (absorpti
   assert.ok(maxProj > bac.current + 5, 'la projection grimpe (absorption restante comptée)');
 });
 
-test('computeBacForecast — la courbe redescend jusqu’à 0 (non tronquée)', () => {
+test('computeBacForecast — la courbe redescend sous le seuil « sobre »', () => {
   const drinks = [mkNow(30 * 60 * 1000), mkNow(10 * 60 * 1000)];
   const bac = computeBacOverTime(drinks, 70, 'male');
   const sessions = computeBACSessions(drinks, 70, 'male');
   const future = bac.points.filter(p => p.t >= -1e-9);
   const fc = computeBacForecast(bac.current, sessions, 70, 'male', Date.now(), future);
   const last = fc.projectedPoints[fc.projectedPoints.length - 1];
-  // Le dernier échantillon (pas de 1 min) tombe au plus une marche
-  // d'élimination (150 mg/L/h × 1/60 h ≈ 2,5 mg/L) avant le zéro exact.
-  if (!fc.truncated) assert.ok(last.bac <= 3, `fin de courbe ≈ 0 (obtenu ${last.bac.toFixed(2)})`);
+  if (!fc.truncated) assert.ok(last.bac <= BAC_SOBER + 1, `fin de courbe ≈ seuil (obtenu ${last.bac.toFixed(2)})`);
+  // Jamais plus optimiste que la courbe réalisée.
+  for (const p of future) {
+    const q = fc.projectedPoints.find(x => Math.abs(x.t - p.t) < 1e-3);
+    if (q) assert.ok(q.bac >= p.bac - 1e-6);
+  }
 });
 
 test('computeBacForecast — pas de session en cours → vide', () => {
@@ -1017,4 +1005,86 @@ test('priceCoverage — prix manquant ≠ boisson gratuite', () => {
   assert.equal(priceCoverageLabel({ missing: 1, free: 0 }), '1 boisson sans prix');
   assert.equal(priceCoverageLabel({ missing: 0, free: 2 }), '2 gratuites');
   assert.equal(priceCoverageLabel(priceCoverage([{ price: 3 }])), '');
+});
+
+// Moteur unique (bac-engine.jsx) — critères d'acceptation du cahier des
+// charges v4 § 9.
+const at = (h, m = 0) => new Date(2026, 5, 1, h, m).getTime();
+const drinkAt = (h, m, extra = {}) => ({
+  name: 'Pils', category: 'Bière', quantity: 50, unit: 'cL', alcoholContent: 5,
+  date: '2026-06-01', time: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, ...extra,
+});
+const curveOf = (drinks, opts = {}) => {
+  const out = new Map();
+  simulateBac(buildIntakes(drinks, { weight: 70, gender: 'male' }, opts.nowMs || at(23)), {
+    ...opts, onSample: (t, c) => out.set(t, c),
+  });
+  return out;
+};
+
+test('moteur — boisson en cours : la valeur affichée ≥ chacun des deux scénarios', () => {
+  const live = [drinkAt(21, 0, { endedAt: null }), drinkAt(20, 0)];
+  const nowMs = at(21, 40);
+  const a = curveOf(live, { nowMs, scenario: 'a' });
+  const b = curveOf(live, { nowMs, scenario: 'b' });
+  const m = curveOf(live, { nowMs });
+  let strictA = false, strictB = false;
+  for (const [t, c] of m) {
+    assert.ok(c >= (a.get(t) || 0) - 1e-9 && c >= (b.get(t) || 0) - 1e-9);
+    if (c > (a.get(t) || 0) + 1) strictA = true;
+    if (c > (b.get(t) || 0) + 1) strictB = true;
+  }
+  assert.ok(strictA && strictB, 'chaque scénario domine sur une partie de la courbe');
+  // Ingestion uniforme : une boisson finie en 1 h monte moins haut qu'un bolus.
+  const spread = computeBACSessions([drinkAt(21, 0, { endedAt: new Date(at(22)).toISOString() })], 70, 'male')[0];
+  const bolus = computeBACSessions([drinkAt(21, 0)], 70, 'male')[0];
+  assert.ok(spread.peakBac < bolus.peakBac);
+  assert.ok(spread.peakTs > bolus.peakTs);
+  // Boisson en cours depuis plus de 4 h : scénario b borné à début + 4 h.
+  const old = buildIntakes([drinkAt(12, 0, { endedAt: null })], { weight: 70 }, at(23))[0];
+  assert.equal(old.endB, at(16));
+});
+
+test('moteur — repas : absorption ralentie, pic plus bas ; ordre chronologique', () => {
+  const d = [drinkAt(21, 0)];
+  const fasted = computeBACSessions(d, 70, 'male')[0];
+  const meal = computeBACSessions(d, 70, 'male', { events: [{ type: 'meal', at: new Date(at(20, 30)).toISOString() }] })[0];
+  const snack = computeBACSessions(d, 70, 'male', { events: [{ type: 'snack', at: at(20, 30) }] })[0];
+  assert.ok(meal.peakBac < snack.peakBac && snack.peakBac < fasted.peakBac);
+  assert.ok(meal.peakTs > fasted.peakTs);
+  // Repas trop ancien (effet fini avant la boisson) : aucun effet.
+  const stale = computeBACSessions(d, 70, 'male', { events: [{ type: 'meal', at: at(17, 0) }] })[0];
+  assert.equal(stale.peakBac, fasted.peakBac);
+  // Plusieurs repas : l'ordre de saisie n'importe pas (tri chronologique).
+  const e1 = { type: 'snack', at: at(20, 0) }, e2 = { type: 'meal', at: at(21, 30) };
+  const s12 = computeBACSessions([drinkAt(20, 30), drinkAt(21, 45)], 70, 'male', { events: [e1, e2] })[0];
+  const s21 = computeBACSessions([drinkAt(20, 30), drinkAt(21, 45)], 70, 'male', { events: [e2, e1] })[0];
+  assert.equal(s12.peakBac, s21.peakBac);
+});
+
+test('moteur — un vomi ne change jamais la courbe (D2)', () => {
+  const d = [drinkAt(21, 0), drinkAt(21, 30)];
+  const base = computeBACSessions(d, 70, 'male')[0];
+  const v = computeBACSessions(d, 70, 'male', { events: [{ type: 'vomit', at: at(21, 35) }] })[0];
+  assert.deepEqual(v.curve, base.curve);
+  assert.equal(v.endTs, base.endTs);
+});
+
+test('moteur — β pessimiste : sobriété toujours ≥ modèle central (propriété, journaux aléatoires)', () => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 40; k++) {
+    const drinks = [];
+    const n = 1 + Math.floor(rnd() * 6);
+    for (let i = 0; i < n; i++) {
+      const m = Math.floor(rnd() * 300);
+      drinks.push(drinkAt(19 + Math.floor(m / 60), m % 60, { quantity: 10 + Math.floor(rnd() * 50) }));
+    }
+    const nowMs = at(19) - HOUR; // tout est à venir : seule la courbe compte
+    const pess = computeBACSessions(drinks, 70, 'male', { nowMs });
+    const central = computeBACSessions(drinks, 70, 'male', { nowMs, beta: 150, mm: false });
+    const lastEnd = (ss) => Math.max(...ss.map(x => x.endTs));
+    assert.ok(lastEnd(pess) >= lastEnd(central), `journal ${k}`);
+    assert.ok(Math.max(...pess.map(x => x.peakBac)) >= Math.max(...central.map(x => x.peakBac)) - 1e-9);
+  }
 });

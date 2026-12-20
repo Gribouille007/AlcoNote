@@ -645,15 +645,18 @@ Priorité proposée : **V1** = 1, 2, 3, 4 ; **V2** = 5 à 9.
 Ordre conseillé : chaque lot est livrable seul, testé, avec un commit
 distinct.
 
-1. **Moteur unique** (`bac-engine.jsx`), à comportement identique :
-   refactorisation pure qui prépare le reste.
-2. **Profil date de naissance/taille + Watson + anniversaire** ; **β pessimiste** ; traîne de
-   Michaelis-Menten (O1) ; gel des formules mis à jour.
-3. **Durée de consommation** : `endedAt`, bandeau « En cours », enveloppe
-   pessimiste.
-4. **Repas et vomis** : table `events`, repas dans le moteur, vomis dans l'historique et les stats.
-5. **Calibration** : saisie des mesures (`events.breath`), sélection des points exploitables, régression, affichage.
-6. **Sauvegarde différentielle** : SQL, outbox, bascule.
+1. ✅ **Moteur unique** (`bac-engine.jsx`), à comportement identique :
+   refactorisation pure qui prépare le reste. **Livré en 3.52.1.**
+2. ✅ **Profil date de naissance/taille + Watson + anniversaire** ; **β pessimiste** ; traîne de
+   Michaelis-Menten (O1) ; gel des formules mis à jour. **Livré en 3.53.0.**
+3. ✅ **Durée de consommation** : `endedAt`, bandeau « En cours », enveloppe
+   pessimiste. **Livré en 3.53.0.**
+4. ✅ **Repas et vomis** : table `events`, repas dans le moteur, vomis dans l'historique et les stats.
+   **Livré en 3.53.0**, sans le réglage de publication D6 (rien n'est publié) ni la carte Wrapped « Vomis ».
+5. ✅ **Calibration** : saisie des mesures (`events.breath`), sélection des points exploitables, régression, affichage.
+   **Livré en 3.54.0.**
+6. ✅ **Sauvegarde différentielle** : SQL, outbox, bascule. **Livré en 3.54.0** (Dexie v7 : `backupOutbox` +
+   empreinte `backupSent`, l'outbox étant remplie par différence plutôt que par crochet sur chaque mutation).
 7. **Compagnons, V1** (§ 8.2, points 1 à 4).
 8. **Version anglaise** : le lot le plus long, à faire **en dernier** pour
    traduire aussi les textes ajoutés par les lots 1 à 7.

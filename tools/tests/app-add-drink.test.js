@@ -15,7 +15,7 @@ test.after(() => ctx && ctx.cleanup());
 const db = () => ctx.window.dbManager;
 
 async function openAddSheet() {
-  await ctx.clickAria(/Ajouter une boisson/, 250);
+  await ctx.openAddDrink(250);
   await ctx.waitFor(() => ctx.findInputByAria(/^Boisson$/), { label: 'AddDrinkSheet ouverte' });
 }
 
@@ -31,7 +31,7 @@ test('ajout — la VIRGULE décimale est acceptée (NumberField)', async () => {
   await pickRadio('Bière');
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '33');
   await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '5,5');
-  await ctx.clickText(/^Enregistrer$/, 400);
+  await ctx.clickText(/^Je commence$/, 400);
 
   const d = (await db().getAllDrinks()).find((x) => x.name === 'Test Pils');
   assert.ok(d, 'boisson en DB');
@@ -50,7 +50,7 @@ test('ajout — le POINT décimal + unité L (conversion en cL)', async () => {
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '0.5');
   await pickRadio('L');
   await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '8.5');
-  await ctx.clickText(/^Enregistrer$/, 400);
+  await ctx.clickText(/^Je commence$/, 400);
 
   const d = (await db().getAllDrinks()).find((x) => x.name === 'Test Litre');
   assert.ok(d);
@@ -66,7 +66,7 @@ test('ajout — unité EcoCup (25 cL pièce)', async () => {
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '2');
   await pickRadio('EcoCup');
   await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '11');
-  await ctx.clickText(/^Enregistrer$/, 400);
+  await ctx.clickText(/^Je commence$/, 400);
 
   const d = (await db().getAllDrinks()).find((x) => x.name === 'Test Cup');
   assert.equal(d.quantityInCL, 50, '2 EcoCup → 50 cL');
@@ -87,7 +87,7 @@ test('heure — champ natif <input type="time"> (sélecteur du système)', async
   assert.equal(timeInput.getAttribute('type'), 'time', 'type="time" → picker natif');
   await ctx.setInput(timeInput, '07:30');
 
-  await ctx.clickText(/^Enregistrer$/, 400);
+  await ctx.clickText(/^Je commence$/, 400);
   const d = (await db().getAllDrinks()).find((x) => x.name === 'Clock Pils');
   assert.ok(d, 'boisson en DB');
   assert.equal(d.time, '07:30', 'heure du champ natif enregistrée');
@@ -101,7 +101,7 @@ test('heure — champ vidé : on retombe sur l’heure courante, jamais \'\'', a
   await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '5');
   await ctx.setInput(ctx.findInputByAria(/^Heure$/), '');
 
-  await ctx.clickText(/^Enregistrer$/, 400);
+  await ctx.clickText(/^Je commence$/, 400);
   const d = (await db().getAllDrinks()).find((x) => x.name === 'Empty Clock');
   assert.ok(d, 'boisson en DB');
   assert.match(d.time, /^\d{2}:\d{2}$/, 'heure valide malgré le champ vidé');
@@ -122,7 +122,7 @@ test('« Personnaliser l\'ajout » depuis la fiche détail — prefill complet',
   assert.equal(ctx.findInputByAria(/^Quantité$/).value, '33', 'quantité préremplie');
   assert.equal(ctx.findInputByAria(/^Degré d'alcool$/).value, '5.5', 'degré prérempli');
 
-  await ctx.clickText(/^Enregistrer$/, 400);
+  await ctx.clickText(/^Je commence$/, 400);
   const fam = (await db().getAllDrinks()).filter((x) => x.name === 'Test Pils');
   assert.equal(fam.length, 2, 'la famille compte 2 entrées');
   // L'identité de famille est intacte (mêmes tuples).
@@ -141,7 +141,7 @@ test('prix intelligent — autre quantité préremplie au prorata du €/L, sais
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '25');
   await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '5');
   await ctx.setInput(ctx.findInputByAria(/^Prix$/), '2');
-  await ctx.clickText(/^Enregistrer$/, 400);
+  await ctx.clickText(/^Je commence$/, 400);
   const first = (await db().getAllDrinks()).find((x) => x.name === 'Smart Pils');
   assert.equal(first.price, 2, 'prix de la 1re entrée en DB');
 
@@ -181,7 +181,7 @@ test('prix intelligent — autre quantité préremplie au prorata du €/L, sais
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '50');
   await ctx.setInput(ctx.findInputByAria(/^Prix$/), '3');
   await ctx.sleep(150);
-  await ctx.clickText(/^Enregistrer$/, 400);
+  await ctx.clickText(/^Je commence$/, 400);
   const second = (await db().getAllDrinks()).find((x) => x.name === 'Smart Pils' && x.quantity === 50);
   assert.equal(second.price, 3, 'le prix saisi manuellement est enregistré');
 });
@@ -191,11 +191,11 @@ test('degré vide refusé, zéro explicite accepté', async () => {
   await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'Sans alcool');
   await pickRadio('Bière');
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '25');
-  await ctx.clickText(/^Enregistrer$/);
+  await ctx.clickText(/^Je commence$/);
   assert.match(ctx.text(), /Indique le degré/);
   assert.ok(!(await db().getAllDrinks()).some(d => d.name === 'Sans alcool'));
   await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '0');
-  await ctx.clickText(/^Enregistrer$/, 400);
+  await ctx.clickText(/^Je commence$/, 400);
   assert.equal((await db().getAllDrinks()).find(d => d.name === 'Sans alcool').alcoholContent, 0);
 });
 
@@ -236,10 +236,10 @@ test('scanner sans caméra — validation, confirmation, sauvegarde puis reconna
     await ctx.clickText(/^Utiliser ce produit$/);
     assert.equal(ctx.findInputByAria(/^Boisson$/).value, 'Pils test');
     assert.equal(ctx.findInputByAria(/^Degré d'alcool$/).value, '');
-    await ctx.clickText(/^Enregistrer$/);
+    await ctx.clickText(/^Je commence$/);
     assert.match(ctx.text(), /Vérifie le degré sur l’étiquette/);
     await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '4,7');
-    await ctx.clickText(/^Enregistrer$/, 400);
+    await ctx.clickText(/^Je commence$/, 400);
     const drinks = (await db().getAllDrinks()).filter(x => x.barcode === '036000291452');
     assert.equal(drinks.length, 1);
     assert.equal(drinks[0].alcoholContent, 4.7);

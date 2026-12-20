@@ -138,6 +138,47 @@ class AlcoNoteDB extends Dexie {
             }
         });
 
+        // Version 6 — cahier des charges v4. PUREMENT ADDITIVE : une table
+        // `events` (repas, grignotage, vomi ; mesure d'éthylotest au lot 5) et
+        // le champ non indexé `drinks.endedAt` (fin de consommation : absent =
+        // ancienne entrée, bolus ; null = boisson en cours ; ISO = finie).
+        // Snapshot complet dans `backups` AVANT la migration.
+        this.version(6).stores({
+            events: '++id, uid, type, at, updatedAt'
+        }).upgrade(async (tx) => {
+            try {
+                const [categories, drinks, settings, drinkRatings] = await Promise.all([
+                    tx.table('categories').toArray(),
+                    tx.table('drinks').toArray(),
+                    tx.table('settings').toArray(),
+                    tx.table('drinkRatings').toArray()
+                ]);
+                await tx.table('backups').add({
+                    createdAt: new Date(),
+                    label: 'pre-v6',
+                    json: JSON.stringify({
+                        version: '1.0', exportDate: new Date().toISOString(), reason: 'pre-v6-migration',
+                        categories, drinks, settings, drinkRatings
+                    })
+                });
+            } catch (e) {
+                console.error('v6 migration failed:', e);
+                throw e;
+            }
+        });
+
+        // Version 7 — sauvegarde en ligne différentielle (cahier v4 § 6).
+        // PUREMENT ADDITIVE : deux tables propres à l'appareil, hors export :
+        //   - backupOutbox : enregistrements à envoyer (`key` = kind|uid, op
+        //                    upsert/delete), supprimés après l'accusé du serveur ;
+        //   - backupSent   : empreinte de ce que le serveur a reçu (`key` → hash),
+        //                    base du différentiel et du contrôle de cohérence.
+        // Aucune donnée existante n'est touchée : pas de snapshot nécessaire.
+        this.version(7).stores({
+            backupOutbox: '++id, &key, kind',
+            backupSent: 'key, kind'
+        });
+
         // Add hooks for automatic timestamps.
         // Hooks 'updating' : Dexie 3 IGNORE toute mutation de l'argument
         // `modifications` — il faut RENVOYER les modifications additionnelles.
@@ -168,6 +209,14 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.settings.hook('updating', function (modifications, primKey, obj, trans) {
+            return { updatedAt: new Date() };
+        });
+
+        this.events.hook('creating', function (primKey, obj, trans) {
+            obj.updatedAt = new Date();
+        });
+
+        this.events.hook('updating', function (modifications, primKey, obj, trans) {
             return { updatedAt: new Date() };
         });
 
@@ -216,7 +265,8 @@ function isBackupData(data) {
         row && typeof row[key] === 'string' && row[key].trim());
     return !!data?.version && rows(data.categories, 'name') && rows(data.drinks, 'name') &&
         (data.settings == null || rows(data.settings, 'key')) &&
-        (data.drinkRatings == null || rows(data.drinkRatings, 'drinkName'));
+        (data.drinkRatings == null || rows(data.drinkRatings, 'drinkName')) &&
+        (data.events == null || rows(data.events, 'type'));
 }
 
 function parseBackupJson(json) {
@@ -603,6 +653,9 @@ class DatabaseManager {
                 // prix de référence de la famille (suit les cascades de réf.).
                 priceIsCustom: drinkData.priceIsCustom === true
             };
+            // Fin de consommation (v6) : null = en cours, ISO = finie. Absent =
+            // bolus au début (anciennes entrées, imports).
+            if (drinkData.endedAt !== undefined) drinkToAdd.endedAt = drinkData.endedAt;
 
             const id = await this.db.drinks.add(drinkToAdd);
 
@@ -698,6 +751,87 @@ class DatabaseManager {
             console.error('Error deleting drink:', error);
             throw error;
         }
+    }
+
+    // ── Événements (repas, grignotage, vomi) ─────────────────────────────
+    // `at` : ISO de l'instant de l'événement. Le moteur d'alcoolémie lit les
+    // repas (absorption ralentie) ; le vomi n'a aucun effet sur le taux.
+    async getAllEvents() {
+        try {
+            const rows = await this.db.events.toArray();
+            return rows.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+        } catch (error) {
+            console.error('Error getting events:', error);
+            return [];
+        }
+    }
+
+    async addEvent(data) {
+        const row = { uid: data.uid || genUid(), type: data.type, at: data.at, note: data.note || null };
+        // Mesure d'éthylotest : valeur brute + unité de l'appareil (cahier v4 § 5.4).
+        if (data.value != null) { row.value = data.value; row.unit = data.unit || null; }
+        const id = await this.db.events.add(row);
+        return this.db.events.get(id);
+    }
+
+    async updateEvent(id, updates) {
+        await this.db.events.update(id, updates);
+        return this.db.events.get(id);
+    }
+
+    async deleteEvent(id) {
+        const row = await this.db.events.get(id);
+        await this.db.events.delete(id);
+        return row || null;
+    }
+
+    // ── Sauvegarde différentielle (outbox + empreinte envoyée) ────────────
+    async getBackupOutbox() {
+        return (await this.db.backupOutbox.toArray()).sort((a, b) => a.id - b.id);
+    }
+
+    // Une clé déjà en file garde sa place (ordre FIFO) ; seule l'op change.
+    async queueBackupOutbox(items) {
+        if (!items.length) return 0;
+        await this.db.transaction('rw', this.db.backupOutbox, async () => {
+            const queued = new Map((await this.db.backupOutbox.toArray()).map(r => [r.key, r]));
+            const now = new Date().toISOString();
+            for (const it of items) {
+                const row = queued.get(it.key);
+                if (row) { if (row.op !== it.op) await this.db.backupOutbox.update(row.id, { op: it.op }); }
+                else await this.db.backupOutbox.add({ key: it.key, kind: it.kind, uid: it.uid, op: it.op, queuedAt: now });
+            }
+        });
+        return items.length;
+    }
+
+    async dropBackupOutbox(ids) {
+        await this.db.backupOutbox.bulkDelete(ids);
+    }
+
+    async getBackupManifest() {
+        return new Map((await this.db.backupSent.toArray()).map(r => [r.key, r]));
+    }
+
+    // Accusé de réception d'un lot : sortie de l'outbox ET empreinte à jour,
+    // dans la même transaction (une coupure entre les deux renverrait le lot,
+    // ce qui est idempotent côté serveur).
+    async ackBackupBatch(ids, sent, deletedKeys) {
+        await this.db.transaction('rw', this.db.backupOutbox, this.db.backupSent, async () => {
+            await this.db.backupOutbox.bulkDelete(ids);
+            if (sent.length) await this.db.backupSent.bulkPut(sent);
+            if (deletedKeys.length) await this.db.backupSent.bulkDelete(deletedKeys);
+        });
+    }
+
+    // Remplace l'empreinte par l'état réel du serveur et vide l'outbox
+    // (changement de compte, restauration, écart détecté).
+    async rebaseBackupManifest(rows) {
+        await this.db.transaction('rw', this.db.backupOutbox, this.db.backupSent, async () => {
+            await this.db.backupOutbox.clear();
+            await this.db.backupSent.clear();
+            if (rows.length) await this.db.backupSent.bulkPut(rows);
+        });
     }
 
     // Settings operations
@@ -945,15 +1079,15 @@ class DatabaseManager {
 
     // Data export/import
     _personalTables() {
-        const { categories, drinks, settings, drinkRatings } = this.db;
-        return [categories, drinks, settings, drinkRatings];
+        const { categories, drinks, settings, drinkRatings, events } = this.db;
+        return [categories, drinks, settings, drinkRatings, events];
     }
 
     async _readPersonalTables() {
-        const [categories, drinks, settings, drinkRatings] = await Promise.all(
+        const [categories, drinks, settings, drinkRatings, events] = await Promise.all(
             this._personalTables().map(table => table.toArray())
         );
-        return { version: '1.0', exportDate: new Date().toISOString(), categories, drinks, settings, drinkRatings };
+        return { version: '1.0', exportDate: new Date().toISOString(), categories, drinks, settings, drinkRatings, events };
     }
 
     // JSON en clair. Les réglages `share.*` (état de partage de CET appareil)
@@ -1027,6 +1161,8 @@ class DatabaseManager {
             await this.db.drinks.bulkAdd(drinks);
             await this.db.settings.bulkAdd(settings);
             await this.db.drinkRatings.bulkAdd(data.drinkRatings ?? previous.drinkRatings);
+            // Fichier antérieur à v6 (sans `events`) : accepté, table vide.
+            await this.db.events.bulkAdd((data.events || []).map(e => e.uid ? e : { ...e, uid: genUid() }));
         });
     }
 

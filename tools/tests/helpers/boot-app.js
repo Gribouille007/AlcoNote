@@ -44,6 +44,7 @@ const SCRIPTS = [
   'proto/dist/stats-charts.js',
   'proto/dist/categories.js',
   'proto/dist/history.js',
+  'proto/dist/bac-engine.js',
   'proto/dist/stats-map.js',
   'proto/dist/stats.js',
   'proto/dist/sessions.js',
@@ -177,6 +178,12 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
       if (!el) throw new Error(`clickAria: aucun élément avec aria-label ${re}`);
       await act(async () => { ctx.click(el); await sleep(ms); });
       return el;
+    },
+    // Le FAB ouvre un menu (Boisson · Repas · Vomi, cahier v4 § 3.2) :
+    // ouvre l'ajout de boisson via ce menu.
+    async openAddDrink(ms = 250) {
+      await ctx.clickAria(/^Ajouter$/, 150);
+      return ctx.clickAria(/^Ajouter une boisson$/, ms);
     },
     // Trouve un bouton par son texte (regex), clique, attend.
     async clickText(re, ms = 200) {

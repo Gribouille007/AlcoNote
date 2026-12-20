@@ -138,10 +138,38 @@ select pg_temp.ok((select count(*) from public.personal_backups) = 0, 'sauvegard
 select pg_temp.fails($$insert into public.personal_backups (data) values ('{}')$$, 'row-level security');
 select pg_temp.as_user(pg_temp.v('D'));
 select pg_temp.fails(format($$insert into public.personal_backups (user_id, data) values (%L, '{}')$$, pg_temp.v('A')), 'row-level security');
+-- ── Sauvegarde différentielle : RLS, bornage, idempotence, résumé ──────
+insert into public.personal_backup_records (kind, uid, payload, hash) values
+  ('drink', 'd1', '{"name": "Pils"}', 'aaaaaaaaaaaa0000'),
+  ('drink', 'd2', '{"name": "Leffe"}', '000000000001ffff'),
+  ('drink', 'd3', '{"name": "Kwak"}', 'ffffffffffff'),
+  ('category', 'Bière', '{"name": "Bière"}', 'ffffffffffff');
+-- Upsert idempotent sur (user_id, kind, uid) : rejouer un lot ne duplique rien.
+insert into public.personal_backup_records (kind, uid, payload, hash) values ('drink', 'd1', '{"name": "Pils"}', 'aaaaaaaaaaaa0000')
+  on conflict (user_id, kind, uid) do update set payload = excluded.payload, hash = excluded.hash, deleted = false;
+select pg_temp.ok((select count(*) from public.personal_backup_records) = 4, 'enregistrements : upsert idempotent');
+update public.personal_backup_records set deleted = true, payload = null, hash = '' where uid = 'd3';
+select pg_temp.ok((public.backup_summary()->'kinds'->'drink'->>'count')::int = 2, 'résumé : suppressions exclues');
+select pg_temp.ok(public.backup_summary()->'kinds'->'drink'->>'sum' = '187649984473771', 'résumé : somme des empreintes');
+select pg_temp.ok(public.backup_summary()->'kinds'->'category'->>'sum' = '281474976710655', 'résumé : modulo 2^48');
+select pg_temp.ok(not (public.backup_summary()->>'complete')::boolean, 'résumé : pas encore complet');
+insert into public.personal_backup_records (kind, uid, payload, hash) values ('setting', '__complete', '{}', '');
+select pg_temp.ok((public.backup_summary()->>'complete')::boolean, 'résumé : premier envoi complet signalé');
+select pg_temp.ok((select updated_at from public.personal_backup_records where uid = 'd1') > '2000-01-01', 'horodatage serveur');
+select pg_temp.fails($$insert into public.personal_backup_records (kind, uid, payload) values ('drink', 'big', jsonb_build_object('x', repeat('a', 20000)))$$, 'personal_backup_records_size');
+select pg_temp.fails($$insert into public.personal_backup_records (kind, uid) values ('photo', 'p1')$$, 'personal_backup_records_kind');
+select pg_temp.fails($$insert into public.personal_backup_records (kind, uid, hash) values ('drink', 'h', 'XYZ')$$, 'personal_backup_records_hash');
+select pg_temp.fails(format($$insert into public.personal_backup_records (user_id, kind, uid) values (%L, 'drink', 'x')$$, pg_temp.v('A')), 'row-level security');
+select pg_temp.as_user(pg_temp.v('A'));   -- compte anonyme : ni lecture ni écriture
+select pg_temp.ok((select count(*) from public.personal_backup_records) = 0, 'enregistrements : invisibles aux autres');
+select pg_temp.ok((public.backup_summary()->'kinds')::text = '{}', 'résumé : vide pour un autre compte');
+select pg_temp.fails($$insert into public.personal_backup_records (kind, uid) values ('drink', 'x')$$, 'row-level security');
+select pg_temp.as_user(pg_temp.v('D'));
 select pg_temp.ok(json_array_length(public.my_groups()) = 1, 'my_groups : mon groupe');
 select public.delete_my_account();
 reset role;
 select pg_temp.ok(not exists (select 1 from public.personal_backups where user_id = pg_temp.v('D')::uuid), 'suppression : sauvegarde effacée');
+select pg_temp.ok(not exists (select 1 from public.personal_backup_records where user_id = pg_temp.v('D')::uuid), 'suppression : enregistrements effacés');
 select pg_temp.ok(not exists (select 1 from public.group_members where user_id = pg_temp.v('D')::uuid), 'suppression : plus membre');
 select pg_temp.ok(not exists (select 1 from auth.users where id = pg_temp.v('D')::uuid), 'suppression : compte effacé');
 set role authenticated;

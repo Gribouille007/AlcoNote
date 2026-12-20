@@ -1,0 +1,113 @@
+// Helpers purs des lots 2-4 du cahier v4 : durée de consommation, repas /
+// vomis (historique, stats, courbe de session), ligne « modèle » du profil.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { installStubs, loadDist } = require('./helpers/stub-globals');
+
+installStubs();
+global.React.Component = class {};   // app.jsx : AppErrorBoundary au chargement
+global.ReactDOM = { createRoot: () => ({ render: () => {} }) };
+loadDist('shared', 'data', 'stats-charts', 'categories', 'history', 'bac-engine', 'stats-map',
+  'stats', 'sessions', 'share', 'account', 'friends', 'compare', 'leaderboard', 'modals', 'wrapped', 'app');
+
+const {
+  drinkEndedAtFor, suggestDrinkEnd, liveDrinks, groupEventsByDay, mergeTimeline, bacModelLine,
+  countEventsInRange, vomitSessionStats, drinkDurationByCategory, sessionEventMarkers,
+  computeBACSessions, DRINK_MAX_OPEN_H,
+} = global;
+const H = 3600_000;
+
+test('drinkEndedAtFor — en cours, fin saisie, passage de minuit, ouverture > 4 h', () => {
+  const now = new Date('2026-06-10T22:00').getTime();
+  assert.equal(drinkEndedAtFor('2026-06-10', '21:30', null, now), null, 'en cours');
+  assert.equal(drinkEndedAtFor('2026-06-10', '21:30', '21:50', now), new Date('2026-06-10T21:50').toISOString());
+  assert.equal(drinkEndedAtFor('2026-06-10', '23:40', '00:10', now), new Date('2026-06-11T00:10').toISOString(), 'minuit');
+  // Commencée il y a plus de DRINK_MAX_OPEN_H : jamais « en cours », bolus.
+  const old = drinkEndedAtFor('2026-06-10', '12:00', null, now);
+  assert.equal(old, new Date('2026-06-10T12:00').toISOString());
+  assert.equal(DRINK_MAX_OPEN_H, 4);
+});
+
+test('suggestDrinkEnd — durée moyenne de la catégorie, 30 min par défaut, bornée à maintenant', () => {
+  const drink = { date: '2026-06-10', time: '21:00', category: 'Bière' };
+  const start = new Date('2026-06-10T21:00').getTime();
+  assert.equal(suggestDrinkEnd(drink, [], start + 5 * H), start + 30 * 60_000);
+  const hist = [
+    { date: '2026-06-01', time: '20:00', category: 'Bière', endedAt: new Date('2026-06-01T20:20').toISOString() },
+    { date: '2026-06-02', time: '20:00', category: 'Bière', endedAt: new Date('2026-06-02T20:40').toISOString() },
+    { date: '2026-06-02', time: '20:00', category: 'Vin', endedAt: new Date('2026-06-02T22:00').toISOString() },
+  ];
+  assert.equal(suggestDrinkEnd(drink, hist, start + 5 * H), start + 30 * 60_000, 'moyenne 20/40 min = 30');
+  assert.equal(suggestDrinkEnd(drink, hist, start + 10 * 60_000), start + 10 * 60_000, 'jamais dans le futur');
+});
+
+test('liveDrinks — seules les boissons endedAt === null, triées', () => {
+  const now = new Date('2026-06-10T22:00').getTime();
+  const out = liveDrinks([
+    { id: 1, date: '2026-06-10', time: '21:30', endedAt: null },
+    { id: 2, date: '2026-06-10', time: '21:00', endedAt: null },
+    { id: 3, date: '2026-06-10', time: '21:00' },
+    { id: 4, date: '2026-06-10', time: '20:00', endedAt: '2026-06-10T20:30:00Z' },
+  ], now);
+  assert.deepEqual(out.map(x => x.drink.id), [2, 1]);
+});
+
+test('groupEventsByDay / mergeTimeline — jour local, ordre décroissant, types inconnus ignorés', () => {
+  const at = (s) => new Date(s).toISOString();
+  const by = groupEventsByDay([
+    { id: 1, type: 'meal', at: at('2026-06-10T20:00') },
+    { id: 2, type: 'vomit', at: at('2026-06-11T01:00') },
+    { id: 3, type: 'measure', at: at('2026-06-10T21:00') },
+  ]);
+  assert.deepEqual([...by.keys()].sort(), ['2026-06-10', '2026-06-11']);
+  assert.equal(by.get('2026-06-10').length, 1);
+  const entries = [{ id: 'a', ts: '2026-06-10T21:00' }, { id: 'b', ts: '2026-06-10T19:00' }];
+  const tl = mergeTimeline(entries, by.get('2026-06-10'));
+  assert.deepEqual(tl.map(x => x.kind), ['drink', 'event', 'drink']);
+  assert.deepEqual(mergeTimeline(entries, []).map(x => x.entry.id), ['a', 'b'], 'sans événement : inchangé');
+});
+
+test('bacModelLine — Watson si profil complet, sinon invitation', () => {
+  assert.match(bacModelLine({ userBirthDate: '1995-03-01', userHeight: 180 }), /^Modèle : Watson\. Élimination retenue : 100 mg\/L\/h\.$/);
+  assert.match(bacModelLine({}), /^Modèle : Widmark — /);
+});
+
+test('stats événements — comptage par plage, vomis par session, marqueurs de courbe', () => {
+  const at = (s) => new Date(s).toISOString();
+  const drinks = [
+    { date: '2026-06-10', time: '20:00', quantity: 50, unit: 'cL', alcoholContent: 5, category: 'Bière' },
+    { date: '2026-06-10', time: '21:00', quantity: 50, unit: 'cL', alcoholContent: 5, category: 'Bière' },
+  ];
+  const sessions = computeBACSessions(drinks, 70, 'male', { nowMs: new Date('2026-06-12T00:00').getTime() });
+  assert.equal(sessions.length, 1);
+  const events = [
+    { id: 1, type: 'vomit', at: at('2026-06-10T22:30') },
+    { id: 2, type: 'meal', at: at('2026-06-10T19:30') },
+    { id: 3, type: 'vomit', at: at('2026-06-01T22:30') },
+  ];
+  const range = { start: new Date('2026-06-10T00:00'), end: new Date('2026-06-10T23:59') };
+  assert.equal(countEventsInRange(events, 'vomit', range), 1);
+  assert.equal(countEventsInRange(events, 'meal', range), 1);
+  const v = vomitSessionStats(events, sessions);
+  assert.equal(v.count, 1);
+  assert.equal(v.pctSessions, 100);
+  assert.equal(v.meanDelayH, 1.5);
+  assert.ok(v.meanBac > 0);
+  assert.equal(vomitSessionStats([], sessions), null);
+  const mk = sessionEventMarkers(sessions[0], events, sessions[0].endTs);
+  assert.deepEqual(mk.map(m => m.label), ['Vomi'], 'le repas de 19 h 30 précède la session');
+});
+
+test('drinkDurationByCategory — boissons terminées seulement, débit cL/min', () => {
+  const out = drinkDurationByCategory([
+    { date: '2026-06-10', time: '20:00', quantity: 50, unit: 'cL', category: 'Bière', endedAt: new Date('2026-06-10T20:25').toISOString() },
+    { date: '2026-06-10', time: '21:00', quantity: 25, unit: 'cL', category: 'Bière', endedAt: new Date('2026-06-10T21:25').toISOString() },
+    { date: '2026-06-10', time: '21:00', quantity: 25, unit: 'cL', category: 'Bière', endedAt: null },
+    { date: '2026-06-10', time: '21:00', quantity: 25, unit: 'cL', category: 'Vin' },
+  ]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].n, 2);
+  assert.equal(out[0].meanMin, 25);
+  assert.equal(out[0].clPerMin, 75 / 50);
+});

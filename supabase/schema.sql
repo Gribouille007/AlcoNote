@@ -341,6 +341,65 @@ create trigger personal_backups_stamp
   before insert or update on public.personal_backups
   for each row execute function public.personal_backups_stamp();
 
+-- Sauvegarde DIFFÉRENTIELLE (cahier v4 § 6) : un enregistrement par ligne du
+-- journal (boisson, catégorie, note, réglage, événement), envoyé seulement
+-- quand il change. `deleted` = suppression (pierre tombale). `hash` :
+-- empreinte calculée par le client, base du contrôle de cohérence
+-- (backup_summary). Même règle d'accès que personal_backups ; supprimé avec
+-- le compte. Le premier envoi complet se signale par l'enregistrement
+-- (setting, '__complete') : avant lui, la restauration lit personal_backups.
+create table if not exists public.personal_backup_records (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  kind       text not null,
+  uid        text not null,
+  payload    jsonb,
+  hash       text not null default '',
+  deleted    boolean not null default false,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, kind, uid),
+  constraint personal_backup_records_kind
+    check (kind in ('drink', 'category', 'rating', 'setting', 'event', 'person', 'calibration')),
+  constraint personal_backup_records_uid check (length(uid) between 1 and 200),
+  constraint personal_backup_records_hash check (hash ~ '^[0-9a-f]{0,64}$'),
+  constraint personal_backup_records_size check (payload is null or pg_column_size(payload) <= 16 * 1024)
+);
+alter table public.personal_backup_records enable row level security;
+revoke all on public.personal_backup_records from anon, authenticated;
+grant select, insert, update, delete on public.personal_backup_records to authenticated;
+drop policy if exists personal_backup_records_own on public.personal_backup_records;
+create policy personal_backup_records_own on public.personal_backup_records for all to authenticated
+  using (user_id = (select auth.uid()) and public.account_is_permanent())
+  with check (user_id = (select auth.uid()) and public.account_is_permanent());
+drop trigger if exists personal_backup_records_stamp on public.personal_backup_records;
+create trigger personal_backup_records_stamp
+  before insert or update on public.personal_backup_records
+  for each row execute function public.personal_backups_stamp();
+
+-- Résumé de MA sauvegarde : par type, nombre d'enregistrements vivants et
+-- somme des 48 premiers bits de leurs empreintes modulo 2^48 (indépendant de
+-- l'ordre ; même calcul que backupSummaryOf côté client). Invocateur : la RLS
+-- s'applique (un compte anonyme ne voit rien).
+create or replace function public.backup_summary()
+returns json
+language sql stable
+set search_path = public
+as $$
+  select json_build_object(
+    'complete', exists (select 1 from public.personal_backup_records
+                         where user_id = auth.uid() and kind = 'setting'
+                           and uid = '__complete' and not deleted),
+    'updatedAt', (select max(updated_at) from public.personal_backup_records where user_id = auth.uid()),
+    'kinds', coalesce((
+      select json_object_agg(kind, json_build_object('count', n, 'sum', s))
+        from (select kind, count(*) as n,
+                     (sum(('x' || lpad(left(hash, 12), 16, '0'))::bit(64)::bigint) % 281474976710656)::text as s
+                from public.personal_backup_records
+               where user_id = auth.uid() and not deleted
+               group by kind) t), '{}'::json));
+$$;
+revoke all on function public.backup_summary() from public, anon;
+grant execute on function public.backup_summary() to authenticated;
+
 -- Tickets de liaison : un compte anonyme (ancienne installation) dépose le
 -- HASH d'un secret aléatoire juste avant la connexion ; le compte connecté
 -- le présente ensuite pour reprendre groupes, rôle et boissons partagées.
@@ -577,6 +636,7 @@ declare v uuid := auth.uid();
 begin
   if v is null then raise exception 'not authenticated'; end if;
   delete from public.personal_backups where user_id = v;
+  delete from public.personal_backup_records where user_id = v;
   perform admin.remove_user(v);
 end;
 $$;
@@ -872,6 +932,7 @@ begin
   delete from public.shared_drinks   where author_id = p_user_id;
   delete from public.shared_profiles where user_id   = p_user_id;
   delete from public.personal_backups where user_id  = p_user_id;
+  delete from public.personal_backup_records where user_id = p_user_id;
   if p_delete_account then
     -- Selon les droits du projet sur le schéma auth, la suppression du
     -- compte peut être refusée : les données partagées sont déjà purgées,

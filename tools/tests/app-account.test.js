@@ -19,6 +19,9 @@ const account = () => W().accountEngine;
 const db = () => W().dbManager;
 const ls = () => W().localStorage;
 const backups = () => JSON.parse(ls().getItem('alconote.mock.backups') || '{}');
+// Sauvegarde différentielle (mock de personal_backup_records).
+const records = (uid) => Object.values(JSON.parse(ls().getItem('alconote.mock.records') || '{}')[uid] || {});
+const liveDrinkNames = (uid) => records(uid).filter((r) => r.kind === 'drink' && !r.deleted).map((r) => r.payload.name).sort();
 const confirmButtons = () => ctx.qa('[aria-labelledby="alco-confirm-title"] button');
 async function answerConfirm(confirm) {
   await ctx.waitFor(() => confirmButtons().length >= 2, { label: 'dialogue' });
@@ -104,9 +107,113 @@ test('modification du journal : la sauvegarde suit (envoi différé)', async () 
     await ctx.sleep(50);
   });
   assert.equal(ls().getItem('alconote.account.dirty'), '1');
+  const before = records(me).find((r) => r.kind === 'drink' && r.payload.name === 'Pils');
   await ctx.act(async () => { await account().backupNow(); });
-  assert.deepEqual(backups()[me].data.drinks.map((d) => d.name).sort(), ['Leffe', 'Pils']);
+  assert.deepEqual(liveDrinkNames(me), ['Leffe', 'Pils'], 'enregistrements à jour');
+  assert.deepEqual(backups()[me].data.drinks.map((d) => d.name), ['Pils'],
+    'après le premier envoi complet, l’ancienne ligne unique n’est plus réécrite');
+  assert.equal(records(me).find((r) => r.uid === before.uid).updatedAt, before.updatedAt,
+    'différentiel : la boisson inchangée n’est pas renvoyée');
   assert.equal(ls().getItem('alconote.account.dirty'), '0');
+});
+
+test('suppression : la pierre tombale part, la restauration ne fait pas revenir la boisson', async () => {
+  const me = W().accountState.user.userId;
+  const leffe = (await db().getAllDrinks()).find((d) => d.name === 'Leffe');
+  await ctx.act(async () => { await W().deleteDrink(leffe.id); await ctx.sleep(50); });
+  await ctx.act(async () => { await account().backupNow(); });
+  assert.ok(records(me).find((r) => r.uid === leffe.uid).deleted, 'suppression envoyée');
+  assert.deepEqual(liveDrinkNames(me), ['Pils']);
+  assert.equal((await db().getBackupOutbox()).length, 0, 'outbox vidée après l’accusé');
+  await ctx.act(async () => { await account().restoreFromAccount(); await ctx.sleep(100); });
+  assert.deepEqual((await db().getAllDrinks()).map((d) => d.name), ['Pils'], 'restaurée sans la Leffe');
+  // Remise en état pour la suite du parcours.
+  await ctx.act(async () => {
+    await W().addDrink({ name: 'Leffe', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 6.6, date: '2026-03-02', time: '21:00' });
+    await account().backupNow();
+  });
+  assert.deepEqual(liveDrinkNames(me), ['Leffe', 'Pils']);
+});
+
+test('coupure réseau : l’outbox garde le lot, la reprise l’envoie', async () => {
+  const me = W().accountState.user.userId;
+  const t = W().getTransport();
+  const real = t.pushRecords;
+  t.pushRecords = async () => { throw new Error('Failed to fetch'); };
+  try {
+    await ctx.act(async () => {
+      await W().addDrink({ name: 'Kwak', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 8.4, date: '2026-03-04', time: '22:00' });
+      await assert.rejects(() => account().backupNow(), /fetch/);
+    });
+  } finally { t.pushRecords = real; }
+  const queued = await db().getBackupOutbox();
+  assert.ok(queued.some((o) => o.kind === 'drink' && o.op === 'upsert'), 'en file');
+  assert.deepEqual(liveDrinkNames(me), ['Leffe', 'Pils'], 'rien n’est parti');
+  await ctx.act(async () => { await account().backupNow(); });
+  assert.deepEqual(liveDrinkNames(me), ['Kwak', 'Leffe', 'Pils'], 'reprise');
+  assert.equal((await db().getBackupOutbox()).length, 0);
+});
+
+test('contrôle de cohérence : un écart avec le serveur déclenche une resynchronisation', async () => {
+  const me = W().accountState.user.userId;
+  // Le serveur perd un enregistrement (restauration de base, bug…).
+  const all = JSON.parse(ls().getItem('alconote.mock.records'));
+  const kwak = Object.keys(all[me]).find((k) => all[me][k].payload && all[me][k].payload.name === 'Kwak');
+  delete all[me][kwak];
+  ls().setItem('alconote.mock.records', JSON.stringify(all));
+  await ctx.act(async () => { await account().reload(); await ctx.sleep(300); });
+  assert.deepEqual(liveDrinkNames(me), ['Kwak', 'Leffe', 'Pils'], 'renvoyé après l’écart');
+});
+
+test('erreur serveur passagère : jamais de restauration depuis l’ancienne ligne', async () => {
+  const t = W().getTransport();
+  const real = t.recordsSummary;
+  const names = async () => (await db().getAllDrinks()).map((d) => d.name).sort();
+  const before = await names();
+  // Jeton expiré, 5xx… : l'erreur remonte, le journal local n'est pas touché.
+  t.recordsSummary = async () => { throw Object.assign(new Error('JWT expired'), { code: 'PGRST301' }); };
+  try {
+    await ctx.act(async () => { await assert.rejects(() => account().restoreFromAccount(), /JWT expired/); });
+  } finally { t.recordsSummary = real; }
+  assert.deepEqual(await names(), before, 'journal intact, ancienne ligne (périmée) non restaurée');
+  // Seule une table / RPC absente (schema.sql pas ré-exécuté) fait lire l'ancienne ligne.
+  t.recordsSummary = async () => { throw Object.assign(new Error('Could not find the function'), { code: 'PGRST202' }); };
+  try {
+    await ctx.act(async () => { assert.equal(await account().restoreFromAccount(), true); await ctx.sleep(100); });
+  } finally { t.recordsSummary = real; }
+  assert.deepEqual(await names(), ['Pils'], 'repli sur l’ancienne ligne');
+  await ctx.act(async () => { await account().restoreFromAccount(); await ctx.sleep(100); });
+  assert.deepEqual(await names(), before, 'retour à la sauvegarde différentielle');
+});
+
+test('serveur pas encore migré : l’ancienne ligne part et la sauvegarde est réussie', async () => {
+  const me = W().accountState.user.userId;
+  const t = W().getTransport();
+  const real = t.pushRecords;
+  // Appareil encore avant la bascule (pas de marqueur de premier envoi complet).
+  await db().rebaseBackupManifest([]);
+  t.pushRecords = async () => { throw Object.assign(new Error('relation does not exist'), { code: '42P01' }); };
+  try {
+    await ctx.act(async () => { assert.equal(await account().backupNow({ force: true }), true); });
+  } finally { t.pushRecords = real; }
+  assert.equal(W().accountState.backupError, false, 'pas d’« Échec, réessaie »');
+  assert.equal(ls().getItem('alconote.account.dirty'), '0');
+  assert.deepEqual(backups()[me].data.drinks.map((d) => d.name).sort(), ['Kwak', 'Leffe', 'Pils'], 'ancienne ligne à jour');
+  // Une fois la bascule faite, la même erreur n'est plus masquée.
+  await ctx.act(async () => { await account().backupNow({ force: true }); });
+  t.pushRecords = async () => { throw Object.assign(new Error('relation does not exist'), { code: '42P01' }); };
+  try {
+    await ctx.act(async () => {
+      await W().addDrink({ name: 'Orval', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 6.2, date: '2026-03-05', time: '21:00' });
+      await assert.rejects(() => account().backupNow(), /relation/);
+    });
+  } finally { t.pushRecords = real; }
+  assert.equal(W().accountState.backupError, true);
+  await ctx.act(async () => {
+    await W().deleteDrink((await db().getAllDrinks()).find((d) => d.name === 'Orval').id);
+    await account().backupNow({ force: true });
+  });
+  assert.deepEqual(liveDrinkNames(me), ['Kwak', 'Leffe', 'Pils']);
 });
 
 test('nouveau téléphone : connexion ⇒ journal restauré et groupe retrouvé, sans rien saisir', async () => {
@@ -119,7 +226,7 @@ test('nouveau téléphone : connexion ⇒ journal restauré et groupe retrouvé,
   assert.equal((await db().getAllDrinks()).length, 0);
 
   await ctx.act(async () => { await account().signIn('moi@exemple.test', 'motdepasse'); await ctx.sleep(500); });
-  assert.deepEqual((await db().getAllDrinks()).map((d) => d.name).sort(), ['Leffe', 'Pils'], 'journal restauré');
+  assert.deepEqual((await db().getAllDrinks()).map((d) => d.name).sort(), ['Kwak', 'Leffe', 'Pils'], 'journal restauré (depuis les enregistrements)');
   const s = share().state;
   assert.equal(s.groupId, groupId, 'groupe retrouvé');
   assert.equal(s.creatorId, s.userId, 'toujours admin');
@@ -144,10 +251,12 @@ test('autre compte sur un téléphone déjà rempli : on demande avant d’écra
   const me = W().accountState.user.userId;
   const local = (await db().getAllDrinks()).length;
   assert.ok((await db().getAllDrinks()).some((d) => d.name === 'Locale'), 'journal local gardé');
+  const beforeRecords = JSON.stringify(records(me));
   assert.deepEqual(backups()[me], before[me], 'sauvegarde en ligne intacte');
   assert.notEqual(ls().getItem('alconote.account.owner'), me, 'ce téléphone n’est pas la copie du compte');
   await ctx.act(async () => { await account().backupNow(); });
   assert.deepEqual(backups()[me], before[me], 'même un envoi manuel n’écrase pas');
+  assert.equal(JSON.stringify(records(me)), beforeRecords, 'enregistrements intacts');
 
   // Lancement suivant : la question revient ; confirmer le remplacement envoie ce journal.
   await ctx.act(async () => { done = account().reload(); await ctx.sleep(300); });
@@ -155,7 +264,66 @@ test('autre compte sur un téléphone déjà rempli : on demande avant d’écra
   await answerConfirm(true);
   await ctx.act(async () => { await done; });
   assert.equal(ls().getItem('alconote.account.owner'), me);
-  assert.equal(backups()[me].drinks, local, 'sauvegarde remplacée par ce téléphone');
+  assert.equal(liveDrinkNames(me).length, local, 'sauvegarde remplacée par ce téléphone (suppressions comprises)');
+});
+
+test('« Garder en ligne » : la question ne revient pas à chaque envoi', async () => {
+  const me = W().accountState.user.userId;
+  const liveBefore = records(me).filter((r) => !r.deleted).length;
+  await ctx.act(async () => {
+    await W().clearAllData();
+    await W().addDrink({ name: 'Seule', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-03-06', time: '20:00' });
+    await ctx.sleep(50);
+  });
+  let done;
+  await ctx.act(async () => { done = account().backupNow(); await ctx.sleep(200); });
+  assert.match(ctx.text(), /Supprimer de la sauvegarde en ligne \?/);
+  await answerConfirm(false);   // « Garder en ligne »
+  await ctx.act(async () => { await done; });
+  // Envoi suivant (nouvelle boisson) : pas de nouvelle question, suppressions toujours retenues.
+  await ctx.act(async () => {
+    await W().addDrink({ name: 'Encore', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-03-06', time: '21:00' });
+    done = account().backupNow();
+    await ctx.sleep(200);
+  });
+  assert.equal(confirmButtons().length, 0, 'aucun dialogue');
+  await ctx.act(async () => { await done; });
+  assert.ok(liveDrinkNames(me).includes('Encore'), 'les ajouts partent');
+  assert.ok(records(me).filter((r) => !r.deleted).length >= liveBefore, 'rien n’a été supprimé en ligne');
+});
+
+test('changement de compte + erreur serveur passagère : rien n’est envoyé sur une empreinte périmée', async () => {
+  const me = W().accountState.user.userId;
+  const t = W().getTransport();
+  const real = t.pullRecords;
+  await ctx.act(async () => { await account().signOut(); await ctx.sleep(100); });
+  t.pullRecords = async () => { throw Object.assign(new Error('JWT expired'), { code: 'PGRST301' }); };
+  let done, other, before;
+  try {
+    await ctx.act(async () => { done = account().signIn('autre@exemple.test', 'motdepasse2'); await ctx.sleep(300); });
+    other = W().accountState.user.userId;
+    before = { records: JSON.stringify(records(other)), legacy: JSON.stringify(backups()[other]) };
+    await answerConfirm(false);   // « Garder ce téléphone »
+    await answerConfirm(true);    // « Remplacer » : le recalage échoue ensuite
+    await ctx.act(async () => { await done; await account().backupNow({ force: true }); });
+  } finally { t.pullRecords = real; }
+  assert.equal(ls().getItem('alconote.account.owner'), me, 'ce téléphone ne devient pas la copie du nouveau compte');
+  assert.equal(JSON.stringify(records(other)), before.records, 'aucun envoi différentiel sur l’empreinte de l’ancien compte');
+  assert.equal(JSON.stringify(backups()[other]), before.legacy, 'ancienne ligne intacte');
+  // Lancement suivant, serveur rétabli : la question revient et le remplacement est complet.
+  const local = (await db().getAllDrinks()).map((d) => d.name).sort();
+  await ctx.act(async () => { done = account().reload(); await ctx.sleep(300); });
+  await answerConfirm(false);
+  await answerConfirm(true);
+  await ctx.act(async () => { await done; });
+  assert.equal(ls().getItem('alconote.account.owner'), other);
+  assert.deepEqual(liveDrinkNames(other), local, 'toutes les boissons envoyées, pas seulement les modifiées');
+  // Retour au compte principal pour la suite.
+  await ctx.act(async () => { await account().signOut(); await ctx.sleep(100); });
+  await ctx.act(async () => { done = account().signIn('moi@exemple.test', 'motdepasse'); await ctx.sleep(300); });
+  await answerConfirm(true);    // « Restaurer »
+  await ctx.act(async () => { await done; });
+  assert.equal(ls().getItem('alconote.account.owner'), me);
 });
 
 test('Paramètres › Compte : e-mail affiché, suppression du compte confirmée', async () => {
@@ -167,6 +335,7 @@ test('Paramètres › Compte : e-mail affiché, suppression du compte confirmée
   await answerConfirm(true);
   assert.equal(W().hasAccount(), false);
   assert.equal(backups()[me], undefined, 'sauvegarde supprimée');
+  assert.equal(records(me).length, 0, 'enregistrements supprimés');
   assert.ok((await db().getAllDrinks()).length > 0, 'journal local intact');
   assert.match(ctx.text(), /Se connecter ou créer un compte/);
 });

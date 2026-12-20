@@ -31,10 +31,25 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
 - **Tes catégories, pas les nôtres** : aucune catégorie n'est imposée au
   premier lancement ; crée-les depuis la grille ou directement en ajoutant
   une boisson (« + Nouvelle »).
+- **Début et fin** : « Je commence » ouvre la boisson ; un bandeau « En
+  cours » en haut de l'app propose « Fini » (relance après 1 h 30, clôture
+  automatique annulable à 4 h). « Déjà finie ? » saisit début et fin après
+  coup.
+- **Repas et vomis** : le bouton + ouvre un menu Boisson · Repas · Vomi. Un
+  repas ralentit l'absorption ; un vomi n'agit pas sur le taux mais compte
+  dans l'Historique et les Stats (avec les consignes de sécurité 15 / 112).
+- **Éthylotest** : saisis tes mesures pendant la soirée ; celles prises en
+  phase de descente (45 min après la dernière boisson, rien bu entre deux)
+  règlent l'élimination retenue, soirée après soirée, toujours vers le bas
+  (borne prudente).
+- **Sauvegarde en ligne différentielle** : seules les modifications partent,
+  par lots, avec reprise hors ligne.
+- **Profil** : poids, sexe, taille et date de naissance (message
+  d'anniversaire le jour J) ; ne quittent jamais l'appareil.
 
 ### Sessions
 - Une session = de la première boisson qui fait monter l'alcoolémie au
-  retour à 0 (même modèle Widmark que les stats).
+  retour sous 50 mg/L (même modèle que les stats).
 - Historique en deux modes : **Par jour** ou **Par session** (une carte par
   session : nom ou date, heures, consos, pic).
 - Chaque session se **nomme** d'un tap (crayon) ; le nom suit ses boissons
@@ -62,8 +77,11 @@ Onze sections, toutes pliables, avec navigation par période
   façon Revolut (glissez le doigt pour voir le taux à un moment
   précis), délais estimés de sobriété et de passage sous 500 mg/L,
   records (limités au top 3).
-  Calcul : Widmark, élimination linéaire 150 mg/L/h, absorption en
-  30 min.
+  Calcul prudent (surestime, ne sous-estime jamais) : Watson si date de
+  naissance et taille sont renseignées (sinon Widmark), absorption
+  gastrique du 1er ordre ralentie par un repas, élimination 100 mg/L/h avec
+  ralentissement Michaelis-Menten sous ~500 mg/L, boissons bues
+  uniformément du début à la fin.
 - **Carte** — Leaflet + tuiles OpenStreetMap (sans clé d'API, thème
   sombre par filtre CSS), un marker par consommation géolocalisée (chargé
   à la demande).
@@ -93,6 +111,7 @@ AlcoNote/
 │   ├── stats-charts.jsx    # SVG charts (interactifs)
 │   ├── categories.jsx      # Onglet Catégories
 │   ├── history.jsx         # Onglet Historique
+│   ├── bac-engine.jsx      # Moteur d'alcoolémie unique (sessions, taux, prévision)
 │   ├── stats.jsx           # Onglet Statistiques
 │   ├── stats-map.jsx       # Section Carte des Stats
 │   ├── sessions.jsx        # Sessions : historique par session, page d'une session
@@ -124,10 +143,14 @@ modals → app`.
 
 ### Données
 
-IndexedDB via Dexie 3, schéma v4 (`AlcoNoteDB`) :
+IndexedDB via Dexie 3, schéma v6 (`AlcoNoteDB`, détail dans
+`docs/base-de-donnees.md`) :
 - `categories` (id, name, drinkCount)
 - `drinks` (id, name, category, quantity, unit, alcoholContent,
-  date, time, location, barcode)
+  date, time, endedAt, location, barcode)
+- `events` (id, uid, type `snack`/`meal`/`vomit`/`breath`, at, value, unit)
+- `backupOutbox`, `backupSent` (sauvegarde différentielle, propres à
+  l'appareil)
 - `settings` (key, value)
 - `drinkRatings` (drinkName, rating)
 

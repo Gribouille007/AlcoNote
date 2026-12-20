@@ -310,6 +310,11 @@ const Ic = {
   filter:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>,
   cal:   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
   clock: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>,
+  // Repas (fourchette + couteau), vomi (goutte), téléphone (appel d'urgence).
+  meal:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 3v5a2 2 0 0 0 4 0V3"/><line x1="7" y1="3" x2="7" y2="21"/><path d="M17 21V3c-1.9 1.2-3 3.4-3 6.5V13h3"/></svg>,
+  vomit: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3s-5.5 6.2-5.5 10.5a5.5 5.5 0 0 0 11 0C17.5 9.2 12 3 12 3z"/><path d="M14.5 14a2.5 2.5 0 0 1-2.5 2.5"/></svg>,
+  breath: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="2" width="8" height="20" rx="3"/><line x1="12" y1="2" x2="12" y2="5"/><rect x="10" y="9" width="4" height="5" rx="1"/></svg>,
+  phone: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>,
   edit:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>,
   check: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>,
   download: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>,
@@ -878,6 +883,11 @@ const BackStack = (() => {
   // popstate, so N layers closing in the same tick each get their own
   // entry consumed instead of one resetting the flag for all the others.
   let suppress = 0;
+  // Entrées libérées dans ce tick, pas encore « back »-ées : une couche qui
+  // se ferme pendant qu'une autre s'ouvre (menu du FAB → feuille) passe son
+  // entrée à la nouvelle au lieu d'un back() asynchrone qui, résolu APRÈS le
+  // pushState, dépilerait l'entrée de la nouvelle couche.
+  let released = 0;
   const install = () => {
     if (installed || typeof window === 'undefined') return;
     installed = true;
@@ -894,6 +904,7 @@ const BackStack = (() => {
       install();
       const entry = { close, pushed: false };
       stack.push(entry);
+      if (released > 0) { released--; entry.pushed = true; return entry; }
       // `pushed` records whether we actually added a history entry, so a
       // swallowed pushState (e.g. sandboxed iframe) doesn't make remove()
       // fire an unmatched history.back() and desync the counter.
@@ -906,8 +917,13 @@ const BackStack = (() => {
       stack.splice(i, 1);
       if (entry.closedByPop) return; // Back already consumed the trap entry
       if (!entry.pushed) return;     // never added an entry → nothing to undo
-      suppress++;
-      try { history.back(); } catch { suppress--; }
+      released++;
+      Promise.resolve().then(() => {
+        if (released <= 0) return;   // reprise par un push du même tick
+        released--;
+        suppress++;
+        try { history.back(); } catch { suppress--; }
+      });
     },
   };
 })();

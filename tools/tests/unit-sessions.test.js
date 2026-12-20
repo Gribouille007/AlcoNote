@@ -11,7 +11,7 @@ const { installStubs, loadDist } = require('./helpers/stub-globals');
 installStubs();
 global.dbManager = { getSetting: async () => null, getAllSettings: async () => ({}) };
 global.SHARE_CONFIG = { TRANSPORT: 'mock', PULL_INTERVAL_MS: 600000 };
-loadDist('shared', 'data', 'stats-charts', 'stats-map', 'stats', 'share', 'compare', 'sessions');
+loadDist('shared', 'data', 'stats-charts', 'bac-engine', 'stats-map', 'stats', 'share', 'compare', 'sessions');
 
 const {
   computeBACSessions, bacSessionsOnly, buildFamilies, flattenEntries, filterHistoryEntries, searchTokens,

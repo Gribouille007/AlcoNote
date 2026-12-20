@@ -223,7 +223,7 @@ const CHART = Object.freeze({
 // plafonnés (bacChartRange suit le pic réel).
 const BAC_CHART_CAP = 1500;
 // Seuils d'affichage BAC (mg/L) — mêmes valeurs que BAC_RECORD_MIN /
-// BAC_LEGAL_LIMIT (stats.jsx, chargé après ce fichier) ; le gel des
+// BAC_LEGAL_LIMIT (stats.jsx et bac-engine.jsx, chargés après ce fichier) ; le gel des
 // formules verrouille les deux côtés.
 const BAC_ZONE_LIGHT = 200;
 const BAC_ZONE_LEGAL = 500;
@@ -1200,7 +1200,8 @@ function SvgBACProjection({
   showNow = true,
   focusDefaultT = 0,
   ariaLabel = "Projection d'alcoolémie dans le temps",
-  peakT = null
+  peakT = null,
+  markers = null
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   // Hooks always run first and unconditionally so React's hook order
@@ -1218,7 +1219,9 @@ function SvgBACProjection({
     minT,
     maxT,
     maxB
-  } = bacChartRange(safePoints);
+  } = bacChartRange(safePoints, {
+    extras: (markers || []).filter(m => m.bac != null).map(m => m.bac)
+  });
 
   // The scrubber is a hook (uses useState internally), so it must be
   // called every render — even when `safePoints` is null. We close over
@@ -1471,7 +1474,28 @@ function SvgBACProjection({
       strokeWidth: CHART.stroke.reference,
       strokeDasharray: CHART.dash.marker
     });
-  })(), showNow && 0 >= minT && 0 <= maxT && /*#__PURE__*/React.createElement("line", {
+  })(), (markers || []).filter(m => m.t >= minT && m.t <= maxT).map((m, i) => m.bac != null ?
+  /*#__PURE__*/
+  // Mesure d'éthylotest : point au taux MESURÉ (plein = retenue).
+  React.createElement("circle", {
+    key: `ev-${i}`,
+    cx: xs(m.t),
+    cy: yc(m.bac),
+    r: CHART.focus.dot,
+    fill: m.ok ? m.color : T.bg,
+    stroke: m.color,
+    strokeWidth: CHART.stroke.reference
+  }) : /*#__PURE__*/React.createElement("line", {
+    key: `ev-${i}`,
+    x1: xs(m.t),
+    x2: xs(m.t),
+    y1: pad.t,
+    y2: baseY,
+    stroke: m.color,
+    strokeWidth: CHART.stroke.reference,
+    strokeDasharray: CHART.dash.marker,
+    opacity: 0.7
+  })), showNow && 0 >= minT && 0 <= maxT && /*#__PURE__*/React.createElement("line", {
     x1: xs(0),
     x2: xs(0),
     y1: pad.t,
@@ -1531,7 +1555,7 @@ function SvgBACProjection({
     y: yc(focus.bac),
     width: width,
     height: height,
-    lines: [`${Math.round(focus.bac)} mg/L`, fmtStatus(focus.bac), showNow ? fmtRel(focus.t) : `à ${fmtClock(focus.t)}`]
+    lines: [`${Math.round(focus.bac)} mg/L`, fmtStatus(focus.bac), showNow ? fmtRel(focus.t) : `à ${fmtClock(focus.t)}`, ...(markers || []).filter(m => Math.abs(m.t - focus.t) < (maxT - minT) / 40).map(m => m.label)]
   })));
 }
 // ── BAC forecast (current session projection vs. historical baseline) ──

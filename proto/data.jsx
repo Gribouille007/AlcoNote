@@ -72,6 +72,9 @@ const SettingsContext = React.createContext({});
 // level so HistoryTab / CategoriesTab / DrinkDetailSheet share the same
 // memo instead of each rebuilding the grouping on every dataBus bump.
 const FamiliesContext = React.createContext([]);
+// Événements (repas, grignotage, vomi) triés par `at` croissant — lus par le
+// moteur d'alcoolémie (repas) et l'Historique / les Stats (vomis).
+const EventsContext = React.createContext({ events: [], loading: true });
 
 // Channels each provider listens to. Hoisted to module scope so the
 // useDataVersion dep `channels.join(',')` stays a stable string and
@@ -82,6 +85,7 @@ const _CH_RATINGS = ['ratings'];
 // the drinks table — `drinkCount` per category is recomputed there.
 const _CH_CATEGORIES = ['categories', 'drinks'];
 const _CH_SETTINGS = ['settings'];
+const _CH_EVENTS = ['events'];
 // Dedicated channel for category icon overrides. Used by
 // CategoryIconsProvider — avoids re-fetching the entire settings table
 // on every theme toggle or unrelated setting write.
@@ -182,6 +186,52 @@ function SettingsProvider({ children }) {
     return () => { alive = false; };
   }, [v]);
   return React.createElement(SettingsContext.Provider, { value: s }, children);
+}
+
+function EventsProvider({ children }) {
+  const v = useDataVersion(_CH_EVENTS);
+  const [state, setState] = React.useState({ events: [], loading: true });
+  React.useEffect(() => {
+    let alive = true;
+    (async () => {
+      const db = await waitForDb();
+      if (!db || typeof db.getAllEvents !== 'function') return;
+      const list = await db.getAllEvents();
+      if (alive) setState({ events: list, loading: false });
+    })();
+    return () => { alive = false; };
+  }, [v]);
+  return React.createElement(EventsContext.Provider, { value: state },
+    React.createElement(CalibrationProvider, null, children));
+}
+
+function useEvents() { return React.useContext(EventsContext); }
+
+// Calibration de β (cahier v4 § 5) : mesures d'éthylotest croisées avec le
+// journal, calculée UNE fois ici. { points, series, calibration } ; la vue
+// d'un ami n'a ni événements ni calibration.
+const CALIB_EMPTY = Object.freeze({ points: [], series: [], calibration: null });
+const CalibrationContext = React.createContext(CALIB_EMPTY);
+function CalibrationProvider({ children }) {
+  const { drinks } = useDrinks();
+  const { events } = useEvents();
+  const value = React.useMemo(() => (events && events.some(e => e.type === 'breath'))
+    ? calibrationFromData(events, drinks) : CALIB_EMPTY, [events, drinks]);
+  return React.createElement(CalibrationContext.Provider, { value }, children);
+}
+function useCalibration() { return React.useContext(CalibrationContext); }
+
+// Options du moteur d'alcoolémie de l'utilisateur (profil Watson + repas),
+// mémoïsées : la même référence tant que profil et événements ne bougent pas.
+function useBacOpts() {
+  const settings = useSettings();
+  const { events } = useEvents();
+  const { calibration } = useCalibration();
+  const beta = calibration ? calibration.beta : null;
+  return React.useMemo(
+    () => bacOptsFromSettings(settings, events, beta ? { beta } : null),
+    [settings.userBirthDate, settings.userHeight, events, beta]
+  );
 }
 
 function useCategories() { return React.useContext(CategoriesContext); }
@@ -888,6 +938,54 @@ async function deleteDrink(id) {
   dataBus.bump('drinks');
   dataBus.bump('categories');
   return r;
+}
+
+// ── Événements ──
+// Types affichés (libellé + icône). Ordre = celui du menu et des filtres.
+const EVENT_TYPES = {
+  snack: { label: 'Grignotage', icon: Ic.meal },
+  meal: { label: 'Repas', icon: Ic.meal },
+  vomit: { label: 'Vomi', icon: Ic.vomit },
+  breath: { label: 'Éthylotest', icon: Ic.breath },
+};
+
+// Valeur d'une mesure dans l'unité de l'appareil (« 0,25 mg/L d’air »).
+function fmtBreath(value, unit) {
+  const u = BREATH_UNITS[unit] || BREATH_UNITS[BREATH_DEFAULT_UNIT];
+  const v = Number(value);
+  return Number.isFinite(v) ? `${String(v).replace('.', ',')} ${u.label}` : '—';
+}
+
+async function addEvent(payload) {
+  const db = await waitForDb();
+  if (!db) throw new Error('DB indisponible');
+  const r = await db.addEvent(payload);
+  dataBus.bump('events');
+  return r;
+}
+
+async function updateEvent(id, updates) {
+  const db = await waitForDb();
+  if (!db) throw new Error('DB indisponible');
+  const r = await db.updateEvent(id, updates);
+  dataBus.bump('events');
+  return r;
+}
+
+// Retourne la ligne supprimée (annulation : `addEvent(row)` garde son uid).
+async function deleteEvent(id) {
+  const db = await waitForDb();
+  if (!db) throw new Error('DB indisponible');
+  const r = await db.deleteEvent(id);
+  dataBus.bump('events');
+  return r;
+}
+
+// Boisson en cours → finie à `endMs` (jamais avant son début).
+async function finishDrink(drink, endMs = Date.now()) {
+  const start = new Date(`${drink.date}T${drink.time}`).getTime();
+  const end = Number.isFinite(start) ? Math.max(start, endMs) : endMs;
+  return updateDrink(drink.id, { endedAt: new Date(end).toISOString() });
 }
 
 // Always writes under the canonical key so a rating set from any view
@@ -1647,6 +1745,9 @@ Object.assign(window, {
   // data (see proto/friends.jsx › FriendStatsView).
   DrinksContext, RatingsContext, SettingsContext, CategoriesContext,
   DrinksProvider, RatingsProvider, CategoriesProvider, SettingsProvider,
+  EventsContext, EventsProvider, useEvents, useBacOpts,
+  CalibrationContext, CalibrationProvider, useCalibration, CALIB_EMPTY, fmtBreath,
+  EVENT_TYPES, addEvent, updateEvent, deleteEvent, finishDrink,
   CategoryIconsProvider,
   buildFamilies, sameFamily, computeCategoryStats, flattenEntries,
   familyKey, familyPriceKey, priceRefsFromSettings, setReferencePrice,

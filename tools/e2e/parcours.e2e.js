@@ -48,12 +48,13 @@ for (const { width, theme } of MATRIX) {
     const { context, page, errors } = await openApp(browser, server.url, { width, theme });
     try {
       await seed(page, { categories: ['Bière', 'Vin'] });
-      await page.getByRole('button', { name: 'Ajouter une boisson' }).click();
+      await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Ajouter une boisson' }).click();
       await page.getByLabel('Boisson', { exact: true }).fill('Blonde fictive');
       await page.getByLabel('Quantité', { exact: true }).fill('33');
       await page.getByLabel('Degré d\'alcool', { exact: true }).fill('6,5');
       await assertNoHorizontalOverflow(page, assert);
-      await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+      await page.getByRole('button', { name: 'Je commence', exact: true }).click();
       // Premier ajout : la demande de géolocalisation (une seule fois) — refusée.
       await page.getByRole('button', { name: 'Non merci' }).click();
       await page.waitForFunction(() => window.dbManager.getAllDrinks().then(d => d.length === 1));

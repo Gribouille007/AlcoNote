@@ -52,7 +52,7 @@ test('« Retour » depuis une catégorie vide aussi la recherche (pas de recherc
 
 test('« + » depuis une catégorie : catégorie IMPOSÉE (pas de sélecteur) et respectée à l’enregistrement', async () => {
   await ctx.clickAria(/Ouvrir la catégorie Vin/, 250);
-  await ctx.clickAria(/Ajouter une boisson/, 300);
+  await ctx.openAddDrink(300);
   await ctx.waitFor(() => ctx.findInputByAria(/^Boisson$/), { label: 'sheet ouverte' });
   assert.ok(!radios().some((r) => r.textContent === 'Bière'), 'aucune puce de catégorie');
   assert.ok(ctx.qa('[aria-label="Catégorie : Vin"]').length === 1, 'étiquette « Vin » affichée');
@@ -63,7 +63,7 @@ test('« + » depuis une catégorie : catégorie IMPOSÉE (pas de sélecteur) et
   await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'Rosé maison');
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '15');
   await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '12');
-  await ctx.clickText(/^Enregistrer$/, 400);
+  await ctx.clickText(/^Je commence$/, 400);
   const d = (await db().getAllDrinks()).find((x) => x.name === 'Rosé maison');
   assert.ok(d, 'enregistrée');
   assert.equal(d.category, 'Vin', 'dans la catégorie imposée');
@@ -82,7 +82,7 @@ test('catégorie vide : message + bouton qui ouvre l’ajout DANS cette catégor
 
 test('« + » depuis la racine : catégorie par défaut = DERNIÈRE utilisée, autocomplétion qui remplit tout', async () => {
   // La dernière boisson enregistrée est « Rosé maison » (Vin).
-  await ctx.clickAria(/Ajouter une boisson/, 300);
+  await ctx.openAddDrink(300);
   await ctx.waitFor(() => checkedRadio('Vin'), { label: 'Vin coché par défaut' });
   await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'jup', 150);
   const opt = ctx.qa('[role="option"]').find((o) => /Jupiler, 50 cL/.test(o.getAttribute('aria-label') || ''));

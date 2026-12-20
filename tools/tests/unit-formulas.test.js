@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const { installStubs, loadDist } = require('./helpers/stub-globals');
 
 installStubs();
-loadDist('shared', 'data', 'stats-map', 'stats');
+loadDist('shared', 'data', 'bac-engine', 'stats-map', 'stats');
 
 const {
   // shared
@@ -20,13 +20,20 @@ const {
   ETHANOL_KCAL_PER_G, ethanolKcal,
   localDate, localTime,
   // stats — moteur BAC
-  computeBACSessions, computeBacForecast, widmarkR,
-  BAC_ELIM_RATE, BAC_ABSORPTION_H, BAC_LEGAL_LIMIT, BAC_RECORD_MIN,
+  computeBACSessions, computeBacForecast, computeBacOverTime, widmarkR,
+  bacR, watsonTBW, ageAt, bacElimRate, simulateBac, birthdayToday,
+  BAC_BETA0, BAC_KA_FASTED, BAC_KA_SNACK, BAC_KA_MEAL, SNACK_EFFECT_H, MEAL_EFFECT_H,
+  BAC_KM, BAC_CREF, BAC_SOBER, BLOOD_WATER, BAC_STEP_MS, DRINK_MAX_OPEN_H, SESSION_MIN_TAIL_H,
+  BAC_LEGAL_LIMIT, BAC_RECORD_MIN,
   DEFAULT_WEIGHT_KG, bacLevel, BAC_LEVELS,
   // stats — helpers de sections
   peakIndex, drinkNameKey, meanSessionBac, sessionGapStats,
   soberDaysInRange, pctBourreAllTime, isPricedDrink, computeSpendingSummary,
   inPeriods,
+  // calibration (cahier v4 § 5)
+  calibrationFromData, studentT95, breathToBlood, BREATH_UNITS,
+  CALIB_MIN_AFTER_DRINK_H, CALIB_MIN_AFTER_MEAL_H, CALIB_MIN_BAC, CALIB_MIN_POINTS, CALIB_MIN_SPAN_H,
+  CALIB_SLOPE_MIN, CALIB_SLOPE_MAX, BETA_CALIB_MIN, BETA_CALIB_MAX,
 } = global;
 
 const FROZEN = 'FORMULE GELÉE (CLAUDE.md § Formules gelées) — changement interdit sans mise à jour délibérée des deux verrous';
@@ -40,9 +47,22 @@ const mk = (d, qty, unit, abv, extra = {}) => ({
 
 // ── Constantes physiologiques ──────────────────────────────────────
 
-test('gel — constantes du modèle (Widmark, éthanol, seuils)', () => {
-  assert.equal(BAC_ELIM_RATE, 150, FROZEN);          // β = 0,15 g/L/h
-  assert.equal(BAC_ABSORPTION_H, 0.5, FROZEN);       // absorption linéaire 30 min
+test('gel — constantes du modèle v4 (Watson/Widmark, absorption, élimination, seuils)', () => {
+  // Cahier des charges v4 § 1 : β0 = 100 mg/L/h (pessimiste), k_a selon
+  // l'estomac, traîne de Michaelis-Menten, « sobre » < 50 mg/L.
+  assert.equal(BAC_BETA0, 100, FROZEN);
+  assert.equal(BAC_KA_FASTED, 7, FROZEN);
+  assert.equal(BAC_KA_SNACK, 4, FROZEN);
+  assert.equal(BAC_KA_MEAL, 2, FROZEN);
+  assert.equal(SNACK_EFFECT_H, 1.5, FROZEN);
+  assert.equal(MEAL_EFFECT_H, 3, FROZEN);
+  assert.equal(BAC_KM, 100, FROZEN);
+  assert.equal(BAC_CREF, 500, FROZEN);
+  assert.equal(BAC_SOBER, 50, FROZEN);
+  assert.equal(BLOOD_WATER, 0.8, FROZEN);
+  assert.equal(BAC_STEP_MS, 60_000, FROZEN);
+  assert.equal(DRINK_MAX_OPEN_H, 4, FROZEN);
+  assert.equal(SESSION_MIN_TAIL_H, 0.5, FROZEN);
   assert.equal(BAC_LEGAL_LIMIT, 500, FROZEN);        // 0,5 g/L en mg/L
   assert.equal(BAC_RECORD_MIN, 200, FROZEN);
   assert.equal(DEFAULT_WEIGHT_KG, 70, FROZEN);
@@ -50,7 +70,32 @@ test('gel — constantes du modèle (Widmark, éthanol, seuils)', () => {
   assert.equal(ETHANOL_KCAL_PER_G, 7, FROZEN);
   assert.equal(widmarkR('male'), 0.68, FROZEN);
   assert.equal(widmarkR('female'), 0.55, FROZEN);
-  assert.equal(widmarkR(undefined), 0.68, `genre inconnu → homme — ${FROZEN}`);
+  assert.equal(widmarkR(undefined), 0.68, `genre inconnu → homme (repli Widmark) — ${FROZEN}`);
+});
+
+test('gel — Watson : TBW, r = TBW/(0,8·m), âge à la date de la boisson', () => {
+  const at = new Date(2026, 5, 1).getTime();
+  // Exemples du cahier des charges § 1.2.
+  closeTo(watsonTBW('male', 30, 180, 75), 44.1392, 1e-9);
+  closeTo(bacR({ weight: 75, gender: 'male', birthDate: '1996-01-01', height: 180 }, at), 44.1392 / 60, 1e-9);
+  closeTo(bacR({ weight: 60, gender: 'female', birthDate: '1996-01-01', height: 165 }, at), 30.3375 / 48, 1e-9);
+  // Genre non précisé → équation femme.
+  closeTo(bacR({ weight: 60, birthDate: '1996-01-01', height: 165 }, at), 30.3375 / 48, 1e-9);
+  // Profil incomplet → repli Widmark.
+  assert.equal(bacR({ weight: 75, gender: 'male', height: 180 }, at), 0.68);
+  assert.equal(bacR({ weight: 75, gender: 'female', birthDate: '1996-01-01' }, at), 0.55);
+  // L'âge est celui de la boisson : 29 ans la veille de ses 30 ans.
+  assert.equal(ageAt('1996-06-02', at), 29);
+  assert.equal(ageAt('1996-06-01', at), 30);
+  assert.equal(ageAt('2030-01-01', at), null, 'naissance future : invalide');
+});
+
+test('gel — élimination : β plafond, traîne de Michaelis-Menten calée sur C_réf', () => {
+  assert.equal(bacElimRate(0), 0);
+  assert.equal(bacElimRate(BAC_CREF), BAC_BETA0, 'β exactement à C_réf');
+  assert.equal(bacElimRate(1500), BAC_BETA0, 'jamais plus rapide que β');
+  closeTo(bacElimRate(50), (100 * 600 / 500) * 50 / 150, 1e-12); // 40 mg/L/h
+  assert.equal(bacElimRate(50, 100, false), 100, 'ordre zéro sans traîne');
 });
 
 test('gel — calories de l’éthanol (7 kcal/g, sans arrondi intermédiaire)', () => {
@@ -92,45 +137,73 @@ test('gel — grammes d\'alcool pur (volCl ×10 ×°/100 ×0,789)', () => {
     ethanolGrams(25, 5));
 });
 
-// ── Moteur Widmark : pic mono-verre ────────────────────────────────
+// ── Moteur : solution analytique et continuité avec l'ancien modèle ─
 
-test('gel — pic Widmark d\'un verre unique = g·1000/(poids·r) − élimination pendant l\'absorption', () => {
-  const d = new Date(2026, 0, 10, 20, 0);
-  const sessions = computeBACSessions([mk(d, 50, 'cL', 5)], 70, 'male');
-  assert.equal(sessions.length, 1);
-  const theoreticalPeak = (19.725 * 1000) / (70 * 0.68);
-  closeTo(sessions[0].peakBac, theoreticalPeak - BAC_ELIM_RATE * BAC_ABSORPTION_H);
+test('gel — une boisson bolus : écart à la solution analytique < 1 mg/L', () => {
+  // Ordre zéro (sans traîne) : C(t) = D·(1 − e^{−k t}) − β t tant que C > 0.
+  const H = 3600_000, D = 300;
+  const its = [{ start: 0, endA: 0, endB: 0, endMax: 0, dose: D, drink: null }];
+  let maxErr = 0;
+  simulateBac(its, {
+    mm: false, until: 5 * H,
+    onSample: (t, c) => {
+      const h = t / H;
+      const an = Math.max(0, D * (1 - Math.exp(-BAC_KA_FASTED * h)) - BAC_BETA0 * h);
+      if (an > 0) maxErr = Math.max(maxErr, Math.abs(an - c));
+    },
+  });
+  assert.ok(maxErr < 1, `écart ${maxErr} mg/L — ${FROZEN}`);
 });
 
-// ── Moteur Widmark : session scriptée à 3 verres (valeurs en or) ───
-// Scénario fixe : 10 janv. 2026, femme 60 kg — bière 50 cL 5 % à 20:00,
-// négroni 10 cL 24 % à 21:00, IPA 33 cL 8,5 % à 22:30. Les valeurs ci-dessous
-// ont été capturées sur l'implémentation de référence : elles verrouillent la
-// marche exacte des points de rupture (absorption linéaire + clamp à zéro).
-
-test('gel — session 3 verres : grammes, pic, durée, taux moyen', () => {
-  const drinks = [
+test('gel — continuité : k_a = 7, β = 150, sans traîne ≈ ancien moteur (< 5 % du pic)', () => {
+  const d = new Date(2026, 0, 10, 20, 0);
+  const one = computeBACSessions([mk(d, 50, 'cL', 5)], 70, 'male', { beta: 150, mm: false })[0];
+  const oldPeak = (19.725 * 1000) / (70 * 0.68) - 150 * 0.5; // ancienne absorption linéaire 30 min
+  assert.ok(Math.abs(one.peakBac - oldPeak) / oldPeak < 0.05, `${one.peakBac} vs ${oldPeak}`);
+  const three = computeBACSessions([
     mk(new Date(2026, 0, 10, 20, 0), 50, 'cL', 5),
     mk(new Date(2026, 0, 10, 21, 0), 10, 'cL', 24),
     mk(new Date(2026, 0, 10, 22, 30), 33, 'cL', 8.5),
-  ];
-  const sessions = computeBACSessions(drinks, 60, 'female');
+  ], 60, 'female', { beta: 150, mm: false })[0];
+  const oldThree = 1392.1954545454546; // valeur en or de l'ancien moteur (3.52.1)
+  assert.ok(Math.abs(three.peakBac - oldThree) / oldThree < 0.05, `${three.peakBac} vs ${oldThree}`);
+});
+
+// ── Session scriptée à 3 verres (valeurs en or, modèle v4) ─────────
+// Scénario fixe : 10 janv. 2026, femme 60 kg — bière 50 cL 5 % à 20:00,
+// négroni 10 cL 24 % à 21:00, IPA 33 cL 8,5 % à 22:30.
+
+const THREE = () => [
+  mk(new Date(2026, 0, 10, 20, 0), 50, 'cL', 5),
+  mk(new Date(2026, 0, 10, 21, 0), 10, 'cL', 24),
+  mk(new Date(2026, 0, 10, 22, 30), 33, 'cL', 8.5),
+];
+
+test('gel — session 3 verres : grammes, pic, durée, taux moyen', () => {
+  const sessions = computeBACSessions(THREE(), 60, 'female');
   assert.equal(sessions.length, 1, `un seul épisode — ${FROZEN}`);
   const s = sessions[0];
   closeTo(s.grams, 60.79245, 1e-6);
-  closeTo(s.peakBac, 1392.1954545454546, 1e-6);
-  // Pic au moment où le dernier verre finit de s'absorber (22:30 + 30 min).
-  closeTo((s.peakTs - s.startTs) / 3600_000, 3, 1e-9);
-  closeTo((s.endTs - s.startTs) / 3600_000, 12.281303030327692, 1e-6);
-  closeTo(s.avgBac, 700.3563255841049, 1e-6);
+  closeTo(s.peakBac, 1526.70925097875, 1e-6);
+  closeTo((s.peakTs - s.startTs) / 3600_000, 3.05, 1e-9);
+  // Fin = retour sous BAC_SOBER, estomac vide.
+  closeTo((s.endTs - s.startTs) / 3600_000, 19.133333333333333, 1e-9);
+  closeTo(s.avgBac, 767.2380198722635, 1e-6);
   assert.equal(s.startTs, new Date(2026, 0, 10, 20, 0).getTime());
+  assert.equal(s.startBac, 0);
+});
+
+test('gel — même session avec Watson (née le 1er janv. 1996, 165 cm) : pic plus bas', () => {
+  const s = computeBACSessions(THREE(), 60, 'female', { birthDate: '1996-01-01', height: 165 })[0];
+  closeTo(s.peakBac, 1291.8687591361156, 1e-6);
+  closeTo((s.endTs - s.startTs) / 3600_000, 16.766666666666666, 1e-9);
 });
 
 // ── Prévision de session (valeurs en or) ───────────────────────────
 // Scénario fixe : session passée (2 bières le 3 janv.) + session en cours
-// (2 bières 20:00 / 20:30), taux courant 250 mg/L, maintenant = 20:40.
+// (2 bières 20:00 / 20:30), maintenant = 20:40, taux courant du moteur.
 
-test('gel — computeBacForecast : peak moyen, ETA, montée puis retour à 0', () => {
+test('gel — computeBacForecast : peak moyen, ETA, continuité à t=0', () => {
   const past = [
     mk(new Date(2026, 0, 3, 20, 0), 50, 'cL', 5),
     mk(new Date(2026, 0, 3, 21, 0), 50, 'cL', 5),
@@ -142,16 +215,52 @@ test('gel — computeBacForecast : peak moyen, ETA, montée puis retour à 0', (
   const all = computeBACSessions([...past, ...ongoing], 70, 'male');
   assert.equal(all.length, 2);
   const nowMs = new Date(2026, 0, 10, 20, 40).getTime();
-  const fc = computeBacForecast(250, all, 70, 'male', nowMs, []);
-  closeTo(fc.meanPeakBac, 603.7815126050419, 1e-6);
-  closeTo(fc.etaPeakHours, 0.2, 1e-9);
-  assert.equal(fc.truncated, false);
+  const cur = computeBacOverTime([...past, ...ongoing], 70, 'male', { nowMs });
+  assert.equal(cur.current, 637);
+  const fc = computeBacForecast(cur.current, all, 70, 'male', nowMs, cur.points.filter(p => p.t >= 0));
+  closeTo(fc.meanPeakBac, 677.7122213948636, 1e-6);
+  closeTo(fc.etaPeakHours, 0.05, 1e-9);
   assert.equal(fc.projectedPoints[0].t, 0);
-  assert.equal(fc.projectedPoints[0].bac, 250, `continuité à t=0 — ${FROZEN}`);
+  assert.equal(fc.projectedPoints[0].bac, 637, `continuité à t=0 — ${FROZEN}`);
   const maxBac = Math.max(...fc.projectedPoints.map(p => p.bac));
-  closeTo(maxBac, 890.6512605042017, 1e-6);
-  const last = fc.projectedPoints[fc.projectedPoints.length - 1];
-  assert.ok(last.bac < 1, `la courbe redescend à ~0 (${last.bac}) — ${FROZEN}`);
+  closeTo(maxBac, 1100.9814161617253, 1e-6);
+  // Rythme maintenu ~3,4 h puis traîne : la courbe dépasse l'horizon de 12 h.
+  assert.equal(fc.truncated, true);
+  assert.equal(fc.projectedPoints.length, 721);
+});
+
+test('gel — calibration : constantes, unités, quantile de Student', () => {
+  assert.deepEqual([CALIB_MIN_AFTER_DRINK_H, CALIB_MIN_AFTER_MEAL_H, CALIB_MIN_BAC, CALIB_MIN_POINTS, CALIB_MIN_SPAN_H],
+    [0.75, 1.5, 200, 3, 1], FROZEN);
+  assert.deepEqual([CALIB_SLOPE_MIN, CALIB_SLOPE_MAX, BETA_CALIB_MIN, BETA_CALIB_MAX], [50, 300, 80, 250], FROZEN);
+  assert.deepEqual(Object.fromEntries(Object.entries(BREATH_UNITS).map(([k, u]) => [k, u.factor])),
+    { air_mgl: 2000, blood_gl: 1000, permille: 1055, pct: 10000 }, FROZEN);
+  closeTo(breathToBlood(0.25, 'air_mgl'), 500);
+  closeTo(studentT95(2), 2.920);
+  closeTo(studentT95(30), 1.697);
+  closeTo(studentT95(1e9), 1.6448536269514722, 1e-6);
+});
+
+test('gel — calibration : une série de 4 mesures → β̂ = 142, borne basse 95 %', () => {
+  const base = new Date('2026-06-10T20:00').getTime();
+  const drinks = [{ name: 'B', quantity: 50, unit: 'cL', alcoholContent: 8, date: '2026-06-10', time: '20:00',
+    endedAt: new Date(base + 30 * 60e3).toISOString() }];
+  const ev = (h, v) => ({ id: h, type: 'breath', at: new Date(base + h * 3600e3).toISOString(), value: v, unit: 'blood_gl' });
+  const { calibration: c } = calibrationFromData([ev(1.5, 0.8), ev(2, 0.73), ev(2.5, 0.65), ev(3, 0.59)], drinks);
+  closeTo(c.betaHat, 142);
+  closeTo(c.se, 5.291502622129181);
+  assert.equal(c.nu, 2);
+  closeTo(c.beta, 142 - 2.920 * 5.291502622129181);
+  assert.deepEqual([c.nights, c.points], [1, 4]);
+});
+
+test('gel — anniversaire : jour J, 29 février → 28 février hors année bissextile', () => {
+  assert.equal(birthdayToday('1999-12-20', new Date(2026, 11, 20)), 27);
+  assert.equal(birthdayToday('1999-12-20', new Date(2026, 11, 21)), null);
+  assert.equal(birthdayToday('2000-02-29', new Date(2027, 1, 28)), 27);
+  assert.equal(birthdayToday('2000-02-29', new Date(2028, 1, 28)), null);
+  assert.equal(birthdayToday('2000-02-29', new Date(2028, 1, 29)), 28);
+  assert.equal(birthdayToday('', new Date(2026, 11, 20)), null);
 });
 
 // ── Niveaux BAC (messages « never change ») ────────────────────────

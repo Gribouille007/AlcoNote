@@ -475,6 +475,35 @@ function supabaseAccountApi(ensureClient) {
       }, {
         onConflict: 'user_id'
       }));
+    },
+    // Sauvegarde différentielle (cahier v4 § 6) : un enregistrement par ligne.
+    async pushRecords(rows) {
+      const sb = await ensureClient();
+      const user_id = await me(sb);
+      must(await sb.from('personal_backup_records').upsert(rows.map(r => ({
+        user_id,
+        ...r
+      })), {
+        onConflict: 'user_id,kind,uid'
+      }));
+    },
+    // Pages de 1000 (limite PostgREST), suppressions exclues.
+    async pullRecords({
+      withPayload = true
+    } = {}) {
+      const sb = await ensureClient();
+      const cols = withPayload ? 'kind, uid, payload, hash, deleted' : 'kind, uid, hash, deleted';
+      const out = [];
+      for (let from = 0;; from += 1000) {
+        const page = must(await sb.from('personal_backup_records').select(cols).eq('deleted', false).order('kind').order('uid').range(from, from + 999)) || [];
+        out.push(...page);
+        if (page.length < 1000) break;
+      }
+      return out;
+    },
+    async recordsSummary() {
+      const sb = await ensureClient();
+      return must(await sb.rpc('backup_summary')) || null;
     }
   };
 }
@@ -498,7 +527,8 @@ function mockAccountApi(read, write) {
   const ACC = 'alconote.mock.accounts',
     SES = 'alconote.mock.session';
   const BK = 'alconote.mock.backups',
-    LK = 'alconote.mock.links';
+    LK = 'alconote.mock.links',
+    RK = 'alconote.mock.records';
   const uid = () => localStorage.getItem('alconote.mock.uid');
   function login(key, email, provider, password) {
     const accs = get(ACC, {});
@@ -612,6 +642,9 @@ function mockAccountApi(read, write) {
       const bk = get(BK, {});
       delete bk[uid()];
       put(BK, bk);
+      const rk = get(RK, {});
+      delete rk[uid()];
+      put(RK, rk);
       if (ses) {
         delete accs[ses.key];
         put(ACC, accs);
@@ -627,6 +660,46 @@ function mockAccountApi(read, write) {
     },
     async pullBackup() {
       return get(BK, {})[uid()] || null;
+    },
+    // Miroir de personal_backup_records / backup_summary().
+    async pushRecords(rows) {
+      if (!get(SES, null)) throw new Error('new row violates row-level security policy');
+      const all = get(RK, {});
+      const mine = all[uid()] || {};
+      const at = new Date().toISOString();
+      for (const r of rows) {
+        if (r.payload && JSON.stringify(r.payload).length > 16 * 1024) throw new Error('personal_backup_records_size');
+        mine[`${r.kind}|${r.uid}`] = {
+          ...r,
+          updatedAt: at
+        };
+      }
+      all[uid()] = mine;
+      put(RK, all);
+    },
+    async pullRecords({
+      withPayload = true
+    } = {}) {
+      return Object.values(get(RK, {})[uid()] || {}).filter(r => !r.deleted).map(r => withPayload ? r : {
+        kind: r.kind,
+        uid: r.uid,
+        hash: r.hash,
+        deleted: r.deleted
+      });
+    },
+    async recordsSummary() {
+      const rows = Object.values(get(RK, {})[uid()] || {});
+      if (!rows.length) return {
+        complete: false,
+        updatedAt: null,
+        kinds: {}
+      };
+      const live = rows.filter(r => !r.deleted);
+      return {
+        complete: live.some(r => r.kind === 'setting' && r.uid === '__complete'),
+        updatedAt: rows.map(r => r.updatedAt).sort().pop(),
+        kinds: backupSummaryOf(live)
+      };
     },
     async pushBackup(data, drinks) {
       if (!get(SES, null)) throw new Error('new row violates row-level security policy');
