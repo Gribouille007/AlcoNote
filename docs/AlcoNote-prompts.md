@@ -11,11 +11,11 @@ Version de référence : **3.50.1** (lue dans `sw.js`). Dernière revue du propr
 - [Tenue de ce document](#tenue-de-ce-document)
 - [Décisions du propriétaire](#décisions-du-propriétaire)
 - [Fiches à réaliser](#fiches-à-réaliser)
-  - [F. Technique](#f-technique) — fiches 1 à 3
+  - [F. Technique](#f-technique) — fiches 1 et 2
 - [Fiches abandonnées](#fiches-abandonnées)
 - [Journal](#journal)
 
-Les fiches sont numérotées dans l’ordre conseillé de réalisation. Les fiches 1 à 3 ne se font que si le besoin apparaît.
+Les fiches sont numérotées dans l’ordre conseillé de réalisation. Les fiches 1 et 2 ne se font que si le besoin apparaît.
 
 ## Lancer une fiche
 
@@ -23,11 +23,11 @@ Ouvre le dépôt AlcoNote sur une branche à jour de `main`, puis copie l’un d
 
 **Réaliser une fiche**
 
-> Dans le dépôt AlcoNote, lis `docs/AlcoNote-prompts.md` et réalise uniquement la fiche 1 « Mesurer les performances », en appliquant les règles pour l’agent. Vérifie d’abord ce qui existe déjà dans le code. Implémente ce qui manque, ajoute les tests, lance `npm test`, puis mets ce document à jour comme indiqué dans « Tenue de ce document ». Résume en français ce que tu as vérifié et ce qui reste à tester sur un vrai téléphone.
+> Dans le dépôt AlcoNote, lis `docs/AlcoNote-prompts.md` et réalise uniquement la fiche 1 « Découper `stats.jsx` », en appliquant les règles pour l’agent. Vérifie d’abord ce qui existe déjà dans le code. Implémente ce qui manque, ajoute les tests, lance `npm test`, puis mets ce document à jour comme indiqué dans « Tenue de ce document ». Résume en français ce que tu as vérifié et ce qui reste à tester sur un vrai téléphone.
 
 **Reprendre une fiche interrompue**
 
-> Reprends la fiche 1 « Mesurer les performances » de `docs/AlcoNote-prompts.md`. Avant de modifier le code, inspecte l’état Git, les derniers commits, les changements non enregistrés et le résultat des tests. Préserve le travail en cours, termine les étapes restantes et vérifie le résultat. Si une partie annoncée comme faite est absente de la branche, dis-le au lieu de la supposer livrée.
+> Reprends la fiche 1 « Découper `stats.jsx` » de `docs/AlcoNote-prompts.md`. Avant de modifier le code, inspecte l’état Git, les derniers commits, les changements non enregistrés et le résultat des tests. Préserve le travail en cours, termine les étapes restantes et vérifie le résultat. Si une partie annoncée comme faite est absente de la branche, dis-le au lieu de la supposer livrée.
 
 **Enchaîner un groupe de fiches**
 
@@ -70,17 +70,13 @@ L’audit proposait de retirer les médailles du classement pour « Pic d’alco
 
 ### F. Technique
 
-#### 1 · Mesurer les performances (si lenteur ressentie)
-
-> Mesure les performances d’AlcoNote sur des journaux synthétiques de 1 000, 10 000 et 50 000 entrées : démarrage, Historique, recherche, sessions et changement de période, sur plusieurs exécutions. Identifie les opérations coûteuses avant d’optimiser. Compare avant et après sur les mêmes données et vérifie que les chiffres affichés sont identiques. Documente les mesures, la machine et les limites, sans livrer les données de test dans la PWA.
-
-#### 2 · Découper `stats.jsx` (au fil des modifications)
+#### 1 · Découper `stats.jsx` (au fil des modifications)
 
 `proto/stats.jsx` dépasse 4 000 lignes. Ne le découpe pas d’un bloc : une extraction à la fois, quand une zone est touchée pour une autre raison.
 
 > En travaillant sur une zone de `proto/stats.jsx`, extrais-la dans un fichier `proto/*.jsx` cohérent (périodes, agrégats, alcoolémie, sections ou carte). Inventorie d’abord ses dépendances globales et ses tests. Préserve les interfaces exposées sur `window`, les valeurs de référence et le rendu. Mets à jour l’ordre des scripts dans `index.html`, `STATIC_FILES` et la version de `sw.js`, et les outils de test. Vérifie l’extraction avec les tests concernés dans un commit à part.
 
-#### 3 · Héberger les dépendances restantes (si besoin)
+#### 2 · Héberger les dépendances restantes (si besoin)
 
 React, ReactDOM et Dexie sont déjà hébergés dans `assets/vendor/`. Restent les polices Google, Leaflet et le SDK Supabase.
 
@@ -126,3 +122,4 @@ Une ligne par intervention : version (lue dans `sw.js`), fiche par son titre, r�
 | 3.47.0 | Choisir les données partagées | Paramètres › Partage : « Historique détaillé » et « Notes » séparés ; prix et lieu jamais publiés. Retrait par la file d’envoi (testé hors ligne puis en ligne), tombstones vidées de leur contenu côté serveur, profil share_history (schema.sql, client compatible sans la colonne). Chez les autres : « Historique non partagé » (liste, fiche, Comparer, classement non classé). Testé en transport mock ; Supabase réel non testé, schema.sql à ré-exécuter. |
 | 3.50.0 | AlcoNote Wrapped (écran, boisson favorite, découvertes, budget, lieux préférés, évolution, jours sans alcool, export en image) | Stats › Mois/Année › « Wrapped » : cartes plein écran (progression, pause, appui long, clavier, Retour, sans défilement auto en mouvement réduit). DA dans le seul objet `WRAPPED_STYLE` (DESIGN.md § 11, verrouillé). Cartes pures testées : période vide et en cours, ex æquo et noms longs, n° 1 = Top boissons, casse/accents et import antérieur, prix de réf./gratuits/sans prix, villes sans adresse ni coordonnées, départ à 0, 0 % et jour mixte, suite au 31 décembre. Export canvas 1080 px (lieux exclus par défaut, montant masquable) vérifié dans Chromium à 320 et 430 px, deux thèmes ; jsdom : entrée, navigation, export, Retour. Évolution d’un mois par semaine (pas par jour de semaine) pour avoir un départ et une arrivée. Partage système et appui long à vérifier sur téléphone. |
 | 3.50.1 | Tests dans un vrai navigateur | `npm run test:e2e` (Playwright 1.63, Chromium, `tools/e2e/`) : premier lancement + zoom, ajout puis édition, Statistiques + Wrapped, export puis import dans un contexte vierge ; 320 et 430 px, deux thèmes, contextes isolés, données fictives, réseau coupé, partage simulé ; 16/16 sur deux passes (~22 s). L’export n’est plus chiffré (décision du compte 3.49) : le parcours teste l’export JSON en clair. A révélé que Ctrl/⌘ + « + » zoomait encore la page : garde clavier ajoutée. Émulation mobile seulement : clavier virtuel et iOS à vérifier sur téléphone. |
+| 3.50.1 | Mesurer les performances | `npm run perf` (`tools/perf/bench.js`, Playwright, journal synthétique généré dans le navigateur de test, non livré) : 1 000 / 10 000 / 50 000 entrées, 3 passes, CPU ×4, empreinte des chiffres affichés. Tout sous la seconde jusqu’à 10 000 ; à 50 000, démarrage 4,0 s et période « Tout » 1,4 s (parcours linéaires listés dans `docs/ui.md`). Aucune optimisation faite, faute de lenteur à volume réaliste. Mesuré sur conteneur cloud, pas sur téléphone. |

@@ -232,6 +232,8 @@ Node ≥ 20, zéro framework) :
 **Navigateur réel** : `npm run test:e2e` (Playwright, `tools/e2e/`, hors
 `npm test`) — quatre parcours × 320/430 px × deux thèmes, cf.
 `docs/tests-manuels.md`. À lancer quand on touche à ces parcours.
+Performance : `npm run perf` (banc hors PWA, mesures de référence et
+limites dans `docs/ui.md` § Banc de performance).
 
 Un check statique qui casse = une règle de ce fichier enfreinte : corriger
 le code, ne jamais assouplir le check pour passer (sauf changement de règle
