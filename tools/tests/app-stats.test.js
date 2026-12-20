@@ -294,7 +294,9 @@ test('projection : pic de la session affiché avec son heure', async () => {
   });
   const sec = await ctx.waitFor(() => {
     const el = ctx.q('[data-stats-section="bac"]');
-    return el && el.textContent.includes('Pic de la session') ? el : null;
+    // Attendre le pic À VENIR : à certaines heures, la bière de 18:00 du test
+    // précédent affiche déjà un pic « atteint » avant que ce verre soit pris.
+    return el && el.textContent.includes('Pic de la session') && el.textContent.includes('prévu à') ? el : null;
   }, { label: 'badge pic de session' });
   const badge = [...sec.querySelectorAll('[role="group"]')]
     .find((el) => /^Pic de la session : \d+ mg\/L, (prévu|atteint) à \d\d:\d\d$/.test(el.getAttribute('aria-label') || ''));

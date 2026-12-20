@@ -107,6 +107,13 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   affiche `VomitSafetyCard` (PLS, 15 / 112). L'Historique (filtre « Tout »,
   sans recherche) intercale les événements entre les boissons
   (`mergeTimeline`, `EventRow` : tap = modifier, balayage = supprimer).
+- **Éthylotest** : même `EventSheet` (type `breath`), ouverte depuis le menu
+  du FAB (« Noter une mesure d’éthylotest »), le bandeau « En cours » et la
+  page de session (« Ajouter une mesure d’éthylotest ») : valeur obligatoire
+  (`NumberField`), 2ᵉ souffle facultatif (moyenne), unité de l'appareil
+  figée sur la mesure, conditions de mesure (`BREATH_TIPS`). L'Historique
+  affiche la valeur et « retenue pour la calibration » ou le motif du rejet
+  (`breathRowNote`). Unité : Paramètres › Profil (`BreathUnitPicker`).
 - **Anniversaire** : `BirthdayBanner`, une fois par an
   (`profile.birthdayShownYear`), refermable.
 - **Échap** ne ferme que l'overlay du DESSUS (pile `_overlayStack` de

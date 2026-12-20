@@ -1973,6 +1973,7 @@ function SessionsSection({
     events
   } = useEvents();
   const vomit = React.useMemo(() => vomitSessionStats(events, sessions), [events, sessions]);
+  const breath = React.useMemo(() => breathStats(events, sessions), [events, sessions]);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "sessions",
     title: "Sessions",
@@ -2107,6 +2108,33 @@ function SessionsSection({
   }), /*#__PURE__*/React.createElement(StatRow, {
     label: "D\xE9lai depuis la derni\xE8re boisson",
     value: vomit.meanDelayH == null ? '—' : fmtDurationHM(vomit.meanDelayH)
+  }))), breath && /*#__PURE__*/React.createElement(Card, {
+    style: {
+      marginTop: 10
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.ink,
+      fontSize: 12.5,
+      fontWeight: 500,
+      marginBottom: 10,
+      letterSpacing: -0.1
+    }
+  }, "\xC9thylotest"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'grid',
+      gridTemplateColumns: 'repeat(2, 1fr)',
+      gap: '6px 14px'
+    }
+  }, /*#__PURE__*/React.createElement(StatRow, {
+    label: "Mesures",
+    value: String(breath.count)
+  }), /*#__PURE__*/React.createElement(StatRow, {
+    label: "Record mesur\xE9",
+    value: `${Math.round(breath.record)} mg/L`
+  }), /*#__PURE__*/React.createElement(StatRow, {
+    label: "\xC9cart app \u2212 mesure",
+    value: breath.meanGap == null ? '—' : `${breath.meanGap >= 0 ? '+' : '−'}${Math.abs(Math.round(breath.meanGap))} mg/L`
   })))));
 }
 // ── Bilan de la période (helper pur) ─────────────────────────────
@@ -2243,6 +2271,32 @@ function vomitSessionStats(events, sessions) {
     pctSessions: withVomit / sessions.length * 100,
     meanBac: bacSum / n,
     meanDelayH: delayN ? delaySum / delayN : null
+  };
+}
+
+// Mesures d'éthylotest (cahier v4 § 5.4, bonus) : record mesuré et écart
+// moyen app − éthylotest (> 0 : l'app surestime, le sens voulu) sur les
+// mesures tombées dans une session. null sans mesure.
+function breathStats(events, sessions) {
+  const pts = (events || []).filter(e => e.type === 'breath').map(e => ({
+    ts: eventTs(e),
+    bac: breathToBlood(e.value, e.unit)
+  })).filter(p => Number.isFinite(p.ts) && Number.isFinite(p.bac));
+  if (!pts.length) return null;
+  let gap = 0,
+    n = 0;
+  for (const p of pts) {
+    const s = (sessions || []).find(x => p.ts >= x.startTs && p.ts <= x.endTs);
+    if (s) {
+      gap += curveBacAt(s.curve, p.ts) - p.bac;
+      n++;
+    }
+  }
+  return {
+    count: pts.length,
+    record: Math.max(...pts.map(p => p.bac)),
+    meanGap: n ? gap / n : null,
+    compared: n
   };
 }
 
@@ -5096,6 +5150,7 @@ Object.assign(window, {
   countEventsInRange,
   vomitSessionStats,
   drinkDurationByCategory,
+  breathStats,
   STATS_SECTIONS,
   STATS_PERIOD_MATRIX,
   buildPeriodRecap,

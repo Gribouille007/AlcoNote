@@ -1372,6 +1372,8 @@ function FriendStatsView({
     value: friendFamilies
   }, /*#__PURE__*/React.createElement(EventsContext.Provider, {
     value: FRIEND_NO_EVENTS
+  }, /*#__PURE__*/React.createElement(CalibrationContext.Provider, {
+    value: CALIB_EMPTY
   }, /*#__PURE__*/React.createElement(BacProvider, null, /*#__PURE__*/React.createElement("div", {
     style: {
       flex: 1,
@@ -1398,7 +1400,7 @@ function FriendStatsView({
     readOnly: true,
     storageScope: 'friend:' + friend.userId,
     allowSessions: !!friend.shareBac
-  })))))))))));
+  }))))))))))));
 }
 
 // Pile des pastilles BAC du header, à droite du titre : ma pastille (ambre,

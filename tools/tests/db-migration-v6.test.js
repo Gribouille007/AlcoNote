@@ -40,7 +40,7 @@ test('v5 → v6 : snapshot pre-v6, table events, boissons inchangées', async ()
   const dbm = global.window.dbManager;
   await dbm.db.open();
 
-  assert.equal(dbm.db.verno, 6);
+  assert.equal(dbm.db.verno, 7, 'v6 puis v7 (outbox de la sauvegarde différentielle)');
   const drinks = await dbm.getAllDrinks();
   assert.equal(drinks.length, 1);
   assert.equal(drinks[0].uid, 'u1');
@@ -77,4 +77,32 @@ test('v5 → v6 : snapshot pre-v6, table events, boissons inchangées', async ()
   await dbm.importData(JSON.stringify(old));
   assert.equal((await dbm.getAllEvents()).length, 0);
   assert.equal((await dbm.getAllDrinks()).length, 2);
+
+  // Mesure d'éthylotest (lot 5) : valeur brute + unité de l'appareil.
+  const b = await dbm.addEvent({ type: 'breath', at: '2026-06-02T23:00:00.000Z', value: 0.25, unit: 'air_mgl' });
+  assert.deepEqual([b.value, b.unit], [0.25, 'air_mgl']);
+  assert.equal(JSON.parse(await dbm.exportData()).events.find(e => e.type === 'breath').value, 0.25);
+});
+
+test('v7 : outbox FIFO dédupliquée, accusé atomique, empreinte remplaçable — hors export', async () => {
+  const dbm = global.window.dbManager;
+  await dbm.queueBackupOutbox([
+    { key: 'drink|a', kind: 'drink', uid: 'a', op: 'upsert' },
+    { key: 'drink|b', kind: 'drink', uid: 'b', op: 'upsert' },
+  ]);
+  await dbm.queueBackupOutbox([{ key: 'drink|a', kind: 'drink', uid: 'a', op: 'delete' }]);
+  let box = await dbm.getBackupOutbox();
+  assert.deepEqual(box.map(o => [o.key, o.op]), [['drink|a', 'delete'], ['drink|b', 'upsert']], 'a garde sa place, op mise à jour');
+  await dbm.ackBackupBatch([box[1].id], [{ key: 'drink|b', kind: 'drink', uid: 'b', hash: 'ab' }], []);
+  box = await dbm.getBackupOutbox();
+  assert.deepEqual(box.map(o => o.key), ['drink|a']);
+  assert.equal((await dbm.getBackupManifest()).get('drink|b').hash, 'ab');
+  await dbm.ackBackupBatch([box[0].id], [], ['drink|b']);
+  assert.equal((await dbm.getBackupManifest()).size, 0);
+  await dbm.queueBackupOutbox([{ key: 'drink|c', kind: 'drink', uid: 'c', op: 'upsert' }]);
+  await dbm.rebaseBackupManifest([{ key: 'drink|z', kind: 'drink', uid: 'z', hash: 'ff' }]);
+  assert.equal((await dbm.getBackupOutbox()).length, 0, 'rebase vide l’outbox');
+  assert.deepEqual([...(await dbm.getBackupManifest()).keys()], ['drink|z']);
+  const exported = JSON.parse(await dbm.exportData());
+  assert.ok(!('backupOutbox' in exported) && !('backupSent' in exported), 'propres à l’appareil');
 });

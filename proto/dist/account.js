@@ -103,10 +103,178 @@ function hasAccount() {
   return !!(accountState.user && !accountState.user.anonymous);
 }
 
-// ── Sauvegarde en ligne ─────────────────────────────────────────────────
-// shortcut: le journal complet part à chaque envoi (quelques centaines de Ko
-// pour des milliers de boissons) ; passer à un envoi différentiel si les
-// journaux dépassent quelques Mo.
+// ── Sauvegarde en ligne différentielle (cahier v4 § 6) ──────────────────
+// Un enregistrement par ligne du journal (`personal_backup_records`) : seuls
+// ceux qui ont changé partent. L'outbox est remplie par DIFFÉRENCE entre le
+// journal et l'empreinte de ce que le serveur a reçu (`backupSent`) — toute
+// écriture (ajout, import, fusion de catégories…) est donc couverte sans
+// crochet par mutation — puis vidée par lots de 500, chaque ligne n'étant
+// retirée qu'après l'accusé du serveur (reprise après coupure).
+const BACKUP_BATCH = 500;
+const BACKUP_RECORD_KINDS = ['category', 'drink', 'rating', 'setting', 'event'];
+// Marqueur « premier envoi complet terminé » : tant qu'il manque, l'ancienne
+// ligne unique `personal_backups` reste la référence (et reste envoyée).
+const BACKUP_COMPLETE_UID = '__complete';
+const BACKUP_COMPLETE_KEY = `setting|${BACKUP_COMPLETE_UID}`;
+const BACKUP_DELETE_CONFIRM_RATIO = 0.5;
+
+// JSON à clés triées (même contenu ⇒ même texte ⇒ même empreinte).
+function stableStringify(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
+  if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`;
+  return `{${Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => `${JSON.stringify(k)}:${stableStringify(v[k])}`).join(',')}}`;
+}
+
+// Empreinte 2 × 53 bits (cyrb53, non cryptographique : on détecte un
+// changement, on ne protège rien) → 28 caractères hexadécimaux.
+function _cyrb53(str, seed) {
+  let h1 = 0xdeadbeef ^ seed,
+    h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
+  h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+}
+function recordHash(payload) {
+  const s = stableStringify(payload);
+  return _cyrb53(s, 1) + _cyrb53(s, 2);
+}
+
+// Export JSON (dbManager.exportData) → Map key → { key, kind, uid, payload, hash }.
+// L'`id` local n'est pas sauvegardé (rien ne le référence) ; les réglages
+// propres à l'appareil (`share.*`, `backup.*`) restent hors ligne.
+function backupRecordsFromExport(data) {
+  const out = new Map();
+  const add = (kind, uid, row) => {
+    if (uid == null || String(uid) === '') return;
+    const {
+      id,
+      ...payload
+    } = row;
+    const key = `${kind}|${uid}`;
+    out.set(key, {
+      key,
+      kind,
+      uid: String(uid),
+      payload,
+      hash: recordHash(payload)
+    });
+  };
+  for (const c of data.categories || []) add('category', c.name, c);
+  for (const d of data.drinks || []) add('drink', d.uid, d);
+  for (const r of data.drinkRatings || []) add('rating', r.drinkName, r);
+  for (const st of data.settings || []) {
+    if (/^(share|backup)\./.test(st.key) || st.key.startsWith('__')) continue;
+    add('setting', st.key, st);
+  }
+  for (const e of data.events || []) add('event', e.uid, e);
+  return out;
+}
+
+// Opérations à mettre en file : upsert si absent du serveur ou modifié,
+// delete si le serveur l'a et le journal non. Un journal local VIDE
+// n'envoie jamais de suppression (base évincée par le navigateur).
+function planBackupDiff(records, manifest, {
+  localEmpty = false
+} = {}) {
+  const ops = [];
+  for (const r of records.values()) {
+    const m = manifest.get(r.key);
+    if (!m || m.hash !== r.hash) ops.push({
+      key: r.key,
+      kind: r.kind,
+      uid: r.uid,
+      op: 'upsert'
+    });
+  }
+  if (!localEmpty) {
+    for (const m of manifest.values()) {
+      if (m.key === BACKUP_COMPLETE_KEY || records.has(m.key)) continue;
+      ops.push({
+        key: m.key,
+        kind: m.kind,
+        uid: m.uid,
+        op: 'delete'
+      });
+    }
+  }
+  return ops;
+}
+
+// Résumé { kind: { count, sum } } : nombre d'enregistrements et somme des
+// 48 premiers bits des empreintes modulo 2⁴⁸ — même calcul que la RPC
+// `backup_summary()` (indépendant de l'ordre, pas de collation à aligner).
+function backupSummaryOf(entries) {
+  const acc = {};
+  for (const e of entries) {
+    const a = acc[e.kind] || (acc[e.kind] = {
+      count: 0,
+      sum: 0n
+    });
+    a.count++;
+    a.sum = (a.sum + BigInt('0x' + (String(e.hash || '').slice(0, 12) || '0'))) % (1n << 48n);
+  }
+  return Object.fromEntries(Object.entries(acc).map(([k, v]) => [k, {
+    count: v.count,
+    sum: v.sum.toString()
+  }]));
+}
+
+// Types dont le résumé local (empreinte envoyée) diffère du serveur.
+function backupSummaryMismatch(local, remote) {
+  const kinds = new Set([...Object.keys(local || {}), ...Object.keys(remote || {})]);
+  return [...kinds].filter(k => {
+    const a = (local || {})[k],
+      b = (remote || {})[k];
+    return !a || !b || Number(a.count) !== Number(b.count) || String(a.sum) !== String(b.sum);
+  });
+}
+
+// Enregistrements du serveur → export JSON restaurable (importData).
+function backupExportFromRecords(rows) {
+  const data = {
+    version: '1.0',
+    exportDate: new Date().toISOString(),
+    personalOnly: true,
+    categories: [],
+    drinks: [],
+    settings: [],
+    drinkRatings: [],
+    events: []
+  };
+  const table = {
+    category: 'categories',
+    drink: 'drinks',
+    rating: 'drinkRatings',
+    setting: 'settings',
+    event: 'events'
+  };
+  for (const r of rows || []) {
+    if (r.deleted || !r.payload || !table[r.kind]) continue;
+    if (r.kind === 'setting' && String(r.uid).startsWith('__')) continue;
+    data[table[r.kind]].push(r.payload);
+  }
+  return data;
+}
+
+// Garde-fou : un envoi qui supprimerait plus de la moitié des
+// enregistrements distants se confirme.
+function needsDeleteConfirm(deletes, remote) {
+  return deletes > 0 && remote > 0 && deletes > BACKUP_DELETE_CONFIRM_RATIO * remote;
+}
+function chunk(list, n) {
+  const out = [];
+  for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
+  return out;
+}
+
+// shortcut: l'ancienne ligne `personal_backups` n'est plus mise à jour une
+// fois le premier envoi complet confirmé, mais elle n'est pas supprimée
+// (repli de restauration) ; la purger quand plus aucun client ne la lit.
 let _backupTimer = null,
   _backupPromise = null,
   _restoring = false;
@@ -120,11 +288,101 @@ function markBackupDirty() {
   }, BACKUP_DEBOUNCE_MS);
 }
 
+// Met l'empreinte locale à l'état RÉEL du serveur (et vide l'outbox).
+async function _rebaseBackupManifest() {
+  const rows = await getTransport().pullRecords({
+    withPayload: false
+  });
+  const db = await waitForDb();
+  await db.rebaseBackupManifest(rows.filter(r => !r.deleted).map(r => ({
+    key: `${r.kind}|${r.uid}`,
+    kind: r.kind,
+    uid: r.uid,
+    hash: r.hash
+  })));
+}
+
+// Différentiel → outbox → envoi par lots. Renvoie le nombre d'envois.
+async function _syncRecords(data, {
+  confirmed = false
+} = {}) {
+  const db = await waitForDb();
+  const t = getTransport();
+  const records = backupRecordsFromExport(data);
+  const manifest = await db.getBackupManifest();
+  await db.queueBackupOutbox(planBackupDiff(records, manifest, {
+    localEmpty: !data.drinks.length
+  }));
+  let outbox = await db.getBackupOutbox();
+  // Garde-fou : un envoi qui supprimerait plus de la moitié de la sauvegarde
+  // se confirme (sauf remplacement déjà confirmé par l'utilisateur).
+  const deletes = outbox.filter(o => o.op === 'delete' || !records.has(o.key));
+  const remote = [...manifest.keys()].filter(k => k !== BACKUP_COMPLETE_KEY).length;
+  if (needsDeleteConfirm(deletes.length, remote) && !confirmed) {
+    const ok = await Confirm.ask({
+      title: 'Supprimer de la sauvegarde en ligne ?',
+      message: `${deletes.length} des ${remote} éléments de ta sauvegarde en ligne vont être supprimés, ` + 'comme sur ce téléphone.',
+      confirmText: 'Supprimer',
+      cancelText: 'Garder en ligne',
+      danger: true
+    });
+    if (!ok) outbox = outbox.filter(o => !deletes.includes(o));
+  }
+  let sent = 0;
+  for (const batch of chunk(outbox, BACKUP_BATCH)) {
+    const rows = batch.map(o => {
+      const r = o.op === 'upsert' ? records.get(o.key) : null;
+      return r ? {
+        kind: r.kind,
+        uid: r.uid,
+        payload: r.payload,
+        hash: r.hash,
+        deleted: false
+      } : {
+        kind: o.kind,
+        uid: o.uid,
+        payload: null,
+        hash: '',
+        deleted: true
+      };
+    });
+    await t.pushRecords(rows);
+    await db.ackBackupBatch(batch.map(o => o.id), rows.filter(r => !r.deleted).map(r => ({
+      key: `${r.kind}|${r.uid}`,
+      kind: r.kind,
+      uid: r.uid,
+      hash: r.hash
+    })), rows.filter(r => r.deleted).map(r => `${r.kind}|${r.uid}`));
+    sent += rows.length;
+  }
+  if (!(await db.getBackupManifest()).has(BACKUP_COMPLETE_KEY)) {
+    const payload = {
+      at: new Date().toISOString()
+    };
+    const mark = {
+      kind: 'setting',
+      uid: BACKUP_COMPLETE_UID,
+      payload,
+      hash: recordHash(payload),
+      deleted: false
+    };
+    await t.pushRecords([mark]);
+    await db.ackBackupBatch([], [{
+      key: BACKUP_COMPLETE_KEY,
+      kind: 'setting',
+      uid: BACKUP_COMPLETE_UID,
+      hash: mark.hash
+    }], []);
+  }
+  return sent;
+}
+
 // Envoie le journal si ce téléphone est bien la copie du compte connecté.
 // Un journal VIDE n'est jamais envoyé : une base évincée par le navigateur
 // n'écrase pas la sauvegarde.
 function backupNow({
-  force = false
+  force = false,
+  confirmed = false
 } = {}) {
   if (_backupPromise) return _backupPromise;
   _backupPromise = (async () => {
@@ -139,7 +397,14 @@ function backupNow({
     accountState.backingUp = true;
     _accountEmit();
     try {
-      await getTransport().pushBackup(data, data.drinks.length);
+      // Bascule : tant que le premier envoi complet n'est pas confirmé,
+      // l'ancienne ligne unique reste à jour (c'est elle qu'on restaure).
+      if (!(await db.getBackupManifest()).has(BACKUP_COMPLETE_KEY)) {
+        await getTransport().pushBackup(data, data.drinks.length);
+      }
+      await _syncRecords(data, {
+        confirmed
+      });
       _lsSet(ACCOUNT_KEYS.dirty, 0);
       accountState.backupAt = Date.now();
       accountState.backupError = false;
@@ -158,17 +423,54 @@ function backupNow({
   return _backupPromise;
 }
 
+// Méta de la sauvegarde du compte : enregistrements s'ils sont complets,
+// sinon l'ancienne ligne. { drinks, updatedAt, records } | null.
+// Résumé des enregistrements, null si le serveur ne les connaît pas encore
+// (schema.sql pas ré-exécuté) : on retombe alors sur l'ancienne ligne.
+async function _recordsSummary() {
+  try {
+    return await getTransport().recordsSummary();
+  } catch (e) {
+    if (/fetch|network|load failed|offline|timeout|abort/i.test(String(e && e.message))) throw e;
+    return null;
+  }
+}
+async function _backupMeta() {
+  const t = getTransport();
+  const sum = await _recordsSummary();
+  if (sum && sum.complete) {
+    const d = sum.kinds && sum.kinds.drink;
+    return {
+      drinks: d ? Number(d.count) : 0,
+      updatedAt: Date.parse(sum.updatedAt) || 0,
+      records: true,
+      summary: sum
+    };
+  }
+  return t.backupMeta();
+}
+
 // Remplace le journal local par la sauvegarde du compte (snapshot local
 // « Avant import » d'abord, cf. importData).
 async function restoreFromAccount() {
   const u = accountState.user;
   if (!hasAccount()) throw new Error('account required');
-  const b = await getTransport().pullBackup();
-  if (!b || !b.data) return false;
+  const t = getTransport();
+  const sum = await _recordsSummary();
+  let data = null;
+  if (sum && sum.complete) data = backupExportFromRecords(await t.pullRecords({
+    withPayload: true
+  }));else {
+    const b = await t.pullBackup();
+    data = b && b.data;
+  }
+  if (!data) return false;
   const db = await waitForDb();
   _restoring = true;
   try {
-    await db.importData(JSON.stringify(b.data));
+    await db.importData(JSON.stringify(data));
+    // Ce téléphone devient la copie : l'empreinte reprend l'état du serveur.
+    if (sum) await _rebaseBackupManifest();
     _lsSet(ACCOUNT_KEYS.owner, u.userId);
     _lsSet(ACCOUNT_KEYS.dirty, 0);
     await shareEngine.reload();
@@ -183,7 +485,8 @@ async function restoreFromAccount() {
 // remplace-t-elle ce journal ? Oui d'office si le téléphone est vide ; sinon
 // on demande, sauf si ce journal EST déjà la copie de ce compte.
 async function _reconcileBackup(u) {
-  const meta = await getTransport().backupMeta();
+  let replaced = false;
+  const meta = await _backupMeta();
   const db = await waitForDb();
   const local = (await db.getAllDrinks()).length;
   const mine = _lsGet(ACCOUNT_KEYS.owner) === u.userId;
@@ -209,13 +512,27 @@ async function _reconcileBackup(u) {
       cancelText: 'Annuler',
       danger: true
     }))) return;
+    replaced = !ok;
   }
   if (!mine) {
+    // Autre compte (ou premier) : l'empreinte reprend ce que CE compte a en ligne.
+    try {
+      await _rebaseBackupManifest();
+    } catch (e) {/* enregistrements indisponibles : ancienne ligne */}
     _lsSet(ACCOUNT_KEYS.owner, u.userId);
     _lsSet(ACCOUNT_KEYS.dirty, 1);
+  } else if (meta && meta.records) {
+    // Contrôle de cohérence à chaque lancement : écart ⇒ resynchronisation.
+    const local = backupSummaryOf([...(await db.getBackupManifest()).values()]);
+    if (backupSummaryMismatch(local, meta.summary.kinds).length) {
+      await _rebaseBackupManifest();
+      _lsSet(ACCOUNT_KEYS.dirty, 1);
+    }
   }
   if (!meta) _lsSet(ACCOUNT_KEYS.dirty, 1);
-  if (_lsGet(ACCOUNT_KEYS.dirty) === '1') await backupNow();
+  if (_lsGet(ACCOUNT_KEYS.dirty) === '1') await backupNow({
+    confirmed: replaced
+  });
 }
 
 // Après toute connexion réussie : fusion de l'ancienne identité anonyme
@@ -726,5 +1043,17 @@ Object.assign(window, {
   accountErrorMessage,
   randomTicket,
   AUTH_PROVIDER_LABELS,
-  ACCOUNT_KEYS
+  ACCOUNT_KEYS,
+  BACKUP_BATCH,
+  BACKUP_RECORD_KINDS,
+  BACKUP_COMPLETE_KEY,
+  stableStringify,
+  recordHash,
+  backupRecordsFromExport,
+  planBackupDiff,
+  backupSummaryOf,
+  backupSummaryMismatch,
+  backupExportFromRecords,
+  chunk,
+  needsDeleteConfirm
 });

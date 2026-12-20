@@ -261,10 +261,37 @@ function EventsProvider({
   }, [v]);
   return React.createElement(EventsContext.Provider, {
     value: state
-  }, children);
+  }, React.createElement(CalibrationProvider, null, children));
 }
 function useEvents() {
   return React.useContext(EventsContext);
+}
+
+// Calibration de β (cahier v4 § 5) : mesures d'éthylotest croisées avec le
+// journal, calculée UNE fois ici. { points, series, calibration } ; la vue
+// d'un ami n'a ni événements ni calibration.
+const CALIB_EMPTY = Object.freeze({
+  points: [],
+  series: [],
+  calibration: null
+});
+const CalibrationContext = React.createContext(CALIB_EMPTY);
+function CalibrationProvider({
+  children
+}) {
+  const {
+    drinks
+  } = useDrinks();
+  const {
+    events
+  } = useEvents();
+  const value = React.useMemo(() => events && events.some(e => e.type === 'breath') ? calibrationFromData(events, drinks) : CALIB_EMPTY, [events, drinks]);
+  return React.createElement(CalibrationContext.Provider, {
+    value
+  }, children);
+}
+function useCalibration() {
+  return React.useContext(CalibrationContext);
 }
 
 // Options du moteur d'alcoolémie de l'utilisateur (profil Watson + repas),
@@ -274,7 +301,13 @@ function useBacOpts() {
   const {
     events
   } = useEvents();
-  return React.useMemo(() => bacOptsFromSettings(settings, events), [settings.userBirthDate, settings.userHeight, events]);
+  const {
+    calibration
+  } = useCalibration();
+  const beta = calibration ? calibration.beta : null;
+  return React.useMemo(() => bacOptsFromSettings(settings, events, beta ? {
+    beta
+  } : null), [settings.userBirthDate, settings.userHeight, events, beta]);
 }
 function useCategories() {
   return React.useContext(CategoriesContext);
@@ -1086,8 +1119,19 @@ const EVENT_TYPES = {
   vomit: {
     label: 'Vomi',
     icon: Ic.vomit
+  },
+  breath: {
+    label: 'Éthylotest',
+    icon: Ic.breath
   }
 };
+
+// Valeur d'une mesure dans l'unité de l'appareil (« 0,25 mg/L d’air »).
+function fmtBreath(value, unit) {
+  const u = BREATH_UNITS[unit] || BREATH_UNITS[BREATH_DEFAULT_UNIT];
+  const v = Number(value);
+  return Number.isFinite(v) ? `${String(v).replace('.', ',')} ${u.label}` : '—';
+}
 async function addEvent(payload) {
   const db = await waitForDb();
   if (!db) throw new Error('DB indisponible');
@@ -2003,6 +2047,11 @@ Object.assign(window, {
   EventsProvider,
   useEvents,
   useBacOpts,
+  CalibrationContext,
+  CalibrationProvider,
+  useCalibration,
+  CALIB_EMPTY,
+  fmtBreath,
   EVENT_TYPES,
   addEvent,
   updateEvent,

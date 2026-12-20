@@ -489,6 +489,20 @@ test('gel — déclarations littérales des constantes de formules', () => {
     [statsSrc, 'proto/stats.jsx', /const BAC_RECORD_MIN = 200;/],
     [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_MAX_RATE_GPH = 60;/],
     [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_HORIZON_H = 12;/],
+    // Calibration par éthylotest (cahier v4 § 5).
+    [engineSrc, 'proto/bac-engine.jsx', /const CALIB_MIN_AFTER_DRINK_H = 0\.75;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const CALIB_MIN_AFTER_MEAL_H = 1\.5;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const CALIB_MIN_BAC = 200;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const CALIB_MIN_POINTS = 3;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const CALIB_MIN_SPAN_H = 1;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const CALIB_SLOPE_MIN = 50;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const CALIB_SLOPE_MAX = 300;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BETA_CALIB_MIN = 80;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BETA_CALIB_MAX = 250;/],
+    [engineSrc, 'proto/bac-engine.jsx', /air_mgl:  Object\.freeze\(\{ label: 'mg\/L d’air', factor: 2000 \}\)/],
+    [engineSrc, 'proto/bac-engine.jsx', /blood_gl: Object\.freeze\(\{ label: 'g\/L de sang', factor: 1000 \}\)/],
+    [engineSrc, 'proto/bac-engine.jsx', /permille: Object\.freeze\(\{ label: '‰ \(g\/kg\)', factor: 1055 \}\)/],
+    [engineSrc, 'proto/bac-engine.jsx', /pct:      Object\.freeze\(\{ label: '% BAC \(g\/dL\)', factor: 10000 \}\)/],
     [sharedSrc, 'proto/shared.jsx', /const ETHANOL_DENSITY_G_PER_ML = 0\.789;/],
     [sharedSrc, 'proto/shared.jsx', /const ETHANOL_KCAL_PER_G = 7;/],
   ];
@@ -585,4 +599,18 @@ test('docs : CLAUDE.md reste un noyau court (le détail va dans docs/)', () => {
   const bytes = Buffer.byteLength(read('CLAUDE.md'), 'utf8');
   assert.ok(bytes <= 26000,
     `CLAUDE.md fait ${bytes} octets (> 26 000) : déplacer le détail d’un domaine dans docs/ au lieu de l’ajouter ici`);
+});
+
+test('conventions : aucun nom const/let/class déclaré au niveau racine de deux .jsx', () => {
+  // Scripts classiques = portée lexicale globale partagée : un doublon fait
+  // rejeter TOUT le second fichier par le navigateur (jsdom ne le voit pas).
+  const seen = new Map();
+  const dups = [];
+  for (const f of fs.readdirSync(path.join(ROOT, 'proto')).filter((n) => n.endsWith('.jsx'))) {
+    for (const m of read(`proto/${f}`).matchAll(/^(?:const|let|class)\s+([A-Za-z_$][\w$]*)/gm)) {
+      if (seen.has(m[1]) && seen.get(m[1]) !== f) dups.push(`${m[1]} : ${seen.get(m[1])} et ${f}`);
+      else seen.set(m[1], f);
+    }
+  }
+  assert.deepEqual(dups, []);
 });

@@ -19,6 +19,9 @@ const account = () => W().accountEngine;
 const db = () => W().dbManager;
 const ls = () => W().localStorage;
 const backups = () => JSON.parse(ls().getItem('alconote.mock.backups') || '{}');
+// Sauvegarde différentielle (mock de personal_backup_records).
+const records = (uid) => Object.values(JSON.parse(ls().getItem('alconote.mock.records') || '{}')[uid] || {});
+const liveDrinkNames = (uid) => records(uid).filter((r) => r.kind === 'drink' && !r.deleted).map((r) => r.payload.name).sort();
 const confirmButtons = () => ctx.qa('[aria-labelledby="alco-confirm-title"] button');
 async function answerConfirm(confirm) {
   await ctx.waitFor(() => confirmButtons().length >= 2, { label: 'dialogue' });
@@ -104,9 +107,62 @@ test('modification du journal : la sauvegarde suit (envoi différé)', async () 
     await ctx.sleep(50);
   });
   assert.equal(ls().getItem('alconote.account.dirty'), '1');
+  const before = records(me).find((r) => r.kind === 'drink' && r.payload.name === 'Pils');
   await ctx.act(async () => { await account().backupNow(); });
-  assert.deepEqual(backups()[me].data.drinks.map((d) => d.name).sort(), ['Leffe', 'Pils']);
+  assert.deepEqual(liveDrinkNames(me), ['Leffe', 'Pils'], 'enregistrements à jour');
+  assert.deepEqual(backups()[me].data.drinks.map((d) => d.name), ['Pils'],
+    'après le premier envoi complet, l’ancienne ligne unique n’est plus réécrite');
+  assert.equal(records(me).find((r) => r.uid === before.uid).updatedAt, before.updatedAt,
+    'différentiel : la boisson inchangée n’est pas renvoyée');
   assert.equal(ls().getItem('alconote.account.dirty'), '0');
+});
+
+test('suppression : la pierre tombale part, la restauration ne fait pas revenir la boisson', async () => {
+  const me = W().accountState.user.userId;
+  const leffe = (await db().getAllDrinks()).find((d) => d.name === 'Leffe');
+  await ctx.act(async () => { await W().deleteDrink(leffe.id); await ctx.sleep(50); });
+  await ctx.act(async () => { await account().backupNow(); });
+  assert.ok(records(me).find((r) => r.uid === leffe.uid).deleted, 'suppression envoyée');
+  assert.deepEqual(liveDrinkNames(me), ['Pils']);
+  assert.equal((await db().getBackupOutbox()).length, 0, 'outbox vidée après l’accusé');
+  await ctx.act(async () => { await account().restoreFromAccount(); await ctx.sleep(100); });
+  assert.deepEqual((await db().getAllDrinks()).map((d) => d.name), ['Pils'], 'restaurée sans la Leffe');
+  // Remise en état pour la suite du parcours.
+  await ctx.act(async () => {
+    await W().addDrink({ name: 'Leffe', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 6.6, date: '2026-03-02', time: '21:00' });
+    await account().backupNow();
+  });
+  assert.deepEqual(liveDrinkNames(me), ['Leffe', 'Pils']);
+});
+
+test('coupure réseau : l’outbox garde le lot, la reprise l’envoie', async () => {
+  const me = W().accountState.user.userId;
+  const t = W().getTransport();
+  const real = t.pushRecords;
+  t.pushRecords = async () => { throw new Error('Failed to fetch'); };
+  try {
+    await ctx.act(async () => {
+      await W().addDrink({ name: 'Kwak', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 8.4, date: '2026-03-04', time: '22:00' });
+      await assert.rejects(() => account().backupNow(), /fetch/);
+    });
+  } finally { t.pushRecords = real; }
+  const queued = await db().getBackupOutbox();
+  assert.ok(queued.some((o) => o.kind === 'drink' && o.op === 'upsert'), 'en file');
+  assert.deepEqual(liveDrinkNames(me), ['Leffe', 'Pils'], 'rien n’est parti');
+  await ctx.act(async () => { await account().backupNow(); });
+  assert.deepEqual(liveDrinkNames(me), ['Kwak', 'Leffe', 'Pils'], 'reprise');
+  assert.equal((await db().getBackupOutbox()).length, 0);
+});
+
+test('contrôle de cohérence : un écart avec le serveur déclenche une resynchronisation', async () => {
+  const me = W().accountState.user.userId;
+  // Le serveur perd un enregistrement (restauration de base, bug…).
+  const all = JSON.parse(ls().getItem('alconote.mock.records'));
+  const kwak = Object.keys(all[me]).find((k) => all[me][k].payload && all[me][k].payload.name === 'Kwak');
+  delete all[me][kwak];
+  ls().setItem('alconote.mock.records', JSON.stringify(all));
+  await ctx.act(async () => { await account().reload(); await ctx.sleep(300); });
+  assert.deepEqual(liveDrinkNames(me), ['Kwak', 'Leffe', 'Pils'], 'renvoyé après l’écart');
 });
 
 test('nouveau téléphone : connexion ⇒ journal restauré et groupe retrouvé, sans rien saisir', async () => {
@@ -119,7 +175,7 @@ test('nouveau téléphone : connexion ⇒ journal restauré et groupe retrouvé,
   assert.equal((await db().getAllDrinks()).length, 0);
 
   await ctx.act(async () => { await account().signIn('moi@exemple.test', 'motdepasse'); await ctx.sleep(500); });
-  assert.deepEqual((await db().getAllDrinks()).map((d) => d.name).sort(), ['Leffe', 'Pils'], 'journal restauré');
+  assert.deepEqual((await db().getAllDrinks()).map((d) => d.name).sort(), ['Kwak', 'Leffe', 'Pils'], 'journal restauré (depuis les enregistrements)');
   const s = share().state;
   assert.equal(s.groupId, groupId, 'groupe retrouvé');
   assert.equal(s.creatorId, s.userId, 'toujours admin');
@@ -144,10 +200,12 @@ test('autre compte sur un téléphone déjà rempli : on demande avant d’écra
   const me = W().accountState.user.userId;
   const local = (await db().getAllDrinks()).length;
   assert.ok((await db().getAllDrinks()).some((d) => d.name === 'Locale'), 'journal local gardé');
+  const beforeRecords = JSON.stringify(records(me));
   assert.deepEqual(backups()[me], before[me], 'sauvegarde en ligne intacte');
   assert.notEqual(ls().getItem('alconote.account.owner'), me, 'ce téléphone n’est pas la copie du compte');
   await ctx.act(async () => { await account().backupNow(); });
   assert.deepEqual(backups()[me], before[me], 'même un envoi manuel n’écrase pas');
+  assert.equal(JSON.stringify(records(me)), beforeRecords, 'enregistrements intacts');
 
   // Lancement suivant : la question revient ; confirmer le remplacement envoie ce journal.
   await ctx.act(async () => { done = account().reload(); await ctx.sleep(300); });
@@ -155,7 +213,7 @@ test('autre compte sur un téléphone déjà rempli : on demande avant d’écra
   await answerConfirm(true);
   await ctx.act(async () => { await done; });
   assert.equal(ls().getItem('alconote.account.owner'), me);
-  assert.equal(backups()[me].drinks, local, 'sauvegarde remplacée par ce téléphone');
+  assert.equal(liveDrinkNames(me).length, local, 'sauvegarde remplacée par ce téléphone (suppressions comprises)');
 });
 
 test('Paramètres › Compte : e-mail affiché, suppression du compte confirmée', async () => {
@@ -167,6 +225,7 @@ test('Paramètres › Compte : e-mail affiché, suppression du compte confirmée
   await answerConfirm(true);
   assert.equal(W().hasAccount(), false);
   assert.equal(backups()[me], undefined, 'sauvegarde supprimée');
+  assert.equal(records(me).length, 0, 'enregistrements supprimés');
   assert.ok((await db().getAllDrinks()).length > 0, 'journal local intact');
   assert.match(ctx.text(), /Se connecter ou créer un compte/);
 });

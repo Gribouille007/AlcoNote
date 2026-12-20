@@ -38,6 +38,12 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
 - **Repas et vomis** : le bouton + ouvre un menu Boisson · Repas · Vomi. Un
   repas ralentit l'absorption ; un vomi n'agit pas sur le taux mais compte
   dans l'Historique et les Stats (avec les consignes de sécurité 15 / 112).
+- **Éthylotest** : saisis tes mesures pendant la soirée ; celles prises en
+  phase de descente (45 min après la dernière boisson, rien bu entre deux)
+  règlent l'élimination retenue, soirée après soirée, toujours vers le bas
+  (borne prudente).
+- **Sauvegarde en ligne différentielle** : seules les modifications partent,
+  par lots, avec reprise hors ligne.
 - **Profil** : poids, sexe, taille et date de naissance (message
   d'anniversaire le jour J) ; ne quittent jamais l'appareil.
 
@@ -142,7 +148,9 @@ IndexedDB via Dexie 3, schéma v6 (`AlcoNoteDB`, détail dans
 - `categories` (id, name, drinkCount)
 - `drinks` (id, name, category, quantity, unit, alcoholContent,
   date, time, endedAt, location, barcode)
-- `events` (id, uid, type `snack`/`meal`/`vomit`, at)
+- `events` (id, uid, type `snack`/`meal`/`vomit`/`breath`, at, value, unit)
+- `backupOutbox`, `backupSent` (sauvegarde différentielle, propres à
+  l'appareil)
 - `settings` (key, value)
 - `drinkRatings` (drinkName, rating)
 

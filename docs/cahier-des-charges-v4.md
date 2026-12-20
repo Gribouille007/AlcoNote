@@ -653,8 +653,10 @@ distinct.
    pessimiste. **Livré en 3.53.0.**
 4. ✅ **Repas et vomis** : table `events`, repas dans le moteur, vomis dans l'historique et les stats.
    **Livré en 3.53.0**, sans le réglage de publication D6 (rien n'est publié) ni la carte Wrapped « Vomis ».
-5. **Calibration** : saisie des mesures (`events.breath`), sélection des points exploitables, régression, affichage.
-6. **Sauvegarde différentielle** : SQL, outbox, bascule.
+5. ✅ **Calibration** : saisie des mesures (`events.breath`), sélection des points exploitables, régression, affichage.
+   **Livré en 3.54.0.**
+6. ✅ **Sauvegarde différentielle** : SQL, outbox, bascule. **Livré en 3.54.0** (Dexie v7 : `backupOutbox` +
+   empreinte `backupSent`, l'outbox étant remplie par différence plutôt que par crochet sur chaque mutation).
 7. **Compagnons, V1** (§ 8.2, points 1 à 4).
 8. **Version anglaise** : le lot le plus long, à faire **en dernier** pour
    traduire aussi les textes ajoutés par les lots 1 à 7.

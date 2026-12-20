@@ -59,7 +59,8 @@ désactiver.
 **SQL Editor → New query** : colle le contenu de
 [`supabase/schema.sql`](../supabase/schema.sql) puis **Run**.
 Cela crée les tables (`groups`, `group_members`, `invites`, `shared_drinks`,
-`shared_profiles`, `personal_backups`, `account_links`), les règles **RLS**,
+`shared_profiles`, `personal_backups`, `personal_backup_records`,
+`account_links`), les règles **RLS**,
 les fonctions `create_group` / `join_group` / `leave_group` /
 `finish_account_link` / `delete_my_account`… et le
 schéma privé `admin` (cf. § Administration). Le script est idempotent : à
@@ -111,8 +112,15 @@ Le SDK Supabase est chargé automatiquement à la demande (rien à ajouter).
 Tout est lié au **compte** : après une réinstallation, il suffit de se
 reconnecter (Paramètres › Compte ou onglet Amis). Groupe, rôle d'admin et
 journal reviennent seuls — le journal est restauré depuis la **sauvegarde en
-ligne** (`personal_backups`), envoyée automatiquement une minute après chaque
-modification et quand l'app passe en arrière-plan. Si le téléphone contient
+ligne**, envoyée automatiquement une minute après chaque modification et
+quand l'app passe en arrière-plan. Depuis la 3.54.0 elle est
+**différentielle** (`personal_backup_records`, un enregistrement par
+boisson, catégorie, note, réglage ou événement : seuls les changements
+partent) ; l'ancienne ligne unique `personal_backups` sert jusqu'au premier
+envoi complet. **Ré-exécute `supabase/schema.sql`** avant de publier cette
+version : sans la table et la fonction `backup_summary`, l'app continue
+d'envoyer et de restaurer l'ancienne ligne, mais chaque envoi différentiel
+échoue (« Dernière sauvegarde » ne progresse plus). Si le téléphone contient
 déjà un autre journal, l'app demande avant de le remplacer.
 
 La sauvegarde est stockée **en clair** dans la base (protégée par la RLS :

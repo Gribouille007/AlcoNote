@@ -860,7 +860,9 @@ function SvgBACProjection({
   // Adaptive framing — full span to sobriety; a small curve still fills the
   // height, a very high one fits entirely (no plateau). Computed before the
   // scrubber, which closes over minT/maxT.
-  const { minT, maxT, maxB } = bacChartRange(safePoints);
+  const { minT, maxT, maxB } = bacChartRange(safePoints, {
+    extras: (markers || []).filter(m => m.bac != null).map(m => m.bac),
+  });
 
   // The scrubber is a hook (uses useState internally), so it must be
   // called every render — even when `safePoints` is null. We close over
@@ -1042,11 +1044,15 @@ function SvgBACProjection({
       })()}
       {/* Événements (repas / vomi) : traits verticaux fins, sans texte —
           leur nom vit dans la tooltip, aucun chevauchement possible. */}
-      {(markers || []).filter(m => m.t >= minT && m.t <= maxT).map((m, i) => (
+      {(markers || []).filter(m => m.t >= minT && m.t <= maxT).map((m, i) => (m.bac != null ? (
+        // Mesure d'éthylotest : point au taux MESURÉ (plein = retenue).
+        <circle key={`ev-${i}`} cx={xs(m.t)} cy={yc(m.bac)} r={CHART.focus.dot}
+          fill={m.ok ? m.color : T.bg} stroke={m.color} strokeWidth={CHART.stroke.reference} />
+      ) : (
         <line key={`ev-${i}`} x1={xs(m.t)} x2={xs(m.t)} y1={pad.t} y2={baseY}
           stroke={m.color} strokeWidth={CHART.stroke.reference}
           strokeDasharray={CHART.dash.marker} opacity={0.7} />
-      ))}
+      )))}
       {/* "Now" vertical marker */}
       {showNow && 0 >= minT && 0 <= maxT && (
         <line x1={xs(0)} x2={xs(0)} y1={pad.t} y2={baseY}

@@ -201,19 +201,36 @@ function EventsProvider({ children }) {
     })();
     return () => { alive = false; };
   }, [v]);
-  return React.createElement(EventsContext.Provider, { value: state }, children);
+  return React.createElement(EventsContext.Provider, { value: state },
+    React.createElement(CalibrationProvider, null, children));
 }
 
 function useEvents() { return React.useContext(EventsContext); }
+
+// Calibration de β (cahier v4 § 5) : mesures d'éthylotest croisées avec le
+// journal, calculée UNE fois ici. { points, series, calibration } ; la vue
+// d'un ami n'a ni événements ni calibration.
+const CALIB_EMPTY = Object.freeze({ points: [], series: [], calibration: null });
+const CalibrationContext = React.createContext(CALIB_EMPTY);
+function CalibrationProvider({ children }) {
+  const { drinks } = useDrinks();
+  const { events } = useEvents();
+  const value = React.useMemo(() => (events && events.some(e => e.type === 'breath'))
+    ? calibrationFromData(events, drinks) : CALIB_EMPTY, [events, drinks]);
+  return React.createElement(CalibrationContext.Provider, { value }, children);
+}
+function useCalibration() { return React.useContext(CalibrationContext); }
 
 // Options du moteur d'alcoolémie de l'utilisateur (profil Watson + repas),
 // mémoïsées : la même référence tant que profil et événements ne bougent pas.
 function useBacOpts() {
   const settings = useSettings();
   const { events } = useEvents();
+  const { calibration } = useCalibration();
+  const beta = calibration ? calibration.beta : null;
   return React.useMemo(
-    () => bacOptsFromSettings(settings, events),
-    [settings.userBirthDate, settings.userHeight, events]
+    () => bacOptsFromSettings(settings, events, beta ? { beta } : null),
+    [settings.userBirthDate, settings.userHeight, events, beta]
   );
 }
 
@@ -929,7 +946,15 @@ const EVENT_TYPES = {
   snack: { label: 'Grignotage', icon: Ic.meal },
   meal: { label: 'Repas', icon: Ic.meal },
   vomit: { label: 'Vomi', icon: Ic.vomit },
+  breath: { label: 'Éthylotest', icon: Ic.breath },
 };
+
+// Valeur d'une mesure dans l'unité de l'appareil (« 0,25 mg/L d’air »).
+function fmtBreath(value, unit) {
+  const u = BREATH_UNITS[unit] || BREATH_UNITS[BREATH_DEFAULT_UNIT];
+  const v = Number(value);
+  return Number.isFinite(v) ? `${String(v).replace('.', ',')} ${u.label}` : '—';
+}
 
 async function addEvent(payload) {
   const db = await waitForDb();
@@ -1721,6 +1746,7 @@ Object.assign(window, {
   DrinksContext, RatingsContext, SettingsContext, CategoriesContext,
   DrinksProvider, RatingsProvider, CategoriesProvider, SettingsProvider,
   EventsContext, EventsProvider, useEvents, useBacOpts,
+  CalibrationContext, CalibrationProvider, useCalibration, CALIB_EMPTY, fmtBreath,
   EVENT_TYPES, addEvent, updateEvent, deleteEvent, finishDrink,
   CategoryIconsProvider,
   buildFamilies, sameFamily, computeCategoryStats, flattenEntries,

@@ -390,12 +390,217 @@ function _bacProfile(weight, gender, opts) {
 }
 
 // Options moteur (profil Watson + événements) depuis les réglages.
-function bacOptsFromSettings(settings, events) {
+// ── Calibration de β par éthylotest (cahier v4 § 5) ──────────────────
+// Mesures saisies pendant les soirées (événements `breath` : value + unit de
+// l'appareil). En phase de descente, rien bu entre deux mesures, C(t) ≈ c − βt :
+// la pente ne dépend ni de r, ni du poids, ni des quantités bues.
+// Facteurs vers mg/L de SANG. Air : rapport légal français 2000 (le rapport
+// réel ≈ 2100–2300 : 2000 sous-estime légèrement β, sens prudent).
+const BREATH_UNITS = Object.freeze({
+  air_mgl: Object.freeze({
+    label: 'mg/L d’air',
+    factor: 2000
+  }),
+  blood_gl: Object.freeze({
+    label: 'g/L de sang',
+    factor: 1000
+  }),
+  permille: Object.freeze({
+    label: '‰ (g/kg)',
+    factor: 1055
+  }),
+  pct: Object.freeze({
+    label: '% BAC (g/dL)',
+    factor: 10000
+  })
+});
+const BREATH_DEFAULT_UNIT = 'air_mgl';
+const CALIB_MIN_AFTER_DRINK_H = 0.75; // 45 min après la fin de la dernière boisson
+const CALIB_MIN_AFTER_MEAL_H = 1.5; // 1 h 30 si un repas dans les 3 h
+const CALIB_MEAL_LOOKBACK_H = 3;
+const CALIB_MIN_BAC = 200; // zone linéaire (sous : traîne MM)
+const CALIB_MIN_POINTS = 3;
+const CALIB_MIN_SPAN_H = 1;
+const CALIB_SERIES_GAP_H = 6; // deux mesures plus espacées : séries distinctes
+const CALIB_SLOPE_MIN = 50; // pente plausible d'une série (mg/L/h)
+const CALIB_SLOPE_MAX = 300;
+const BETA_CALIB_MIN = 80; // borne de β retenu
+const BETA_CALIB_MAX = 250;
+const BREATH_REASONS = Object.freeze({
+  early: 'trop tôt après ta dernière boisson',
+  earlyMeal: 'trop tôt après ta dernière boisson (repas récent)',
+  low: 'trop bas (sous 200 mg/L de sang)',
+  short: 'série trop courte (3 mesures sur 1 h minimum)',
+  slope: 'pente hors plage (50 à 300 mg/L/h)',
+  value: 'valeur illisible'
+});
+function breathToBlood(value, unit) {
+  const u = BREATH_UNITS[unit] || BREATH_UNITS[BREATH_DEFAULT_UNIT];
+  const v = Number(value);
+  return Number.isFinite(v) && v >= 0 ? v * u.factor : NaN;
+}
+
+// Quantile unilatéral à 95 % de Student (table ν ≤ 30, puis Cornish-Fisher).
+const _T95 = [6.314, 2.920, 2.353, 2.132, 2.015, 1.943, 1.895, 1.860, 1.833, 1.812, 1.796, 1.782, 1.771, 1.761, 1.753, 1.746, 1.740, 1.734, 1.729, 1.725, 1.721, 1.717, 1.714, 1.711, 1.708, 1.706, 1.703, 1.701, 1.699, 1.697];
+function studentT95(nu) {
+  if (!(nu >= 1)) return Infinity;
+  if (nu <= 30) return _T95[Math.floor(nu) - 1];
+  const z = 1.6448536269514722;
+  return z + (z ** 3 + z) / (4 * nu) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * nu * nu);
+}
+
+// Pente (positive = décroissance) et ordonnée par moindres carrés d'une série.
+function _fit(points) {
+  const n = points.length;
+  const mt = points.reduce((a, p) => a + p.h, 0) / n;
+  const mc = points.reduce((a, p) => a + p.bac, 0) / n;
+  let sxy = 0,
+    sxx = 0;
+  for (const p of points) {
+    sxy += (p.h - mt) * (p.bac - mc);
+    sxx += (p.h - mt) ** 2;
+  }
+  return {
+    slope: sxx > 0 ? -sxy / sxx : NaN,
+    mt,
+    mc,
+    sxx
+  };
+}
+
+// Classe chaque mesure : { event, ts, bac, ok, reason, series } et les séries
+// { id, points, slope, valid, reason }. Boissons : celles du journal.
+function breathSeries(events, drinks) {
+  const breaths = (events || []).filter(e => e && e.type === 'breath').map(e => ({
+    event: e,
+    ts: eventTs(e),
+    bac: breathToBlood(e.value, e.unit)
+  })).filter(p => Number.isFinite(p.ts)).sort((a, b) => a.ts - b.ts);
+  if (!breaths.length) return {
+    points: [],
+    series: []
+  };
+  const timed = timedDrinks(drinks);
+  const meals = (events || []).filter(e => e && (e.type === 'meal' || e.type === 'snack')).map(eventTs).filter(Number.isFinite);
+  for (const p of breaths) {
+    if (!Number.isFinite(p.bac)) {
+      p.ok = false;
+      p.reason = BREATH_REASONS.value;
+      continue;
+    }
+    let lastEnd = -Infinity;
+    for (const d of timed) {
+      if (d._ts > p.ts) break;
+      // Boisson encore en cours à l'instant de la mesure : on buvait encore.
+      const end = isDrinkInProgress(d) ? Infinity : drinkEndTs(d, d._ts);
+      if (end > lastEnd) lastEnd = end;
+    }
+    const meal = meals.some(t => t <= p.ts && p.ts - t <= CALIB_MEAL_LOOKBACK_H * 3600_000);
+    const wait = (meal ? CALIB_MIN_AFTER_MEAL_H : CALIB_MIN_AFTER_DRINK_H) * 3600_000;
+    if (p.ts - lastEnd < wait) {
+      p.ok = false;
+      p.reason = meal ? BREATH_REASONS.earlyMeal : BREATH_REASONS.early;
+      continue;
+    }
+    if (p.bac < CALIB_MIN_BAC) {
+      p.ok = false;
+      p.reason = BREATH_REASONS.low;
+      continue;
+    }
+    p.ok = true;
+    p.reason = null;
+  }
+  // Séries : mesures retenues consécutives, sans boisson commencée entre deux.
+  const series = [];
+  let cur = null;
+  for (const p of breaths.filter(x => x.ok)) {
+    const prev = cur && cur.points[cur.points.length - 1];
+    const cut = !prev || p.ts - prev.ts > CALIB_SERIES_GAP_H * 3600_000 || timed.some(d => d._ts > prev.ts && d._ts <= p.ts);
+    if (cut) {
+      cur = {
+        id: series.length,
+        points: []
+      };
+      series.push(cur);
+    }
+    cur.points.push(p);
+  }
+  for (const s of series) {
+    const t0 = s.points[0].ts;
+    const span = (s.points[s.points.length - 1].ts - t0) / 3600_000;
+    for (const p of s.points) {
+      p.series = s.id;
+      p.h = (p.ts - t0) / 3600_000;
+    }
+    s.slope = s.points.length >= 2 ? _fit(s.points).slope : NaN;
+    if (s.points.length < CALIB_MIN_POINTS || span < CALIB_MIN_SPAN_H) s.reason = BREATH_REASONS.short;else if (!(s.slope >= CALIB_SLOPE_MIN && s.slope <= CALIB_SLOPE_MAX)) s.reason = BREATH_REASONS.slope;else s.reason = null;
+    s.valid = !s.reason;
+    if (!s.valid) for (const p of s.points) {
+      p.ok = false;
+      p.reason = s.reason;
+    }
+  }
+  return {
+    points: breaths,
+    series
+  };
+}
+
+// Pente COMMUNE à toutes les séries valides, ordonnée propre à chacune
+// (ANCOVA), puis borne basse unilatérale à 95 % : β = β̂ − t₀,₉₅;ν·SE(β̂),
+// ν = N − S − 1, bornée à [80, 250]. null sans série valide.
+function calibrateBeta(series) {
+  const valid = (series || []).filter(s => s.valid && s.points.length >= CALIB_MIN_POINTS);
+  if (!valid.length) return null;
+  let sxy = 0,
+    sxx = 0,
+    n = 0;
+  const fits = valid.map(s => _fit(s.points));
+  valid.forEach((s, i) => {
+    const f = fits[i];
+    for (const p of s.points) {
+      sxy += (p.h - f.mt) * (p.bac - f.mc);
+      sxx += (p.h - f.mt) ** 2;
+      n++;
+    }
+  });
+  if (!(sxx > 0)) return null;
+  const betaHat = -sxy / sxx;
+  let rss = 0;
+  valid.forEach((s, i) => {
+    const f = fits[i];
+    for (const p of s.points) rss += (p.bac - (f.mc - betaHat * (p.h - f.mt))) ** 2;
+  });
+  const nu = n - valid.length - 1;
+  if (nu < 1) return null;
+  const se = Math.sqrt(rss / nu / sxx);
+  const raw = betaHat - studentT95(nu) * se;
+  return {
+    beta: Math.max(BETA_CALIB_MIN, Math.min(BETA_CALIB_MAX, raw)),
+    betaHat,
+    se,
+    nu,
+    nights: valid.length,
+    points: n
+  };
+}
+
+// Tout le calcul depuis le journal : { points, series, calibration }.
+function calibrationFromData(events, drinks) {
+  const r = breathSeries(events, drinks);
+  return {
+    ...r,
+    calibration: calibrateBeta(r.series)
+  };
+}
+function bacOptsFromSettings(settings, events, calibration = null) {
   const s = settings || {};
   return {
     birthDate: s.userBirthDate || null,
     height: Number(s.userHeight) || null,
-    events: events || []
+    events: events || [],
+    // β retenu par la calibration (sinon BAC_BETA0 dans le moteur).
+    beta: calibration && calibration.beta ? calibration.beta : undefined
   };
 }
 
@@ -696,5 +901,22 @@ Object.assign(window, {
   computeBacOverTime,
   computeBacForecast,
   birthdayToday,
-  curveBacAt
+  curveBacAt,
+  BREATH_UNITS,
+  BREATH_DEFAULT_UNIT,
+  BREATH_REASONS,
+  CALIB_MIN_AFTER_DRINK_H,
+  CALIB_MIN_AFTER_MEAL_H,
+  CALIB_MIN_BAC,
+  CALIB_MIN_POINTS,
+  CALIB_MIN_SPAN_H,
+  CALIB_SLOPE_MIN,
+  CALIB_SLOPE_MAX,
+  BETA_CALIB_MIN,
+  BETA_CALIB_MAX,
+  breathToBlood,
+  studentT95,
+  breathSeries,
+  calibrateBeta,
+  calibrationFromData
 });

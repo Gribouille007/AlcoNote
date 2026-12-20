@@ -42,7 +42,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/data.jsx` | Providers/hooks de données, mutations, familles, recherche tolérante, favoris, prix, géolocalisation |
 | `proto/stats-charts.jsx` | `CHART` + primitives SVG + helpers anti-collision |
 | `proto/stats.jsx` | Agrégats, sections BAC (jauge, records), registre `STATS_SECTIONS`, `StatsTab`, `Card`/`MiniStat`/`StatSection`… |
-| `proto/bac-engine.jsx` | Moteur d'alcoolémie unique : constantes du modèle, marche exacte `walkBac`, `computeBACSessions` / `computeBacOverTime` / `computeBacForecast` — chargé avant `stats` |
+| `proto/bac-engine.jsx` | Moteur d'alcoolémie unique : constantes du modèle, `simulateBac`, `computeBACSessions` / `computeBacOverTime` / `computeBacForecast`, calibration de β par éthylotest — chargé avant `stats` |
 | `proto/stats-map.jsx` | Section Carte (`MapSection`, Leaflet à la demande, tuiles OSM) — chargée avant `stats` |
 | `proto/categories.jsx` | Onglet Catégories (grille, drill-down, favoris, `EditCategorySheet`) |
 | `proto/history.jsx` | Onglet Historique (jours, balayage, rendu au défilement) |
@@ -50,7 +50,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/modals.jsx` | `AddDrinkSheet`, `ScannerSheet`, `DrinkDetailSheet`, `EditEntrySheet`, `EditFamilySheet`… |
 | `proto/wrapped.jsx` | Wrapped : `WRAPPED_STYLE` (toute sa DA), cartes pures `build*Card`, vue stories, export image canvas |
 | `proto/share.jsx` | Moteur de partage (`shareEngine`, transports, `sharedPool`) |
-| `proto/account.jsx` | Compte (`accountEngine` : connexion, liaison de l'ancienne identité anonyme, sauvegarde en ligne), `AccountPanel`, `AccountSettings` |
+| `proto/account.jsx` | Compte (`accountEngine` : connexion, liaison de l'ancienne identité anonyme, sauvegarde en ligne différentielle), `AccountPanel`, `AccountSettings` |
 | `proto/friends.jsx` / `compare.jsx` / `leaderboard.jsx` | Onglet Amis, Comparer, Classement |
 | `proto/app.jsx` | `AppShell` (onglets, en-tête, FAB, tiroir Paramètres), boot |
 | `js/database.js` | Dexie : schéma, migrations, import/export, backups |
@@ -205,8 +205,8 @@ Node ≥ 20, zéro framework) :
   (`helpers/stub-globals.js`). La recherche tolérante et les helpers de
   rendu de l'Historique vivent dans `unit-search.test.js`.
 - **DB** (`db*.test.js`) : `js/database.js` sur `fake-indexeddb`
-  (conversions d'unités, settings, migrations v4→v5→v6, `events`,
-  import/export).
+  (conversions d'unités, settings, migrations v4→v5→v6→v7, `events`,
+  outbox de la sauvegarde différentielle, import/export).
 - **Intégration** (`app-*.test.js`) : la vraie app compilée bootée sous
   jsdom + fake-indexeddb + transport de partage mock
   (`helpers/boot-app.js`). Toujours appeler `cleanup()` dans `after()`
@@ -227,7 +227,7 @@ Node ≥ 20, zéro framework) :
 - **Backend SQL** (`sql-scenarios.test.js` → `supabase/tests/run.sh`,
   aussi `npm run test:sql`) : rejoue `supabase/schema.sql` deux fois
   (idempotence) sur un PostgreSQL jetable puis `scenarios.sql` (expulser,
-  bannir, RLS, bornage). Ignoré si PostgreSQL n'est pas installé — à lancer
+  bannir, RLS, bornage, sauvegarde différentielle et `backup_summary`). Ignoré si PostgreSQL n'est pas installé — à lancer
   avant tout changement de `schema.sql` appliqué en prod.
 - **DA documentée** (`unit-design-doc.test.js`) : `DESIGN.md` documente
   chaque token de `THEMES` et ses valeurs complètes, `MOTION`, les polices
@@ -314,11 +314,14 @@ Les méthodes de calcul des stats sont **verrouillées par deux verrous**
 et ne changent JAMAIS silencieusement :
 1. `tools/tests/unit-formulas.test.js` — gel des constantes
    (moteur v4 : `BAC_BETA0` 100, `BAC_KA_*` 7/4/2, `BAC_KM` 100,
-   `BAC_SOBER` 50, `DRINK_MAX_OPEN_H` 4, équations de Watson,
+   `BAC_SOBER` 50, `DRINK_MAX_OPEN_H` 4, équations de Watson, calibration
+   `CALIB_*` 45 min / 1 h 30 / 200 mg/L / 3 mesures / 1 h / pente 50–300,
+   `BETA_CALIB_*` 80–250, facteurs `BREATH_UNITS` 2000/1000/1055/10000,
    `widmarkR` 0.68/0.55, `BAC_LEGAL_LIMIT` 500, `BAC_RECORD_MIN` 200, `DEFAULT_WEIGHT_KG` 70,
    `ETHANOL_DENSITY_G_PER_ML` 0.789, `toCl` 4 unités) + **valeurs en
    or** sur scénarios fixes (grammes exacts, bolus analytique, session
-   scriptée à 3 verres, prévision avec ETA, bornes et messages verbatim
+   scriptée à 3 verres, prévision avec ETA, calibration d'une série,
+   bornes et messages verbatim
    de `bacLevel`, résumé Dépenses…).
 2. `static-checks.test.js` — gel TEXTUEL : les déclarations littérales
    (`const BAC_BETA0 = 100;`…) doivent exister verbatim dans les

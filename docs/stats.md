@@ -162,6 +162,24 @@ Modèle (cahier v4, lots 2-4 — `proto/bac-engine.jsx`, moteur UNIQUE) :
   commune (poids/sexe Widmark, sans repas) : date de naissance, taille et
   événements ne sont JAMAIS publiés.
 
+**Calibration de β par éthylotest** (cahier v4 § 5, lot 5) : événements
+`breath` (`value` dans l'unité de l'appareil `bac.breathUnit`, convertie par
+`breathToBlood` : air × 2000, g/L × 1000, ‰ × 1055, % × 10 000).
+`breathSeries(events, drinks)` classe chaque mesure (`ok`, `reason` de
+`BREATH_REASONS`) : rejetée à moins de 45 min de la fin de la dernière
+boisson (1 h 30 si repas dans les 3 h ; boisson en cours = on buvait
+encore) ou sous 200 mg/L ; les retenues forment des séries coupées par
+toute boisson commencée entre deux mesures (ou 6 h d'écart) ; une série de
+moins de 3 mesures / 1 h, ou de pente hors [50, 300], est écartée.
+`calibrateBeta(series)` : pente commune, ordonnée par série (ANCOVA),
+β = β̂ − t₀,₉₅;ν·SE, ν = N − S − 1 (`studentT95`), bornée à [80, 250].
+`CalibrationProvider` (data.jsx, sous `EventsProvider`) calcule tout une
+fois ; `useBacOpts()` passe `beta` au moteur, `bacModelLine` l'affiche
+(« Élimination retenue : 128 mg/L/h · 4 soirées, 15 mesures »). Mesures en
+points sur la courbe de session (plein = retenue), carte « Éthylotest »
+de la section Sessions (`breathStats` : record mesuré, écart moyen app −
+mesure). Vue ami : `CALIB_EMPTY`.
+
 **Prévision de session** (`computeBacForecast(currentBac, allSessions,
 weight, gender, nowMs, futurePoints, opts)`) : re-simule les boissons de la
 session en cours (y compris en cours de consommation) + une ingestion

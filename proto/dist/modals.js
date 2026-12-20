@@ -1715,6 +1715,13 @@ function EventSheet({
   const busyRef = React.useRef(false);
   const [closing, close] = useSheetClose(onClose);
   const isMealish = type === 'meal' || type === 'snack';
+  // Mesure d'éthylotest (§ 5.4) : unité de l'appareil choisie dans les
+  // Paramètres, figée sur la mesure ; deux souffles → la moyenne.
+  const settings = useSettings();
+  const unit = editing && initial.unit || settings['bac.breathUnit'] || BREATH_DEFAULT_UNIT;
+  const [breath1, setBreath1] = React.useState(editing && initial.value != null ? String(initial.value) : '');
+  const [breath2, setBreath2] = React.useState('');
+  const [error, setError] = React.useState('');
   const setAgo = min => {
     const d = new Date(Date.now() - min * 60_000);
     setDate(localDate(d));
@@ -1727,19 +1734,34 @@ function EventSheet({
   const label = EVENT_TYPES[type].label;
   const save = async () => {
     if (busyRef.current) return;
+    let extra = {};
+    if (type === 'breath') {
+      const vals = [breath1, breath2].map(parseDecimal).filter(v => Number.isFinite(v) && v >= 0);
+      if (!Number.isFinite(parseDecimal(breath1))) {
+        setError('Indique la valeur affichée par l’éthylotest');
+        return;
+      }
+      extra = {
+        value: Math.round(vals.reduce((a, v) => a + v, 0) / vals.length * 10000) / 10000,
+        unit
+      };
+    }
+    setError('');
     busyRef.current = true;
     setBusy(true);
     try {
       if (editing) {
         await updateEvent(initial.id, {
           type,
-          at: atIso()
+          at: atIso(),
+          ...extra
         });
         Toast.show(`${label} modifié`);
       } else {
         const row = await addEvent({
           type,
-          at: atIso()
+          at: atIso(),
+          ...extra
         });
         Toast.show(`${label} noté`, row && row.id != null ? {
           undo: async () => {
@@ -1839,7 +1861,7 @@ function EventSheet({
       letterSpacing: -0.3,
       fontStyle: 'italic'
     }
-  }, isMealish ? 'J\'ai mangé' : 'Vomi'), /*#__PURE__*/React.createElement("button", {
+  }, isMealish ? 'J\'ai mangé' : type === 'breath' ? 'Éthylotest' : 'Vomi'), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
     "aria-label": "Fermer",
@@ -1872,10 +1894,11 @@ function EventSheet({
     role: "radiogroup",
     "aria-label": "Type d'\xE9v\xE9nement",
     style: {
-      display: 'flex',
+      display: 'grid',
+      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
       gap: 8
     }
-  }, ['snack', 'meal', 'vomit'].map(k => /*#__PURE__*/React.createElement("button", {
+  }, ['snack', 'meal', 'vomit', 'breath'].map(k => /*#__PURE__*/React.createElement("button", {
     key: k,
     type: "button",
     role: "radio",
@@ -1934,7 +1957,17 @@ function EventSheet({
       fontSize: 12,
       lineHeight: 1.5
     }
-  }, type === 'meal' ? 'Un repas ralentit l\'absorption pendant 3 h.' : 'Un grignotage ralentit l\'absorption pendant 1 h 30.') : /*#__PURE__*/React.createElement(VomitSafetyCard, null)), /*#__PURE__*/React.createElement("div", {
+  }, type === 'meal' ? 'Un repas ralentit l\'absorption pendant 3 h.' : 'Un grignotage ralentit l\'absorption pendant 1 h 30.') : type === 'breath' ? /*#__PURE__*/React.createElement(BreathFields, {
+    unit: unit,
+    value: breath1,
+    onChange: v => {
+      setBreath1(v);
+      setError('');
+    },
+    value2: breath2,
+    onChange2: setBreath2,
+    error: error
+  }) : /*#__PURE__*/React.createElement(VomitSafetyCard, null)), /*#__PURE__*/React.createElement("div", {
     style: {
       padding: '12px 18px calc(22px + env(safe-area-inset-bottom))',
       borderTop: `1px solid ${T.rule}`,
@@ -1994,6 +2027,66 @@ function EventSheet({
 }
 
 // Carte de sécurité du vomi : sobre, jamais bloquante, appel direct.
+// Saisie d'une mesure + conditions de mesure (cahier v4 § 5.3).
+const BREATH_TIPS = ['Pas de souffle moins de 20 min après une gorgée (l’alcool en bouche fausse la mesure).', 'Rien manger, fumer, vapoter ni bain de bouche dans les 15 min ; de l’eau jusqu’à 5 min avant.', 'Toujours le même appareil, chargé, à température ambiante, après sa chauffe.', 'L’idéal : 3 à 5 mesures espacées de 20 à 30 min, après la dernière boisson.'];
+function BreathFields({
+  unit,
+  value,
+  onChange,
+  value2,
+  onChange2,
+  error
+}) {
+  const u = BREATH_UNITS[unit] || BREATH_UNITS[BREATH_DEFAULT_UNIT];
+  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(FieldGroup, {
+    label: `Mesure (${u.label})`
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'grid',
+      gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+      gap: 10
+    }
+  }, /*#__PURE__*/React.createElement(NumberField, {
+    value: value,
+    onChange: onChange,
+    ariaLabel: "Valeur mesur\xE9e",
+    placeholder: "0,25"
+  }), /*#__PURE__*/React.createElement(NumberField, {
+    value: value2,
+    onChange: onChange2,
+    ariaLabel: "Deuxi\xE8me souffle (facultatif)",
+    placeholder: "2\u1D49 souffle"
+  })), error && /*#__PURE__*/React.createElement("div", {
+    role: "alert",
+    style: {
+      color: T.accent2,
+      fontSize: 12,
+      marginTop: 6
+    }
+  }, error)), /*#__PURE__*/React.createElement("div", {
+    role: "note",
+    "aria-label": "Conditions de mesure",
+    style: {
+      padding: 14,
+      borderRadius: 14,
+      background: T.surface,
+      border: `1px solid ${T.rule}`,
+      color: T.ink2,
+      fontSize: 12,
+      lineHeight: 1.5
+    }
+  }, BREATH_TIPS.map((t, i) => /*#__PURE__*/React.createElement("div", {
+    key: i,
+    style: {
+      marginTop: i ? 6 : 0
+    }
+  }, "\xB7 ", t)), /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      marginTop: 8
+    }
+  }, "Unit\xE9 de l\u2019appareil : Param\xE8tres \u203A Profil. Les mesures prises en descente r\xE8glent l\u2019\xE9limination retenue.")));
+}
 function VomitSafetyCard() {
   const link = {
     display: 'inline-flex',
@@ -3118,6 +3211,7 @@ function SettingsDrawer({
   onClose
 }) {
   const settings = useSettings();
+  const calib = useCalibration();
   // Read the running SW's reported version so the footer always
   // matches the cache actually shipping. Falls back to "—" when no
   // SW is registered (browser preview, file://).
@@ -3215,7 +3309,10 @@ function SettingsDrawer({
     }
   }), /*#__PURE__*/React.createElement(BirthDateRow, {
     value: settings.userBirthDate || '',
-    onSave: v => saveSetting('userBirthDate', v || null),
+    onSave: v => saveSetting('userBirthDate', v || null)
+  }), /*#__PURE__*/React.createElement(BreathUnitPicker, {
+    value: settings['bac.breathUnit'] || BREATH_DEFAULT_UNIT,
+    onChange: v => saveSetting('bac.breathUnit', v),
     last: true
   }), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -3224,7 +3321,7 @@ function SettingsDrawer({
       lineHeight: 1.5,
       padding: '0 14px 12px'
     }
-  }, bacModelLine(settings), defaults.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " Le calcul d\u2019alcool\xE9mie utilise par d\xE9faut ", defaults.join(' et '), "."))), /*#__PURE__*/React.createElement(DataSettings, {
+  }, bacModelLine(settings, calib.calibration), defaults.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " Le calcul d\u2019alcool\xE9mie utilise par d\xE9faut ", defaults.join(' et '), "."))), /*#__PURE__*/React.createElement(DataSettings, {
     close: close
   }), /*#__PURE__*/React.createElement(SharingSection, null), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -3280,14 +3377,19 @@ function ThemePicker() {
 
 // Ligne « modèle utilisé » du profil (helper pur) : Watson si date de
 // naissance et taille, sinon Widmark ; β retenu (sans calibration au lot 2).
-function bacModelLine(settings) {
+function bacModelLine(settings, calibration = null) {
   const s = settings || {};
   const watson = bacUsesWatson({
     birthDate: s.userBirthDate,
     height: Number(s.userHeight)
   });
   const model = watson ? 'Modèle : Watson.' : 'Modèle : Widmark — renseigne ta date de naissance et ta taille pour plus de précision.';
-  return `${model} Élimination retenue : ${BAC_BETA0} mg/L/h.`;
+  if (!calibration) return `${model} Élimination retenue : ${BAC_BETA0} mg/L/h.`;
+  const {
+    nights,
+    points
+  } = calibration;
+  return `${model} Élimination retenue : ${Math.round(calibration.beta)} mg/L/h · ` + `${nights} soirée${nights > 1 ? 's' : ''}, ${points} mesure${points > 1 ? 's' : ''}.`;
 }
 
 // Date de naissance : sélecteur natif, sans limite d'âge ; seule une date
@@ -3475,6 +3577,68 @@ function GenderPicker({
       fontFamily: 'inherit'
     }
   }, label))));
+}
+
+// Unité affichée par l'éthylotest (cahier v4 § 5.4), réglage `bac.breathUnit`.
+const BREATH_UNIT_SHORT = {
+  air_mgl: 'mg/L air',
+  blood_gl: 'g/L',
+  permille: '‰',
+  pct: '%'
+};
+function BreathUnitPicker({
+  value,
+  onChange,
+  last
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      padding: '10px 14px',
+      borderBottom: last ? 'none' : `1px solid ${T.rule}`,
+      gap: 10
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: T.ink,
+      fontSize: 13.5,
+      letterSpacing: -0.1
+    }
+  }, "\xC9thylotest"), /*#__PURE__*/React.createElement("div", {
+    role: "radiogroup",
+    "aria-label": "Unit\xE9 de l\u2019\xE9thylotest",
+    style: {
+      display: 'flex',
+      gap: 4,
+      padding: 3,
+      background: T.surface2,
+      borderRadius: 10,
+      border: `1px solid ${T.rule}`
+    }
+  }, Object.keys(BREATH_UNITS).map(k => /*#__PURE__*/React.createElement("button", {
+    key: k,
+    type: "button",
+    role: "radio",
+    "aria-checked": value === k,
+    "aria-label": BREATH_UNITS[k].label,
+    onClick: () => onChange(k),
+    style: {
+      padding: '6px 8px',
+      borderRadius: 7,
+      textAlign: 'center',
+      fontSize: 11,
+      cursor: 'pointer',
+      letterSpacing: -0.1,
+      background: value === k ? T.ink : 'transparent',
+      color: value === k ? T.bg : T.ink2,
+      fontWeight: value === k ? 600 : 400,
+      minWidth: 32,
+      border: 'none',
+      fontFamily: 'inherit'
+    }
+  }, BREATH_UNIT_SHORT[k]))));
 }
 function SettingsGroup({
   label,
@@ -3784,6 +3948,9 @@ Object.assign(window, {
   BirthDateRow,
   EventSheet,
   VomitSafetyCard,
+  BreathFields,
+  BreathUnitPicker,
+  BREATH_TIPS,
   ThemePicker,
   ProfileRow,
   GenderPicker,

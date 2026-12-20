@@ -30,6 +30,16 @@ ci-dessous.
   ligne apparaît dans l'Historique (filtre Tout), se modifie d'un tap, se
   supprime par balayage avec « Annuler » ; la courbe de la session porte un
   trait vertical ; un vomi montre les consignes 15 / 112 (liens d'appel).
+- **v4 — éthylotest** : 3 mesures ou plus, 45 min après la dernière boisson
+  et au-dessus de 0,10 mg/L d'air, sur plus d'1 h ⇒ « Élimination retenue :
+  N mg/L/h · 1 soirée, k mesures » dans Paramètres ; une mesure trop tôt
+  affiche son motif dans l'Historique ; les points apparaissent sur la
+  courbe de la session.
+- **v4 — sauvegarde différentielle** (après avoir ré-exécuté
+  `supabase/schema.sql`) : supprimer une boisson, attendre l'envoi, se
+  déconnecter, effacer, se reconnecter ⇒ journal restauré SANS la boisson
+  supprimée ; mode avion pendant un envoi puis retour en ligne ⇒ l'envoi
+  reprend.
 - **v4 — profil** : taille + date de naissance → « Modèle : Watson » dans
   Paramètres ; date future refusée ; le jour J, « Joyeux anniversaire »
   une seule fois.

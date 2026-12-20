@@ -30,6 +30,10 @@ const {
   peakIndex, drinkNameKey, meanSessionBac, sessionGapStats,
   soberDaysInRange, pctBourreAllTime, isPricedDrink, computeSpendingSummary,
   inPeriods,
+  // calibration (cahier v4 § 5)
+  calibrationFromData, studentT95, breathToBlood, BREATH_UNITS,
+  CALIB_MIN_AFTER_DRINK_H, CALIB_MIN_AFTER_MEAL_H, CALIB_MIN_BAC, CALIB_MIN_POINTS, CALIB_MIN_SPAN_H,
+  CALIB_SLOPE_MIN, CALIB_SLOPE_MAX, BETA_CALIB_MIN, BETA_CALIB_MAX,
 } = global;
 
 const FROZEN = 'FORMULE GELÉE (CLAUDE.md § Formules gelées) — changement interdit sans mise à jour délibérée des deux verrous';
@@ -223,6 +227,31 @@ test('gel — computeBacForecast : peak moyen, ETA, continuité à t=0', () => {
   // Rythme maintenu ~3,4 h puis traîne : la courbe dépasse l'horizon de 12 h.
   assert.equal(fc.truncated, true);
   assert.equal(fc.projectedPoints.length, 721);
+});
+
+test('gel — calibration : constantes, unités, quantile de Student', () => {
+  assert.deepEqual([CALIB_MIN_AFTER_DRINK_H, CALIB_MIN_AFTER_MEAL_H, CALIB_MIN_BAC, CALIB_MIN_POINTS, CALIB_MIN_SPAN_H],
+    [0.75, 1.5, 200, 3, 1], FROZEN);
+  assert.deepEqual([CALIB_SLOPE_MIN, CALIB_SLOPE_MAX, BETA_CALIB_MIN, BETA_CALIB_MAX], [50, 300, 80, 250], FROZEN);
+  assert.deepEqual(Object.fromEntries(Object.entries(BREATH_UNITS).map(([k, u]) => [k, u.factor])),
+    { air_mgl: 2000, blood_gl: 1000, permille: 1055, pct: 10000 }, FROZEN);
+  closeTo(breathToBlood(0.25, 'air_mgl'), 500);
+  closeTo(studentT95(2), 2.920);
+  closeTo(studentT95(30), 1.697);
+  closeTo(studentT95(1e9), 1.6448536269514722, 1e-6);
+});
+
+test('gel — calibration : une série de 4 mesures → β̂ = 142, borne basse 95 %', () => {
+  const base = new Date('2026-06-10T20:00').getTime();
+  const drinks = [{ name: 'B', quantity: 50, unit: 'cL', alcoholContent: 8, date: '2026-06-10', time: '20:00',
+    endedAt: new Date(base + 30 * 60e3).toISOString() }];
+  const ev = (h, v) => ({ id: h, type: 'breath', at: new Date(base + h * 3600e3).toISOString(), value: v, unit: 'blood_gl' });
+  const { calibration: c } = calibrationFromData([ev(1.5, 0.8), ev(2, 0.73), ev(2.5, 0.65), ev(3, 0.59)], drinks);
+  closeTo(c.betaHat, 142);
+  closeTo(c.se, 5.291502622129181);
+  assert.equal(c.nu, 2);
+  closeTo(c.beta, 142 - 2.920 * 5.291502622129181);
+  assert.deepEqual([c.nights, c.points], [1, 4]);
 });
 
 test('gel — anniversaire : jour J, 29 février → 28 février hors année bissextile', () => {

@@ -775,8 +775,11 @@ const EventRow = React.memo(function EventRow({
   last
 }) {
   useTheme();
+  const calib = useCalibration();
   const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.meal;
   const t = new Date(eventTs(ev));
+  // Mesure d'éthylotest : valeur + motif du rejet éventuel (cahier v4 § 5.2).
+  const breath = ev.type === 'breath' ? breathRowNote(ev, calib) : null;
   const remove = async () => {
     try {
       const row = await deleteEvent(ev.id);
@@ -803,7 +806,17 @@ const EventRow = React.memo(function EventRow({
       color: T.ink2,
       fontSize: 13
     }
-  }, meta.label), /*#__PURE__*/React.createElement("span", {
+  }, meta.label, breath && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 ", /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontFamily: fontNum
+    }
+  }, breath.value)), breath && breath.note && /*#__PURE__*/React.createElement("span", {
+    style: {
+      display: 'block',
+      color: T.muted,
+      fontSize: 11
+    }
+  }, breath.note)), /*#__PURE__*/React.createElement("span", {
     style: {
       fontFamily: fontNum,
       fontSize: 11,
@@ -865,6 +878,16 @@ const EventRow = React.memo(function EventRow({
     }
   }, body)));
 });
+
+// Libellé d'une mesure dans l'Historique : { value, note } (helper pur).
+function breathRowNote(ev, calib) {
+  const p = (calib && calib.points || []).find(x => x.event.id === ev.id);
+  const note = !p ? null : p.ok ? 'retenue pour la calibration' : `non retenue : ${p.reason}`;
+  return {
+    value: fmtBreath(ev.value, ev.unit),
+    note
+  };
+}
 
 // Balayage vers la gauche = suppression. Contrôleur 100 % IMPÉRATIF : la
 // ligne suit le doigt en écrivant son transform directement dans le style —
@@ -1016,6 +1039,7 @@ function useSwipeToDelete(onAction, actionThreshold = 64, tapSlop = 10) {
   };
 }
 Object.assign(window, {
+  breathRowNote,
   HistoryTab,
   DayGroup,
   EntryRow,

@@ -855,7 +855,7 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
               <CategoriesContext.Provider value={categoriesValue}>
                 <FamiliesContext.Provider value={friendFamilies}>
                   {/* Repas et vomis ne sont jamais publiés (D6) : aucun événement chez un ami. */}
-                  <EventsContext.Provider value={FRIEND_NO_EVENTS}>
+                  <EventsContext.Provider value={FRIEND_NO_EVENTS}><CalibrationContext.Provider value={CALIB_EMPTY}>
                   <BacProvider>
                     <div style={{
                       flex: 1, minHeight: 0, flexDirection: 'column',
@@ -875,7 +875,7 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
                       </div>
                     )}
                   </BacProvider>
-                  </EventsContext.Provider>
+                  </CalibrationContext.Provider></EventsContext.Provider>
                 </FamiliesContext.Provider>
               </CategoriesContext.Provider>
             </RatingsContext.Provider>

@@ -177,6 +177,27 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
     « Garder ce téléphone » écraserait la seule version en ligne : une 2e
     `Confirm` (danger) le demande ; refus/fermeture ⇒ rien n'est envoyé et
     l'appareil ne devient pas `owner` (la question revient au lancement).
+  - **Sauvegarde différentielle** (cahier v4 § 6, 3.54.0) : table
+    `personal_backup_records(user_id, kind, uid, payload ≤ 16 Ko, hash,
+    deleted, updated_at serveur)`, même RLS. `backupRecordsFromExport`
+    découpe l'export en enregistrements (`kind|uid` : catégorie par nom,
+    boisson et événement par `uid`, note par `drinkName`, réglage par clé ;
+    `share.*`/`backup.*` exclus). `planBackupDiff` compare à l'empreinte
+    locale `backupSent` (Dexie v7) et remplit `backupOutbox` (upsert / delete,
+    FIFO) ; envoi par lots de 500 (`pushRecords`), une ligne quittant
+    l'outbox seulement à l'accusé (`ackBackupBatch`) ⇒ reprise après coupure.
+    Journal vide ⇒ aucun envoi ; plus de 50 % des enregistrements distants
+    supprimés ⇒ `Confirm` (`needsDeleteConfirm`), sauf remplacement déjà
+    confirmé. **Bascule** : tant que l'enregistrement `(setting,
+    '__complete')` manque, l'ancienne ligne `personal_backups` reste envoyée
+    et c'est elle qu'on restaure ; ensuite elle n'est plus réécrite (gardée
+    comme repli). **Cohérence** : à chaque lancement connecté,
+    `backup_summary()` (par type : nombre + somme des 48 premiers bits des
+    empreintes mod 2⁴⁸) est comparé à `backupSummaryOf(backupSent)` ; écart
+    ⇒ `_rebaseBackupManifest` (empreinte = état réel du serveur) puis envoi
+    du différentiel. Même rebase au changement de compte et après une
+    restauration. Pas de synchronisation multi-appareils : un téléphone est
+    la copie du compte.
   - **Supprimer mon compte** : `delete_my_account` (sauvegarde + données
     partagées + compte), le journal local reste.
 - **Rôle de créateur toujours tenu** : `admin.ensure_group_creator` (appelé

@@ -1219,7 +1219,9 @@ function SvgBACProjection({
     minT,
     maxT,
     maxB
-  } = bacChartRange(safePoints);
+  } = bacChartRange(safePoints, {
+    extras: (markers || []).filter(m => m.bac != null).map(m => m.bac)
+  });
 
   // The scrubber is a hook (uses useState internally), so it must be
   // called every render — even when `safePoints` is null. We close over
@@ -1472,7 +1474,18 @@ function SvgBACProjection({
       strokeWidth: CHART.stroke.reference,
       strokeDasharray: CHART.dash.marker
     });
-  })(), (markers || []).filter(m => m.t >= minT && m.t <= maxT).map((m, i) => /*#__PURE__*/React.createElement("line", {
+  })(), (markers || []).filter(m => m.t >= minT && m.t <= maxT).map((m, i) => m.bac != null ?
+  /*#__PURE__*/
+  // Mesure d'éthylotest : point au taux MESURÉ (plein = retenue).
+  React.createElement("circle", {
+    key: `ev-${i}`,
+    cx: xs(m.t),
+    cy: yc(m.bac),
+    r: CHART.focus.dot,
+    fill: m.ok ? m.color : T.bg,
+    stroke: m.color,
+    strokeWidth: CHART.stroke.reference
+  }) : /*#__PURE__*/React.createElement("line", {
     key: `ev-${i}`,
     x1: xs(m.t),
     x2: xs(m.t),

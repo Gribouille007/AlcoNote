@@ -776,7 +776,7 @@ function _cmpOptsKey(opts) {
     if (!_cmpEventIds.has(opts.events)) _cmpEventIds.set(opts.events, ++_cmpEventSeq);
     ev = _cmpEventIds.get(opts.events);
   }
-  return `${opts.birthDate || ''}|${opts.height || ''}|${ev}`;
+  return `${opts.birthDate || ''}|${opts.height || ''}|${ev}|${opts.beta || ''}`;
 }
 
 // Sessions d'une personne (tout l'historique), mémoïsées. `opts` : profil

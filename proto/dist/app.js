@@ -953,7 +953,7 @@ function FabMenu({
       transformOrigin: 'bottom right',
       animation: reduced ? undefined : `scaleIn ${MOTION.base}ms ${MOTION.easeOut}`
     }
-  }, item('Vomi', 'Noter un vomi', Ic.vomit, () => onEvent('vomit')), item('Repas', 'Noter un repas', Ic.meal, () => onEvent('meal')), item('Boisson', 'Ajouter une boisson', Ic.plus, onDrink, true)));
+  }, item('Éthylotest', 'Noter une mesure d’éthylotest', Ic.breath, () => onEvent('breath')), item('Vomi', 'Noter un vomi', Ic.vomit, () => onEvent('vomit')), item('Repas', 'Noter un repas', Ic.meal, () => onEvent('meal')), item('Boisson', 'Ajouter une boisson', Ic.plus, onDrink, true)));
 }
 
 // Ouvre la feuille d'événement depuis n'importe où (Historique, bandeau,
@@ -1226,7 +1226,16 @@ function InProgressBanner() {
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.vomit,
     size: 13
-  }), " Vomi"), live.length > 1 && /*#__PURE__*/React.createElement("button", {
+  }), " Vomi"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => EventEditor.open({
+      type: 'breath'
+    }),
+    style: small
+  }, /*#__PURE__*/React.createElement(SvgIcon, {
+    icon: Ic.breath,
+    size: 13
+  }), " \xC9thylotest"), live.length > 1 && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: finishAll,
     style: {

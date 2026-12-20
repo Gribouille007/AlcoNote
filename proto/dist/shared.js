@@ -606,6 +606,31 @@ const Ic = {
   }), /*#__PURE__*/React.createElement("path", {
     d: "M14.5 14a2.5 2.5 0 0 1-2.5 2.5"
   })),
+  breath: /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.6",
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  }, /*#__PURE__*/React.createElement("rect", {
+    x: "8",
+    y: "2",
+    width: "8",
+    height: "20",
+    rx: "3"
+  }), /*#__PURE__*/React.createElement("line", {
+    x1: "12",
+    y1: "2",
+    x2: "12",
+    y2: "5"
+  }), /*#__PURE__*/React.createElement("rect", {
+    x: "10",
+    y: "9",
+    width: "4",
+    height: "5",
+    rx: "1"
+  })),
   phone: /*#__PURE__*/React.createElement("svg", {
     viewBox: "0 0 24 24",
     fill: "none",

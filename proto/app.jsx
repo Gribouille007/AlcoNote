@@ -692,6 +692,7 @@ function FabMenu({ onDrink, onEvent, onClose }) {
         transformOrigin: 'bottom right',
         animation: reduced ? undefined : `scaleIn ${MOTION.base}ms ${MOTION.easeOut}`,
       }}>
+        {item('Éthylotest', 'Noter une mesure d’éthylotest', Ic.breath, () => onEvent('breath'))}
         {item('Vomi', 'Noter un vomi', Ic.vomit, () => onEvent('vomit'))}
         {item('Repas', 'Noter un repas', Ic.meal, () => onEvent('meal'))}
         {item('Boisson', 'Ajouter une boisson', Ic.plus, onDrink, true)}
@@ -857,6 +858,9 @@ function InProgressBanner() {
         </button>
         <button type="button" onClick={() => EventEditor.open({ type: 'vomit' })} style={small}>
           <SvgIcon icon={Ic.vomit} size={13} /> Vomi
+        </button>
+        <button type="button" onClick={() => EventEditor.open({ type: 'breath' })} style={small}>
+          <SvgIcon icon={Ic.breath} size={13} /> Éthylotest
         </button>
         {live.length > 1 && (
           <button type="button" onClick={finishAll} style={{ ...primary, marginLeft: 'auto' }}>Tout fini</button>

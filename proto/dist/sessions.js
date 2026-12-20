@@ -202,16 +202,32 @@ function pctVsBaseline(cur, base) {
 // Courbe d'une session pour SvgBACProjection : t en heures relatives à
 // `refMs` (maintenant pour une session en cours, sa fin sinon).
 // Repas / grignotages / vomis de la session → marqueurs de la courbe.
-function sessionEventMarkers(s, events, refMs) {
+// Les mesures d'éthylotest deviennent des POINTS (taux mesuré, plein si
+// retenu pour la calibration, creux sinon) ; `calibPoints` : useCalibration().points.
+function sessionEventMarkers(s, events, refMs, calibPoints = []) {
   if (!s || !events || !events.length) return [];
   return events.filter(e => {
     const ts = eventTs(e);
     return ts >= s.startTs && ts <= s.endTs;
-  }).map(e => ({
-    t: (eventTs(e) - refMs) / 3600_000,
-    color: e.type === 'vomit' ? T.bacDanger : T.good,
-    label: (EVENT_TYPES[e.type] || EVENT_TYPES.meal).label
-  }));
+  }).map(e => {
+    const t = (eventTs(e) - refMs) / 3600_000;
+    if (e.type === 'breath') {
+      const p = calibPoints.find(x => x.event.id === e.id);
+      const bac = breathToBlood(e.value, e.unit);
+      return {
+        t,
+        bac: Number.isFinite(bac) ? bac : 0,
+        ok: !!(p && p.ok),
+        color: T.ink,
+        label: `Éthylotest ${Math.round(bac)} mg/L${p && !p.ok ? ' · non retenue' : ''}`
+      };
+    }
+    return {
+      t,
+      color: e.type === 'vomit' ? T.bacDanger : T.good,
+      label: (EVENT_TYPES[e.type] || EVENT_TYPES.meal).label
+    };
+  });
 }
 function sessionCurvePoints(s, refMs) {
   return (s && s.curve || []).map(p => ({
@@ -1136,7 +1152,8 @@ function SessionBacSection({
   const {
     events
   } = useEvents();
-  const markers = React.useMemo(() => sessionEventMarkers(s, events, refMs), [s, events, refMs]);
+  const calib = useCalibration();
+  const markers = React.useMemo(() => sessionEventMarkers(s, events, refMs, calib.points), [s, events, refMs, calib]);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "bac",
     title: "Alcool\xE9mie",
@@ -1195,7 +1212,26 @@ function SessionBacSection({
   }), /*#__PURE__*/React.createElement(StatRow, {
     label: "Retour \xE0 0",
     value: `${clock(s.endTs)}${ongoing ? ' (prévu)' : ''}`
-  }))));
+  })), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => EventEditor.open({
+      type: 'breath'
+    }),
+    style: {
+      ...ghostButton,
+      marginTop: 12,
+      minHeight: 40,
+      display: 'flex',
+      alignItems: 'center',
+      gap: 6,
+      color: T.accent,
+      fontSize: 12,
+      fontWeight: 600
+    }
+  }, /*#__PURE__*/React.createElement(SvgIcon, {
+    icon: Ic.breath,
+    size: 14
+  }), " Ajouter une mesure d\u2019\xE9thylotest")));
 }
 
 // Boissons bues pendant la session, dans l'ordre. Mes sessions : un tap

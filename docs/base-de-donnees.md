@@ -61,6 +61,15 @@ utilisateur.**
   `getAllEvents` (trié par `at`), `addEvent`, `updateEvent`, `deleteEvent`
   (renvoie la ligne, pour l'« Annuler »). Testé dans `db-migration-v6.test.js`.
   Les événements ne sont JAMAIS publiés au partage.
+- **v7 (cahier v4, lot 6)** : deux tables additives propres à l'appareil,
+  hors export et hors tables perso : **`backupOutbox`** (`++id, &key, kind` ;
+  `key` = `kind|uid`, `op` upsert/delete, ordre FIFO, une clé re-mise en file
+  garde sa place) et **`backupSent`** (`key, kind` → `hash` : ce que le
+  serveur a reçu). `queueBackupOutbox`, `getBackupOutbox`,
+  `ackBackupBatch(ids, sent, deletedKeys)` (sortie de l'outbox ET empreinte
+  dans la même transaction), `rebaseBackupManifest(rows)`. Pas de snapshot :
+  aucune donnée existante n'est touchée. Une mesure d'éthylotest est un
+  événement `breath` avec `value` + `unit` (copiés par `addEvent`).
 - **`uid` stable par boisson** (`genUid`, rétro-rempli en v5) : identité
   globale pour le partage, indépendante de l'`++id` local.
 - **`setSetting(key, null)` SUPPRIME la clé** (pas de valeur `null`

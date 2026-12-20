@@ -1464,6 +1464,7 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
   const nowMs = useSessionEndTick(sessions);
   const { events } = useEvents();
   const vomit = React.useMemo(() => vomitSessionStats(events, sessions), [events, sessions]);
+  const breath = React.useMemo(() => breathStats(events, sessions), [events, sessions]);
 
   return (
     <StatSection id="sessions" title="Sessions" collapsed={collapsed} toggleSection={toggleSection}
@@ -1538,6 +1539,19 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
                 <StatRow label="Taux moyen au vomi" value={`${Math.round(vomit.meanBac)} mg/L`} />
                 <StatRow label="Délai depuis la dernière boisson"
                   value={vomit.meanDelayH == null ? '—' : fmtDurationHM(vomit.meanDelayH)} />
+              </div>
+            </Card>
+          )}
+          {breath && (
+            <Card style={{ marginTop: 10 }}>
+              <div style={{
+                color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 10, letterSpacing: -0.1,
+              }}>Éthylotest</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px 14px' }}>
+                <StatRow label="Mesures" value={String(breath.count)} />
+                <StatRow label="Record mesuré" value={`${Math.round(breath.record)} mg/L`} />
+                <StatRow label="Écart app − mesure"
+                  value={breath.meanGap == null ? '—' : `${breath.meanGap >= 0 ? '+' : '−'}${Math.abs(Math.round(breath.meanGap))} mg/L`} />
               </div>
             </Card>
           )}
@@ -1644,6 +1658,22 @@ function vomitSessionStats(events, sessions) {
     meanBac: bacSum / n,
     meanDelayH: delayN ? delaySum / delayN : null,
   };
+}
+
+// Mesures d'éthylotest (cahier v4 § 5.4, bonus) : record mesuré et écart
+// moyen app − éthylotest (> 0 : l'app surestime, le sens voulu) sur les
+// mesures tombées dans une session. null sans mesure.
+function breathStats(events, sessions) {
+  const pts = (events || []).filter(e => e.type === 'breath')
+    .map(e => ({ ts: eventTs(e), bac: breathToBlood(e.value, e.unit) }))
+    .filter(p => Number.isFinite(p.ts) && Number.isFinite(p.bac));
+  if (!pts.length) return null;
+  let gap = 0, n = 0;
+  for (const p of pts) {
+    const s = (sessions || []).find(x => p.ts >= x.startTs && p.ts <= x.endTs);
+    if (s) { gap += curveBacAt(s.curve, p.ts) - p.bac; n++; }
+  }
+  return { count: pts.length, record: Math.max(...pts.map(p => p.bac)), meanGap: n ? gap / n : null, compared: n };
 }
 
 // Durée moyenne de consommation par catégorie, sur les seules boissons
@@ -3477,7 +3507,7 @@ Object.assign(window, {
   BacContext, useBacInfo, BacProvider, BACProjectionResponsive,
   BACForecastResponsive,
   ForecastToggle, ForecastMiniStats,
-  countEventsInRange, vomitSessionStats, drinkDurationByCategory,
+  countEventsInRange, vomitSessionStats, drinkDurationByCategory, breathStats,
   STATS_SECTIONS, STATS_PERIOD_MATRIX, buildPeriodRecap, priceCoverage, priceCoverageLabel, RecapSection, ALL_PERIODS, GLOBAL_CHART_PERIODS,
   loadCollapsedSections, saveCollapsedSections, bacChartHeight,
   ScopeChip, DEFAULT_SECTION_ORDER, SECTION_ORDER_KEY,

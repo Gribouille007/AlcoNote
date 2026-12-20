@@ -167,6 +167,18 @@ class AlcoNoteDB extends Dexie {
             }
         });
 
+        // Version 7 — sauvegarde en ligne différentielle (cahier v4 § 6).
+        // PUREMENT ADDITIVE : deux tables propres à l'appareil, hors export :
+        //   - backupOutbox : enregistrements à envoyer (`key` = kind|uid, op
+        //                    upsert/delete), supprimés après l'accusé du serveur ;
+        //   - backupSent   : empreinte de ce que le serveur a reçu (`key` → hash),
+        //                    base du différentiel et du contrôle de cohérence.
+        // Aucune donnée existante n'est touchée : pas de snapshot nécessaire.
+        this.version(7).stores({
+            backupOutbox: '++id, &key, kind',
+            backupSent: 'key, kind'
+        });
+
         // Add hooks for automatic timestamps.
         // Hooks 'updating' : Dexie 3 IGNORE toute mutation de l'argument
         // `modifications` — il faut RENVOYER les modifications additionnelles.
@@ -756,6 +768,8 @@ class DatabaseManager {
 
     async addEvent(data) {
         const row = { uid: data.uid || genUid(), type: data.type, at: data.at, note: data.note || null };
+        // Mesure d'éthylotest : valeur brute + unité de l'appareil (cahier v4 § 5.4).
+        if (data.value != null) { row.value = data.value; row.unit = data.unit || null; }
         const id = await this.db.events.add(row);
         return this.db.events.get(id);
     }
@@ -769,6 +783,55 @@ class DatabaseManager {
         const row = await this.db.events.get(id);
         await this.db.events.delete(id);
         return row || null;
+    }
+
+    // ── Sauvegarde différentielle (outbox + empreinte envoyée) ────────────
+    async getBackupOutbox() {
+        return (await this.db.backupOutbox.toArray()).sort((a, b) => a.id - b.id);
+    }
+
+    // Une clé déjà en file garde sa place (ordre FIFO) ; seule l'op change.
+    async queueBackupOutbox(items) {
+        if (!items.length) return 0;
+        await this.db.transaction('rw', this.db.backupOutbox, async () => {
+            const queued = new Map((await this.db.backupOutbox.toArray()).map(r => [r.key, r]));
+            const now = new Date().toISOString();
+            for (const it of items) {
+                const row = queued.get(it.key);
+                if (row) { if (row.op !== it.op) await this.db.backupOutbox.update(row.id, { op: it.op }); }
+                else await this.db.backupOutbox.add({ key: it.key, kind: it.kind, uid: it.uid, op: it.op, queuedAt: now });
+            }
+        });
+        return items.length;
+    }
+
+    async dropBackupOutbox(ids) {
+        await this.db.backupOutbox.bulkDelete(ids);
+    }
+
+    async getBackupManifest() {
+        return new Map((await this.db.backupSent.toArray()).map(r => [r.key, r]));
+    }
+
+    // Accusé de réception d'un lot : sortie de l'outbox ET empreinte à jour,
+    // dans la même transaction (une coupure entre les deux renverrait le lot,
+    // ce qui est idempotent côté serveur).
+    async ackBackupBatch(ids, sent, deletedKeys) {
+        await this.db.transaction('rw', this.db.backupOutbox, this.db.backupSent, async () => {
+            await this.db.backupOutbox.bulkDelete(ids);
+            if (sent.length) await this.db.backupSent.bulkPut(sent);
+            if (deletedKeys.length) await this.db.backupSent.bulkDelete(deletedKeys);
+        });
+    }
+
+    // Remplace l'empreinte par l'état réel du serveur et vide l'outbox
+    // (changement de compte, restauration, écart détecté).
+    async rebaseBackupManifest(rows) {
+        await this.db.transaction('rw', this.db.backupOutbox, this.db.backupSent, async () => {
+            await this.db.backupOutbox.clear();
+            await this.db.backupSent.clear();
+            if (rows.length) await this.db.backupSent.bulkPut(rows);
+        });
     }
 
     // Settings operations

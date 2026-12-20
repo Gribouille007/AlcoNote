@@ -548,8 +548,11 @@ function TimelineRows({ entries, events, readOnly, onOpenEntry, onDirectAdd, onD
 // balayage = supprimer (annulable), comme une boisson.
 const EventRow = React.memo(function EventRow({ event: ev, readOnly = false, last }) {
   useTheme();
+  const calib = useCalibration();
   const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.meal;
   const t = new Date(eventTs(ev));
+  // Mesure d'éthylotest : valeur + motif du rejet éventuel (cahier v4 § 5.2).
+  const breath = ev.type === 'breath' ? breathRowNote(ev, calib) : null;
   const remove = async () => {
     try {
       const row = await deleteEvent(ev.id);
@@ -562,7 +565,10 @@ const EventRow = React.memo(function EventRow({ event: ev, readOnly = false, las
       <span style={{ display: 'flex', color: ev.type === 'vomit' ? T.accent2 : T.ink2 }}>
         <SvgIcon icon={meta.icon} size={14} />
       </span>
-      <span style={{ flex: 1, minWidth: 0, color: T.ink2, fontSize: 13 }}>{meta.label}</span>
+      <span style={{ flex: 1, minWidth: 0, color: T.ink2, fontSize: 13 }}>
+        {meta.label}{breath && <> · <span style={{ fontFamily: fontNum }}>{breath.value}</span></>}
+        {breath && breath.note && <span style={{ display: 'block', color: T.muted, fontSize: 11 }}>{breath.note}</span>}
+      </span>
       <span style={{ fontFamily: fontNum, fontSize: 11, color: T.ink2 }}>{localTime(t)}</span>
     </>
   );
@@ -588,6 +594,13 @@ const EventRow = React.memo(function EventRow({ event: ev, readOnly = false, las
     </div>
   );
 });
+
+// Libellé d'une mesure dans l'Historique : { value, note } (helper pur).
+function breathRowNote(ev, calib) {
+  const p = ((calib && calib.points) || []).find(x => x.event.id === ev.id);
+  const note = !p ? null : p.ok ? 'retenue pour la calibration' : `non retenue : ${p.reason}`;
+  return { value: fmtBreath(ev.value, ev.unit), note };
+}
 
 // Balayage vers la gauche = suppression. Contrôleur 100 % IMPÉRATIF : la
 // ligne suit le doigt en écrivant son transform directement dans le style —
@@ -700,6 +713,7 @@ function useSwipeToDelete(onAction, actionThreshold = 64, tapSlop = 10) {
 }
 
 Object.assign(window, {
+  breathRowNote,
   HistoryTab, DayGroup, EntryRow, useSwipeToDelete,
   groupEventsByDay, mergeTimeline, TimelineRows, EventRow,
 });

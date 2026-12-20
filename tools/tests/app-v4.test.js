@@ -72,6 +72,26 @@ test('FAB → « Noter un vomi » : consignes de sécurité, ligne dans l’Hist
   await ctx.clickAria(/^Catégories$/, 250);
 });
 
+test('FAB → « Éthylotest » : valeur obligatoire, moyenne de deux souffles, unité figée', async () => {
+  await ctx.clickAria(/^Ajouter$/, 150);
+  await ctx.clickAria(/^Noter une mesure d’éthylotest$/, 300);
+  await ctx.waitFor(() => ctx.findInputByAria(/^Valeur mesurée$/), { label: 'champ mesure' });
+  assert.match(ctx.text(), /20 min après une gorgée/, 'conditions de mesure rappelées');
+  await ctx.clickText(/^Noter$/, 200);
+  assert.match(ctx.text(), /Indique la valeur/, 'valeur obligatoire');
+  await ctx.setInput(ctx.findInputByAria(/^Valeur mesurée$/), '0,30');
+  await ctx.setInput(ctx.findInputByAria(/^Deuxième souffle/), '0,20');
+  await ctx.clickText(/^Noter$/, 500);
+  const b = (await db().getAllEvents()).find((e) => e.type === 'breath');
+  assert.ok(b, 'mesure enregistrée');
+  assert.equal(b.value, 0.25, 'moyenne des deux souffles');
+  assert.equal(b.unit, 'air_mgl', 'unité par défaut : mg/L d’air');
+  await ctx.clickAria(/^Historique$/, 400);
+  await ctx.waitFor(() => /Éthylotest · 0,25 mg\/L d’air/.test(ctx.text()), { label: 'ligne Historique' });
+  assert.match(ctx.text(), /non retenue : trop tôt après ta dernière boisson/, 'motif du rejet affiché');
+  await ctx.clickAria(/^Catégories$/, 250);
+});
+
 test('profil : date de naissance → message d’anniversaire le jour J, une fois par an', async () => {
   const now = new Date();
   const bd = `${now.getFullYear() - 30}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
