@@ -36,6 +36,23 @@ test('« Je commence » : boisson en cours (endedAt null), bandeau puis « Fini 
   await ctx.waitFor(() => ctx.qa('[aria-label="Pils live : fini"]').length === 0, { label: 'bandeau refermé' });
 });
 
+test('ajout rapide « + » : la boisson est EN COURS, le bandeau propose « Fini »', async () => {
+  const plus = ctx.buttons().find((b) => /^Ajouter Pils live.*à nouveau$/.test(b.getAttribute('aria-label') || ''));
+  assert.ok(plus, 'bouton « + » de la famille');
+  const before = (await db().getAllDrinks()).length;
+  await ctx.pointerTap(plus, 400);
+  const all = await db().getAllDrinks();
+  assert.equal(all.length, before + 1);
+  const added = all.sort((a, b) => b.id - a.id)[0];
+  assert.equal(added.endedAt, null, 'en cours, pas bue d’un trait');
+  assert.match(ctx.text(), /« Pils live » en cours/);
+  await ctx.waitFor(() => ctx.qa('[aria-label="Pils live : fini"]').length === 1, { label: 'bandeau En cours' });
+  await ctx.clickAria(/^Pils live : fini$/, 400);
+  const done = (await db().getAllDrinks()).find((x) => x.id === added.id);
+  assert.equal(typeof done.endedAt, 'string', 'terminée par « Fini »');
+  await ctx.clickAria(/^Catégories$/, 250);
+});
+
 test('« Déjà finie ? » : saisie début / fin, enregistrée terminée', async () => {
   await addDrink('Pils finie');
   await ctx.clickText(/^Déjà finie \?$/, 150);
@@ -50,6 +67,14 @@ test('FAB → « Noter un repas » : événement créé, « Annuler » le retire
   await ctx.clickAria(/^Ajouter$/, 150);
   await ctx.clickAria(/^Noter un repas$/, 300);
   await ctx.waitFor(() => ctx.qa('[aria-label="Type d\'événement"]').length === 1, { label: 'EventSheet' });
+  // Quand : juste date + heure, sans raccourcis « Il y a 15 min »…
+  assert.doesNotMatch(ctx.text(), /Il y a \d+ min|Il y a 1 h|Maintenant/);
+  for (const re of [/^Date$/, /^Heure$/]) {
+    const input = ctx.findInputByAria(re);
+    assert.ok(input, `champ ${re}`);
+    // Vide, un sélecteur natif s'écrase sous WebKit : hauteur minimale imposée.
+    assert.equal(input.style.minHeight, `${ctx.window.PICKER_MIN_H}px`);
+  }
   await ctx.clickText(/^Noter$/, 500);
   let evs = await db().getAllEvents();
   assert.equal(evs.length, 1);

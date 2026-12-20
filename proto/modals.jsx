@@ -440,7 +440,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
               <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date"
                 style={{
                   ...inputS(), padding: '10px 12px', minWidth: 0, maxWidth: '100%',
-                  width: '100%', WebkitAppearance: 'none', appearance: 'none',
+                  width: '100%', minHeight: PICKER_MIN_H, WebkitAppearance: 'none', appearance: 'none',
                 }}/>
             </FieldGroup>
             <FieldGroup label={already ? 'Début' : 'Heure'}>
@@ -1073,7 +1073,6 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
 // un ajout, ou la ligne complète { id, uid, type, at } pour une modification.
 // L'heure peut être passée (« il y a 20 min »). Le vomi affiche une carte de
 // sécurité sobre (D2 : sans effet sur le taux).
-const EVENT_AGO_MIN = [0, 15, 30, 60];
 
 function EventSheet({ initial, onClose }) {
   const editing = !!(initial && initial.id != null);
@@ -1093,10 +1092,6 @@ function EventSheet({ initial, onClose }) {
   const [breath2, setBreath2] = React.useState('');
   const [error, setError] = React.useState('');
 
-  const setAgo = (min) => {
-    const d = new Date(Date.now() - min * 60_000);
-    setDate(localDate(d)); setTime(localTime(d));
-  };
   const atIso = () => {
     const ms = new Date(`${date || localDate(new Date())}T${time || localTime(new Date())}`).getTime();
     return new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString();
@@ -1187,17 +1182,10 @@ function EventSheet({ initial, onClose }) {
           </FieldGroup>
 
           <FieldGroup label="Quand">
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-              {EVENT_AGO_MIN.map(m => (
-                <button key={m} type="button" onClick={() => setAgo(m)} style={{
-                  ...segBtn(false), flex: '0 0 auto', padding: '0 12px', fontSize: 12,
-                }}>{m === 0 ? 'Maintenant' : m < 60 ? `Il y a ${m} min` : 'Il y a 1 h'}</button>
-              ))}
-            </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 10 }}>
               <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date"
                 style={{ ...inputS(), padding: '10px 12px', minWidth: 0, maxWidth: '100%', width: '100%',
-                  WebkitAppearance: 'none', appearance: 'none' }}/>
+                  minHeight: PICKER_MIN_H, WebkitAppearance: 'none', appearance: 'none' }}/>
               <TimeField value={time} onChange={setTime} ariaLabel="Heure" />
             </div>
           </FieldGroup>
@@ -1473,7 +1461,7 @@ function EditEntrySheet({ entry, onClose }) {
               <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date"
                 style={{
                   ...inputS(), padding: '10px 12px', minWidth: 0, maxWidth: '100%',
-                  width: '100%', WebkitAppearance: 'none', appearance: 'none',
+                  width: '100%', minHeight: PICKER_MIN_H, WebkitAppearance: 'none', appearance: 'none',
                 }}/>
             </FieldGroup>
             <FieldGroup label="Début">
@@ -2126,7 +2114,8 @@ function BirthDateRow({ value, onSave, last }) {
         <input type="date" value={v} max={localDate(new Date())} aria-label="Date de naissance"
           onChange={(e) => commit(e.target.value)}
           style={{
-            width: 150, background: T.surface2, border: `1px solid ${err ? T.accent2 : T.rule}`,
+            width: 150, minHeight: PICKER_MIN_H_COMPACT, boxSizing: 'border-box',
+            background: T.surface2, border: `1px solid ${err ? T.accent2 : T.rule}`,
             borderRadius: 8, padding: '6px 10px', color: T.ink, fontSize: 13,
             fontFamily: fontNum, outline: 'none', WebkitAppearance: 'none', appearance: 'none',
           }}/>
