@@ -411,7 +411,14 @@ async function _reconcileBackup(u) {
   }
   if (!mine) {
     // Autre compte (ou premier) : l'empreinte reprend ce que CE compte a en ligne.
-    try { await _rebaseBackupManifest(); } catch (e) { /* enregistrements indisponibles : ancienne ligne */ }
+    // Erreur passagère (jeton, 5xx) : on s'arrête là — garder l'empreinte de
+    // l'ANCIEN compte ferait croire que celui-ci a déjà tout reçu. Réessai
+    // au prochain lancement (ce téléphone ne devient pas sa copie).
+    try { await _rebaseBackupManifest(); }
+    catch (e) {
+      if (!backupBackendMissing(e)) throw e;
+      await db.rebaseBackupManifest([]);   // serveur non migré : aucun enregistrement
+    }
     _lsSet(ACCOUNT_KEYS.owner, u.userId);
     _lsSet(ACCOUNT_KEYS.dirty, 1);
   } else if (meta && meta.records) {

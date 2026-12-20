@@ -195,6 +195,10 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
     `42883`, `42P01`) font lire ou écrire l'ancienne ligne seule ; toute
     autre erreur (jeton expiré, 5xx) remonte — jamais de restauration
     silencieuse depuis l'ancienne ligne, périmée après la bascule.
+    Au changement de compte, un recalage en échec (hors table absente)
+    interrompt la réconciliation : le téléphone ne devient pas la copie du
+    nouveau compte (sinon l'empreinte de l'ancien ferait sauter les
+    enregistrements inchangés), réessai au prochain lancement.
     **Bascule** : tant que l'enregistrement `(setting,
     '__complete')` manque, l'ancienne ligne `personal_backups` reste envoyée
     et c'est elle qu'on restaure ; ensuite elle n'est plus réécrite (gardée

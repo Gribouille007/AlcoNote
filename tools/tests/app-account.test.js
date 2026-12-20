@@ -292,6 +292,40 @@ test('« Garder en ligne » : la question ne revient pas à chaque envoi', async
   assert.ok(records(me).filter((r) => !r.deleted).length >= liveBefore, 'rien n’a été supprimé en ligne');
 });
 
+test('changement de compte + erreur serveur passagère : rien n’est envoyé sur une empreinte périmée', async () => {
+  const me = W().accountState.user.userId;
+  const t = W().getTransport();
+  const real = t.pullRecords;
+  await ctx.act(async () => { await account().signOut(); await ctx.sleep(100); });
+  t.pullRecords = async () => { throw Object.assign(new Error('JWT expired'), { code: 'PGRST301' }); };
+  let done, other, before;
+  try {
+    await ctx.act(async () => { done = account().signIn('autre@exemple.test', 'motdepasse2'); await ctx.sleep(300); });
+    other = W().accountState.user.userId;
+    before = { records: JSON.stringify(records(other)), legacy: JSON.stringify(backups()[other]) };
+    await answerConfirm(false);   // « Garder ce téléphone »
+    await answerConfirm(true);    // « Remplacer » : le recalage échoue ensuite
+    await ctx.act(async () => { await done; await account().backupNow({ force: true }); });
+  } finally { t.pullRecords = real; }
+  assert.equal(ls().getItem('alconote.account.owner'), me, 'ce téléphone ne devient pas la copie du nouveau compte');
+  assert.equal(JSON.stringify(records(other)), before.records, 'aucun envoi différentiel sur l’empreinte de l’ancien compte');
+  assert.equal(JSON.stringify(backups()[other]), before.legacy, 'ancienne ligne intacte');
+  // Lancement suivant, serveur rétabli : la question revient et le remplacement est complet.
+  const local = (await db().getAllDrinks()).map((d) => d.name).sort();
+  await ctx.act(async () => { done = account().reload(); await ctx.sleep(300); });
+  await answerConfirm(false);
+  await answerConfirm(true);
+  await ctx.act(async () => { await done; });
+  assert.equal(ls().getItem('alconote.account.owner'), other);
+  assert.deepEqual(liveDrinkNames(other), local, 'toutes les boissons envoyées, pas seulement les modifiées');
+  // Retour au compte principal pour la suite.
+  await ctx.act(async () => { await account().signOut(); await ctx.sleep(100); });
+  await ctx.act(async () => { done = account().signIn('moi@exemple.test', 'motdepasse'); await ctx.sleep(300); });
+  await answerConfirm(true);    // « Restaurer »
+  await ctx.act(async () => { await done; });
+  assert.equal(ls().getItem('alconote.account.owner'), me);
+});
+
 test('Paramètres › Compte : e-mail affiché, suppression du compte confirmée', async () => {
   await ctx.clickAria(/Ouvrir les paramètres/, 350);
   assert.match(ctx.text(), /moi@exemple\.test/);
