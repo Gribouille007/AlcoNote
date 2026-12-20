@@ -2,7 +2,7 @@
 
 Ce document est la liste des évolutions **validées par le propriétaire** et qui restent à faire, chacune sous forme d’une fiche prête à confier à un agent de code (Claude Code, Codex ou autre). Il ne contient que du travail à faire : une fiche livrée en sort.
 
-Version de référence : **3.50.2** (lue dans `sw.js`). Dernière revue du propriétaire : décembre 2026.
+Version de référence : **3.51.0** (lue dans `sw.js`). Dernière revue du propriétaire : décembre 2026.
 
 ## Sommaire
 
@@ -11,11 +11,11 @@ Version de référence : **3.50.2** (lue dans `sw.js`). Dernière revue du propr
 - [Tenue de ce document](#tenue-de-ce-document)
 - [Décisions du propriétaire](#décisions-du-propriétaire)
 - [Fiches à réaliser](#fiches-à-réaliser)
-  - [F. Technique](#f-technique) — fiches 1 et 2
+  - [F. Technique](#f-technique) — fiche 1
 - [Fiches abandonnées](#fiches-abandonnées)
 - [Journal](#journal)
 
-Les fiches sont numérotées dans l’ordre conseillé de réalisation. Les fiches 1 et 2 ne se font que si le besoin apparaît.
+Les fiches sont numérotées dans l’ordre conseillé de réalisation. La fiche 1 se fait au fil des modifications de `stats.jsx`.
 
 ## Lancer une fiche
 
@@ -76,12 +76,6 @@ L’audit proposait de retirer les médailles du classement pour « Pic d’alco
 
 > En travaillant sur une zone de `proto/stats.jsx`, extrais-la dans un fichier `proto/*.jsx` cohérent (périodes, agrégats, alcoolémie ou sections). Inventorie d’abord ses dépendances globales et ses tests. Préserve les interfaces exposées sur `window`, les valeurs de référence et le rendu. Mets à jour l’ordre des scripts dans `index.html`, `STATIC_FILES` et la version de `sw.js`, et les outils de test. Vérifie l’extraction avec les tests concernés dans un commit à part.
 
-#### 2 · Héberger les dépendances restantes (si besoin)
-
-React, ReactDOM et Dexie sont déjà hébergés dans `assets/vendor/`. Restent les polices Google, Leaflet et le SDK Supabase.
-
-> Héberge localement les polices, puis si utile Leaflet, après vérification des licences, en conservant leurs avis de licence. Ajuste le cache et les versions dans `sw.js` ainsi que la politique de sécurité du contenu d’`index.html`. Vérifie l’installation, la mise à jour et le redémarrage sans réseau. Prévois un état explicite pour les services qui nécessitent Internet : catalogue de produits, carte et synchronisation.
-
 ## Fiches abandonnées
 
 Retirées par le propriétaire lors de la revue de décembre 2026. Ne pas les réintroduire sans demande explicite.
@@ -124,3 +118,4 @@ Une ligne par intervention : version (lue dans `sw.js`), fiche par son titre, r�
 | 3.50.1 | Tests dans un vrai navigateur | `npm run test:e2e` (Playwright 1.63, Chromium, `tools/e2e/`) : premier lancement + zoom, ajout puis édition, Statistiques + Wrapped, export puis import dans un contexte vierge ; 320 et 430 px, deux thèmes, contextes isolés, données fictives, réseau coupé, partage simulé ; 16/16 sur deux passes (~22 s). L’export n’est plus chiffré (décision du compte 3.49) : le parcours teste l’export JSON en clair. A révélé que Ctrl/⌘ + « + » zoomait encore la page : garde clavier ajoutée. Émulation mobile seulement : clavier virtuel et iOS à vérifier sur téléphone. |
 | 3.50.1 | Mesurer les performances | `npm run perf` (`tools/perf/bench.js`, Playwright, journal synthétique généré dans le navigateur de test, non livré) : 1 000 / 10 000 / 50 000 entrées, 3 passes, CPU ×4, empreinte des chiffres affichés. Tout sous la seconde jusqu’à 10 000 ; à 50 000, démarrage 4,0 s et période « Tout » 1,4 s (parcours linéaires listés dans `docs/ui.md`). Aucune optimisation faite, faute de lenteur à volume réaliste. Mesuré sur conteneur cloud, pas sur téléphone. |
 | 3.50.2 | Découper `stats.jsx` (première extraction) | Section Carte (`MapSection`, chargeur Leaflet, tuiles, liste d’un rond) déplacée telle quelle dans `proto/stats-map.jsx`, chargé avant `stats.js` (le registre `STATS_SECTIONS` la référence au chargement) ; `index.html`, `STATIC_FILES`, version du SW, `boot-app` et `loadDist` des tests unitaires suivis ; checks statiques (SVG système, tuiles sans clé) pointés sur le nouveau fichier. 508/508, e2e 16/16 ; section vérifiée dans Chromium (Leaflet indisponible hors réseau : message « Carte indisponible »). La fiche reste ouverte pour les zones suivantes. |
+| 3.51.0 | Héberger les dépendances restantes | Polices Geist, Geist Mono (variables) et Instrument Serif (latin + latin-ext, Fontsource 5.3.1, OFL) dans `assets/fonts/` ; Leaflet 1.9.4 (BSD-2), markercluster 1.5.3 (MIT) et leaflet.heat 0.2.0 (BSD-2) dans `assets/vendor/leaflet/`, mêmes versions qu’avant, avis de licence joints ; tout précaché par le SW, CSP sans unpkg ni Google Fonts, lien `media=print` retiré de `pwa.js`. États hors ligne : carte (points affichés + « Hors ligne : le fond de carte demande Internet »), catalogue produits (« Hors ligne : le catalogue de produits demande Internet »), synchronisation (bannière existante de l’onglet Amis). Vérifié dans Chromium avec SW réel : installation, redémarrage hors ligne (polices chargées, carte et heatmap prêtes), mise à jour 3.51.0 → 3.51.1 puis redémarrage hors ligne ; check statique et test jsdom ajoutés, 510/510, e2e 16/16. SDK Supabase laissé sur jsDelivr (partage = réseau de toute façon). Mode avion réel à vérifier sur téléphone. |

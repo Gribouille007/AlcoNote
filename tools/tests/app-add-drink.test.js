@@ -256,3 +256,22 @@ test('scanner sans caméra — validation, confirmation, sauvegarde puis reconna
     assert.equal((await db().getAllDrinks()).filter(x => x.name === 'Pils test').length, 1);
   } finally { ctx.window.fetch = previous; }
 });
+
+test('scanner hors ligne — état explicite « catalogue demande Internet », saisie à la main possible', async () => {
+  const previous = ctx.window.fetch;
+  const nav = ctx.window.navigator;
+  Object.defineProperty(nav, 'onLine', { configurable: true, get: () => false });
+  ctx.window.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  try {
+    await openAddSheet();
+    await ctx.clickAria(/^Scanner un code-barres$/);
+    await ctx.setInput(ctx.findInputByAria(/^Numéro du code-barres$/), '4006381333931');
+    await ctx.clickText(/^Rechercher$/);
+    await ctx.waitFor(() => /Hors ligne : le catalogue de produits demande Internet/.test(ctx.text()), { label: 'message hors ligne' });
+    await ctx.clickText(/^Compléter à la main$/);
+    assert.ok(ctx.findInputByAria(/^Boisson$/), 'retour au formulaire');
+  } finally {
+    ctx.window.fetch = previous;
+    delete nav.onLine;
+  }
+});

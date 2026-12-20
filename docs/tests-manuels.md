@@ -164,6 +164,13 @@ ci-dessous.
   rien et la question revient au lancement suivant.
 - **Compte — hors ligne** : mode avion → l'app s'ouvre et s'utilise
   normalement ; les boutons de connexion sont grisés avec l'explication.
+- **Hors ligne — polices, carte, catalogue** : après un lancement en ligne,
+  mode avion puis relancer l'app : polices Geist / Instrument Serif
+  intactes (pas de police système) ; Stats › Carte affiche les points et
+  « Hors ligne : le fond de carte demande Internet… » ; scanner un code
+  inconnu → « Hors ligne : le catalogue de produits demande Internet… »,
+  « Compléter à la main » fonctionne ; Amis → « Vous n'êtes pas
+  connecté·e à Internet ».
 - **Sheets** : chaque fermeture (X, Annuler, succès, backdrop, Escape,
   Retour système) glisse vers sa sortie au lieu de disparaître sec ;
   aucune interaction possible pendant la sortie.

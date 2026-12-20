@@ -1,7 +1,7 @@
-const CACHE_NAME = 'alconote-v3.50.2';
-const STATIC_CACHE = 'alconote-static-v3.50.2';
-const DYNAMIC_CACHE = 'alconote-dynamic-v3.50.2';
-const BUILD_ID = 'b4334e1f4e8ad8b38a7e';
+const CACHE_NAME = 'alconote-v3.51.0';
+const STATIC_CACHE = 'alconote-static-v3.51.0';
+const DYNAMIC_CACHE = 'alconote-dynamic-v3.51.0';
+const BUILD_ID = 'ea31ff8c0b9a96bd2f91';
 const SHELL_CACHE = STATIC_CACHE + '-' + BUILD_ID;
 const STATIC_FILES = [
     '/index.html',
@@ -9,6 +9,20 @@ const STATIC_FILES = [
     '/assets/vendor/react.production.min.js',
     '/assets/vendor/react-dom.production.min.js',
     '/assets/vendor/dexie.min.js',
+    '/assets/fonts/fonts.css',
+    '/assets/fonts/geist-latin-ext-wght-normal.woff2',
+    '/assets/fonts/geist-latin-wght-normal.woff2',
+    '/assets/fonts/geist-mono-latin-ext-wght-normal.woff2',
+    '/assets/fonts/geist-mono-latin-wght-normal.woff2',
+    '/assets/fonts/instrument-serif-latin-400-italic.woff2',
+    '/assets/fonts/instrument-serif-latin-400-normal.woff2',
+    '/assets/fonts/instrument-serif-latin-ext-400-italic.woff2',
+    '/assets/fonts/instrument-serif-latin-ext-400-normal.woff2',
+    '/assets/vendor/leaflet/leaflet.css',
+    '/assets/vendor/leaflet/leaflet.js',
+    '/assets/vendor/leaflet/MarkerCluster.css',
+    '/assets/vendor/leaflet/leaflet.markercluster.js',
+    '/assets/vendor/leaflet/leaflet-heat.js',
     '/js/pwa.js',
     '/js/database.js',
     '/js/scanner/product-lookup.js',
@@ -43,13 +57,6 @@ const STATIC_FILES = [
     '/assets/icons/maskable-512.png',
 ];
 
-const OPTIONAL = new Set([
-    'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-    'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-    'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css',
-    'https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js',
-    'https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js',
-]);
 const NAVIGATION_TIMEOUT_MS = 3500;
 const API_TIMEOUT_MS = 8000;
 
@@ -116,10 +123,6 @@ self.addEventListener('fetch', event => {
     } else if (url.origin === 'https://world.openfoodfacts.org' &&
         /^\/api\/v0\/product\/\d{8,14}\.json$/.test(url.pathname) && !url.search) {
         event.respondWith(productFirst(request));
-    } else if (OPTIONAL.has(url.href) ||
-        (url.origin === 'https://fonts.gstatic.com' && request.destination === 'font') ||
-        (url.origin === 'https://fonts.googleapis.com' && url.pathname === '/css2' && request.destination === 'style')) {
-        event.respondWith(optionalAsset(request));
     }
     // Supabase, géocodage, tuiles et URL inconnues restent hors Cache Storage.
 });
@@ -163,15 +166,6 @@ async function remember(request, response) {
         const keys = await cache.keys();
         await Promise.all(keys.slice(0, -100).map(key => cache.delete(key)));
     } catch { /* Un quota épuisé ne doit pas masquer une réponse valide. */ }
-}
-
-async function optionalAsset(request) {
-    const cached = await match(request, DYNAMIC_CACHE);
-    if (cached) return cached;
-    return fetchWithTimeout(request, API_TIMEOUT_MS, async response => {
-        await remember(request, response);
-        return response;
-    });
 }
 
 async function productFirst(request) {

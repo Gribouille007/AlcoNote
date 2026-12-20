@@ -130,7 +130,7 @@ Each drink category owns a hue. Defaults (`CAT_DEFAULT`):
 
 ## 3. Typography Rules
 
-Three families, loaded from Google Fonts (`index.html`):
+Three families, self-hosted in `assets/fonts/` (`fonts.css`, OFL licences alongside):
 
 | Token | Stack | Use |
 |---|---|---|

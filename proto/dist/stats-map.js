@@ -13,7 +13,8 @@
 // données ou sur la position GPS (sans marqueur), taper un rond (point ou
 // cluster) ouvre la liste regroupée de ses boissons, bascule points/heatmap
 // et bascule Période/Tout. Leaflet, markercluster et leaflet.heat sont
-// chargés à la demande au premier affichage.
+// hébergés dans assets/vendor/leaflet/ (précachés par le SW) et chargés à la
+// demande au premier affichage ; seules les tuiles demandent Internet.
 //
 // Tuiles : serveur standard d'OpenStreetMap, SANS clé d'API. Les fonds CARTO
 // utilisés auparavant exigent désormais une clé : sans elle chaque tuile
@@ -75,6 +76,21 @@ function groupDrinksForMap(drinks) {
     map.get(key).count++;
   }
   return Array.from(map.values()).sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name)));
+}
+
+// navigator.onLine réactif (bandeau « Hors ligne » sous la carte).
+function useOnline() {
+  const [online, setOnline] = React.useState(() => navigator.onLine !== false);
+  React.useEffect(() => {
+    const sync = () => setOnline(navigator.onLine !== false);
+    window.addEventListener('online', sync);
+    window.addEventListener('offline', sync);
+    return () => {
+      window.removeEventListener('online', sync);
+      window.removeEventListener('offline', sync);
+    };
+  }, []);
+  return online;
 }
 
 // Liste déroulante (bottom sheet) des boissons d'un rond de la carte,
@@ -284,6 +300,7 @@ function MapSection({
   const [mode, setMode] = React.useState('points'); // 'points' | 'heat'
   // Boissons du rond tapé (cluster ou point isolé) → liste déroulante.
   const [listDrinks, setListDrinks] = React.useState(null);
+  const online = useOnline();
   const source = scope === 'all' ? allDrinks || drinks : drinks;
   const heatReady = ready && typeof window !== 'undefined' && !!window.L && typeof window.L.heatLayer === 'function';
 
@@ -312,7 +329,6 @@ function MapSection({
       css.id = id;
       css.rel = 'stylesheet';
       css.href = href;
-      css.crossOrigin = '';
       document.head.appendChild(css);
     };
     const loadScript = (id, src) => {
@@ -321,7 +337,6 @@ function MapSection({
       const s = document.createElement('script');
       s.id = id;
       s.src = src;
-      s.crossOrigin = '';
       s._loaded = new Promise((resolve, reject) => {
         const timer = setTimeout(fail, 12000);
         function fail() {
@@ -341,23 +356,23 @@ function MapSection({
     setError(null);
     const load = async () => {
       try {
-        loadCss('alco-leaflet-css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');
-        loadCss('alco-cluster-css', 'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css');
+        loadCss('alco-leaflet-css', 'assets/vendor/leaflet/leaflet.css');
+        loadCss('alco-cluster-css', 'assets/vendor/leaflet/MarkerCluster.css');
         if (!window.L) {
-          await loadScript('alco-leaflet-js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js');
+          await loadScript('alco-leaflet-js', 'assets/vendor/leaflet/leaflet.js');
         }
         if (!window.L.markerClusterGroup) {
-          await loadScript('alco-cluster-js', 'https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js');
+          await loadScript('alco-cluster-js', 'assets/vendor/leaflet/leaflet.markercluster.js');
         }
         if (!window.L.heatLayer) {
           // Heatmap optionnelle : un échec ne doit pas casser la carte.
           try {
-            await loadScript('alco-heat-js', 'https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js');
+            await loadScript('alco-heat-js', 'assets/vendor/leaflet/leaflet-heat.js');
           } catch {}
         }
         if (!cancelled) setReady(true);
       } catch (e) {
-        if (!cancelled) setError('Carte indisponible (réseau ?)');
+        if (!cancelled) setError('Carte indisponible');
       }
     };
     load();
@@ -643,7 +658,15 @@ function MapSection({
       // au-dessus de la carte au lieu d'être masquée par ses contrôles.
       isolation: 'isolate'
     }
-  }, !ready && !error && overlay('Chargement de la carte…', true), error && overlay(error, false), ready && geoPoints.length === 0 && overlay(scope === 'all' ? 'Aucune consommation géolocalisée' : 'Aucune consommation géolocalisée sur cette période — essayez « Tout »', true))), listDrinks && /*#__PURE__*/React.createElement(MapDrinksSheet, {
+  }, !ready && !error && overlay('Chargement de la carte…', true), error && overlay(error, false), ready && geoPoints.length === 0 && overlay(scope === 'all' ? 'Aucune consommation géolocalisée' : 'Aucune consommation géolocalisée sur cette période — essayez « Tout »', true)), ready && !online && /*#__PURE__*/React.createElement("div", {
+    role: "status",
+    style: {
+      marginTop: 8,
+      fontSize: 11,
+      color: T.muted,
+      textAlign: 'center'
+    }
+  }, "Hors ligne : le fond de carte demande Internet, les points restent affich\xE9s.")), listDrinks && /*#__PURE__*/React.createElement(MapDrinksSheet, {
     drinks: listDrinks,
     onClose: () => setListDrinks(null)
   }));

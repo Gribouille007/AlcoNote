@@ -255,8 +255,9 @@ Toute nouvelle feature doit arriver avec ses tests ; `npm test` doit
   `window` puisqu'il n'y a pas de modules).
 - `React`, `ReactDOM` et tous les helpers exposés sont en globaux.
 - Aucune dépendance externe nouvelle : les seules sont React/ReactDOM/Dexie
-  (unpkg), les polices Google (Geist, Geist Mono, Instrument Serif — dans
-  `index.html`), Leaflet chargé à la demande depuis `MapSection`, Quagga
+  et Leaflet (+ markercluster, leaflet.heat ; chargé à la demande par
+  `MapSection`) hébergés dans `assets/vendor/`, les polices Geist, Geist Mono
+  et Instrument Serif hébergées dans `assets/fonts/` (OFL), Quagga
   injecté à la demande par `js/scanner/camera-scanner.js`, le SDK Supabase
   (partage). Pas de framework CSS : styles inline + tokens.
 
@@ -341,7 +342,7 @@ est servi depuis le shell en CACHE (`shellFirst`) : le shell est versionné
 avec le SW, donc cohérent avec les scripts en cache, et la mise à jour
 passe par le cycle du SW — plus jamais d'attente réseau au démarrage
 (avant : network-first, jusqu'à 3,5 s perdues à chaque lancement en wifi
-faible). Polices Google en cache-first. Toute stratégie network-first
+faible). Polices et Leaflet sont locaux et précachés (`STATIC_FILES`). Toute stratégie network-first
 restante passe par `fetchWithTimeout` — navigations hors shell (ou 1re
 visite sans cache) bornées à `NAVIGATION_TIMEOUT_MS` (3,5 s),
 APIs tierces (OpenFoodFacts / Nominatim) à `API_TIMEOUT_MS` (8 s →

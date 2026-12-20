@@ -139,8 +139,8 @@ clé `cat.icon.<nom>`.
 - Chrome/Edge 80+, Firefox 75+, Safari 13+
 - Scanner : caméra (HTTPS requis)
 - Géolocalisation : permission requise
-- Carte Leaflet : chargée depuis unpkg + tuiles OSM (réseau requis
-  uniquement pour la première vue)
+- Carte : Leaflet hébergé avec l'app ; seules les tuiles OSM demandent
+  Internet (« Hors ligne » affiché sous la carte sinon)
 
 ## Confidentialité
 

@@ -43,7 +43,7 @@ async function openApp(browser, baseUrl, { width, theme, tab = 'categories', sha
     localStorage.setItem('alconote.theme', theme);
     localStorage.setItem('alconote.tab', tab);
   }, { theme, tab });
-  // Réseau : seul le serveur local (et les polices) répond. Le partage passe
+  // Réseau : seul le serveur local répond (polices et Leaflet sont locaux). Le partage passe
   // sur le transport simulé — jamais la production pendant les tests.
   await context.route('**/*', (route) => {
     const u = new URL(route.request().url());
@@ -54,7 +54,6 @@ async function openApp(browser, baseUrl, { width, theme, tab = 'categories', sha
       }
       return route.continue();
     }
-    if (/^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) return route.continue();
     return route.abort();
   });
   const page = await context.newPage();
