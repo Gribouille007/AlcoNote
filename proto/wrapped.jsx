@@ -3,12 +3,12 @@
 //
 // Trois couches, à garder séparées :
 //   1. WRAPPED_STYLE — TOUTE la DA du Wrapped (écran ET image exportée).
-//      Changer l'apparence = éditer cet objet, rien d'autre.
+//      Palette et échelles communes aux deux rendus.
 //   2. Constructeurs PURS (buildWrapped + build*Card) — chaque carte rend un
 //      modèle neutre { id, kicker, title, figure, unit, lines, rows, bars,
 //      note, sensitive } : aucun style, aucun JSX. Testés sous stub-globals.
 //   3. Deux rendus du même modèle : WrappedCard (écran) et
-//      layoutWrappedPoster → paintWrappedPoster (canvas de l'export).
+//      layoutWrappedPoster → renderWrappedPoster (canvas de l'export).
 
 // ── 1. DA du Wrapped : source unique ──────────────────────────────
 // Couleurs = NOMS de tokens `T` (résolus au rendu → suivent le thème, jamais
@@ -16,22 +16,22 @@
 // CSS ; l'export les multiplie par `export.scale`.
 const WRAPPED_STYLE = Object.freeze({
   color: Object.freeze({
-    bg: 'bg', card: 'surface2', ink: 'ink', ink2: 'ink2', muted: 'muted',
-    rule: 'rule', accent: 'accent', track: 'surface3', progress: 'ink',
+    bg: 'bg', ink: 'ink', ink2: 'ink2', muted: 'ink2',
+    rule: 'rule', accent: 'accent', track: 'surface3', progress: 'accent',
   }),
-  font: Object.freeze({ kicker: 'sans', title: 'serif', figure: 'serif', unit: 'sans', text: 'sans', num: 'num' }),
-  size: Object.freeze({ kicker: 10, title: 30, figure: 72, unit: 16, line: 14, row: 13, note: 11 }),
-  tracking: Object.freeze({ kicker: 1.4, title: -0.6, figure: -1.5 }),
+  font: Object.freeze({ kicker: 'num', title: 'serif', figure: 'serif', unit: 'sans', text: 'sans', num: 'num' }),
+  size: Object.freeze({ kicker: 10, title: 52, figure: 84, unit: 16, line: 14, row: 13, note: 11 }),
+  tracking: Object.freeze({ kicker: 2, title: -1.2, figure: -1.5 }),
   // Échelles DESIGN.md § 5 : espacements pairs, rayons de la liste.
   space: Object.freeze({ page: 22, block: 18, gap: 10 }),
-  radius: Object.freeze({ card: 14, progress: 99 }),
+  radius: Object.freeze({ progress: 99 }),
   progressHeight: 3,
   // Défilement automatique : durée d'une carte, seuil d'appui long (pause).
   story: Object.freeze({ ms: 6500, holdMs: 260 }),
   // Transition entre cartes : keyframes existantes de shared.jsx + MOTION.
   motion: Object.freeze({ next: 'slideLeft', prev: 'slideRight', duration: 'base', curve: 'easeOut' }),
-  // Image exportée : largeur fixe (verticale, hauteur selon les cartes).
-  export: Object.freeze({ width: 1080, scale: 3, pad: 72, cardPad: 54, gap: 36, barsHeight: 300 }),
+  // Image exportée : story verticale 9:16.
+  export: Object.freeze({ width: 1080, height: 1920, scale: 3, pad: 72, barsHeight: 300 }),
 });
 
 function wrappedColor(role) { return T[WRAPPED_STYLE.color[role]]; }
@@ -429,51 +429,201 @@ function buildWrapped({ allDrinks, period, anchor, allSessions = [], favKeys = [
 }
 
 // ── 3a. Rendu écran ───────────────────────────────────────────────
+// Gravure commune à la couverture, aux chapitres et au PNG. Repère 360 × 180.
+function drawWrappedPrint(ctx, id, x, y, width, height) {
+  const scale = Math.min(width / 360, height / 180);
+  ctx.save();
+  ctx.translate(x + width / 2, y + height / 2);
+  ctx.scale(scale, scale);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  const ink = wrappedColor('ink'), paper = wrappedColor('bg'), gold = wrappedColor('accent');
+  const paint = (fill, stroke, weight) => {
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = weight; ctx.stroke(); }
+  };
+  const oval = (a, b, rx, ry, fill, stroke, weight = 1) => {
+    ctx.beginPath(); ctx.ellipse(a, b, rx, ry, 0, 0, Math.PI * 2); paint(fill, stroke, weight);
+  };
+  const path = (d, fill, stroke, weight = 1) => {
+    const p = new Path2D(d);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(p); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = weight; ctx.stroke(p); }
+  };
+  const star = (a, b, r, color) => {
+    ctx.save(); ctx.translate(a, b); ctx.scale(r, r);
+    path('M0 -1 Q.06 -.08 .7 0 Q.06 .08 0 1 Q-.06 .08 -.7 0 Q-.06 -.08 0 -1', color);
+    ctx.restore();
+  };
+  // Soleil rayé, reflets sur l'eau et constellation.
+  oval(0, -12, 72, 72, gold);
+  for (let i = 0; i < 21; i++) {
+    const h = -53 + i * 5;
+    path(`M-75 ${h} H75`, null, paper, .35 + i * .15);
+  }
+  ctx.fillStyle = paper; ctx.fillRect(-76, 37, 152, 26);
+  for (let i = 0; i < 10; i++) {
+    const a = 166 - 10 * i, b = 39 + i * 4.8;
+    oval(0, b, a, .65, gold);
+    oval(Math.sin(i * 5) * 9, b, 60 - i * 5, 1.6, gold);
+  }
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 21; i++) {
+      const t = i * .06 - .35, r = i % 4 === 0 ? 102 : 91;
+      path(`M${sign * 78 * Math.cos(t)} ${-12 - 78 * Math.sin(t)} L${sign * r * Math.cos(t)} ${-12 - r * Math.sin(t)}`, null, gold, .8);
+    }
+    star(sign * 126, sign * 18 - 12, 17, ink);
+    star(sign * 151, -sign * 15 - 8, 8, gold);
+    star(sign * 106, 23, 6, ink);
+    oval(sign * 142, 20, 2, 2, gold);
+  }
+  if (id === 'sober') {
+    path('M12 -65 A49 49 0 1 0 48 10 A49 49 0 0 1 12 -65', paper, ink, 2);
+    star(21, -28, 22, ink); star(42, -44, 9, paper);
+  } else if (id === 'discoveries') {
+    oval(0, -6, 48, 48, paper, ink, 2);
+    oval(0, -6, 43, 43, null, gold, 1.5);
+    ctx.save(); ctx.translate(0, -6);
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 ? 32 : 63;
+      path(`M-9 -9 L0 -${r} L9 -9 L0 0Z`, ink);
+      path(`M0 -${r - 5} L7 -10 L0 0Z`, gold);
+      ctx.rotate(Math.PI / 4);
+    }
+    ctx.restore(); oval(0, -6, 6, 6, paper, ink, 2);
+  } else if (id === 'favorite') {
+    // Coupe à anses.
+    path('M-34 -40 H-60 Q-60 0 -18 0 M34 -40 H60 Q60 0 18 0', null, paper, 8);
+    path('M-34 -40 H-60 Q-60 0 -18 0 M34 -40 H60 Q60 0 18 0', null, ink, 3);
+    path('M-39 -53 H39 Q36 4 5 10 V28 L25 36 V43 H-25 V36 L-5 28 V10 Q-36 4 -39 -53Z', paper, ink, 3);
+    path('M-35 -45 H35 Q30 -4 0 5 Q-30 -4 -35 -45', ink);
+    star(0, -23, 19, gold);
+  } else if (id === 'budget') {
+    for (let i = 0; i < 5; i++) {
+      oval(-21, 33 - i * 8, 38, 11, paper, ink, 2);
+    }
+    oval(19, -6, 44, 44, paper, ink, 3);
+    oval(19, -6, 37, 37, null, gold, 2);
+    path('M34 -24 C5 -43 -3 34 34 13 M-1 -10 H26 M-1 -3 H23', null, ink, 4);
+  } else if (id === 'places') {
+    path('M-100 39 L-44 -25 L-22 -6 L12 -52 L95 39Z', paper, ink, 2);
+    path('M-100 39 L-44 -25 L-60 12 L-22 -6 L12 -52 L-3 0 L23 -14 L95 39Z', ink);
+    path('M-54 39 L12 3 L-11 38 L48 19 L95 39Z', gold);
+    path('M0 20 Q-58 -50 0 -56 Q58 -50 0 20Z', ink, paper, 2);
+    oval(0, -30, 11, 11, gold);
+  } else {
+    // Coupe à pied, cerise et pic.
+    oval(0, 70, 42, 6, paper, ink, 2);
+    path('M-34 70 Q-2 68 -3 51 V1 H3 V51 Q2 68 34 70Z', ink);
+    path('M-74 -34 Q-50 13 0 13 Q50 13 74 -34Z', paper, ink, 2);
+    path('M-62 -24 Q0 37 62 -24Z', ink);
+    oval(0, -34, 74, 9, paper, ink, 2);
+    oval(0, -32, 63, 5, gold);
+    path('M-18 -16 L62 -77', null, ink, 2);
+    oval(62, -77, 3, 3, ink);
+    oval(30, -53, 14, 14, ink, paper, 1.5);
+    path('M20 -54 Q21 -61 28 -62', null, paper, 2);
+    star(-37, -37, 23, ink); star(-37, -37, 17, paper);
+  }
+  ctx.restore();
+}
+
+function WrappedPrint({ id, height }) {
+  const ref = React.useRef(null);
+  const theme = useTheme();
+  React.useLayoutEffect(() => {
+    if (typeof Path2D === 'undefined') return;
+    const canvas = ref.current;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawWrappedPrint(ctx, id, 0, 0, canvas.width, canvas.height);
+  }, [id, theme]);
+  return <canvas aria-hidden="true" ref={ref} width={1080} height={540}
+    style={{ display: 'block', width: '100%', height, objectFit: 'contain' }} />;
+}
+
 function WrappedCard({ card }) {
   const S = WRAPPED_STYLE;
+  const dense = !!card.bars || card.rows?.length > 2;
+  const figureSize = Math.min(S.size.figure, 440 / Math.max(1, card.figure?.length || 0));
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: S.space.block, minHeight: 0 }}>
-      <div>
-        <div style={{
-          color: wrappedColor('accent'), fontFamily: wrappedFont('kicker'), fontSize: S.size.kicker,
-          letterSpacing: S.tracking.kicker, textTransform: 'uppercase', fontWeight: 500, marginBottom: 8,
-        }}>{card.kicker}</div>
-        <div style={{
-          color: wrappedColor('ink'), fontFamily: wrappedFont('title'), fontStyle: 'italic',
-          fontSize: S.size.title, letterSpacing: S.tracking.title, lineHeight: 1.1,
-          display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
-          overflow: 'hidden', overflowWrap: 'anywhere',
-        }}>{card.title}</div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: S.space.gap, textAlign: 'center', overflowWrap: 'anywhere' }}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', color: wrappedColor('accent'),
+        fontFamily: wrappedFont('kicker'), fontSize: S.size.kicker, letterSpacing: S.tracking.kicker, textTransform: 'uppercase' }}>
+        <span style={{ flex: 1, height: 1, background: T.accentSoftBorder }} />
+        {card.kicker}
+        <span style={{ flex: 1, height: 1, background: T.accentSoftBorder }} />
       </div>
-      {card.figure != null && <div style={{ display: 'flex', alignItems: 'baseline', gap: S.space.gap, flexWrap: 'wrap' }}>
-        <span style={{
-          color: wrappedColor('accent'), fontFamily: wrappedFont('figure'), fontStyle: 'italic',
-          fontSize: S.size.figure, letterSpacing: S.tracking.figure, lineHeight: 1,
-        }}>{card.figure}</span>
-        {card.unit && <span style={{ color: wrappedColor('ink2'), fontFamily: wrappedFont('unit'), fontSize: S.size.unit }}>{card.unit}</span>}
+      <div style={{ fontFamily: wrappedFont('title'), fontStyle: 'italic', textWrap: 'balance',
+        fontSize: card.title.length > 18 ? 36 : S.size.title, letterSpacing: S.tracking.title, lineHeight: 1.06,
+        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', padding: '0 6px 6px' }}>
+        {card.title}
+      </div>
+      {!card.bars && <WrappedPrint id={card.id} height={dense ? 'clamp(96px, 20dvh, 204px)' : 'clamp(128px, 26dvh, 220px)'} />}
+      {card.figure != null && <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+        <span style={{ color: wrappedColor('accent'), fontFamily: wrappedFont('figure'), fontStyle: 'italic',
+          fontSize: figureSize, letterSpacing: S.tracking.figure, lineHeight: 1 }}>{card.figure}</span>
+        {card.unit && <span style={{ fontFamily: wrappedFont('unit'), fontSize: S.size.unit }}>{card.unit}</span>}
       </div>}
-      {card.lines && card.lines.map(l => (
-        <div key={l} style={{ color: wrappedColor('ink2'), fontSize: S.size.line, lineHeight: 1.5 }}>{l}</div>
-      ))}
+      {card.lines?.map(l => <div key={l} style={{ color: T.ink2, fontSize: S.size.line, lineHeight: 1.4, textWrap: 'balance' }}>{l}</div>)}
       {card.bars && (
-        <Card>
-          <ChartAutoWidth minHeight={150}>
-            {(wd) => (
-              <SvgBarChart data={card.bars.data} width={wd} height={150} color={wrappedColor('accent')}
-                formatTooltip={(d) => [d.fullLabel, `${d.v} ${card.bars.unit}`]}
-                ariaLabel={card.title} />
-            )}
-          </ChartAutoWidth>
-        </Card>
+        <ChartAutoWidth minHeight={150}>
+          {(wd) => <SvgBarChart data={card.bars.data} width={wd} height={150} color={wrappedColor('accent')}
+            formatTooltip={(d) => [d.fullLabel, `${d.v} ${card.bars.unit}`]} ariaLabel={card.title} />}
+        </ChartAutoWidth>
       )}
-      {card.rows && card.rows.length > 0 && (
-        <Card style={{ display: 'grid', gap: 6 }}>
-          {card.rows.map(r => <StatRow key={r.label} label={r.label} value={r.value} truncateLabel />)}
-        </Card>
-      )}
-      {card.note && (
-        <div style={{ color: wrappedColor('muted'), fontSize: S.size.note, lineHeight: 1.5 }}>{card.note}</div>
-      )}
+      {card.id === 'intro' && card.rows.length > 0
+        ? <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', marginTop: 6 }}>
+            {card.rows.map((r, i) => <div key={r.label} style={{ padding: 8, borderTop: `1px solid ${T.rule}`,
+              borderLeft: i % 2 ? `1px solid ${T.rule}` : undefined }}>
+              <div style={{ fontFamily: fontNum, fontSize: 16 }}>{r.value}</div>
+              <div style={{ color: T.ink2, fontSize: S.size.note }}>{r.label}</div>
+            </div>)}
+          </div>
+        : card.rows?.length > 0 && <div style={{ display: 'grid', gap: 8, textAlign: 'left' }}>
+            {card.rows.map(r => <StatRow key={r.label} label={r.label} value={r.value} truncateLabel />)}
+          </div>}
+      {card.note && <div style={{ color: wrappedColor('muted'), fontSize: S.size.note, lineHeight: 1.45, textWrap: 'balance' }}>{card.note}</div>}
+    </div>
+  );
+}
+
+// Le récap suit les mêmes choix que les images individuelles, dans l'ordre du journal.
+function wrappedStories(w, ids) {
+  const chapters = w.cards.filter(c => ids.includes(c.id));
+  const stories = chapters.map(c => ({ id: c.id, label: c.kicker, cardIds: [c.id] }));
+  if (chapters.length > 1) stories.push({ id: 'recap', label: 'Récap', cardIds: chapters.map(c => c.id) });
+  return stories;
+}
+
+function wrappedRecapRow(c) {
+  const label = c.id === 'intro' ? 'Journal' : c.kicker;
+  const title = c.id === 'intro' ? 'Sur la période'
+    : c.id === 'habits' && !c.figure ? c.lines[0] : c.title;
+  const value = c.unit && ['intro', 'favorite', 'places', 'sober'].includes(c.id)
+    ? `${c.figure} ${c.unit}` : c.figure || '';
+  return { label, title, value };
+}
+
+function WrappedRecap({ wrapped }) {
+  const S = WRAPPED_STYLE;
+  return (
+    <div style={{ textAlign: 'center' }}>
+      <div style={{ fontFamily: fontNum, fontSize: S.size.kicker, letterSpacing: S.tracking.kicker, color: T.accent }}>ALCONOTE WRAPPED</div>
+      <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: S.size.title, lineHeight: 1.15 }}>Ton récap</div>
+      <div style={{ fontSize: S.size.line, color: T.ink2, marginBottom: 10 }}>{wrapped.label}</div>
+      <WrappedPrint id="intro" height="clamp(96px, 17dvh, 180px)" />
+      {wrapped.cards.filter(c => c.sensitive !== 'places').map(c => {
+        const { label, title, value } = wrappedRecapRow(c);
+        return <div key={c.id} style={{ display: 'flex', alignItems: 'center', textAlign: 'left', gap: 10,
+          padding: '8px 0', borderBottom: `1px solid ${T.rule}` }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ color: T.accent, fontSize: S.size.kicker, textTransform: 'uppercase', fontFamily: fontNum }}>{label}</div>
+            <div style={{ fontSize: S.size.row, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
+          </div>
+          <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: 22, maxWidth: '46%', overflowWrap: 'anywhere' }}>{value}</div>
+        </div>;
+      })}
+      <div style={{ fontSize: S.size.note, color: T.ink2, marginTop: 10 }}>{wrapped.scopeNote}</div>
     </div>
   );
 }
@@ -518,7 +668,8 @@ function WrappedView({ period, anchor, onClose }) {
     () => buildWrapped({ allDrinks: drinks, period, anchor, allSessions, favKeys }),
     [drinks, period, anchor, allSessions, favKeys]
   );
-  const cards = wrapped.cards;
+  const cards = React.useMemo(() => defaultExportCards(wrapped).length > 1
+    ? [...wrapped.cards, { id: 'recap', kicker: 'Récap' }] : wrapped.cards, [wrapped]);
   const [index, setIndex] = React.useState(0);
   const [dir, setDir] = React.useState(1);
   // Réduction des animations : aucun défilement automatique (navigation manuelle).
@@ -576,7 +727,7 @@ function WrappedView({ period, anchor, onClose }) {
   const S = WRAPPED_STYLE;
   const iconBtn = (label, icon, onClick, extra) => (
     <button type="button" aria-label={label} onClick={onClick} style={{
-      width: 40, height: 40, borderRadius: 12, background: T.surface2, color: T.ink,
+      width: 40, height: 40, borderRadius: 99, background: T.surface2, color: T.ink,
       border: `1px solid ${T.rule}`, display: 'grid', placeItems: 'center',
       cursor: 'pointer', padding: 0, fontFamily: 'inherit', flexShrink: 0, ...extra,
     }}><SvgIcon icon={icon} size={18} /></button>
@@ -587,10 +738,10 @@ function WrappedView({ period, anchor, onClose }) {
   return (
     <div role="dialog" aria-modal="true" aria-label={`Wrapped ${wrapped.label}`} style={{
       position: 'fixed', inset: 0, zIndex: 62, background: wrappedColor('bg'), color: wrappedColor('ink'),
-      display: 'flex', flexDirection: 'column',
+      display: 'flex', flexDirection: 'column', overflow: 'hidden',
       animation: pageAnimation(closing, reduced), pointerEvents: closing ? 'none' : undefined,
     }}>
-      <div style={{ padding: `calc(env(safe-area-inset-top) + 12px) ${S.space.page}px 0`, flexShrink: 0 }}>
+      <div style={{ width: '100%', maxWidth: 480, margin: '0 auto', boxSizing: 'border-box', padding: `calc(env(safe-area-inset-top) + 12px) ${S.space.page}px 0`, flexShrink: 0 }}>
         <div aria-hidden="true" style={{ display: 'flex', gap: 4 }}>
           {cards.map((c, k) => (
             <div key={c.id} style={{
@@ -608,39 +759,40 @@ function WrappedView({ period, anchor, onClose }) {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 0 0' }}>
           <div style={{ flex: 1, minWidth: 0, color: wrappedColor('muted'), fontSize: S.size.note, fontFamily: fontNum }}>
+            <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: 20, color: T.ink }}>AlcoNote</div>
             {i + 1} / {cards.length}
           </div>
           {iconBtn(paused ? 'Reprendre le défilement' : 'Mettre en pause', paused ? Ic.play : Ic.pause, () => setPaused(p => !p))}
-          {iconBtn('Exporter en image', Ic.download, () => setExporting(true))}
+          {iconBtn('Exporter en image', Ic.share, () => setExporting(true))}
           {iconBtn('Fermer le Wrapped', Ic.close, close)}
         </div>
       </div>
       <div onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
         onPointerLeave={onPointerCancel}
-        style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: `${S.space.page}px ${S.space.page}px`, touchAction: 'pan-y', userSelect: 'none' }}>
+        style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: `12px ${S.space.page}px`, touchAction: 'pan-y', userSelect: 'none' }}>
         <div key={card.id} role="group" aria-roledescription="carte" aria-live="polite"
           aria-label={`Carte ${i + 1} sur ${cards.length} : ${card.kicker}`}
-          style={{ animation: anim }}>
-          <WrappedCard card={card} />
+          style={{ animation: anim, minHeight: '100%', display: 'grid', alignContent: 'center', maxWidth: 436, margin: '0 auto' }}>
+          {card.id === 'recap' ? <WrappedRecap wrapped={wrapped} /> : <WrappedCard card={card} />}
         </div>
       </div>
       <div style={{
-        display: 'flex', gap: 10, padding: `10px ${S.space.page}px calc(env(safe-area-inset-bottom) + 14px)`,
+        width: '100%', boxSizing: 'border-box', maxWidth: 480, margin: '0 auto', display: 'flex', gap: 10, padding: `10px ${S.space.page}px calc(env(safe-area-inset-bottom) + 14px)`,
         flexShrink: 0,
       }}>
         <button type="button" onClick={() => go(-1)} disabled={i === 0} aria-label="Carte précédente" style={{
-          flex: 1, padding: 12, borderRadius: 12, background: T.surface2, color: T.ink2,
+          flex: 1, padding: 12, borderRadius: 99, background: T.surface2, color: T.ink2,
           border: `1px solid ${T.rule}`, fontFamily: 'inherit', fontSize: 13, cursor: i === 0 ? 'default' : 'pointer',
           opacity: i === 0 ? 0.4 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-        }}><SvgIcon icon={Ic.chevL} size={14} /> Précédente</button>
-        <button type="button" onClick={atEnd ? close : () => go(1)}
-          aria-label={atEnd ? 'Terminer le Wrapped' : 'Carte suivante'} style={{
-          flex: 2, padding: 12, borderRadius: 12, background: T.accent, color: T.accentInk,
+        }}><SvgIcon icon={Ic.chevL} size={18} /></button>
+        <button type="button" onClick={card.id === 'recap' ? () => setExporting(true) : atEnd ? close : () => go(1)}
+          aria-label={card.id === 'recap' ? 'Partager mes stories' : atEnd ? 'Terminer le Wrapped' : 'Carte suivante'} style={{
+          flex: 2, padding: 12, borderRadius: 99, background: T.accent, color: T.accentInk,
           border: 'none', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-        }}>{atEnd ? 'Terminer' : <>Suivante <SvgIcon icon={Ic.chevR} size={14} /></>}</button>
+        }}>{card.id === 'recap' ? <><SvgIcon icon={Ic.share} size={16} /> Partager mes stories</> : atEnd ? 'Terminer' : <>Suivante <SvgIcon icon={Ic.chevR} size={14} /></>}</button>
       </div>
-      {exporting && <WrappedExportSheet wrapped={wrapped} onClose={() => setExporting(false)} />}
+      {exporting && <WrappedExportSheet initialId={card.id} wrapped={wrapped} onClose={() => setExporting(false)} />}
     </div>
   );
 }
@@ -658,15 +810,15 @@ function WrappedEntry({ label, onOpen }) {
       aria-label={`Ouvrir le Wrapped ${label}`} style={{
       width: '100%', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14,
       padding: '12px 14px', borderRadius: 14, cursor: 'pointer', textAlign: 'left',
-      background: T.accentSoft, border: `1px solid ${T.accentSoftBorder}`, color: T.ink,
+      background: T.bg, border: `1px solid ${T.accentSoftBorder}`, color: T.ink,
       fontFamily: 'inherit', ...press.style,
     }}>
-      <span style={{ color: T.accent, display: 'flex' }}><SvgIcon icon={Ic.sparkle} size={20} /></span>
+      <span style={{ width: '32%' }}><WrappedPrint id="intro" height={56} /></span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>Wrapped</span>
-        <span style={{ display: 'block', fontSize: 10.5, color: T.muted, marginTop: 2 }}>Le bilan de {label} en quelques cartes</span>
+        <span style={{ display: 'block', fontFamily: fontSerif, fontStyle: 'italic', fontSize: 30 }}>Wrapped</span>
+        <span style={{ display: 'block', fontFamily: fontNum, fontSize: 11, color: T.ink2 }}>{label}</span>
       </span>
-      <span style={{ color: T.muted, display: 'flex' }}><SvgIcon icon={Ic.chevR} size={14} /></span>
+      <span style={{ color: T.accentInk, background: T.accent, borderRadius: 99, padding: 12, display: 'flex' }}><SvgIcon icon={Ic.play} size={16} /></span>
     </button>
   );
 }
@@ -726,47 +878,73 @@ function _posterFont(role, sizePx, { italic = false, weight = 400 } = {}) {
 // dessin). `measure(text, font)` est injecté (canvas réel ou faux en test).
 function layoutWrappedPoster(w, { cardIds, hideAmount = false, measure }) {
   const S = WRAPPED_STYLE, E = S.export, k = E.scale;
-  const width = E.width, x0 = E.pad, innerW = width - 2 * E.pad;
-  const ops = [];
-  let y = E.pad;
-  const text = (str, role, font, x, yy, opts = {}) => ops.push({ t: 'text', text: str, color: role, font, x, y: yy, align: opts.align || 'left' });
-  const para = (str, role, font, size, x, maxW, maxLines) => {
-    for (const l of wrapPosterText(str, font, maxW, measure, maxLines)) { y += size * 1.3; text(l, role, font, x, y); }
-  };
-  ops.push({ t: 'rect', x: 0, y: 0, w: width, h: 0, r: 0, color: 'bg', id: 'bg' });
+  const { width, height, pad } = E, cw = width - 2 * pad, cx = pad;
   const chosen = w.cards.filter(c => (cardIds || []).includes(c.id)).map(c => maskWrappedCard(c, { hideAmount }));
-  // En-tête (marque + période + portée) seulement si la carte d'ouverture,
-  // qui porte déjà ces informations, n'est pas exportée.
-  if (!chosen.some(c => c.id === 'intro')) {
-    const ks0 = S.size.kicker * k * 1.4;
-    y += ks0;
-    text('ALCONOTE WRAPPED', 'accent', _posterFont('kicker', ks0, { weight: 500 }), x0, y);
-    const titleSize = S.size.title * k * 1.3;
-    para(w.label, 'ink', _posterFont('title', titleSize, { italic: true }), titleSize, x0, innerW, 2);
-    if (w.scopeNote) { const ns = S.size.note * k * 1.2; y += ns * 0.4; para(w.scopeNote, 'muted', _posterFont('text', ns), ns, x0, innerW, 3); }
-    y += E.gap;
-  }
-  for (const card of chosen) {
-    const rect = { t: 'rect', x: x0, y, w: innerW, h: 0, r: S.radius.card * k, color: 'card', stroke: 'rule' };
-    ops.push(rect);
-    const top = y;
-    const cx = x0 + E.cardPad, cw = innerW - 2 * E.cardPad;
-    y += E.cardPad;
-    const ks = S.size.kicker * k;
-    y += ks; text(String(card.kicker).toUpperCase(), 'accent', _posterFont('kicker', ks, { weight: 500 }), cx, y);
-    const ts = S.size.title * k;
-    para(card.title, 'ink', _posterFont('title', ts, { italic: true }), ts, cx, cw, 2);
-    const fs = card.figure && card.figure.length > 8 ? S.size.figure * k * 0.6 : S.size.figure * k;
-    const figF = _posterFont('figure', fs, { italic: true });
-    if (card.figure != null) { y += fs * 1.15; text(card.figure, 'accent', figF, cx, y); }
-    if (card.figure != null && card.unit) {
-      const us = S.size.unit * k;
-      const ux = cx + measure(card.figure, figF) + S.space.gap * k;
-      if (ux + measure(card.unit, _posterFont('unit', us)) <= cx + cw) text(card.unit, 'ink2', _posterFont('unit', us), ux, y);
-      else { y += us * 1.4; text(card.unit, 'ink2', _posterFont('unit', us), cx, y); }
+  const solo = chosen.length === 1 ? chosen[0] : null;
+  const ops = [{ t: 'rect', x: 0, y: 0, w: width, h: height, r: 0, color: 'bg' }];
+  const text = (str, color, font, x, y, { align = 'left' } = {}) =>
+    ops.push({ t: 'text', text: str, color, font, x, y, align });
+  const serif = size => _posterFont('title', size, { italic: true });
+  const mono = size => _posterFont('num', size);
+  const body = size => _posterFont('text', size);
+  const fit = (str, font, maxW) => wrapPosterText(str, font, maxW, measure, 1)[0] || '';
+  const center = (str, color, font, y) => text(str, color, font, width / 2, y, { align: 'center' });
+  const rule = y => ops.push({ t: 'rect', x: cx, y, w: cw, h: 3, r: 0, color: 'rule' });
+  const print = (id, y, h) => ops.push({ t: 'print', id, x: 0, y, w: width, h });
+  const intro = solo?.id === 'intro';
+  center('ALCONOTE WRAPPED', 'accent', mono(36), 164);
+  center(w.label, 'ink', serif(Math.min(162, Math.floor(100 * cw / measure(w.label, serif(100))))), 326);
+  const scope = wrapPosterText(w.scopeNote || '', body(30), cw, measure, 3);
+  const bottom = 1750 - scope.length * 38;
+  scope.forEach((line, i) => center(line, 'ink2', body(30), bottom + 54 + i * 38));
+
+  if (!solo) {
+    // Une ligne par chapitre : le titre précise ce que mesure le chiffre.
+    const step = Math.min(224, (bottom - 805) / Math.max(1, chosen.length));
+    const top = Math.min(960, bottom - step * chosen.length);
+    print('intro', 365, Math.min(510, top - 390));
+    chosen.forEach((c, i) => {
+      const y = top + step * i;
+      rule(y);
+      const { label, title, value } = wrappedRecapRow(c);
+      const fs = Math.min(86, Math.floor(100 * cw * .43 / Math.max(1, measure(value, serif(100)))));
+      const room = cw - measure(value, serif(fs)) - 24;
+      const dy = y + step / 2;
+      text(label.toUpperCase(), 'accent', mono(27), cx, dy - 14);
+      text(fit(title, body(38), room), 'ink', body(38), cx, dy + 36);
+      text(value, 'ink', serif(fs), cx + cw, dy + fs * .32, { align: 'right' });
+    });
+    rule(top + chosen.length * step);
+  } else {
+    const card = solo;
+    // Composer les détails avant de dimensionner la gravure. Le bloc reste
+    // centré entre le titre de période et la note de portée.
+    const start = ops.length;
+    let y = 0;
+    const para = (str, size, lines, color = 'ink2') => {
+      for (const l of wrapPosterText(str, body(size), cw, measure, lines)) {
+        y += size * 1.28;
+        center(l, color, body(size), y);
+      }
+    };
+    if (!intro) {
+      y += 38;
+      center(card.kicker.toUpperCase(), 'accent', mono(32), y);
+      const ts = card.title.length > 18 ? 76 : 100;
+      for (const line of wrapPosterText(card.title, serif(ts), cw, measure, 2)) {
+        y += ts * 1.1;
+        center(line, 'ink', serif(ts), y);
+      }
+      y += 24;
     }
-    const ls = S.size.line * k;
-    for (const l of (card.lines || [])) { y += ls * 0.5; para(l, 'ink2', _posterFont('text', ls), ls, cx, cw, 3); }
+    if (card.figure != null) {
+      const fs = Math.min(210, Math.floor(100 * (cw - 20) / Math.max(1, measure(card.figure, serif(100)))));
+      y += fs;
+      center(card.figure, 'accent', serif(fs), y);
+      if (card.unit) { y += 62; center(card.unit, 'ink', body(44), y); }
+      y += 20;
+    }
+    for (const l of card.lines || []) para(l, 36, 3);
     if (card.bars && card.bars.data.length) {
       y += S.space.block * k * 0.6;
       const n = card.bars.data.length, h = E.barsHeight, max = Math.max(1, ...card.bars.data.map(b => b.v));
@@ -785,31 +963,32 @@ function layoutWrappedPoster(w, { cardIds, hideAmount = false, measure }) {
       }
       y += h;
     }
-    if (card.rows && card.rows.length) {
-      y += S.space.block * k * 0.5;
-      const rs = S.size.row * k;
-      const rowF = _posterFont('text', rs), valF = _posterFont('num', rs);
-      for (const r of card.rows) {
-        y += rs * 0.6;
-        ops.push({ t: 'line', x1: cx, x2: cx + cw, y: y, color: 'rule', dash: CHART.dash.hair });
-        y += rs * 1.4;
-        const vw = measure(r.value, valF);
-        const lbl = wrapPosterText(r.label, rowF, cw - vw - S.space.gap * k, measure, 1)[0] || '';
-        text(lbl, 'muted', rowF, cx, y);
-        text(r.value, 'ink2', valF, cx + cw, y, { align: 'right' });
+    if (card.rows?.length) {
+      y += 38;
+      for (const row of card.rows) {
+        rule(y);
+        y += 56;
+        const valFont = mono(38), labelFont = body(S.size.row * k);
+        text(fit(row.label, labelFont, cw - measure(row.value, valFont) - 24), 'ink2', labelFont, cx, y);
+        text(row.value, 'ink', valFont, cx + cw, y, { align: 'right' });
+        y += 28;
       }
     }
-    if (card.note) { const ns = S.size.note * k; y += ns * 0.6; para(card.note, 'muted', _posterFont('text', ns), ns, cx, cw, 4); }
-    y += E.cardPad;
-    rect.h = y - top;
-    y += E.gap;
+    if (card.note && !intro) { y += 14; para(card.note, 30, 5); }
+    const available = bottom - 380;
+    const artH = card.bars ? 0 : Math.min(510, Math.max(0, available - y - 36));
+    const offset = 380 + (available - artH - y) / 2;
+    // Les variantes et les notes longues peuvent remplir toute la hauteur.
+    const ratio = Math.min(1, available / Math.max(1, y));
+    for (const op of ops.slice(start)) {
+      if (ratio < 1) {
+        op.y = 380 + op.y * ratio;
+        if (op.font) op.font = op.font.replace(/(\d+)px/, (_, px) => Math.floor(px * ratio) + 'px');
+        if (op.h) op.h *= ratio;
+      } else op.y += offset + artH;
+    }
+    if (artH) print(card.id, offset - 18, artH);
   }
-  const fs2 = S.size.note * k;
-  y += fs2;
-  text('Généré sur l’appareil par AlcoNote', 'muted', _posterFont('text', fs2), x0, y);
-  y += E.pad;
-  const height = Math.ceil(y);
-  ops[0].h = height;
   return { width, height, ops };
 }
 
@@ -845,16 +1024,12 @@ async function renderWrappedPoster(w, opts) {
   canvas.width = layout.width;
   canvas.height = layout.height;
   for (const op of layout.ops) {
-    if (op.t === 'rect') {
+    if (op.t === 'print') {
+      drawWrappedPrint(ctx, op.id, op.x, op.y, op.w, op.h);
+    } else if (op.t === 'rect') {
       ctx.fillStyle = wrappedColor(op.color);
       _roundRect(ctx, op.x, op.y, op.w, op.h, op.r);
       ctx.fill();
-      if (op.stroke) { ctx.strokeStyle = wrappedColor(op.stroke); ctx.lineWidth = k; ctx.stroke(); }
-    } else if (op.t === 'line') {
-      ctx.strokeStyle = wrappedColor(op.color); ctx.lineWidth = k;
-      ctx.setLineDash(String(op.dash).split(/\s+/).map(n => Number(n) * k));
-      ctx.beginPath(); ctx.moveTo(op.x1, op.y); ctx.lineTo(op.x2, op.y); ctx.stroke();
-      ctx.setLineDash([]);
     } else if (op.t === 'text') {
       ctx.font = op.font; ctx.fillStyle = wrappedColor(op.color); ctx.textAlign = op.align;
       ctx.fillText(op.text, op.x, op.y);
@@ -867,46 +1042,117 @@ function wrappedFileName(w) {
   return `alconote-wrapped-${localDate(w.range.start).slice(0, w.period === 'year' ? 4 : 7)}.png`;
 }
 
-function WrappedExportSheet({ wrapped, onClose }) {
+// ZIP sans compression supplémentaire : PNG déjà comprimés, noms ASCII courts.
+// En-têtes locaux puis répertoire central (ZIP32), sans dépendance ni serveur.
+async function wrappedArchive(files) {
+  const local = [], central = [];
+  let offset = 0, directorySize = 0;
+  for (const file of files) {
+    const name = new TextEncoder().encode(file.name);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let crc = -1;
+    for (const byte of bytes) {
+      crc ^= byte;
+      for (let b = 0; b < 8; b++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+    const header = new DataView(new ArrayBuffer(30));
+    header.setUint32(0, 0x04034b50, true);
+    header.setUint16(4, 20, true);
+    header.setUint16(12, 33, true); // 1er janvier 1980 (date DOS minimale)
+    header.setUint32(14, ~crc, true);
+    header.setUint32(18, file.size, true);
+    header.setUint32(22, file.size, true);
+    header.setUint16(26, name.length, true);
+    local.push(header, name, file);
+    const entry = new DataView(new ArrayBuffer(46));
+    entry.setUint32(0, 0x02014b50, true);
+    entry.setUint16(4, 20, true);
+    new Uint8Array(entry.buffer, 6, 26).set(new Uint8Array(header.buffer, 4));
+    entry.setUint32(42, offset, true);
+    central.push(entry, name);
+    offset += header.byteLength + name.length + file.size;
+    directorySize += entry.byteLength + name.length;
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, directorySize, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...local, ...central, end], { type: 'application/zip' });
+}
+
+function canShareStories(files) {
+  try {
+    return !!files.length && !!navigator.share && !!navigator.canShare?.({ files });
+  } catch { return false; }
+}
+
+function WrappedExportSheet({ wrapped, initialId, onClose }) {
   const [closing, close] = useSheetClose(onClose);
   const [cardIds, setCardIds] = React.useState(() => defaultExportCards(wrapped));
   const [hideAmount, setHideAmount] = React.useState(false);
-  const [preview, setPreview] = React.useState({ url: null, blob: null, error: null });
-  const canShareFiles = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
-    && typeof navigator.canShare === 'function' && typeof File === 'function';
-  const toggle = (id) => setCardIds(ids => (ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]));
+  const [active, setActive] = React.useState(initialId);
+  const optionsRef = React.useRef(null);
+  const [result, setResult] = React.useState(null);
+  const theme = useTheme();
+  const stories = React.useMemo(() => wrappedStories(wrapped, cardIds), [wrapped, cardIds]);
+  const index = Math.max(0, stories.findIndex(s => s.id === active));
+  const story = stories[index];
+  const toggle = id => setCardIds(ids => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]);
   const hasBudget = cardIds.includes('budget');
+  const base = wrappedFileName(wrapped).slice(0, -4);
+  // Invalider immédiatement les anciens fichiers, y compris pendant un masquage.
+  const preview = result?.stories === stories && result.hideAmount === hideAmount && result.theme === theme ? result : null;
+  const files = preview?.files || [];
+  const current = files[index];
+  const canShareOne = current && canShareStories([current]);
+  const canShareAll = files.length > 1 && canShareStories(files);
 
   React.useEffect(() => {
-    let cancelled = false, url = null;
-    if (cardIds.length === 0) { setPreview({ url: null, blob: null, error: null }); return undefined; }
+    if (!stories.length) return;
+    let cancelled = false;
+    const urls = [], images = [];
     (async () => {
       try {
-        const canvas = await renderWrappedPoster(wrapped, { cardIds, hideAmount });
-        const blob = await new Promise((res, rej) => canvas.toBlob(b => (b ? res(b) : rej(new Error('toBlob'))), 'image/png'));
-        if (cancelled) return;
-        url = URL.createObjectURL(blob);
-        setPreview({ url, blob, error: null });
+        // Un seul canvas haute résolution à la fois sur mobile.
+        for (const [i, item] of stories.entries()) {
+          const canvas = await renderWrappedPoster(wrapped, { cardIds: item.cardIds, hideAmount });
+          try {
+            if (cancelled) return;
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            if (cancelled) return;
+            if (!blob) throw new Error('PNG');
+            const name = `${base}-${String(i + 1).padStart(2, '0')}-${item.id}.png`;
+            images.push(new File([blob], name, { type: 'image/png' }));
+            urls.push(URL.createObjectURL(blob));
+          } finally { canvas.width = canvas.height = 0; }
+        }
+        setResult({ stories, hideAmount, theme, files: images, urls });
       } catch {
-        if (!cancelled) setPreview({ url: null, blob: null, error: 'Aperçu impossible sur ce navigateur.' });
+        if (!cancelled) setResult({ stories, hideAmount, theme, error: 'Aperçu impossible sur ce navigateur.' });
       }
     })();
-    return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
-  }, [wrapped, cardIds, hideAmount]);
+    return () => { cancelled = true; urls.forEach(url => URL.revokeObjectURL(url)); };
+  }, [wrapped, stories, hideAmount, theme, base]);
 
-  const download = () => {
-    if (!preview.url) return;
+  const download = (url, name) => {
     const a = document.createElement('a');
-    a.href = preview.url; a.download = wrappedFileName(wrapped);
+    a.href = url; a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
-    Toast.show('Image enregistrée');
   };
-  const share = async () => {
-    if (!preview.blob) return;
-    const file = new File([preview.blob], wrappedFileName(wrapped), { type: 'image/png' });
-    if (!navigator.canShare({ files: [file] })) { Toast.show('Partage d’image indisponible : utilise « Télécharger »'); return; }
-    try { await navigator.share({ files: [file], title: `AlcoNote Wrapped · ${wrapped.label}` }); }
-    catch { /* partage annulé */ }
+  const downloadAll = async () => {
+    try {
+      const url = URL.createObjectURL(await wrappedArchive(files));
+      download(url, base + '.zip');
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch { Toast.show('Archive indisponible. Télécharge les cartes séparément.'); }
+  };
+  const share = async selection => {
+    try { await navigator.share({ files: selection }); }
+    catch (e) {
+      if (e.name !== 'AbortError') Toast.show('Partage indisponible. Télécharge les images pour Instagram.');
+    }
   };
   const btn = (primary, disabled) => ({
     flex: primary ? 2 : 1, padding: 14, borderRadius: 12, fontFamily: 'inherit', fontSize: 13,
@@ -922,14 +1168,42 @@ function WrappedExportSheet({ wrapped, onClose }) {
         maxHeight: '92vh', paddingBottom: 'env(safe-area-inset-bottom)',
       }}>
         <div style={{ padding: '18px 18px 10px', display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ flex: 1, fontFamily: fontSerif, fontStyle: 'italic', fontSize: 20, color: T.ink }}>Exporter en image</div>
+          <div style={{ flex: 1, fontFamily: fontSerif, fontStyle: 'italic', fontSize: 20, color: T.ink }}>Mes stories</div>
+          <button type="button" onClick={() => optionsRef.current?.scrollIntoView({ block: 'start' })}
+            style={{ ...ghostButton, minHeight: 40, fontSize: 13, color: T.accent }}>Choisir les cartes</button>
           <button type="button" onClick={close} aria-label="Fermer" style={{
-            width: 38, height: 38, borderRadius: 12, background: T.surface2, color: T.ink,
+            width: 40, height: 40, borderRadius: 99, background: T.surface2, color: T.ink,
             border: `1px solid ${T.rule}`, display: 'grid', placeItems: 'center', cursor: 'pointer', padding: 0, fontFamily: 'inherit',
           }}><SvgIcon icon={Ic.close} size={16} /></button>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '0 18px 12px' }}>
-          <div style={{ color: T.muted, fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', fontWeight: 500, margin: '6px 0 7px' }}>Cartes</div>
+          <div style={{ textAlign: 'center', marginBottom: 14 }}>
+            {story ? <>
+              <div aria-live="polite" style={{ fontSize: 12, marginBottom: 10, color: T.ink2 }}>
+                <span style={{ fontFamily: fontNum }}>{index + 1} / {stories.length}</span> · {story.label}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10 }}>
+                {[-1, 0, 1].map(d => d === 0
+                  ? <div key={d} style={{ width: 'min(60%, 22vh, 220px)', aspectRatio: '9 / 16', borderRadius: 14,
+                      border: `1px solid ${T.rule}`, overflow: 'hidden', display: 'grid', placeItems: 'center' }}>
+                      {current ? <img src={preview.urls[index]} alt={`Story ${story.label} · ${wrapped.label}`}
+                        style={{ display: 'block', width: '100%' }} />
+                        : <span style={{ fontSize: 12, color: T.ink2 }}>{preview?.error || 'Préparation…'}</span>}
+                    </div>
+                  : <button key={d} type="button" aria-label={d < 0 ? 'Story précédente' : 'Story suivante'}
+                      disabled={!stories[index + d]} onClick={() => setActive(stories[index + d].id)}
+                      style={{ ...btn(false, !stories[index + d]), flex: '0 0 40px', height: 40, padding: 0, borderRadius: 99 }}>
+                      <SvgIcon icon={d < 0 ? Ic.chevL : Ic.chevR} size={18} />
+                    </button>)}
+              </div>
+              {stories.length > 1 && <div style={{ display: 'flex', gap: 4, margin: '12px auto 0', maxWidth: 220 }}>
+                {stories.map((item, i) => <span key={item.id} style={{ height: 3, borderRadius: 99, flex: 1, background: index === i ? T.accent : T.surface3 }} />)}
+              </div>}
+            </> : <span style={{ fontSize: 13 }}>Choisis au moins une carte.</span>}
+          </div>
+          <div style={{ color: T.ink2, fontSize: 13, lineHeight: 1.4, marginBottom: 10 }}>
+            Une story par thème. Dès deux thèmes, le récap termine la série.
+          </div>
           <div style={{ background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 14, overflow: 'hidden' }}>
             {wrapped.cards.map((c, idx) => (
               <ToggleRow key={c.id} label={c.kicker} on={cardIds.includes(c.id)} onToggle={() => toggle(c.id)}
@@ -943,29 +1217,32 @@ function WrappedExportSheet({ wrapped, onClose }) {
                 on={hideAmount} onToggle={() => setHideAmount(v => !v)} last />
             </div>
           )}
-          <div style={{ color: T.muted, fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', fontWeight: 500, margin: '14px 0 7px' }}>Aperçu</div>
-          <div style={{
-            background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 14, padding: 10,
-            display: 'flex', justifyContent: 'center', minHeight: 120, alignItems: 'center',
-          }}>
-            {cardIds.length === 0 ? <span style={{ color: T.muted, fontSize: 12, fontFamily: fontSerif, fontStyle: 'italic' }}>Choisis au moins une carte.</span>
-              : preview.error ? <span style={{ color: T.muted, fontSize: 12 }}>{preview.error}</span>
-              : preview.url ? <img src={preview.url} alt={`Aperçu de l’image du Wrapped ${wrapped.label}`} style={{ width: '100%', maxWidth: 260, borderRadius: 12, display: 'block' }} />
-              : <span style={{ color: T.muted, fontSize: 12 }}>Génération…</span>}
-          </div>
           <div style={{ color: T.muted, fontSize: 10.5, lineHeight: 1.5, marginTop: 8 }}>
-            L’image est générée sur l’appareil, sans réseau. Elle ne contient ni identifiant, ni adresse, ni coordonnées.
+            Les images sont générées sur l’appareil, sans réseau. Elles ne contiennent ni identifiant, ni adresse, ni coordonnées.
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 10, padding: '10px 18px 16px' }}>
-          {canShareFiles && (
-            <button type="button" onClick={share} disabled={!preview.blob} style={btn(false, !preview.blob)}>
-              <SvgIcon icon={Ic.share} size={15} /> Partager
+        <div style={{ padding: '10px 18px 16px', display: 'grid', gap: 8, borderTop: `1px solid ${T.rule}` }}>
+          <div style={{ color: T.ink2, fontSize: 12, lineHeight: 1.4 }}>
+            {canShareOne || canShareAll
+              ? 'Dans le menu de partage, choisis Instagram puis Story si proposé. Sinon, importe les images depuis ta galerie.'
+              : 'Pour Instagram, télécharge les images puis sélectionne-les dans Story.'}
+          </div>
+          {canShareAll && <button type="button" onClick={() => share(files)} style={btn(true, false)}>
+            <SvgIcon icon={Ic.share} size={16} /> Partager les {files.length} stories
+          </button>}
+          {canShareOne && <button type="button" onClick={() => share([current])} style={btn(!canShareAll, false)}>
+            <SvgIcon icon={Ic.share} size={16} /> Partager cette story
+          </button>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" aria-label="Télécharger cette image" onClick={() => download(preview.urls[index], current.name)}
+              disabled={!current} style={{ ...btn(!canShareOne && !canShareAll, !current), flex: 1, padding: 10 }}>
+              <SvgIcon icon={Ic.download} size={15} /> Cette image
             </button>
-          )}
-          <button type="button" onClick={download} disabled={!preview.url} style={btn(true, !preview.url)}>
-            <SvgIcon icon={Ic.download} size={15} /> Télécharger
-          </button>
+            {stories.length > 1 && <button type="button" onClick={downloadAll}
+              disabled={!current} style={{ ...btn(false, !current), flex: 1, padding: 10 }}>
+              <SvgIcon icon={Ic.download} size={15} /> Tout (.zip)
+            </button>}
+          </div>
         </div>
       </div>
     </SheetOverlay>
@@ -978,6 +1255,6 @@ Object.assign(window, {
   discoveryKey, buildDiscoveriesCard, buildBudgetCard, placeZoneLabel, buildPlacesCard,
   wrappedBuckets, buildHabitsCard, soberRuns, buildSoberCard,
   WrappedCard, WrappedView, WrappedPortal, WrappedEntry,
-  defaultExportCards, maskWrappedCard, wrapPosterText, layoutWrappedPoster, renderWrappedPoster,
+  defaultExportCards, wrappedStories, maskWrappedCard, wrapPosterText, layoutWrappedPoster, renderWrappedPoster,
   wrappedFileName, WrappedExportSheet,
 });

@@ -266,7 +266,11 @@ d'un ami. Vue plein écran en portail (`WrappedPortal`, zIndex 62).
 - **Export** (`WrappedExportSheet`) : cartes au choix (lieux décochés par
   défaut), « Masquer le montant » (`maskWrappedCard`), aperçu, téléchargement
   et partage système (`navigator.share` avec fichier) sur action explicite.
-  Image 1080 px de large, dessinée sur `<canvas>` sans dépendance ; libellés
+  Une image 1080 × 1920 px par thème, puis un récap à partir de deux
+  thèmes sélectionnés. La lecture se termine aussi par un récap sans lieux.
+  PNG numérotés et archive ZIP locale. Le menu système permet de choisir
+  Instagram si disponible, sans cibler l’application ni publier automatiquement.
+  Dessin sur `<canvas>` sans dépendance, libellés
   d'axe via `thinnedAxisLabels`. Tests : `unit-wrapped.test.js` (cartes,
   mise en page, masquage, absence d'identifiant/coordonnées),
   `app-wrapped.test.js` (entrée, navigation, export, Retour).

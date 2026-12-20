@@ -132,3 +132,46 @@ for (const { width, theme } of MATRIX) {
     } finally { await fresh.context.close(); }
   });
 }
+
+test('Wrapped : PNG individuels, récap final, partage natif et ZIP', async () => {
+  const { context, page, errors } = await openApp(browser, server.url, { width: 320, theme: 'dark', tab: 'stats' });
+  try {
+    await page.evaluate(() => {
+      window.sent = [];
+      Object.defineProperties(navigator, {
+        canShare: { configurable: true, value: ({ files }) => files.every(f => f.type === 'image/png') },
+        share: { configurable: true, value: async ({ files }) => { window.sent.push(files.map(f => f.name)); } },
+      });
+    });
+    await seed(page, { drinks: [sample({ price: 4.5 })] });
+    const button = name => page.getByRole('button', { name });
+    await page.getByRole('tab', { name: 'Mois', exact: true }).click();
+    await button(/Ouvrir le Wrapped/).click();
+    await button('Mettre en pause').click();
+    for (let i = 0; i < 8 && await button('Carte suivante').count(); i++) await page.keyboard.press('ArrowRight');
+    await button('Partager mes stories').click();
+    await page.getByRole('img', { name: /Story Récap/ }).waitFor();
+    await assertNoHorizontalOverflow(page, assert);
+    assert.deepEqual(await page.evaluate(() => window.sent), []);
+    await button('Partager cette story').click();
+    await button(/Partager les .* stories/).click();
+    const [single, all] = await page.evaluate(() => window.sent);
+    assert.deepEqual(single, [all.at(-1)]);
+    assert.match(single[0], /-recap.png$/);
+    assert.match(all[0], /-01-intro.png$/);
+    assert.ok(all.some(n => n.endsWith('-budget.png')));
+    await button('Choisir les cartes').click();
+    await page.getByRole('switch', { name: 'Budget', exact: true }).click();
+    await button(/Partager les .* stories/).click();
+    assert.equal(await page.evaluate(() => window.sent.at(-1).some(n => n.endsWith('-budget.png'))), false);
+    await button('Story précédente').click();
+    const image = page.getByRole('img', { name: /^Story / });
+    assert.deepEqual(await image.evaluate(async el => { await el.decode(); return [el.naturalWidth, el.naturalHeight]; }), [1080, 1920]);
+    const [download] = await Promise.all([page.waitForEvent('download'), button('Tout (.zip)').click()]);
+    assert.match(download.suggestedFilename(), /\.zip$/);
+    const bytes = fs.readFileSync(await download.path());
+    assert.equal(bytes.readUInt32LE(0), 0x04034b50);
+    assert.equal(bytes.readUInt16LE(bytes.length - 12), all.length - 1);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
