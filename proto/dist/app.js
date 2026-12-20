@@ -304,11 +304,15 @@ function AppShell() {
         // (UTC date + local time used to drop drinks added late at
         // night in positive-UTC zones).
         date: localDate(n),
-        time: localTime(n)
+        time: localTime(n),
+        // Comme « Je commence » : la boisson est EN COURS jusqu'au bouton
+        // « Fini » du bandeau (cahier v4 § 3.1) — l'ajout rapide est le geste
+        // le plus courant, il ne doit pas court-circuiter la durée.
+        endedAt: null
       });
       // Ajout en UN tap (« + », favori, « Ajouter » de la fiche) : un tap
       // accidentel doit rester réversible → toast avec « Annuler ».
-      Toast.show(`« ${family.name} » ajoutée`, created && created.id != null ? {
+      Toast.show(`« ${family.name} » en cours`, created && created.id != null ? {
         undo: async () => {
           try {
             await deleteDrink(created.id);

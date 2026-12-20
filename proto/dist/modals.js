@@ -698,6 +698,7 @@ function AddDrinkSheet({
       minWidth: 0,
       maxWidth: '100%',
       width: '100%',
+      minHeight: PICKER_MIN_H,
       WebkitAppearance: 'none',
       appearance: 'none'
     }
@@ -1701,7 +1702,7 @@ function DrinkDetailSheet({
 // un ajout, ou la ligne complète { id, uid, type, at } pour une modification.
 // L'heure peut être passée (« il y a 20 min »). Le vomi affiche une carte de
 // sécurité sobre (D2 : sans effet sur le taux).
-const EVENT_AGO_MIN = [0, 15, 30, 60];
+
 function EventSheet({
   initial,
   onClose
@@ -1722,11 +1723,6 @@ function EventSheet({
   const [breath1, setBreath1] = React.useState(editing && initial.value != null ? String(initial.value) : '');
   const [breath2, setBreath2] = React.useState('');
   const [error, setError] = React.useState('');
-  const setAgo = min => {
-    const d = new Date(Date.now() - min * 60_000);
-    setDate(localDate(d));
-    setTime(localTime(d));
-  };
   const atIso = () => {
     const ms = new Date(`${date || localDate(new Date())}T${time || localTime(new Date())}`).getTime();
     return new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString();
@@ -1912,23 +1908,6 @@ function EventSheet({
     label: "Quand"
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      display: 'flex',
-      gap: 6,
-      flexWrap: 'wrap',
-      marginBottom: 10
-    }
-  }, EVENT_AGO_MIN.map(m => /*#__PURE__*/React.createElement("button", {
-    key: m,
-    type: "button",
-    onClick: () => setAgo(m),
-    style: {
-      ...segBtn(false),
-      flex: '0 0 auto',
-      padding: '0 12px',
-      fontSize: 12
-    }
-  }, m === 0 ? 'Maintenant' : m < 60 ? `Il y a ${m} min` : 'Il y a 1 h'))), /*#__PURE__*/React.createElement("div", {
-    style: {
       display: 'grid',
       gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
       gap: 10
@@ -1944,6 +1923,7 @@ function EventSheet({
       minWidth: 0,
       maxWidth: '100%',
       width: '100%',
+      minHeight: PICKER_MIN_H,
       WebkitAppearance: 'none',
       appearance: 'none'
     }
@@ -2050,7 +2030,7 @@ function BreathFields({
     value: value,
     onChange: onChange,
     ariaLabel: "Valeur mesur\xE9e",
-    placeholder: "0,25"
+    placeholder: "1\u1D49\u02B3 souffle"
   }), /*#__PURE__*/React.createElement(NumberField, {
     value: value2,
     onChange: onChange2,
@@ -2425,6 +2405,7 @@ function EditEntrySheet({
       minWidth: 0,
       maxWidth: '100%',
       width: '100%',
+      minHeight: PICKER_MIN_H,
       WebkitAppearance: 'none',
       appearance: 'none'
     }
@@ -3437,6 +3418,8 @@ function BirthDateRow({
     onChange: e => commit(e.target.value),
     style: {
       width: 150,
+      minHeight: PICKER_MIN_H_COMPACT,
+      boxSizing: 'border-box',
       background: T.surface2,
       border: `1px solid ${err ? T.accent2 : T.rule}`,
       borderRadius: 8,

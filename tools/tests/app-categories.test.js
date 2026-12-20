@@ -37,7 +37,7 @@ test('RÉGRESSION : le « + » d’un résultat de recherche ajoute la boisson',
   await ctx.pointerTap(plus, 350);
   const drinks = await db().getAllDrinks();
   assert.equal(drinks.length, before + 1, 'une entrée ajoutée');
-  assert.match(ctx.text(), /« Chouffe » ajoutée/, 'toast de confirmation');
+  assert.match(ctx.text(), /« Chouffe » en cours/, 'toast de confirmation');
   await ctx.setInput(search, '', 250); // reset recherche
 });
 

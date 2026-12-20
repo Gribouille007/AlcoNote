@@ -66,7 +66,9 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
 - **Tout ajout en UN tap est réversible** : `directAdd` (AppShell) — « + »
   des listes, favoris, bouton « Ajouter » de la fiche — affiche un toast avec
   « Annuler » (supprime le drink créé). Ne jamais ajouter un chemin
-  d'ajout instantané qui n'y passe pas.
+  d'ajout instantané qui n'y passe pas. La boisson y naît **en cours**
+  (`endedAt: null`, comme « Je commence ») : le bandeau « En cours » propose
+  « Fini ».
 - **Fiche détail** : « Ajouter » = ajout direct (la fiche reste ouverte, la
   timeline se met à jour) ; « Personnaliser l'ajout » = formulaire
   prérempli (`onAddAgain`). Taper une ligne de l'historique de la fiche ouvre
@@ -101,9 +103,13 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   « Annuler ». Pied : « J'ai mangé » / « Vomi », « Tout fini » dès 2
   boissons. Rafraîchi toutes les 30 s et au retour au premier plan ; pastille
   d'icône via la Badging API quand elle existe.
+- **Sélecteurs natifs date / heure** : vides, WebKit (iOS) les écrase à la
+  hauteur du padding. Tout `<input type="date|time">` porte `minHeight:
+  PICKER_MIN_H` (40, formulaires ; `TimeField` l'inclut) ou
+  `PICKER_MIN_H_COMPACT` (30, lignes du profil) — `shared.jsx`.
 - **Repas / vomi** : `EventSheet` (modals.jsx, ouverte par
-  `EventEditor.open(ev?)`) : type, « Maintenant / Il y a 15 min / 30 min /
-  1 h », date + heure ; ajout annulable, édition, suppression. Un vomi
+  `EventEditor.open(ev?)`) : type, date + heure seulement (pas de
+  raccourcis « Il y a 15 min », retirés à la demande du propriétaire) ; ajout annulable, édition, suppression. Un vomi
   affiche `VomitSafetyCard` (PLS, 15 / 112). L'Historique (filtre « Tout »,
   sans recherche) intercale les événements entre les boissons
   (`mergeTimeline`, `EventRow` : tap = modifier, balayage = supprimer).

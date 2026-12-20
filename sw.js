@@ -1,7 +1,7 @@
-const CACHE_NAME = 'alconote-v3.54.0';
-const STATIC_CACHE = 'alconote-static-v3.54.0';
-const DYNAMIC_CACHE = 'alconote-dynamic-v3.54.0';
-const BUILD_ID = '53d48d3aec494928a9ca';
+const CACHE_NAME = 'alconote-v3.54.1';
+const STATIC_CACHE = 'alconote-static-v3.54.1';
+const DYNAMIC_CACHE = 'alconote-dynamic-v3.54.1';
+const BUILD_ID = 'c40bad5919094ec4b3fb';
 const SHELL_CACHE = STATIC_CACHE + '-' + BUILD_ID;
 const STATIC_FILES = [
     '/index.html',

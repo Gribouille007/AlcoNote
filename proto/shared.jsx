@@ -2066,13 +2066,19 @@ function NumberField({
 //
 // Un champ vidé remonte '' : les appelants retombent sur l'heure courante au
 // submit plutôt que d'écrire une heure fantôme.
+// Sélecteurs natifs date / heure : VIDES, WebKit (iOS) les écrase à la seule
+// hauteur du padding (aucune ligne de texte). Hauteur minimale = celle d'un
+// champ rempli : 40 px (cible tactile) dans les formulaires, 30 px pour les
+// lignes compactes du profil (alignées sur le champ Poids).
+const PICKER_MIN_H = 40;
+const PICKER_MIN_H_COMPACT = 30;
 function TimeField({ value, onChange, ariaLabel = 'Heure' }) {
   return (
     <input type="time" value={value || ''} aria-label={ariaLabel}
       onChange={(e) => onChange(e.target.value)}
       style={{
         ...inputBaseStyle(), padding: '10px 12px', minWidth: 0, maxWidth: '100%',
-        width: '100%', fontFamily: fontNum, fontSize: 15,
+        width: '100%', minHeight: PICKER_MIN_H, fontFamily: fontNum, fontSize: 15,
         WebkitAppearance: 'none', appearance: 'none',
       }} />
   );
@@ -2323,7 +2329,7 @@ function BacPill({ bac, ariaLabel, tone = 'accent', compact = false }) {
   );
 }
 
-Object.assign(window, {
+Object.assign(window, { PICKER_MIN_H, PICKER_MIN_H_COMPACT,
   keyboardViewportBox, useKeyboardViewport, KEYBOARD_MIN_PX,
   keyboardInsets, touchCanScrollWithin, SHEET_TOP_OFFSET, DIALOG_SHADOW,
   T, THEMES, applyTheme, useTheme, syncThemeToDocument,

@@ -217,7 +217,11 @@ ci-dessous.
   la boisson y est enregistrée. Depuis la racine : dernière catégorie utilisée
   pré-cochée. Taper « jup » propose les variantes connues ; un tap remplit.
 - **Ajout en un tap** (« + », favori, « Ajouter » de la fiche) : toast
-  « Annuler » qui retire bien la boisson.
+  « … en cours » avec « Annuler » qui retire bien la boisson ; le bandeau
+  « En cours » apparaît avec « Fini ».
+- **Champs vides sur iPhone** : date de naissance vide (Profil), heure de
+  fin vide (Modifier l'entrée d'une boisson en cours) gardent la hauteur
+  d'un champ rempli.
 - **Favoris** : étoile dans la fiche → carte dans « Favoris » en tête de
   Catégories ; tap = ajout ; renommer la boisson garde l'épingle.
 - **Pastille BAC** : tap → Stats › Alcoolémie (période Jour).
