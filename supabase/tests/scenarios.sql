@@ -31,7 +31,8 @@ insert into auth.users (id) values
   ('aaaaaaaa-0000-0000-0000-000000000001'),   -- A : crée le groupe
   ('bbbbbbbb-0000-0000-0000-000000000002'),   -- B : membre
   ('cccccccc-0000-0000-0000-000000000003'),   -- C : un autre groupe
-  ('dddddddd-0000-0000-0000-000000000004');   -- D : B après réinstallation
+  ('dddddddd-0000-0000-0000-000000000004');   -- D : le vrai compte de B
+update auth.users set is_anonymous = false where id = 'dddddddd-0000-0000-0000-000000000004';
 select pg_temp.put('A', 'aaaaaaaa-0000-0000-0000-000000000001'),
        pg_temp.put('B', 'bbbbbbbb-0000-0000-0000-000000000002'),
        pg_temp.put('C', 'cccccccc-0000-0000-0000-000000000003'),
@@ -45,7 +46,9 @@ select pg_temp.put('gid', j->>'group_id'), pg_temp.put('code', j->>'invite_code'
 select pg_temp.ok(pg_temp.v('code') ~ '^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$', 'format du code');
 select pg_temp.as_user(pg_temp.v('B'));
 select public.join_group(lower(replace(pg_temp.v('code'), '-', ' ')));  -- casse/tiret indifférents
-select public.claim_identity('KEYBBBBBBBBBBBBBBBB2', true);
+-- B (anonyme) prépare la liaison à son futur compte.
+select public.start_account_link('TICKET-B-0123456789-0123456789-0123456789');
+select pg_temp.fails($$select public.start_account_link('court')$$, 'invalid ticket');
 select pg_temp.as_user(pg_temp.v('C'));
 select pg_temp.put('gidC', (public.create_group())->>'group_id');
 
@@ -73,20 +76,19 @@ select pg_temp.fails($$update public.shared_profiles set group_id = current_sett
 delete from public.group_members where user_id = auth.uid();   -- sans policy : 0 ligne
 select pg_temp.ok((select count(*) from public.group_members) = 2, 'pas de DELETE direct dans group_members');
 select pg_temp.fails('select * from public.group_bans', 'permission denied');
-select pg_temp.fails('select * from public.member_recovery', 'permission denied');
+select pg_temp.fails('select * from public.account_links', 'permission denied');
 
 -- ── Droits d'administration ─────────────────────────────────────────────
 select pg_temp.fails(format('select public.ban_member(%L, %L)', pg_temp.v('gid'), pg_temp.v('A')), 'only the group creator');
 select pg_temp.fails(format('select public.list_bans(%L)', pg_temp.v('gid')), 'only the group creator');
 select pg_temp.fails(format('select public.unban_member(%L, %L)', pg_temp.v('gid'), pg_temp.v('A')), 'only the group creator');
 
--- ── Expulser : purge, clé conservée, retour possible ───────────────────
+-- ── Expulser : purge, retour possible ───────────────────
 select pg_temp.as_user(pg_temp.v('A'));
 select public.remove_member(pg_temp.v('gid')::uuid, pg_temp.v('B')::uuid);
 reset role;
 select pg_temp.ok(not exists (select 1 from public.group_members where user_id = pg_temp.v('B')::uuid), 'expulsé : plus membre');
 select pg_temp.ok(not exists (select 1 from public.shared_drinks where author_id = pg_temp.v('B')::uuid), 'expulsé : boissons purgées');
-select pg_temp.ok(exists (select 1 from public.member_recovery where user_id = pg_temp.v('B')::uuid), 'expulsé : clé conservée');
 set role authenticated;
 select pg_temp.as_user(pg_temp.v('B'));
 select pg_temp.ok((public.join_group(pg_temp.v('code')))->>'group_id' = pg_temp.v('gid'), 'expulsé : peut revenir');
@@ -106,9 +108,17 @@ select pg_temp.as_user(pg_temp.v('B'));
 select pg_temp.fails(format('select public.join_group(%L)', pg_temp.v('code')), 'invalid invite');
 select pg_temp.fails(format('select public.join_group(%L)', pg_temp.v('code2')), 'banned from group');
 
--- ── Le ban suit la clé de récupération ─────────────────────────────────
+-- ── Liaison au compte : le ban suit la personne ────────────────────────
 select pg_temp.as_user(pg_temp.v('D'));
-select pg_temp.ok((public.claim_identity('KEYBBBBBBBBBBBBBBBB2', false))->>'status' = 'restored', 'clé : identité restaurée');
+select pg_temp.fails($$select public.start_account_link('TICKET-D-0123456789-0123456789-0123456789')$$, 'already an account');
+select pg_temp.fails($$select public.finish_account_link('mauvais ticket')$$, 'invalid ticket');
+select public.finish_account_link('TICKET-B-0123456789-0123456789-0123456789');
+select pg_temp.fails($$select public.finish_account_link('TICKET-B-0123456789-0123456789-0123456789')$$, 'invalid ticket');
+reset role;
+select pg_temp.ok(not exists (select 1 from auth.users where id = pg_temp.v('B')::uuid), 'liaison : compte anonyme supprimé');
+select pg_temp.ok((select count(*) from public.group_bans where user_id = pg_temp.v('D')::uuid) = 1, 'liaison : ban transféré');
+set role authenticated;
+select pg_temp.as_user(pg_temp.v('D'));
 select pg_temp.fails(format('select public.join_group(%L)', pg_temp.v('code2')), 'banned from group');
 
 -- ── Débannir ────────────────────────────────────────────────────────────
@@ -117,6 +127,24 @@ select public.unban_member(pg_temp.v('gid')::uuid, pg_temp.v('D')::uuid);
 select pg_temp.ok(json_array_length(public.list_bans(pg_temp.v('gid')::uuid)) = 0, 'débanni : liste vide');
 select pg_temp.as_user(pg_temp.v('D'));
 select pg_temp.ok((public.join_group(pg_temp.v('code2')))->>'group_id' = pg_temp.v('gid'), 'débanni : peut revenir');
+
+-- ── Sauvegarde personnelle : propriétaire, vrai compte ─────────────────
+select pg_temp.as_user(pg_temp.v('D'));
+insert into public.personal_backups (data, drinks) values ('{"drinks": [1, 2]}', 2);
+select pg_temp.ok((select drinks from public.personal_backups) = 2, 'sauvegarde : lisible par son propriétaire');
+update public.personal_backups set data = '{"drinks": [1]}', drinks = 1;
+select pg_temp.as_user(pg_temp.v('A'));   -- compte anonyme
+select pg_temp.ok((select count(*) from public.personal_backups) = 0, 'sauvegarde : invisible aux autres');
+select pg_temp.fails($$insert into public.personal_backups (data) values ('{}')$$, 'row-level security');
+select pg_temp.as_user(pg_temp.v('D'));
+select pg_temp.fails(format($$insert into public.personal_backups (user_id, data) values (%L, '{}')$$, pg_temp.v('A')), 'row-level security');
+select pg_temp.ok(json_array_length(public.my_groups()) = 1, 'my_groups : mon groupe');
+select public.delete_my_account();
+reset role;
+select pg_temp.ok(not exists (select 1 from public.personal_backups where user_id = pg_temp.v('D')::uuid), 'suppression : sauvegarde effacée');
+select pg_temp.ok(not exists (select 1 from public.group_members where user_id = pg_temp.v('D')::uuid), 'suppression : plus membre');
+select pg_temp.ok(not exists (select 1 from auth.users where id = pg_temp.v('D')::uuid), 'suppression : compte effacé');
+set role authenticated;
 
 -- ── Sans session ────────────────────────────────────────────────────────
 select pg_temp.as_user('');

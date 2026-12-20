@@ -91,7 +91,7 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
   - `ensureIdentityNow()` **vérifie** l'identité à chaque appel au lieu de
     croire le cache `share.userId` : une session perdue faisait partir les
     RPC sans jeton (`auth.uid()` NULL) et « rejoindre » échouait pour
-    toujours. Hors-ligne on ne forge JAMAIS une identité anonyme de
+    toujours. On ne forge JAMAIS une identité anonyme de
     remplacement (elle sortirait l'utilisateur de son groupe) — on retombe
     sur l'identité connue.
 - **Cycle de vie du groupe** :
@@ -109,8 +109,8 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
   - *Expulser quelqu'un* : RPC `remove_member(group, user)` — autorisé au
     **créateur** (`groups.created_by`), ou à **tout membre** si
     `created_by` est NULL ; le serveur purge drinks + profil +
-    membership de l'expulsé (`admin.purge_member`) mais GARDE sa clé de
-    récupération. L'expulsé **peut revenir** avec le code d'invitation (et
+    membership de l'expulsé (`admin.purge_member`) mais GARDE son compte et
+    sa sauvegarde. L'expulsé **peut revenir** avec le code d'invitation (et
     l'app republie alors tout son historique local). UI : bouton sur la
     fiche ami (visible selon `shareState.creatorId`, le serveur
     re-vérifie), `Confirm.ask` danger.
@@ -118,9 +118,9 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
     (`admin.assert_group_creator`), pas soi-même. Expulse, inscrit dans
     `group_bans` (RLS sans policy, aucun privilège client), et **change le
     code d'invitation** (anciens `invites` supprimés, nouveau code renvoyé) :
-    un banni qui recrée un compte anonyme n'a plus de code valide.
+    un banni qui crée un autre compte n'a plus de code valide.
     `join_group` refuse un uid banni (`banned from group`) ; `merge_user`
-    fait suivre le ban sur la nouvelle identité (clé de récupération).
+    fait suivre le ban sur le compte lié (ticket de liaison).
     Les autres membres reçoivent le nouveau code au pull suivant (le pull
     lit `invites`, le plus récent ; `inviteCode: undefined` = inconnu,
     jamais effacé). `list_bans` / `unban_member` : créateur strict.
@@ -147,40 +147,38 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
     d'envoi du membre (`flushOutbox` réessaie en boucle).
   - Toute modification des droits/RPC passe par `supabase/schema.sql`
     (idempotent, à ré-exécuter intégralement dans SQL Editor).
-- **Identité et réinstallation (clé de récupération)** : l'identité est un
-  compte Supabase ANONYME dont la session vit dans le stockage du
-  navigateur — désinstaller la PWA la détruit et la réinstallation en crée
-  une autre. Sans parade, la personne perdait groupe, rôle de créateur et
-  historique partagé, et laissait un membre « fantôme ». Parade :
-  - chaque appareil génère une **clé de récupération** (`genRecoveryKey`,
-    20 caractères de `INVITE_ALPHABET`, ≈ 100 bits, `XXXXX-XXXXX-…`), en
-    setting `share.recoveryKey` — **incluse dans la sauvegarde chiffrée uniquement** pour les nouveaux exports.
-    Le serveur n'en garde que le SHA-256 (`member_recovery`, RLS sans
-    policy, aucun privilège client) ;
-  - `claim_identity(key, register)` (RPC) : clé inconnue → enregistrée
-    (`registered`) ; à moi → `same` ; à un AUTRE uid → `admin.merge_user`
-    transfère appartenances (date d'arrivée conservée), `created_by`,
-    invitations, profil et boissons à l'identité courante → `restored`.
-    Renvoie les groupes ; `_adoptRestored` ré-adopte le bon
-    (`pickRestoredGroup` : le courant s'il en fait partie, sinon le plus
-    ancien), reprend pseudo/BAC si l'appareil n'en a pas, remet curseur et
-    `pubindex` à zéro (republication sous le nouvel uid) ;
-  - **automatique** dans `ensureIdentityNow` quand `share.recoveryKeyUid`
-    (uid pour lequel la clé a été présentée) ≠ identité courante — c'est le
-    cas après import d'une sauvegarde (`shareEngine.reload()` est appelé
-    après `importData`). Un appareil dont l'identité n'a pas changé ne
-    re-présente JAMAIS sa clé : deux téléphones porteurs de la même clé ne
-    se volent pas l'identité en boucle ;
-  - **manuelle** : `shareEngine.restoreWithKey(key)` (`register: false` —
-    une faute de frappe ne crée rien) depuis « J'avais déjà un compte »
-    (écran d'amorçage de l'onglet Amis) ou Paramètres › Partage ;
-  - le pull ne traite JAMAIS « je ne suis pas dans la liste » comme une
-    exclusion tant que la clé n'a pas été présentée pour l'identité
-    courante (`_recoveryPending`) — il la présente d'abord ; seule une
-    erreur réseau reporte, toute autre issue = vraie exclusion.
-  - Une personne qui a réinstallé SANS sa clé se répare côté serveur :
-    `select admin.merge_user('<ancien uuid>', '<nouvel uuid>');`
-    (cf. `docs/PARTAGE-SETUP.md` § Administration).
+- **Identité = compte** (`proto/account.jsx`, `accountEngine`) : le partage
+  exige un vrai compte Supabase (OAuth — `SHARE_CONFIG.AUTH_PROVIDERS`, Google
+  par défaut — ou e-mail + mot de passe). `ensureIdentity` ne crée plus
+  JAMAIS de compte anonyme : sans session → `account required` (« Connecte-toi
+  … »). Se reconnecter après une réinstallation redonne le même uid, donc
+  groupe et rôle.
+  - **Après chaque connexion** (`_afterSignIn`) : groupes du compte
+    (`my_groups`) → `shareEngine.adoptAccount(uid, groups)` (identité changée
+    ⇒ index de publication et curseur remis à zéro, groupe local étranger au
+    compte quitté localement), puis réconciliation de la sauvegarde.
+  - **Anciennes identités anonymes** (avant les comptes) : elles continuent
+    de fonctionner et voient `LinkAccountBanner`. Juste avant la connexion,
+    `_prepareLink` dépose le hash d'un ticket aléatoire (256 bits,
+    `start_account_link`, session anonyme) ; le compte connecté le consomme
+    (`finish_account_link`, usage unique, 1 jour) ⇒ `admin.merge_user`
+    (appartenances, rôle, invitations, boissons, bans) puis suppression du
+    compte anonyme. Le ticket survit à la redirection OAuth (localStorage).
+  - **Déconnexion** (`shareEngine.signedOut`) : le groupe quitte l'appareil
+    (rien n'est supprimé côté serveur), le journal reste.
+  - **Sauvegarde en ligne** (`personal_backups`, une ligne par compte, RLS
+    propriétaire + `account_is_permanent()`) : le JSON de `exportData()`
+    (sans `share.*`), envoyé 60 s après un `dataBus.bump` et au passage en
+    arrière-plan, seulement si ce journal est la copie du compte
+    (`alconote.account.owner`) et jamais s'il est vide (base évincée ≠
+    journal effacé). À la connexion : téléphone vide ⇒ restauration
+    d'office ; autre journal ⇒ `Confirm` (« Restaurer » / « Garder ce
+    téléphone »). Restaurer passe par `importData` (snapshot local d'abord).
+    « Garder ce téléphone » écraserait la seule version en ligne : une 2e
+    `Confirm` (danger) le demande ; refus/fermeture ⇒ rien n'est envoyé et
+    l'appareil ne devient pas `owner` (la question revient au lancement).
+  - **Supprimer mon compte** : `delete_my_account` (sauvegarde + données
+    partagées + compte), le journal local reste.
 - **Rôle de créateur toujours tenu** : `admin.ensure_group_creator` (appelé
   par `leave_group`, `remove_member`, `join_group`, `admin.remove_user`)
   passe le rôle au membre le plus ancien parmi les actifs des 30 derniers

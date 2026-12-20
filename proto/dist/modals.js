@@ -2456,7 +2456,6 @@ function DataSettings({
   const [mode, setMode] = React.useState('');
   const [file, setFile] = React.useState('');
   const [secret, setSecret] = React.useState('');
-  const [repeat, setRepeat] = React.useState('');
   const [problem, setProblem] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [backups, setBackups] = React.useState([]);
@@ -2467,7 +2466,6 @@ function DataSettings({
     setPicked(null);
     setFile(content);
     setSecret('');
-    setRepeat('');
     setProblem('');
   };
   const run = async (action, failure) => {
@@ -2482,35 +2480,24 @@ function DataSettings({
       setBusy(false);
     }
   };
-  const download = encrypted => run(async () => {
-    if (encrypted) {
-      if (secret.trim().length < 12) return setProblem('Choisis au moins 12 caractères.');
-      if (secret !== repeat) return setProblem('Les mots de passe sont différents.');
-    } else if (!(await Confirm.ask({
-      title: 'Exporter sans chiffrement ?',
-      message: 'Toute personne ayant le fichier pourra lire ton journal, tes lieux et ton profil. Les réglages de partage et la clé de récupération sont exclus.',
-      confirmText: 'Exporter en clair'
-    }))) return;
-    const json = await window.dbManager.exportData(encrypted ? {
-      password: secret
-    } : {});
+  const download = () => run(async () => {
+    const json = await window.dbManager.exportData();
     const url = URL.createObjectURL(new Blob([json], {
       type: 'application/json'
     }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `alconote-${encrypted ? 'chiffre' : 'journal'}-${localDate(new Date())}.json`;
+    a.download = `alconote-${localDate(new Date())}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    change();
-    Toast.show('Export préparé');
+    Toast.show('Données exportées');
   }, 'Export impossible. Réessaie sans fermer l’application.');
   const restore = async (text, password) => {
     const ok = await Confirm.ask({
       title: 'Remplacer tes données ?',
-      message: 'L’import remplace ton journal et tes réglages. Une sauvegarde complète restaure aussi le partage. Si le partage est actif, le journal importé sera visible par ton groupe.',
+      message: 'L’import remplace ton journal et tes réglages. Si le partage est actif, le journal importé sera visible par ton groupe.',
       confirmText: 'Importer',
       danger: true
     });
@@ -2534,7 +2521,7 @@ function DataSettings({
   const erase = permanent => run(async () => {
     const ok = await Confirm.ask(permanent ? {
       title: 'Effacer les données locales ?',
-      message: 'Le journal, les sauvegardes locales, la clé de récupération et les données de partage locales seront supprimés sans retour possible. Les fichiers exportés et les données sur le serveur restent intacts.',
+      message: 'Le journal, les sauvegardes locales et les données de partage locales seront supprimés de cet appareil. Les fichiers exportés, ton compte et sa sauvegarde en ligne restent intacts.',
       confirmText: 'Effacer définitivement',
       danger: true
     } : {
@@ -2574,7 +2561,6 @@ function DataSettings({
     change();
     Toast.show('Sauvegarde restaurée');
   }, 'Restauration impossible. Tes données n’ont pas été modifiées.');
-  const exporting = mode === 'export';
   const hint = {
     color: T.ink2,
     fontSize: 13,
@@ -2605,7 +2591,7 @@ function DataSettings({
   }, !mode && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SettingRow, {
     label: "Exporter",
     icon: Ic.download,
-    onClick: () => change('export')
+    onClick: download
   }), /*#__PURE__*/React.createElement(SettingRow, {
     label: "Importer",
     icon: Ic.upload,
@@ -2619,7 +2605,7 @@ function DataSettings({
     danger: true,
     onClick: () => change('erase'),
     last: true
-  })), (exporting || mode === 'import') && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  })), mode === 'import' && /*#__PURE__*/React.createElement("div", {
     style: {
       padding: 14,
       display: 'grid',
@@ -2628,41 +2614,27 @@ function DataSettings({
     }
   }, /*#__PURE__*/React.createElement("strong", {
     style: hint
-  }, exporting ? 'Sauvegarde complète chiffrée' : 'Importer la sauvegarde chiffrée'), /*#__PURE__*/React.createElement("div", {
+  }, "Fichier chiffr\xE9"), /*#__PURE__*/React.createElement("div", {
     style: hint
-  }, exporting ? 'Inclut tes lieux, ton profil et ta clé de récupération si tu partages tes données. Conserve le mot de passe séparément. Il est indispensable pour restaurer le fichier.' : 'Saisis le mot de passe choisi lors de l’export.'), supported ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
+  }, "Ce fichier vient d\u2019un ancien export prot\xE9g\xE9. Saisis le mot de passe choisi \xE0 ce moment-l\xE0."), supported ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
     type: "password",
     style: {
       ...inputS(),
       fontSize: 16
     },
     "aria-label": "Mot de passe de sauvegarde",
-    autoComplete: exporting ? 'new-password' : 'current-password',
+    autoComplete: "current-password",
     value: secret,
     onChange: e => setSecret(e.target.value),
-    placeholder: exporting ? '12 caractères minimum' : 'Mot de passe'
-  }), exporting && /*#__PURE__*/React.createElement("input", {
-    type: "password",
-    style: {
-      ...inputS(),
-      fontSize: 16
-    },
-    "aria-label": "Confirmer le mot de passe",
-    autoComplete: "new-password",
-    value: repeat,
-    onChange: e => setRepeat(e.target.value),
-    placeholder: "Confirmer le mot de passe"
+    placeholder: "Mot de passe"
   }), /*#__PURE__*/React.createElement("button", {
     type: "button",
     style: action,
-    onClick: () => exporting ? download(true) : run(() => restore(file, secret), 'Mot de passe incorrect ou fichier illisible.')
-  }, busy ? 'En cours…' : exporting ? 'Exporter avec chiffrement' : 'Déchiffrer et importer')) : /*#__PURE__*/React.createElement("div", {
+    onClick: () => run(() => restore(file, secret), 'Mot de passe incorrect ou fichier illisible.')
+  }, busy ? 'En cours…' : 'Déchiffrer et importer')) : /*#__PURE__*/React.createElement("div", {
     role: "alert",
     style: hint
-  }, "Chiffrement indisponible. Ouvre AlcoNote en HTTPS dans un navigateur r\xE9cent.")), exporting && /*#__PURE__*/React.createElement(SettingRow, {
-    label: "JSON en clair sans partage",
-    onClick: () => download(false)
-  })), mode === 'backups' && !picked && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, "D\xE9chiffrement indisponible. Ouvre AlcoNote en HTTPS dans un navigateur r\xE9cent.")), mode === 'backups' && !picked && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     style: {
       ...hint,
       padding: 14
@@ -2700,7 +2672,7 @@ function DataSettings({
       ...hint,
       padding: 14
     }
-  }, "Pour retirer tes donn\xE9es partag\xE9es du serveur, quitte ton groupe avant l\u2019effacement. Conserve une sauvegarde chiffr\xE9e si tu veux retrouver ton groupe."), /*#__PURE__*/React.createElement(SettingRow, {
+  }, "Pour retirer tes donn\xE9es partag\xE9es du serveur, quitte ton groupe avant l\u2019effacement. Ton compte et sa sauvegarde en ligne restent intacts : reconnecte-toi pour tout retrouver."), /*#__PURE__*/React.createElement(SettingRow, {
     label: "R\xE9initialiser en gardant les sauvegardes",
     onClick: () => erase(false)
   }), /*#__PURE__*/React.createElement(SettingRow, {
@@ -2799,7 +2771,7 @@ function SettingsDrawer({
       overflow: 'auto',
       padding: '14px 20px'
     }
-  }, /*#__PURE__*/React.createElement(SettingsGroup, {
+  }, /*#__PURE__*/React.createElement(AccountSettings, null), /*#__PURE__*/React.createElement(SettingsGroup, {
     label: "Apparence"
   }, /*#__PURE__*/React.createElement(ThemePicker, null)), /*#__PURE__*/React.createElement(SettingsGroup, {
     label: "Profil"
@@ -3232,31 +3204,21 @@ function SharingSection() {
       Toast.show(code);
     }
   };
-  // Clé de récupération : la SEULE chose à garder pour retrouver groupe et
-  // rôle après une désinstallation (elle est aussi incluse dans la sauvegarde
-  // chiffrée). Un tap la copie.
-  const onCopyKey = async () => {
-    let key = s.recoveryKey;
-    if (!key) {
-      try {
-        key = await shareEngine.getRecoveryKey();
-      } catch (e) {
-        key = null;
-      }
-    }
-    if (!key) {
-      Toast.show('Clé indisponible — réessaie');
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(key);
-      Toast.show('Clé copiée — garde-la en lieu sûr');
-    } catch (e) {
-      Toast.show(key);
-    }
-  };
-  const [restoreOpen, setRestoreOpen] = React.useState(false);
   const memberCount = (s.members || []).filter(m => m.userId !== s.userId).length;
+
+  // Le partage exige un compte, sauf pour une ancienne identité déjà en groupe.
+  if (!hasAccount() && !s.groupId) {
+    return /*#__PURE__*/React.createElement(SettingsGroup, {
+      label: "Partage entre amis"
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        color: T.ink2,
+        fontSize: 13,
+        lineHeight: 1.5,
+        padding: '12px 14px'
+      }
+    }, "Connecte-toi (section Compte, en haut) pour partager avec tes amis."));
+  }
   return /*#__PURE__*/React.createElement(SettingsGroup, {
     label: "Partage entre amis"
   }, /*#__PURE__*/React.createElement(ToggleRow, {
@@ -3287,7 +3249,8 @@ function SharingSection() {
   })), !s.groupId ? /*#__PURE__*/React.createElement(SettingRow, {
     label: "Cr\xE9er un groupe",
     icon: Ic.users,
-    onClick: onCreate
+    onClick: onCreate,
+    last: true
   }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SettingRow, {
     label: "Code d'invitation",
     value: s.inviteCode || '—',
@@ -3298,22 +3261,9 @@ function SharingSection() {
   }), /*#__PURE__*/React.createElement(SettingRow, {
     label: "Quitter le groupe",
     danger: true,
-    onClick: onLeave
-  })), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Cl\xE9 de r\xE9cup\xE9ration",
-    value: s.recoveryKey || '—',
-    icon: Ic.copy,
-    onClick: onCopyKey
-  }), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Restaurer avec une cl\xE9",
-    icon: Ic.upload,
-    onClick: () => setRestoreOpen(o => !o),
-    last: !restoreOpen
-  }), restoreOpen && /*#__PURE__*/React.createElement("div", {
-    style: {
-      padding: '10px 14px'
-    }
-  }, /*#__PURE__*/React.createElement(RecoveryKeyForm, null))));
+    onClick: onLeave,
+    last: true
+  }))));
 }
 Object.assign(window, {
   AddDrinkSheet,

@@ -458,17 +458,28 @@ test('lot familial : échec partiel annulé, suppression groupée et compteurs c
   assert.equal((await dbManager.getCategoryByName('Cidre')).drinkCount, 0);
 });
 
-test('sauvegarde chiffrée — mot de passe, intégrité, restauration et JSON sans identité', async () => {
+// Fichier au format de l'ancien export chiffré (AlcoNote-AES-GCM-v1),
+// reproduit ici : l'app n'en produit plus mais doit toujours les relire.
+async function legacyEncrypted(json, password) {
+  const { subtle } = globalThis.crypto;
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const material = await subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt },
+    material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(json)));
+  const b64 = (u) => Buffer.from(u).toString('base64');
+  return JSON.stringify({ format: 'AlcoNote-AES-GCM-v1', salt: b64(salt), iv: b64(iv), ciphertext: b64(ct) });
+}
+
+test('export en clair sans partage ; ancien fichier chiffré toujours importable', async () => {
   const password = 'Phrase secrète de test';
-  await dbManager.setSetting('share.recoveryKey', 'secret-test');
+  await dbManager.setSetting('share.groupId', 'groupe-local');
   await dbManager.setSetting('userWeight', 66);
   const plain = await dbManager.exportData();
-  assert.ok(!plain.includes('secret-test'));
-  await assert.rejects(dbManager.exportData({ password: '' }));
-  const encrypted = await dbManager.exportData({ password });
-  assert.ok(!encrypted.includes('secret-test'));
-  assert.ok(!encrypted.includes('userWeight'));
-  await dbManager.setSetting('share.recoveryKey', 'autre-identité');
+  assert.ok(!plain.includes('groupe-local'), 'réglages de partage exclus');
+  assert.equal(JSON.parse(plain).personalOnly, true);
+  const encrypted = await legacyEncrypted(plain, password);
   await dbManager.setSetting('userWeight', 75);
   const n = await dbManager.db.backups.count();
   await assert.rejects(dbManager.importData(encrypted, 'Erreur de mot de passe'));
@@ -476,11 +487,12 @@ test('sauvegarde chiffrée — mot de passe, intégrité, restauration et JSON s
   forged.ciphertext = (forged.ciphertext.startsWith('A') ? 'B' : 'A') + forged.ciphertext.slice(1);
   await assert.rejects(dbManager.importData(JSON.stringify(forged), password));
   assert.equal(await dbManager.getSetting('userWeight'), 75);
-  assert.equal(await dbManager.db.backups.count(), n);
-  await dbManager.importData(plain);
-  assert.equal(await dbManager.getSetting('share.recoveryKey'), 'autre-identité');
+  assert.equal(await dbManager.db.backups.count(), n, 'aucun snapshot avant validation');
   await dbManager.importData(encrypted, password);
-  assert.equal(await dbManager.getSetting('share.recoveryKey'), 'secret-test');
+  assert.equal(await dbManager.getSetting('userWeight'), 66);
+  assert.equal(await dbManager.getSetting('share.groupId'), 'groupe-local', 'partage local conservé');
+  await dbManager.setSetting('userWeight', 75);
+  await dbManager.importData(plain);
   assert.equal(await dbManager.getSetting('userWeight'), 66);
 });
 

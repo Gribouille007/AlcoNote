@@ -69,11 +69,14 @@ utilisateur.**
 - `exportData()` produit un JSON personnel lisible qui contient les lieux
   et le profil. Le marqueur `personalOnly` préserve les réglages `share.*`
   de l’appareil à l’import et ces clés sont exclues du fichier.
-- `exportData({ password })` inclut les réglages de partage et chiffre le
-  fichier avec Web Crypto. Le format `AlcoNote-AES-GCM-v1` utilise AES-256-GCM,
-  un IV aléatoire de 12 octets, PBKDF2-SHA-256 (600 000 itérations) et un
-  sel aléatoire de 16 octets. L’import authentifie le fichier avant toute
-  écriture. Les anciens JSON complets restent acceptés.
+- L’export n’est plus chiffré (Paramètres › Exporter télécharge le JSON
+  directement). `importData(json, password)` relit encore les fichiers de
+  l’ancien format chiffré `AlcoNote-AES-GCM-v1` (AES-256-GCM, PBKDF2-SHA-256
+  600 000 itérations) : le mot de passe n’est demandé que pour eux, et le
+  fichier est authentifié avant toute écriture. Les anciens JSON complets
+  restent acceptés.
+- Ce même JSON sert de **sauvegarde en ligne** du compte
+  (`personal_backups`, cf. `docs/partage.md` § Identité = compte).
 - Seul l’effacement définitif confirmé appelle `eraseDevice()`. Il supprime
   la base entière avec ses sauvegardes, les clés locales de l’application,
   la session Supabase locale et les caches dynamiques d’AlcoNote. L’application

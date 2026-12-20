@@ -47,6 +47,7 @@ const SCRIPTS = [
   'proto/dist/stats.js',
   'proto/dist/sessions.js',
   'proto/dist/share.js',
+  'proto/dist/account.js',
   'proto/dist/friends.js',
   'proto/dist/compare.js',
   'proto/dist/leaderboard.js',
@@ -61,7 +62,9 @@ const SCRIPTS = [
 // lancement réel.
 const TEST_CATEGORIES = ['Bière', 'Vin', 'Spiritueux', 'Cocktail', 'Autre'];
 
-async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url = 'http://localhost/' } = {}) {
+// `account` : compte (mock) déjà connecté au lancement — le partage l'exige.
+// `false` = aucun compte (premier lancement, déconnecté).
+async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url = 'http://localhost/', account = true } = {}) {
   const Dexie = require('dexie');
   // Pré-seed éventuel (ex. base v4 pour tester la migration v5) AVANT que
   // js/database.js n'ouvre la base.
@@ -120,6 +123,15 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
   const RD = require('react-dom');
   const { createRoot } = require('react-dom/client');
   window.ReactDOM = Object.assign({}, RD, { createRoot });
+
+  if (account) {
+    const uid = 'mock-me-0001';
+    window.localStorage.setItem('alconote.mock.uid', uid);
+    window.localStorage.setItem('alconote.mock.accounts', JSON.stringify({
+      'moi@exemple.test': { uid, email: 'moi@exemple.test', provider: 'email', password: 'motdepasse' },
+    }));
+    window.localStorage.setItem('alconote.mock.session', JSON.stringify({ email: 'moi@exemple.test', provider: 'email', key: 'moi@exemple.test' }));
+  }
 
   // Transport mock par défaut : déterministe et hors-ligne.
   window.SHARE_CONFIG = Object.assign(

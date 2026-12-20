@@ -266,21 +266,35 @@ test('partage : toute RPC appelée par le client est définie ET grantée', () =
   }
 });
 
-test('partage : administration et clé de récupération hors d’atteinte des clients', () => {
+test('partage : administration et tickets de liaison hors d’atteinte des clients', () => {
   // Le schéma admin (purge, fusion d'identités, vue des membres) ne doit
   // JAMAIS être appelable avec la clé anon/publishable.
   assert.match(schemaSql, /revoke all on schema admin from public, anon, authenticated;/);
   assert.match(schemaSql, /revoke all on all functions in schema admin from public, anon, authenticated;/);
   assert.match(schemaSql, /revoke all on all tables\s+in schema admin from public, anon, authenticated;/);
   assert.doesNotMatch(schemaSql, /grant [^;]* on function admin\./, 'aucune fonction admin grantée');
-  // Les hash de clés : RLS sans policy + aucun privilège client.
-  assert.match(schemaSql, /alter table public\.member_recovery enable row level security;/);
-  assert.match(schemaSql, /revoke all on public\.member_recovery from anon, authenticated;/);
-  assert.doesNotMatch(schemaSql, /create policy [^;]* on public\.member_recovery/, 'aucune policy sur member_recovery');
-  assert.ok(!/public\.member_recovery,/.test(schemaSql.split('-- ── Helper')[0]),
-    'member_recovery absente du GRANT global des tables');
-  // Seul le HASH de la clé est stocké.
-  assert.match(schemaSql, /sha256\(convert_to\(public\.normalize_invite_code\(p_key\)/);
+  // Tickets de liaison : RLS sans policy + aucun privilège client.
+  assert.match(schemaSql, /alter table public\.account_links enable row level security;/);
+  assert.match(schemaSql, /revoke all on public\.account_links from anon, authenticated;/);
+  assert.doesNotMatch(schemaSql, /create policy [^;]* on public\.account_links/, 'aucune policy sur account_links');
+  assert.ok(!/public\.account_links,/.test(schemaSql.split('-- ── Helper')[0]),
+    'account_links absente du GRANT global des tables');
+  // Seul le HASH du ticket est stocké ; l'ancien mécanisme de clé est retiré.
+  assert.match(schemaSql, /encode\(sha256\(convert_to\(p_ticket, 'UTF8'\)\), 'hex'\)/);
+  assert.match(schemaSql, /drop table if exists public\.member_recovery;/);
+  assert.doesNotMatch(schemaSql, /create or replace function public\.claim_identity/);
+});
+
+test('comptes : sauvegarde personnelle lisible par son seul propriétaire, vrai compte', () => {
+  assert.match(schemaSql, /alter table public\.personal_backups enable row level security;/);
+  assert.match(schemaSql, /revoke all on public\.personal_backups from anon, authenticated;/);
+  assert.match(schemaSql, /create policy personal_backups_own on public\.personal_backups for all to authenticated\s+using \(user_id = \(select auth\.uid\(\)\) and public\.account_is_permanent\(\)\)\s+with check \(user_id = \(select auth\.uid\(\)\) and public\.account_is_permanent\(\)\)/);
+  assert.match(schemaSql, /references auth\.users\(id\) on delete cascade/, 'supprimée avec le compte');
+  // Le moteur de compte n'appelle que des RPC définies et grantées.
+  const src = read('proto/account.jsx') + read('proto/share.jsx');
+  for (const fn of new Set([...src.matchAll(/sb\.rpc\('(\w+)'/g)].map((m) => m[1]))) {
+    assert.match(schemaSql, new RegExp(`grant execute on function public\\.${fn}\\(`), `RPC ${fn} sans GRANT`);
+  }
 });
 
 test('partage : RLS — appartenance re-vérifiée à l’UPDATE, pas de DELETE direct des membres', () => {
@@ -294,7 +308,7 @@ test('partage : RLS — appartenance re-vérifiée à l’UPDATE, pas de DELETE 
 });
 
 test('partage : expulser ≠ bannir (le banni ne revient pas, l’expulsé si)', () => {
-  // Bans : comme member_recovery, RLS sans policy + aucun privilège client.
+  // Bans : comme account_links, RLS sans policy + aucun privilège client.
   assert.match(schemaSql, /alter table public\.group_bans enable row level security;/);
   assert.match(schemaSql, /revoke all on public\.group_bans from anon, authenticated;/);
   assert.doesNotMatch(schemaSql, /create policy [^;]* on public\.group_bans/);
@@ -305,9 +319,9 @@ test('partage : expulser ≠ bannir (le banni ne revient pas, l’expulsé si)',
   const ban = schemaSql.slice(schemaSql.indexOf('create or replace function public.ban_member'));
   assert.match(ban.slice(0, ban.indexOf('$$;')), /delete from public\.invites where group_id = p_group_id/);
   assert.match(schemaSql, /insert into public\.group_bans[^;]*p_new/);
-  // L'expulsé garde sa clé de récupération (il peut revenir, même réinstallé).
+  // L'expulsé garde son compte et sa sauvegarde (il peut revenir).
   const rm = schemaSql.slice(schemaSql.indexOf('create or replace function public.remove_member'));
-  assert.doesNotMatch(rm.slice(0, rm.indexOf('$$;')), /delete from public\.member_recovery/);
+  assert.doesNotMatch(rm.slice(0, rm.indexOf('$$;')), /personal_backups|auth\.users/);
 });
 
 test('partage : codes tirés au hasard cryptographique, données bornées sans rejet', () => {

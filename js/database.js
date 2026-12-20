@@ -184,39 +184,17 @@ class AlcoNoteDB extends Dexie {
 // Initialize database
 const db = new AlcoNoteDB();
 
-// Format v1 fixe les paramètres de dérivation. Un fichier importé ne peut
-// donc ni abaisser ni augmenter le coût. Seul le fichier est chiffré.
+// Ancien format chiffré (export de décembre 2026) : l'export est redevenu un
+// JSON en clair, mais un fichier chiffré déjà produit reste importable.
 const BACKUP_FORMAT = 'AlcoNote-AES-GCM-v1';
-
-function backupBase64(bytes) {
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 8192) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    }
-    return btoa(binary);
-}
 
 async function backupKey(password, salt) {
     const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password),
         'PBKDF2', false, ['deriveKey']);
     return crypto.subtle.deriveKey(
         { name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt },
-        material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+        material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']
     );
-}
-
-async function protectBackup(json, password) {
-    if (typeof password !== 'string' || password.trim().length < 12) {
-        throw new Error('Choisis au moins 12 caractères.');
-    }
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const key = await backupKey(password, salt);
-    const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(json));
-    return JSON.stringify({
-        format: BACKUP_FORMAT, salt: backupBase64(salt), iv: backupBase64(iv),
-        ciphertext: backupBase64(new Uint8Array(encrypted))
-    });
 }
 
 async function readBackup(json, password) {
@@ -978,9 +956,10 @@ class DatabaseManager {
         return { version: '1.0', exportDate: new Date().toISOString(), categories, drinks, settings, drinkRatings };
     }
 
-    async exportData({ password } = {}) {
+    // JSON en clair. Les réglages `share.*` (état de partage de CET appareil)
+    // restent hors du fichier : l'identité suit le compte, pas l'export.
+    async exportData() {
         const data = await this.db.transaction('r', this._personalTables(), () => this._readPersonalTables());
-        if (password !== undefined) return protectBackup(JSON.stringify(data), password);
         data.personalOnly = true;
         data.settings = data.settings.filter(row => !row.key.startsWith('share.'));
         return JSON.stringify(data, null, 2);

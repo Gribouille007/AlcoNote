@@ -11,16 +11,57 @@ partage **réel** entre appareils, branche un projet Supabase (gratuit, UE).
 3. Note le mot de passe de la base (non utilisé côté app, mais requis à la
    création).
 
-## 2. Activer l'authentification anonyme
-**Authentication → Providers → Anonymous** : activer.
-(Chaque utilisateur reçoit une identité anonyme, sans email.)
+## 2. Configurer les comptes (Authentication)
+Le partage et la sauvegarde en ligne exigent un **compte** : Google (et
+autres fournisseurs) ou e-mail + mot de passe. Sans compte, l'app reste
+utilisable en local.
+
+**a. URL de l'app** — *Authentication → URL Configuration* :
+- **Site URL** : l'adresse Netlify de l'app (ex. `https://alconote.netlify.app`).
+- **Redirect URLs** : ajoute la même adresse suivie de `/**`
+  (ex. `https://alconote.netlify.app/**`). Sans elle, le retour depuis Google
+  ou depuis un lien reçu par e-mail est refusé.
+
+**b. E-mail + mot de passe** — *Authentication → Providers → Email* : activé
+par défaut. Le serveur d'e-mails gratuit de Supabase n'envoie qu'à quelques
+adresses (membres de l'équipe du projet) et très peu par heure. Deux options :
+- **simple** : désactive **Confirm email** — l'inscription est immédiate, mais
+  « mot de passe oublié » n'enverra rien à tes amis ;
+- **complet** : branche un service d'envoi (*Authentication → Emails → SMTP
+  Settings*, ex. Resend, Brevo — offres gratuites) et laisse la confirmation.
+
+**c. Google** (~10 min) :
+1. https://console.cloud.google.com → crée un projet → *APIs & Services →
+   OAuth consent screen* : type **External**, nom « AlcoNote », ton e-mail,
+   puis **Publish app** (sinon seuls les testeurs déclarés peuvent se connecter).
+2. *Credentials → Create credentials → OAuth client ID* → **Web application** :
+   - *Authorized JavaScript origins* : l'adresse Netlify de l'app ;
+   - *Authorized redirect URIs* : `https://<ref>.supabase.co/auth/v1/callback`
+     (la valeur exacte est affichée dans Supabase, étape 3).
+3. Supabase → *Authentication → Providers → Google* : active, colle le
+   **Client ID** et le **Client secret**, enregistre.
+
+**d. Autres fournisseurs** (Apple, Microsoft, Facebook, GitHub, Discord) :
+active-les de la même façon dans Supabase, puis ajoute leur id dans
+`AUTH_PROVIDERS` (`js/share-config.js`, ex. `['google', 'apple']`). Apple
+exige un compte Apple Developer payant.
+
+**e. Anciens comptes anonymes** — *Providers → Anonymous* : **laisse-le
+activé** tant que tous les membres n'ont pas créé leur compte (l'app n'en crée
+plus de nouveaux, mais les sessions existantes s'en servent). Chaque ancien
+membre voit dans l'onglet Amis « Crée ton compte pour garder ton groupe » :
+en se connectant, son groupe, son rôle et ses boissons partagées passent sur
+son compte (`start_account_link` / `finish_account_link`). Quand
+`admin.members` n'affiche plus que des `has_account = true`, tu peux le
+désactiver.
 
 ## 3. Créer les tables et les règles de sécurité
 **SQL Editor → New query** : colle le contenu de
 [`supabase/schema.sql`](../supabase/schema.sql) puis **Run**.
 Cela crée les tables (`groups`, `group_members`, `invites`, `shared_drinks`,
-`shared_profiles`, `member_recovery`), les règles **RLS**, les fonctions
-`create_group` / `join_group` / `leave_group` / `claim_identity`… et le
+`shared_profiles`, `personal_backups`, `account_links`), les règles **RLS**,
+les fonctions `create_group` / `join_group` / `leave_group` /
+`finish_account_link` / `delete_my_account`… et le
 schéma privé `admin` (cf. § Administration). Le script est idempotent : à
 chaque mise à jour de l'app qui le modifie, **ré-exécute-le en entier**.
 
@@ -39,6 +80,7 @@ window.SHARE_CONFIG = {
   TRANSPORT: 'supabase',
   SUPABASE_URL: 'https://xxxx.supabase.co',
   SUPABASE_ANON_KEY: 'eyJhbGciOi...',
+  AUTH_PROVIDERS: ['google'],
   PULL_INTERVAL_MS: 10 * 60 * 1000,
 };
 ```
@@ -47,7 +89,8 @@ Le SDK Supabase est chargé automatiquement à la demande (rien à ajouter).
 ## 6. Utiliser
 1. Recharge l'app (un nouveau service worker s'active — la version affichée
    en pied des Paramètres change).
-2. **Paramètres** (menu en haut à gauche) → section **Partage entre amis** :
+2. **Paramètres** (menu en haut à gauche) → **Compte** : connecte-toi (ou
+   directement depuis l'onglet **Amis**). Puis section **Partage entre amis** :
    active le partage, choisis un **pseudo**, puis **Créer un groupe**.
 3. Partage le **code d'invitation** (Paramètres › Partage : un tap le copie ;
    s'il manque, il est re-demandé au serveur). Tes amis le saisissent dans
@@ -64,17 +107,17 @@ Le SDK Supabase est chargé automatiquement à la demande (rien à ajouter).
    `supabase/schema.sql` (l’app reste compatible sans elle, mais l’indication
    n’apparaît alors pas chez les autres).
 
-## Réinstallation : garder son groupe et son rôle
-L'identité de chacun est un compte **anonyme** lié au stockage du téléphone :
-désinstaller l'app l'efface. Pour la retrouver, chaque appareil possède une
-**clé de récupération** (Paramètres › Partage › *Clé de récupération*, un tap
-la copie). Après réinstallation :
-- **avec une sauvegarde** (Paramètres › Importer) : rien à faire, la clé est
-  dans la sauvegarde — groupe, rôle d'admin et historique reviennent seuls ;
-- **sans sauvegarde** : onglet Amis › *J'avais déjà un compte — restaurer
-  avec ma clé* (ou Paramètres › Partage › *Restaurer avec une clé*).
-- **ni l'un ni l'autre** : la personne rejoint avec le code d'invitation, puis
-  l'admin fusionne ses deux identités (§ Administration, « Réparer »).
+## Réinstallation, nouveau téléphone
+Tout est lié au **compte** : après une réinstallation, il suffit de se
+reconnecter (Paramètres › Compte ou onglet Amis). Groupe, rôle d'admin et
+journal reviennent seuls — le journal est restauré depuis la **sauvegarde en
+ligne** (`personal_backups`), envoyée automatiquement une minute après chaque
+modification et quand l'app passe en arrière-plan. Si le téléphone contient
+déjà un autre journal, l'app demande avant de le remplacer.
+
+La sauvegarde est stockée **en clair** dans la base (protégée par la RLS :
+chaque compte ne lit que la sienne). En tant qu'administrateur du projet
+Supabase, tu peux techniquement la lire.
 
 ## Administration (voir, réparer, purger les membres)
 Tout se fait dans **Supabase › SQL Editor** (tu y es `postgres` ; rien de
@@ -84,7 +127,7 @@ ceci n'est accessible depuis l'app). Le schéma `admin` est aussi visible dans
 **Voir tous les membres et leur activité :**
 ```sql
 select pseudo, is_creator, days_inactive, last_activity_at, drinks_count,
-       last_drink_at, has_recovery_key, user_id, group_id
+       last_drink_at, has_account, user_id, group_id
   from admin.members
  order by days_inactive desc;
 ```
@@ -105,13 +148,13 @@ Amis › Administration du groupe) :
 select * from public.group_bans order by banned_at desc;
 ```
 
-**Supprimer une personne de partout** (données partagées, appartenances, clé,
-compte — irréversible, à ne pas confondre avec Expulser) :
+**Supprimer une personne de partout** (données partagées, appartenances,
+sauvegarde, compte — irréversible, à ne pas confondre avec Expulser) :
 `select admin.remove_user('<user_id>');`
 Si elle était admin d'un groupe, le rôle passe automatiquement au membre
 actif le plus ancien.
 
-**Réparer quelqu'un qui a réinstallé sans sa clé** (il apparaît deux fois :
+**Réparer quelqu'un qui a créé un second compte** (il apparaît deux fois :
 l'ancien inactif et le nouveau) :
 ```sql
 select admin.merge_user('<ancien user_id>', '<nouveau user_id>');

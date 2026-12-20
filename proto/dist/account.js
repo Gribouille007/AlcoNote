@@ -1,0 +1,730 @@
+/* AUTO-GENERATED from proto/account.jsx — do not edit by hand. */
+// AlcoNote — Compte : connexion (Google & co., e-mail + mot de passe),
+// liaison de l'ancienne identité de partage anonyme, sauvegarde en ligne
+// automatique du journal et restauration sur un nouvel appareil.
+//
+// Local-first : sans compte (ou hors ligne) l'app fonctionne exactement comme
+// avant ; le compte n'est exigé que pour le partage et la sauvegarde en ligne.
+// L'API réseau vit dans les transports (share.jsx : supabaseAccountApi /
+// mockAccountApi) ; ce fichier n'écrit dans les tables perso QUE via
+// dbManager.importData (restauration demandée par l'utilisateur).
+
+const ACCOUNT_KEYS = {
+  owner: 'alconote.account.owner',
+  // uid du compte dont ce journal est la copie
+  dirty: 'alconote.account.dirty',
+  // journal modifié depuis le dernier envoi
+  ticket: 'alconote.account.linkTicket',
+  // liaison anonyme → compte en cours
+  backupAt: 'alconote.account.backupAt' // dernier envoi réussi (ms)
+};
+const BACKUP_DEBOUNCE_MS = 60 * 1000;
+// Fournisseurs reconnus (ids Supabase). Chacun s'active dans Supabase puis
+// dans SHARE_CONFIG.AUTH_PROVIDERS (js/share-config.js).
+const AUTH_PROVIDER_LABELS = {
+  google: 'Google',
+  apple: 'Apple',
+  azure: 'Microsoft',
+  facebook: 'Facebook',
+  github: 'GitHub',
+  discord: 'Discord'
+};
+function authProviders(cfg) {
+  const list = cfg && Array.isArray(cfg.AUTH_PROVIDERS) ? cfg.AUTH_PROVIDERS : ['google'];
+  return list.filter(p => AUTH_PROVIDER_LABELS[p]);
+}
+
+// Session enregistrée par le SDK Supabase, lue SANS le charger : l'état du
+// compte s'affiche hors ligne et au boot sans réseau (pur, testable).
+function storedAuthUser(cfg, storage) {
+  try {
+    if (!cfg || !cfg.SUPABASE_URL || !storage) return null;
+    const ref = new URL(cfg.SUPABASE_URL).hostname.split('.')[0];
+    const raw = JSON.parse(storage.getItem(`sb-${ref}-auth-token`) || 'null');
+    return authUserFromSupabase(raw && (raw.user || raw.currentSession && raw.currentSession.user));
+  } catch (e) {
+    return null;
+  }
+}
+
+// Retour d'un fournisseur ou d'un lien e-mail : la session est dans l'URL.
+function urlHasAuthCallback(loc) {
+  const h = loc && loc.hash || '',
+    q = loc && loc.search || '';
+  return /access_token=|error_description=/.test(h) || /[?&](code|error_description)=/.test(q);
+}
+
+// Erreur d'authentification → message court et actionnable (pur).
+function accountErrorMessage(e) {
+  const msg = String(e && (e.message || e.error_description || e.msg) || e || '').toLowerCase();
+  if (/invalid login credentials/.test(msg)) return 'E-mail ou mot de passe incorrect';
+  if (/already registered|already been registered|user already exists/.test(msg)) return 'Un compte existe déjà avec cet e-mail : connecte-toi';
+  if (/email not confirmed/.test(msg)) return 'Confirme ton e-mail (lien reçu) puis connecte-toi';
+  if (/password should be|password is too short|weak password/.test(msg)) return 'Mot de passe trop court (6 caractères minimum)';
+  if (/unable to validate email|invalid email|email address .* is invalid/.test(msg)) return 'Adresse e-mail invalide';
+  if (/provider is not enabled|unsupported provider/.test(msg)) return 'Cette connexion n’est pas encore activée sur le serveur';
+  if (/rate limit|too many/.test(msg)) return 'Trop d’essais : réessaie dans quelques minutes';
+  if (/failed to fetch|network|load failed|offline|sdk supabase|chargement sdk/.test(msg)) return 'Pas de connexion Internet : réessaie en ligne';
+  return 'Connexion impossible : réessaie';
+}
+
+// 256 bits aléatoires en hexadécimal (ticket de liaison, usage unique).
+function randomTicket() {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+}
+function _lsGet(k) {
+  try {
+    return localStorage.getItem(k);
+  } catch (e) {
+    return null;
+  }
+}
+function _lsSet(k, v) {
+  try {
+    if (v == null) localStorage.removeItem(k);else localStorage.setItem(k, String(v));
+  } catch (e) {}
+}
+const accountState = {
+  available: !!shareEngine.state.available,
+  user: null,
+  // { userId, email, provider, anonymous } | null
+  backupAt: Number(_lsGet(ACCOUNT_KEYS.backupAt)) || 0,
+  backingUp: false,
+  backupError: false,
+  recovering: false // retour d'un lien « mot de passe oublié »
+};
+function _accountEmit() {
+  shareBus.bump();
+}
+// Vrai compte connecté (une session anonyme héritée n'en est pas un).
+function hasAccount() {
+  return !!(accountState.user && !accountState.user.anonymous);
+}
+
+// ── Sauvegarde en ligne ─────────────────────────────────────────────────
+// shortcut: le journal complet part à chaque envoi (quelques centaines de Ko
+// pour des milliers de boissons) ; passer à un envoi différentiel si les
+// journaux dépassent quelques Mo.
+let _backupTimer = null,
+  _backupPromise = null,
+  _restoring = false;
+function markBackupDirty() {
+  if (_restoring) return;
+  _lsSet(ACCOUNT_KEYS.dirty, 1);
+  if (!hasAccount()) return;
+  clearTimeout(_backupTimer);
+  _backupTimer = setTimeout(() => {
+    backupNow().catch(() => {});
+  }, BACKUP_DEBOUNCE_MS);
+}
+
+// Envoie le journal si ce téléphone est bien la copie du compte connecté.
+// Un journal VIDE n'est jamais envoyé : une base évincée par le navigateur
+// n'écrase pas la sauvegarde.
+function backupNow({
+  force = false
+} = {}) {
+  if (_backupPromise) return _backupPromise;
+  _backupPromise = (async () => {
+    clearTimeout(_backupTimer);
+    const u = accountState.user;
+    if (!hasAccount() || _lsGet(ACCOUNT_KEYS.owner) !== u.userId) return false;
+    if (!force && _lsGet(ACCOUNT_KEYS.dirty) !== '1') return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    const db = await waitForDb();
+    const data = JSON.parse(await db.exportData());
+    if (!data.drinks.length) return false;
+    accountState.backingUp = true;
+    _accountEmit();
+    try {
+      await getTransport().pushBackup(data, data.drinks.length);
+      _lsSet(ACCOUNT_KEYS.dirty, 0);
+      accountState.backupAt = Date.now();
+      accountState.backupError = false;
+      _lsSet(ACCOUNT_KEYS.backupAt, accountState.backupAt);
+      return true;
+    } catch (e) {
+      accountState.backupError = true;
+      throw e;
+    } finally {
+      accountState.backingUp = false;
+      _accountEmit();
+    }
+  })().finally(() => {
+    _backupPromise = null;
+  });
+  return _backupPromise;
+}
+
+// Remplace le journal local par la sauvegarde du compte (snapshot local
+// « Avant import » d'abord, cf. importData).
+async function restoreFromAccount() {
+  const u = accountState.user;
+  if (!hasAccount()) throw new Error('account required');
+  const b = await getTransport().pullBackup();
+  if (!b || !b.data) return false;
+  const db = await waitForDb();
+  _restoring = true;
+  try {
+    await db.importData(JSON.stringify(b.data));
+    _lsSet(ACCOUNT_KEYS.owner, u.userId);
+    _lsSet(ACCOUNT_KEYS.dirty, 0);
+    await shareEngine.reload();
+    dataBus.bump();
+  } finally {
+    _restoring = false;
+  }
+  return true;
+}
+
+// À la connexion (et à chaque lancement connecté) : la sauvegarde du compte
+// remplace-t-elle ce journal ? Oui d'office si le téléphone est vide ; sinon
+// on demande, sauf si ce journal EST déjà la copie de ce compte.
+async function _reconcileBackup(u) {
+  const meta = await getTransport().backupMeta();
+  const db = await waitForDb();
+  const local = (await db.getAllDrinks()).length;
+  const mine = _lsGet(ACCOUNT_KEYS.owner) === u.userId;
+  if (meta && meta.drinks > 0 && (local === 0 || !mine)) {
+    const n = k => `${k} boisson${k > 1 ? 's' : ''}`;
+    const ok = local === 0 || (await Confirm.ask({
+      title: 'Restaurer ta sauvegarde ?',
+      message: `Ton compte a une sauvegarde du ${fmtBackupDate(new Date(meta.updatedAt))} (${n(meta.drinks)}). ` + `La restaurer remplace le journal de ce téléphone (${n(local)}), qui reste copié dans les sauvegardes locales.`,
+      confirmText: 'Restaurer',
+      cancelText: 'Garder ce téléphone'
+    }));
+    if (ok && (await restoreFromAccount())) {
+      Toast.show('Sauvegarde du compte restaurée');
+      return;
+    }
+    // Le serveur ne garde qu'UNE version : l'écraser se confirme explicitement.
+    // Refus ou fenêtre fermée → rien n'est envoyé, la question revient au
+    // prochain lancement (ce téléphone ne devient pas la copie du compte).
+    if (!ok && !(await Confirm.ask({
+      title: 'Remplacer la sauvegarde en ligne ?',
+      message: `La sauvegarde du compte (${n(meta.drinks)}) sera définitivement remplacée par le journal de ce téléphone (${n(local)}).`,
+      confirmText: 'Remplacer',
+      cancelText: 'Annuler',
+      danger: true
+    }))) return;
+  }
+  if (!mine) {
+    _lsSet(ACCOUNT_KEYS.owner, u.userId);
+    _lsSet(ACCOUNT_KEYS.dirty, 1);
+  }
+  if (!meta) _lsSet(ACCOUNT_KEYS.dirty, 1);
+  if (_lsGet(ACCOUNT_KEYS.dirty) === '1') await backupNow();
+}
+
+// Après toute connexion réussie : fusion de l'ancienne identité anonyme
+// (ticket), adoption des groupes du compte, puis sauvegarde.
+let _afterPromise = null;
+function _afterSignIn() {
+  if (_afterPromise) return _afterPromise;
+  _afterPromise = (async () => {
+    const t = getTransport();
+    const u = await t.session();
+    accountState.user = u;
+    _accountEmit();
+    if (!u || u.anonymous) return;
+    let groups = null;
+    const ticket = _lsGet(ACCOUNT_KEYS.ticket);
+    if (ticket) {
+      try {
+        groups = await t.finishLink(ticket);
+        _lsSet(ACCOUNT_KEYS.ticket, null);
+      } catch (e) {
+        if (!/fetch|network|load failed|offline|timeout|abort/i.test(String(e && e.message))) _lsSet(ACCOUNT_KEYS.ticket, null);
+      }
+    }
+    if (!groups) {
+      try {
+        groups = await t.myGroups();
+      } catch (e) {
+        groups = null;
+      }
+    }
+    if (groups) await shareEngine.adoptAccount(u.userId, groups);
+    try {
+      await _reconcileBackup(u);
+    } catch (e) {/* hors ligne : au prochain lancement */}
+  })().finally(() => {
+    _afterPromise = null;
+  });
+  return _afterPromise;
+}
+
+// Une session anonyme (ancienne identité de partage) dépose un ticket AVANT
+// de céder la place au compte : finish_account_link y raccroche ses groupes.
+async function _prepareLink() {
+  const s = await getTransport().session();
+  if (!s || !s.anonymous) return;
+  const ticket = randomTicket();
+  await getTransport().startLink(ticket);
+  _lsSet(ACCOUNT_KEYS.ticket, ticket);
+}
+const accountEngine = {
+  state: accountState,
+  providers: () => authProviders(window.SHARE_CONFIG),
+  // OAuth : la page part chez le fournisseur et revient connectée (initAccount).
+  async signInWith(provider) {
+    await _prepareLink();
+    const res = await getTransport().signInOAuth(provider);
+    if (!res.redirected) await _afterSignIn();
+  },
+  async signIn(email, password) {
+    await _prepareLink();
+    await getTransport().signInPassword(email.trim(), password);
+    await _afterSignIn();
+  },
+  // { needsConfirm } : le serveur attend la confirmation de l'e-mail.
+  async signUp(email, password) {
+    await _prepareLink();
+    const res = await getTransport().signUp(email.trim(), password);
+    if (res.needsConfirm) return {
+      needsConfirm: true
+    };
+    await _afterSignIn();
+    return {
+      needsConfirm: false
+    };
+  },
+  resetPassword: email => getTransport().resetPassword(email.trim()),
+  async updatePassword(password) {
+    await getTransport().updatePassword(password);
+    accountState.recovering = false;
+    _accountEmit();
+  },
+  // Le journal reste sur le téléphone ; le groupe, lié au compte, le quitte.
+  async signOut() {
+    try {
+      await backupNow();
+    } catch (e) {}
+    await getTransport().signOut();
+    accountState.user = null;
+    _lsSet(ACCOUNT_KEYS.ticket, null);
+    await shareEngine.signedOut();
+    _accountEmit();
+  },
+  async deleteAccount() {
+    await getTransport().deleteAccount();
+    accountState.user = null;
+    _lsSet(ACCOUNT_KEYS.owner, null);
+    _lsSet(ACCOUNT_KEYS.backupAt, null);
+    accountState.backupAt = 0;
+    await shareEngine.signedOut();
+    _accountEmit();
+  },
+  backupNow: () => backupNow({
+    force: true
+  }),
+  restoreFromAccount,
+  reload: () => initAccount()
+};
+let _accountWired = false;
+async function initAccount() {
+  if (!accountState.available) return;
+  const t = getTransport();
+  const cfg = window.SHARE_CONFIG || {};
+  try {
+    const callback = urlHasAuthCallback(window.location);
+    // Lien « mot de passe oublié » : lu AVANT que le SDK ne vide l'URL.
+    if (callback && /type=recovery/.test(window.location.hash + window.location.search)) {
+      accountState.recovering = true;
+      Toast.show('Choisis ton nouveau mot de passe dans Paramètres › Compte');
+    }
+    accountState.user = t.kind === 'supabase' && !callback ? storedAuthUser(cfg, window.localStorage) : await t.session();
+    _accountEmit();
+    if (!_accountWired) {
+      _accountWired = true;
+      dataBus.sub(() => markBackupDirty());
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') backupNow().catch(() => {});
+      });
+    }
+    if (callback) {
+      // Le SDK a lu la session dans l'URL : on la retire de la barre d'adresse.
+      try {
+        window.history.replaceState(null, '', window.location.pathname);
+      } catch (e) {}
+    }
+    if (hasAccount() && (typeof navigator === 'undefined' || navigator.onLine !== false)) await _afterSignIn();
+  } catch (e) {/* hors ligne / SDK injoignable : l'app reste locale */}
+}
+initAccount();
+function useAccount() {
+  const [, force] = React.useReducer(x => x + 1, 0);
+  React.useEffect(() => shareBus.sub(force), []);
+  return accountState;
+}
+
+// ════════════════════════════════════════════════════════════════════════
+//  UI
+// ════════════════════════════════════════════════════════════════════════
+const accountButton = primary => ({
+  ...ghostButton,
+  width: '100%',
+  minHeight: 44,
+  padding: '12px 14px',
+  borderRadius: 12,
+  fontSize: 14,
+  fontWeight: 600,
+  textAlign: 'center',
+  background: primary ? T.accent : T.surface2,
+  color: primary ? T.accentInk : T.ink,
+  border: primary ? 'none' : `1px solid ${T.rule}`
+});
+
+// Formulaire de connexion : fournisseurs (Google…) puis e-mail + mot de passe
+// (connexion / création / mot de passe oublié). Utilisé dans Paramètres et
+// dans l'onglet Amis.
+function AccountPanel({
+  intro
+}) {
+  const a = useAccount();
+  const [mode, setMode] = React.useState('signin'); // signin | signup | reset
+  const [email, setEmail] = React.useState('');
+  const [password, setPassword] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [note, setNote] = React.useState('');
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+  const providers = accountEngine.providers();
+  const run = async fn => {
+    if (busy) return;
+    setBusy(true);
+    setNote('');
+    try {
+      await fn();
+    } catch (e) {
+      try {
+        console.warn('[AlcoNote compte]', e);
+      } catch (_) {}
+      setNote(accountErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const submit = ev => {
+    ev.preventDefault();
+    if (!email.trim()) {
+      setNote('Indique ton e-mail');
+      return;
+    }
+    if (mode === 'reset') {
+      run(async () => {
+        await accountEngine.resetPassword(email);
+        setNote('Si un compte existe, un lien de réinitialisation t’a été envoyé.');
+      });
+      return;
+    }
+    if (!password) {
+      setNote('Indique ton mot de passe');
+      return;
+    }
+    run(async () => {
+      if (mode === 'signin') {
+        await accountEngine.signIn(email, password);
+        Toast.show('Connecté·e');
+        return;
+      }
+      const r = await accountEngine.signUp(email, password);
+      if (r.needsConfirm) setNote('Compte créé : ouvre le lien reçu par e-mail pour le confirmer, puis connecte-toi.');else Toast.show('Compte créé');
+    });
+  };
+  if (!a.available) {
+    return /*#__PURE__*/React.createElement("div", {
+      style: {
+        color: T.muted,
+        fontSize: 13,
+        lineHeight: 1.5
+      }
+    }, "Les comptes ne sont pas configur\xE9s sur cette installation.");
+  }
+  const hint = {
+    color: T.ink2,
+    fontSize: 13,
+    lineHeight: 1.5
+  };
+  const link = {
+    ...ghostButton,
+    color: T.accent,
+    fontSize: 13,
+    fontWeight: 600,
+    padding: '10px 4px',
+    minHeight: 40
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'grid',
+      gap: 10,
+      gridTemplateColumns: 'minmax(0, 1fr)'
+    }
+  }, intro && /*#__PURE__*/React.createElement("div", {
+    style: hint
+  }, intro), !online && /*#__PURE__*/React.createElement("div", {
+    role: "status",
+    style: {
+      ...hint,
+      color: T.muted
+    }
+  }, "Hors ligne : la connexion demande Internet. Le journal reste utilisable."), mode !== 'reset' && providers.map(p => /*#__PURE__*/React.createElement("button", {
+    key: p,
+    type: "button",
+    disabled: busy || !online,
+    style: {
+      ...accountButton(false),
+      opacity: online ? 1 : 0.5
+    },
+    onClick: () => run(() => accountEngine.signInWith(p))
+  }, "Continuer avec ", AUTH_PROVIDER_LABELS[p])), mode !== 'reset' && providers.length > 0 && /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 10,
+      color: T.muted,
+      fontSize: 11
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      height: 1,
+      background: T.rule
+    }
+  }), "OU AVEC TON E-MAIL", /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      height: 1,
+      background: T.rule
+    }
+  })), /*#__PURE__*/React.createElement("form", {
+    onSubmit: submit,
+    style: {
+      display: 'grid',
+      gap: 10,
+      gridTemplateColumns: 'minmax(0, 1fr)'
+    }
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "email",
+    value: email,
+    onChange: e => setEmail(e.target.value),
+    "aria-label": "E-mail",
+    placeholder: "E-mail",
+    autoComplete: "email",
+    autoCapitalize: "off",
+    spellCheck: false,
+    style: {
+      ...inputBaseStyle(),
+      fontSize: 16
+    }
+  }), mode !== 'reset' && /*#__PURE__*/React.createElement("input", {
+    type: "password",
+    value: password,
+    onChange: e => setPassword(e.target.value),
+    "aria-label": "Mot de passe",
+    placeholder: mode === 'signup' ? 'Mot de passe (6 caractères minimum)' : 'Mot de passe',
+    autoComplete: mode === 'signup' ? 'new-password' : 'current-password',
+    style: {
+      ...inputBaseStyle(),
+      fontSize: 16
+    }
+  }), /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    disabled: busy || !online,
+    style: {
+      ...accountButton(true),
+      opacity: busy || !online ? 0.6 : 1
+    }
+  }, busy ? 'En cours…' : mode === 'signin' ? 'Se connecter' : mode === 'signup' ? 'Créer mon compte' : 'Recevoir un lien')), note && /*#__PURE__*/React.createElement("div", {
+    role: "alert",
+    style: {
+      ...hint,
+      color: T.accent2
+    }
+  }, note), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: 4
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    style: link,
+    onClick: () => {
+      setNote('');
+      setMode(mode === 'signin' ? 'signup' : 'signin');
+    }
+  }, mode === 'signin' ? 'Créer un compte' : 'J’ai déjà un compte'), mode === 'signin' && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    style: {
+      ...link,
+      color: T.ink2,
+      fontWeight: 500
+    },
+    onClick: () => {
+      setNote('');
+      setMode('reset');
+    }
+  }, "Mot de passe oubli\xE9 ?")));
+}
+
+// Nouveau mot de passe, après le lien « mot de passe oublié ».
+function NewPasswordForm() {
+  const [password, setPassword] = React.useState('');
+  const [note, setNote] = React.useState('');
+  const save = async ev => {
+    ev.preventDefault();
+    try {
+      await accountEngine.updatePassword(password);
+      Toast.show('Mot de passe modifié');
+    } catch (e) {
+      setNote(accountErrorMessage(e));
+    }
+  };
+  return /*#__PURE__*/React.createElement("form", {
+    onSubmit: save,
+    style: {
+      padding: 14,
+      display: 'grid',
+      gap: 10,
+      gridTemplateColumns: 'minmax(0, 1fr)'
+    }
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "password",
+    value: password,
+    onChange: e => setPassword(e.target.value),
+    "aria-label": "Nouveau mot de passe",
+    placeholder: "Nouveau mot de passe",
+    autoComplete: "new-password",
+    style: {
+      ...inputBaseStyle(),
+      fontSize: 16
+    }
+  }), /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    style: accountButton(true)
+  }, "Enregistrer le mot de passe"), note && /*#__PURE__*/React.createElement("div", {
+    role: "alert",
+    style: {
+      color: T.accent2,
+      fontSize: 13
+    }
+  }, note));
+}
+function accountLabel(u) {
+  if (!u) return '';
+  if (u.email) return u.email;
+  return AUTH_PROVIDER_LABELS[u.provider] ? `Compte ${AUTH_PROVIDER_LABELS[u.provider]}` : 'Compte';
+}
+
+// Groupe « Compte » du tiroir Paramètres.
+function AccountSettings() {
+  const a = useAccount();
+  const [open, setOpen] = React.useState(false);
+  if (!a.available) return null;
+  const connected = hasAccount();
+  const onBackup = async () => {
+    try {
+      Toast.show((await accountEngine.backupNow()) ? 'Sauvegarde envoyée' : 'Rien à sauvegarder pour l’instant');
+    } catch (e) {
+      Toast.show(accountErrorMessage(e));
+    }
+  };
+  const onRestore = async () => {
+    const ok = await Confirm.ask({
+      title: 'Restaurer la sauvegarde du compte ?',
+      message: 'Le journal de ce téléphone sera remplacé par la sauvegarde en ligne. Il reste copié dans les sauvegardes locales.',
+      confirmText: 'Restaurer',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      Toast.show((await accountEngine.restoreFromAccount()) ? 'Sauvegarde du compte restaurée' : 'Aucune sauvegarde sur ce compte');
+    } catch (e) {
+      Toast.show(accountErrorMessage(e));
+    }
+  };
+  const onSignOut = async () => {
+    const ok = await Confirm.ask({
+      title: 'Se déconnecter ?',
+      message: 'Ton journal reste sur ce téléphone. Le partage avec ton groupe s’arrête ici jusqu’à ta prochaine connexion.',
+      confirmText: 'Se déconnecter'
+    });
+    if (ok) {
+      await accountEngine.signOut();
+      Toast.show('Déconnecté·e');
+    }
+  };
+  const onDelete = async () => {
+    const ok = await Confirm.ask({
+      title: 'Supprimer ton compte ?',
+      message: 'Ton compte, sa sauvegarde en ligne et tes données partagées seront supprimés du serveur. Ton journal reste sur ce téléphone.',
+      confirmText: 'Supprimer le compte',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await accountEngine.deleteAccount();
+      Toast.show('Compte supprimé');
+    } catch (e) {
+      Toast.show(accountErrorMessage(e));
+    }
+  };
+  if (!connected) {
+    return /*#__PURE__*/React.createElement(SettingsGroup, {
+      label: "Compte"
+    }, /*#__PURE__*/React.createElement(SettingRow, {
+      label: "Se connecter ou cr\xE9er un compte",
+      icon: Ic.users,
+      onClick: () => setOpen(o => !o),
+      last: !open
+    }), open && /*#__PURE__*/React.createElement("div", {
+      style: {
+        padding: 14
+      }
+    }, /*#__PURE__*/React.createElement(AccountPanel, {
+      intro: "Ton journal est sauvegard\xE9 en ligne et tu le retrouves sur un nouveau t\xE9l\xE9phone. Le compte sert aussi au partage entre amis."
+    })));
+  }
+  const status = a.backingUp ? 'Envoi…' : a.backupError ? 'Échec, réessaie' : a.backupAt ? fmtBackupDate(new Date(a.backupAt)) : '—';
+  return /*#__PURE__*/React.createElement(SettingsGroup, {
+    label: "Compte"
+  }, /*#__PURE__*/React.createElement(SettingRow, {
+    label: "Connect\xE9\xB7e",
+    value: accountLabel(a.user)
+  }), a.recovering && /*#__PURE__*/React.createElement(NewPasswordForm, null), /*#__PURE__*/React.createElement(SettingRow, {
+    label: "Derni\xE8re sauvegarde",
+    value: status,
+    icon: Ic.upload,
+    onClick: onBackup
+  }), /*#__PURE__*/React.createElement(SettingRow, {
+    label: "Restaurer depuis le compte",
+    icon: Ic.download,
+    onClick: onRestore
+  }), /*#__PURE__*/React.createElement(SettingRow, {
+    label: "Se d\xE9connecter",
+    onClick: onSignOut
+  }), /*#__PURE__*/React.createElement(SettingRow, {
+    label: "Supprimer mon compte",
+    danger: true,
+    onClick: onDelete,
+    last: true
+  }));
+}
+Object.assign(window, {
+  accountEngine,
+  accountState,
+  useAccount,
+  hasAccount,
+  AccountPanel,
+  AccountSettings,
+  authProviders,
+  storedAuthUser,
+  urlHasAuthCallback,
+  accountErrorMessage,
+  randomTicket,
+  AUTH_PROVIDER_LABELS,
+  ACCOUNT_KEYS
+});

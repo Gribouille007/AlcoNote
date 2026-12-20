@@ -58,10 +58,11 @@ Android) quand on touche la zone concernée. Les tests automatisés
   l’historique sans ajouter de jour avec alcool dans Comparer.
 - **Zoom** — Agrandir la page à deux doigts dans l’historique et sur les
   graphiques, vérifier le défilement et le zoom interne de la carte.
-- **Données fictives, dans un profil de test** — Exporter les deux formats.
-  Vérifier l’absence des réglages de partage en clair. Importer le fichier
-  chiffré avec un mauvais mot de passe puis le bon. Annuler la suppression
-  puis tester l’effacement définitif et vérifier le redémarrage à vide.
+- **Données fictives, dans un profil de test** — Exporter : le JSON se
+  télécharge sans mot de passe et sans réglages de partage. Importer un
+  ancien fichier chiffré avec un mauvais mot de passe puis le bon. Annuler
+  la suppression puis tester l’effacement définitif et vérifier le
+  redémarrage à vide.
 - **Résumé du lendemain** — Après une soirée terminée, rouvrir l’app : le
   bandeau « Dernière session » apparaît sous l’en-tête, ouvre la page de la
   session au toucher et ne revient plus (ni après un redémarrage, ni après
@@ -126,13 +127,23 @@ Android) quand on touche la zone concernée. Les tests automatisés
   les autres membres après un pull) ; B ne peut plus rejoindre, ni avec
   l'ancien code (« invalide ») ni avec le nouveau (« banni ») ; B apparaît
   dans « Bannis » → « Débannir » → B peut rejoindre avec le nouveau code.
-- **Amis — réinstallation** : créateur d'un groupe → copier sa clé
-  (Paramètres › Partage › Clé de récupération) → désinstaller la PWA →
-  réinstaller → onglet Amis › Activer › « J'avais déjà un compte » → coller
-  la clé : groupe retrouvé, panneau d'administration présent, l'ancien
-  « fantôme » a disparu de la liste chez les amis. Variante : réinstaller
-  puis importer une sauvegarde (Paramètres › Importer) → même résultat,
-  sans rien saisir.
+- **Compte — Google** (téléphone réel, iOS ET Android, app installée sur
+  l'écran d'accueil) : onglet Amis › « Continuer avec Google » → choisir le
+  compte → retour DANS l'app installée (pas dans Safari/Chrome), connecté·e.
+  Paramètres › Compte affiche l'e-mail et une date de dernière sauvegarde
+  une minute après un ajout de boisson.
+- **Compte — ancienne identité** : membre d'un groupe d'avant les comptes →
+  bandeau « Crée ton compte pour garder ton groupe » → se connecter : même
+  groupe, panneau d'administration toujours là pour le créateur, aucun
+  « fantôme » chez les amis.
+- **Compte — réinstallation** : désinstaller la PWA → réinstaller → se
+  connecter : journal restauré sans question, groupe et rôle retrouvés. Sur
+  un téléphone qui a déjà un journal, la question « Restaurer ta
+  sauvegarde ? » apparaît ; « Garder ce téléphone » ouvre une 2e question
+  (« Remplacer la sauvegarde en ligne ? ») : Annuler ou fermer n'envoie
+  rien et la question revient au lancement suivant.
+- **Compte — hors ligne** : mode avion → l'app s'ouvre et s'utilise
+  normalement ; les boutons de connexion sont grisés avec l'explication.
 - **Sheets** : chaque fermeture (X, Annuler, succès, backdrop, Escape,
   Retour système) glisse vers sa sortie au lieu de disparaître sec ;
   aucune interaction possible pendant la sortie.

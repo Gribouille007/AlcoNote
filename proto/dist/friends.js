@@ -304,7 +304,7 @@ function GroupAdminPanel({
 // groupe ». Le champ affiche/normalise le code en direct (XXXX-XXXX) : casse,
 // tirets et espaces d'un copier-coller n'ont aucune importance, et le bouton
 // ne s'active qu'avec un code plausible.
-// Champ de code + bouton (code d'invitation, clé de récupération) : la
+// Champ de code + bouton (code d'invitation) : la
 // saisie est re-formatée à la volée (casse, tirets) et validée par `isReady`.
 function CodeForm({
   label,
@@ -388,28 +388,6 @@ function JoinGroupForm({
       try {
         await shareEngine.joinGroup(code);
         Toast.show('Groupe rejoint');
-        return true;
-      } catch (e) {
-        Toast.show(shareErrorMessage(e));
-        return false;
-      }
-    }
-  });
-}
-
-// Restauration après réinstallation : la clé de récupération ramène groupe,
-// rôle (créateur) et historique partagé de l'ancienne identité.
-function RecoveryKeyForm() {
-  return /*#__PURE__*/React.createElement(CodeForm, {
-    label: "Restaurer",
-    placeholder: "XXXXX-XXXXX-XXXXX-XXXXX",
-    ariaLabel: "Cl\xE9 de r\xE9cup\xE9ration",
-    format: formatRecoveryKey,
-    isReady: isRecoveryKeyComplete,
-    onSubmit: async key => {
-      try {
-        const r = await shareEngine.restoreWithKey(key);
-        Toast.show(r.groupId ? r.isCreator ? 'Compte restauré — tu es toujours admin du groupe' : 'Compte restauré — groupe retrouvé' : 'Clé reconnue');
         return true;
       } catch (e) {
         Toast.show(shareErrorMessage(e));
@@ -566,6 +544,46 @@ function FriendsEmpty() {
       setBusy(false);
     }
   };
+
+  // Le partage est lié au compte : sans compte, on se connecte ICI.
+  if (!hasAccount()) {
+    return /*#__PURE__*/React.createElement("div", {
+      style: {
+        padding: '28px 18px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 16
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        textAlign: 'center'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: 'flex',
+        justifyContent: 'center',
+        marginBottom: 12,
+        color: T.accent
+      }
+    }, /*#__PURE__*/React.createElement(SvgIcon, {
+      icon: Ic.users,
+      size: 32
+    })), /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontFamily: fontSerif,
+        fontStyle: 'italic',
+        fontSize: 22,
+        color: T.ink,
+        marginBottom: 6
+      }
+    }, "Partage entre amis"), /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 13,
+        color: T.muted,
+        lineHeight: 1.5
+      }
+    }, "Connecte-toi pour rejoindre tes amis. Ton groupe et ton journal sont li\xE9s \xE0 ton compte : tu les retrouves sur n\u2019importe quel t\xE9l\xE9phone.")), /*#__PURE__*/React.createElement(AccountPanel, null));
+  }
   if (!s.enabled) {
     return /*#__PURE__*/React.createElement("div", {
       style: {
@@ -699,40 +717,7 @@ function FriendsEmpty() {
       height: 1,
       background: T.rule
     }
-  })), /*#__PURE__*/React.createElement(JoinGroupForm, null), /*#__PURE__*/React.createElement(RestoreAccountLink, null));
-}
-
-// Lien replié « J'avais déjà un compte » sous l'écran d'amorçage : c'est là
-// qu'arrive quelqu'un qui vient de réinstaller l'app.
-function RestoreAccountLink() {
-  const [open, setOpen] = React.useState(false);
-  if (open) {
-    return /*#__PURE__*/React.createElement("div", {
-      style: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      style: {
-        fontSize: 12,
-        color: T.muted,
-        lineHeight: 1.5
-      }
-    }, "Saisis la cl\xE9 de r\xE9cup\xE9ration de ton ancienne installation (Param\xE8tres \u203A Partage) : tu retrouves ton groupe, ton r\xF4le et ton historique."), /*#__PURE__*/React.createElement(RecoveryKeyForm, null));
-  }
-  return /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => setOpen(true),
-    style: {
-      ...ghostButton,
-      padding: '10px 12px',
-      cursor: 'pointer',
-      color: T.ink2,
-      fontSize: 13,
-      alignSelf: 'center'
-    }
-  }, "J'avais d\xE9j\xE0 un compte \u2014 restaurer avec ma cl\xE9");
+  })), /*#__PURE__*/React.createElement(JoinGroupForm, null));
 }
 
 // Libellé d'état de synchro. Isolé pour porter son PROPRE tick (30 s) : sans
@@ -869,12 +854,51 @@ function LeaderboardEntry({
     last: last
   });
 }
+
+// Ancienne identité anonyme encore dans un groupe : sans compte, une
+// réinstallation lui ferait perdre groupe et rôle. Créer le compte les garde.
+function LinkAccountBanner() {
+  const [open, setOpen] = React.useState(false);
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      margin: '0 16px 10px',
+      padding: '12px 14px',
+      borderRadius: 14,
+      background: T.accentSoft,
+      border: `1px solid ${T.accentSoftBorder}`,
+      display: 'grid',
+      gap: 10,
+      gridTemplateColumns: 'minmax(0, 1fr)'
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 13,
+      color: T.ink,
+      lineHeight: 1.5
+    }
+  }, /*#__PURE__*/React.createElement("strong", null, "Cr\xE9e ton compte pour garder ton groupe."), " Ton r\xF4le et tes boissons partag\xE9es passent sur ton compte, et ton journal est sauvegard\xE9 en ligne."), open ? /*#__PURE__*/React.createElement(AccountPanel, null) : /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setOpen(true),
+    style: {
+      ...ghostButton,
+      minHeight: 40,
+      padding: '10px 14px',
+      borderRadius: 12,
+      textAlign: 'center',
+      background: T.accent,
+      color: T.accentInk,
+      fontSize: 13,
+      fontWeight: 600
+    }
+  }, "Cr\xE9er mon compte ou me connecter"));
+}
 function FriendsTab({
   onOpenFriend,
   onOpenCompare,
   onOpenLeaderboard
 }) {
   const s = useShare();
+  const account = useAccount();
   const rawMembers = useGroupMembers();
   // Ordre STABLE (favori puis alphabétique) : l'ordre serveur variait d'un
   // pull à l'autre.
@@ -925,7 +949,7 @@ function FriendsTab({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.refresh,
     size: 15
-  }), " Rafra\xEEchir")), hasGroup && !s.online && /*#__PURE__*/React.createElement("div", {
+  }), " Rafra\xEEchir")), hasGroup && account.user && account.user.anonymous && /*#__PURE__*/React.createElement(LinkAccountBanner, null), hasGroup && !s.online && /*#__PURE__*/React.createElement("div", {
     style: {
       margin: '0 16px 8px',
       padding: '8px 12px',
@@ -1438,7 +1462,7 @@ Object.assign(window, {
   GroupAdminPanel,
   HeaderBacStack,
   JoinGroupForm,
-  RecoveryKeyForm,
+  LinkAccountBanner,
   SyncStatusLabel,
   CompareEntry,
   LeaderboardEntry,

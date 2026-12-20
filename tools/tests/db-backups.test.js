@@ -18,7 +18,7 @@ test.before(async () => {
   await dbm.addCategory({ name: 'Bière' });
   await dbm.addDrink({ name: 'Pils', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 5, date: '2026-03-01', time: '20:00' });
   await dbm.setRating('Pils', 4);
-  await dbm.setSetting('share.recoveryKey', 'identite-courante');
+  await dbm.setSetting('share.groupId', 'groupe-courant');
 });
 
 test('liste : résumé par sauvegarde, plus récente d’abord, illisible signalée', async () => {
@@ -39,13 +39,13 @@ test('liste : résumé par sauvegarde, plus récente d’abord, illisible signal
 test('restauration réussie : copie de l’état courant, identité de partage conservée', async () => {
   const [, auto] = await dbm.listBackups();
   await dbm.addDrink({ name: 'Ajout récent', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-03-02', time: '21:00' });
-  await dbm.setSetting('share.recoveryKey', 'identite-nouvelle');
+  await dbm.setSetting('share.groupId', 'groupe-nouveau');
   await dbm.setSetting('backup.lastAutoAt', 123);
   const before = await dbm.db.backups.count();
   assert.equal(await dbm.restoreBackup(auto.id), true);
   assert.deepEqual(await names(), ['Pils']);
   assert.equal((await dbm.getAllRatings()).length, 1);
-  assert.equal(await dbm.getSetting('share.recoveryKey'), 'identite-nouvelle');
+  assert.equal(await dbm.getSetting('share.groupId'), 'groupe-nouveau');
   assert.equal(await dbm.getSetting('backup.lastAutoAt'), 123, 'horloge des snapshots de l’appareil');
   assert.equal(await dbm.db.backups.count(), before + 1);
   const [safety] = await dbm.listBackups();
