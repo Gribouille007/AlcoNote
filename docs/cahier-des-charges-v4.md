@@ -609,16 +609,16 @@ Priorité proposée : **V1** = 1, 2, 3, 4 ; **V2** = 5 à 9.
 
 ---
 
-## 10. Décisions à trancher
+## 10. Décisions
 
 | # | Question | Statut |
 |---|---|---|
 | D1 | Marge sur Watson ? | **Tranché : aucune.** Watson est la meilleure estimation, on ne surestime pas par principe. |
 | D2 | Effet d'un vomi sur l'alcoolémie ? | **Tranché : aucun.** Événement compté et affiché (historique, stats), sans effet sur le taux (§ 1.4). |
 | D3 | L'historique (sessions, records, classement) est-il recalculé avec le modèle pessimiste ? | **Tranché : oui.** Un seul chiffre partout. Les pics deviennent plus hauts, les sessions plus longues, et certaines peuvent fusionner. |
-| D4 | Traîne de Michaelis-Menten (O1), « sobre » = < 50 mg/L ? | Proposé : oui |
+| D4 | Traîne de Michaelis-Menten (O1), « sobre » = < 50 mg/L ? | **Tranché : oui.** O1 fait partie du lot 2. |
 | D5 | Garder le choix Widmark / Watson dans les Paramètres ? | **Tranché : non**, bascule automatique selon le profil. |
-| D6 | Publier repas et vomis dans le partage ? | Proposé : jamais par défaut, réglage séparé |
+| D6 | Publier repas et vomis dans le partage ? | **Tranché :** jamais par défaut, réglage séparé. |
 | D7 | Messages anglais de `BAC_LEVELS` | À rédiger et à faire valider |
 | D8 | Calibration | **Tranché :** mesures saisies pendant les soirées, croisées avec l'historique (§ 5), sans test dédié. |
 | D9 | Compagnons | **Tranché :** les 9 idées du § 8.2 sont validées, dans l'ordre V1 puis V2. |
@@ -632,8 +632,8 @@ distinct.
 
 1. **Moteur unique** (`bac-engine.jsx`), à comportement identique :
    refactorisation pure qui prépare le reste.
-2. **Profil âge/taille + Watson** ; **β pessimiste** ; gel des formules mis
-   à jour.
+2. **Profil âge/taille + Watson** ; **β pessimiste** ; traîne de
+   Michaelis-Menten (O1) ; gel des formules mis à jour.
 3. **Durée de consommation** : `endedAt`, bandeau « En cours », enveloppe
    pessimiste.
 4. **Repas et vomis** : table `events`, repas dans le moteur, vomis dans l'historique et les stats.
@@ -643,7 +643,68 @@ distinct.
 8. **Version anglaise** : le lot le plus long, à faire **en dernier** pour
    traduire aussi les textes ajoutés par les lots 1 à 7.
 
-## 12. Références (à vérifier avant implémentation)
+## 12. Règles du dépôt : celles qu'on lève, celles qu'on garde
+
+Ce cahier des charges va **volontairement** à l'encontre de certaines
+règles de `CLAUDE.md` et des documents qui en dépendent. Pour ces règles-là,
+et **seulement** celles-là, l'agent ne s'arrête pas sur la restriction : il
+implémente, puis met la règle et sa documentation à jour **dans le même
+commit**, pour que le dépôt reste cohérent. Les vérifications statiques et
+les tests correspondants sont adaptés à la nouvelle règle (c'est le
+« changement de règle voulu » prévu par `CLAUDE.md`), jamais assouplis
+au-delà.
+
+**Toutes les autres règles restent en vigueur**, sans exception :
+- direction artistique ;
+- tokens et `T.*` ;
+- `NumberField` ;
+- icônes via `Ic` ;
+- `MOTION` ;
+- `useSheetClose` ;
+- `Confirm` et `Toast` ;
+- accessibilité ;
+- `Object.assign(window, …)` ;
+- pas de bundler ;
+- rien dans `proto/dist/` à la main ;
+- bump du SW ;
+- pas de secret ;
+- le moteur de partage n'écrit que dans `sharedPool` et `shareOutbox` ;
+- snapshot avant migration ;
+- `npm test` vert ;
+- les décisions du propriétaire non citées ci-dessous (zoom interdit,
+  classement inchangé, messages verbatim de la jauge).
+
+### 12.1 Règles levées ou modifiées
+
+| Règle actuelle | Où | Ce qui change |
+|---|---|---|
+| Formules gelées : `BAC_ELIM_RATE` 150, `BAC_ABSORPTION_H` 0,5, `widmarkR` 0,68/0,55 | `CLAUDE.md` § Formules gelées, `unit-formulas.test.js`, `static-checks.test.js` | Nouvelles constantes ($eta_0$ = 100, $k_a$ selon l'état de l'estomac, Watson, $K_m$, seuil « sobre » 50 mg/L). Les deux verrous sont regelés sur les **nouvelles** valeurs et de nouvelles valeurs en or. `BAC_ELIM_RATE` n'est plus une constante unique : il est remplacé par $eta_0$ et $eta_{	ext{retenu}}$. |
+| Trois fonctions BAC indépendantes | `docs/stats.md` | Moteur unique `proto/bac-engine.jsx` (§ 1.7) ; les trois API deviennent des adaptateurs. |
+| « Session = de la première boisson au retour à 0 » | `README.md`, `docs/stats.md` | Retour sous 50 mg/L (O1), avec l'estomac vide. |
+| Heure de conduite / sobriété « exactes » | Décision « Heure de conduite » (`docs/AlcoNote-prompts.md`) | Toujours affichées, messages verbatim conservés ; le **calcul** devient pessimiste (§ 1.6). La décision est complétée, pas annulée. |
+| Fiches abandonnées réintroduites : « Soirée de groupe, dépenses collectives » (en partie, via les compagnons § 8.2, points 5 et 7) et « une nouvelle table Dexie pour une fonction secondaire » (`events`, `people`) | `docs/AlcoNote-prompts.md` § Fiches abandonnées | Retirées du tableau des abandons, avec la mention « réintroduit par le propriétaire, cahier des charges v4 ». |
+| App 100 % française | `CLAUDE.md` (accessibilité : « `aria-label` en français »), `README.md` | Textes et `aria-label` via `t()` en français **et** en anglais. Nouvelle règle : aucun littéral affiché hors des dictionnaires, et `useLang()` obligatoire dans les `React.memo` qui affichent du texte (vérification statique). |
+| Sauvegarde en ligne = une seule ligne JSON | `docs/partage.md`, `docs/PARTAGE-SETUP.md`, `supabase/schema.sql` | Table `personal_backup_records`, outbox, bascule (§ 6). |
+| Schéma Dexie v5 | `docs/base-de-donnees.md` | v6 : `drinks.endedAt`, `drinks.with`, tables `events`, `people`, `backupOutbox` (§ 2). |
+| Ordre de chargement / carte des fichiers | `CLAUDE.md` (§ En 30 secondes) | Ajout de `i18n.jsx` (avant `shared`) et de `bac-engine.jsx` (avant `stats`) dans `index.html`, `STATIC_FILES`, la carte et l'ordre documenté. |
+
+### 12.2 Documents à mettre à jour (même commit que le code concerné)
+
+| Document | Mise à jour |
+|---|---|
+| `CLAUDE.md` | Carte des fichiers, ordre de chargement, § Formules gelées (nouvelles constantes), règle `useLang()`, règle i18n des textes et des `aria-label`, liste des vérifications statiques. |
+| `docs/stats.md` | Modèle d'alcoolémie complet (§ 1), sessions, calibration (§ 5), nouvelles stats (vomis, durée de consommation, compagnons). |
+| `docs/base-de-donnees.md` | Schéma v6, migration, export/import des nouvelles tables. |
+| `docs/ui.md` | Bandeau « En cours », menu du FAB, saisie début/fin, repas/vomi/mesure, langue. |
+| `docs/donnees.md` | `people`, compagnons, alias anglais de `canonicalCat` et de la recherche. |
+| `docs/partage.md`, `docs/PARTAGE-SETUP.md` | Sauvegarde différentielle, publication des repas/vomis (réglage D6), compagnons partagés. |
+| `DESIGN.md` | Nouvelles icônes et tout nouveau token éventuel (verrouillé par `unit-design-doc.test.js`). |
+| `docs/tests-manuels.md` | Parcours : boisson en cours, repas, vomi, mesure d'éthylotest, langue anglaise, restauration différentielle. |
+| `docs/AlcoNote-prompts.md` | Une fiche par lot du § 11, journal, tableau des abandons (§ 12.1), décision « Heure de conduite » complétée. |
+| `README.md` | Fonctionnalités et description du calcul d'alcoolémie. |
+| `sw.js` | Bump de version et `STATIC_FILES` à chaque lot qui touche un fichier statique. |
+
+## 13. Références (à vérifier avant implémentation)
 
 - Watson PE, Watson ID, Batt RD (1980). *Total body water volumes for adult
   males and females estimated from simple anthropometric measurements.* Am J
