@@ -165,6 +165,57 @@ test('contrôle de cohérence : un écart avec le serveur déclenche une resynch
   assert.deepEqual(liveDrinkNames(me), ['Kwak', 'Leffe', 'Pils'], 'renvoyé après l’écart');
 });
 
+test('erreur serveur passagère : jamais de restauration depuis l’ancienne ligne', async () => {
+  const t = W().getTransport();
+  const real = t.recordsSummary;
+  const names = async () => (await db().getAllDrinks()).map((d) => d.name).sort();
+  const before = await names();
+  // Jeton expiré, 5xx… : l'erreur remonte, le journal local n'est pas touché.
+  t.recordsSummary = async () => { throw Object.assign(new Error('JWT expired'), { code: 'PGRST301' }); };
+  try {
+    await ctx.act(async () => { await assert.rejects(() => account().restoreFromAccount(), /JWT expired/); });
+  } finally { t.recordsSummary = real; }
+  assert.deepEqual(await names(), before, 'journal intact, ancienne ligne (périmée) non restaurée');
+  // Seule une table / RPC absente (schema.sql pas ré-exécuté) fait lire l'ancienne ligne.
+  t.recordsSummary = async () => { throw Object.assign(new Error('Could not find the function'), { code: 'PGRST202' }); };
+  try {
+    await ctx.act(async () => { assert.equal(await account().restoreFromAccount(), true); await ctx.sleep(100); });
+  } finally { t.recordsSummary = real; }
+  assert.deepEqual(await names(), ['Pils'], 'repli sur l’ancienne ligne');
+  await ctx.act(async () => { await account().restoreFromAccount(); await ctx.sleep(100); });
+  assert.deepEqual(await names(), before, 'retour à la sauvegarde différentielle');
+});
+
+test('serveur pas encore migré : l’ancienne ligne part et la sauvegarde est réussie', async () => {
+  const me = W().accountState.user.userId;
+  const t = W().getTransport();
+  const real = t.pushRecords;
+  // Appareil encore avant la bascule (pas de marqueur de premier envoi complet).
+  await db().rebaseBackupManifest([]);
+  t.pushRecords = async () => { throw Object.assign(new Error('relation does not exist'), { code: '42P01' }); };
+  try {
+    await ctx.act(async () => { assert.equal(await account().backupNow({ force: true }), true); });
+  } finally { t.pushRecords = real; }
+  assert.equal(W().accountState.backupError, false, 'pas d’« Échec, réessaie »');
+  assert.equal(ls().getItem('alconote.account.dirty'), '0');
+  assert.deepEqual(backups()[me].data.drinks.map((d) => d.name).sort(), ['Kwak', 'Leffe', 'Pils'], 'ancienne ligne à jour');
+  // Une fois la bascule faite, la même erreur n'est plus masquée.
+  await ctx.act(async () => { await account().backupNow({ force: true }); });
+  t.pushRecords = async () => { throw Object.assign(new Error('relation does not exist'), { code: '42P01' }); };
+  try {
+    await ctx.act(async () => {
+      await W().addDrink({ name: 'Orval', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 6.2, date: '2026-03-05', time: '21:00' });
+      await assert.rejects(() => account().backupNow(), /relation/);
+    });
+  } finally { t.pushRecords = real; }
+  assert.equal(W().accountState.backupError, true);
+  await ctx.act(async () => {
+    await W().deleteDrink((await db().getAllDrinks()).find((d) => d.name === 'Orval').id);
+    await account().backupNow({ force: true });
+  });
+  assert.deepEqual(liveDrinkNames(me), ['Kwak', 'Leffe', 'Pils']);
+});
+
 test('nouveau téléphone : connexion ⇒ journal restauré et groupe retrouvé, sans rien saisir', async () => {
   // « Désinstallation » : session, journal et état de partage disparaissent ;
   // le serveur (mock) survit.
@@ -214,6 +265,31 @@ test('autre compte sur un téléphone déjà rempli : on demande avant d’écra
   await ctx.act(async () => { await done; });
   assert.equal(ls().getItem('alconote.account.owner'), me);
   assert.equal(liveDrinkNames(me).length, local, 'sauvegarde remplacée par ce téléphone (suppressions comprises)');
+});
+
+test('« Garder en ligne » : la question ne revient pas à chaque envoi', async () => {
+  const me = W().accountState.user.userId;
+  const liveBefore = records(me).filter((r) => !r.deleted).length;
+  await ctx.act(async () => {
+    await W().clearAllData();
+    await W().addDrink({ name: 'Seule', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-03-06', time: '20:00' });
+    await ctx.sleep(50);
+  });
+  let done;
+  await ctx.act(async () => { done = account().backupNow(); await ctx.sleep(200); });
+  assert.match(ctx.text(), /Supprimer de la sauvegarde en ligne \?/);
+  await answerConfirm(false);   // « Garder en ligne »
+  await ctx.act(async () => { await done; });
+  // Envoi suivant (nouvelle boisson) : pas de nouvelle question, suppressions toujours retenues.
+  await ctx.act(async () => {
+    await W().addDrink({ name: 'Encore', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-03-06', time: '21:00' });
+    done = account().backupNow();
+    await ctx.sleep(200);
+  });
+  assert.equal(confirmButtons().length, 0, 'aucun dialogue');
+  await ctx.act(async () => { await done; });
+  assert.ok(liveDrinkNames(me).includes('Encore'), 'les ajouts partent');
+  assert.ok(records(me).filter((r) => !r.deleted).length >= liveBefore, 'rien n’a été supprimé en ligne');
 });
 
 test('Paramètres › Compte : e-mail affiché, suppression du compte confirmée', async () => {

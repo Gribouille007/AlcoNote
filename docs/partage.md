@@ -188,7 +188,14 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
     l'outbox seulement à l'accusé (`ackBackupBatch`) ⇒ reprise après coupure.
     Journal vide ⇒ aucun envoi ; plus de 50 % des enregistrements distants
     supprimés ⇒ `Confirm` (`needsDeleteConfirm`), sauf remplacement déjà
-    confirmé. **Bascule** : tant que l'enregistrement `(setting,
+    confirmé ; « Garder en ligne » vaut jusqu'au prochain lancement (ou
+    recalage) : plus aucune suppression ne part, sans reposer la question.
+    **Repli serveur non migré** : seules les erreurs « table / fonction
+    introuvable » (`backupBackendMissing` : `PGRST202`, `PGRST205`,
+    `42883`, `42P01`) font lire ou écrire l'ancienne ligne seule ; toute
+    autre erreur (jeton expiré, 5xx) remonte — jamais de restauration
+    silencieuse depuis l'ancienne ligne, périmée après la bascule.
+    **Bascule** : tant que l'enregistrement `(setting,
     '__complete')` manque, l'ancienne ligne `personal_backups` reste envoyée
     et c'est elle qu'on restaure ; ensuite elle n'est plus réécrite (gardée
     comme repli). **Cohérence** : à chaque lancement connecté,

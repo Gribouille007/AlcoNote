@@ -117,6 +117,14 @@ const BACKUP_RECORD_KINDS = ['category', 'drink', 'rating', 'setting', 'event'];
 const BACKUP_COMPLETE_UID = '__complete';
 const BACKUP_COMPLETE_KEY = `setting|${BACKUP_COMPLETE_UID}`;
 const BACKUP_DELETE_CONFIRM_RATIO = 0.5;
+// Table ou RPC absente côté serveur (schema.sql pas encore ré-exécuté) :
+// codes PostgREST (fonction / table introuvable) et Postgres. Toute AUTRE
+// erreur (jeton expiré, 5xx…) est une vraie erreur : jamais de repli
+// silencieux sur l'ancienne ligne, qui n'est plus à jour après la bascule.
+const BACKUP_BACKEND_MISSING_CODES = ['PGRST202', 'PGRST205', '42883', '42P01'];
+function backupBackendMissing(e) {
+  return !!e && BACKUP_BACKEND_MISSING_CODES.includes(e.code);
+}
 
 // JSON à clés triées (même contenu ⇒ même texte ⇒ même empreinte).
 function stableStringify(v) {
@@ -278,6 +286,10 @@ function chunk(list, n) {
 let _backupTimer = null,
   _backupPromise = null,
   _restoring = false;
+// « Garder en ligne » répondu au garde-fou des suppressions : vaut jusqu'au
+// prochain lancement (ou recalage sur le serveur), sans reposer la question
+// à chaque envoi.
+let _keepRemoteDeletes = false;
 function markBackupDirty() {
   if (_restoring) return;
   _lsSet(ACCOUNT_KEYS.dirty, 1);
@@ -290,6 +302,7 @@ function markBackupDirty() {
 
 // Met l'empreinte locale à l'état RÉEL du serveur (et vide l'outbox).
 async function _rebaseBackupManifest() {
+  _keepRemoteDeletes = false;
   const rows = await getTransport().pullRecords({
     withPayload: false
   });
@@ -318,15 +331,20 @@ async function _syncRecords(data, {
   // se confirme (sauf remplacement déjà confirmé par l'utilisateur).
   const deletes = outbox.filter(o => o.op === 'delete' || !records.has(o.key));
   const remote = [...manifest.keys()].filter(k => k !== BACKUP_COMPLETE_KEY).length;
-  if (needsDeleteConfirm(deletes.length, remote) && !confirmed) {
-    const ok = await Confirm.ask({
+  // Après « Garder en ligne », plus aucune suppression ne part de la session,
+  // même si des ajouts ont fait passer le ratio sous le seuil.
+  if (!confirmed && (_keepRemoteDeletes || needsDeleteConfirm(deletes.length, remote))) {
+    const ok = !_keepRemoteDeletes && (await Confirm.ask({
       title: 'Supprimer de la sauvegarde en ligne ?',
       message: `${deletes.length} des ${remote} éléments de ta sauvegarde en ligne vont être supprimés, ` + 'comme sur ce téléphone.',
       confirmText: 'Supprimer',
       cancelText: 'Garder en ligne',
       danger: true
-    });
-    if (!ok) outbox = outbox.filter(o => !deletes.includes(o));
+    }));
+    if (!ok) {
+      _keepRemoteDeletes = true;
+      outbox = outbox.filter(o => !deletes.includes(o));
+    }
   }
   let sent = 0;
   for (const batch of chunk(outbox, BACKUP_BATCH)) {
@@ -399,12 +417,17 @@ function backupNow({
     try {
       // Bascule : tant que le premier envoi complet n'est pas confirmé,
       // l'ancienne ligne unique reste à jour (c'est elle qu'on restaure).
-      if (!(await db.getBackupManifest()).has(BACKUP_COMPLETE_KEY)) {
-        await getTransport().pushBackup(data, data.drinks.length);
+      const legacy = !(await db.getBackupManifest()).has(BACKUP_COMPLETE_KEY);
+      if (legacy) await getTransport().pushBackup(data, data.drinks.length);
+      try {
+        await _syncRecords(data, {
+          confirmed
+        });
+      } catch (e) {
+        // Serveur pas encore migré : l'ancienne ligne vient de partir, c'est
+        // une sauvegarde réussie (pas d'« Échec » affiché).
+        if (!legacy || !backupBackendMissing(e)) throw e;
       }
-      await _syncRecords(data, {
-        confirmed
-      });
       _lsSet(ACCOUNT_KEYS.dirty, 0);
       accountState.backupAt = Date.now();
       accountState.backupError = false;
@@ -423,18 +446,19 @@ function backupNow({
   return _backupPromise;
 }
 
-// Méta de la sauvegarde du compte : enregistrements s'ils sont complets,
-// sinon l'ancienne ligne. { drinks, updatedAt, records } | null.
 // Résumé des enregistrements, null si le serveur ne les connaît pas encore
 // (schema.sql pas ré-exécuté) : on retombe alors sur l'ancienne ligne.
 async function _recordsSummary() {
   try {
     return await getTransport().recordsSummary();
   } catch (e) {
-    if (/fetch|network|load failed|offline|timeout|abort/i.test(String(e && e.message))) throw e;
-    return null;
+    if (backupBackendMissing(e)) return null;
+    throw e;
   }
 }
+
+// Méta de la sauvegarde du compte : enregistrements s'ils sont complets,
+// sinon l'ancienne ligne. { drinks, updatedAt, records } | null.
 async function _backupMeta() {
   const t = getTransport();
   const sum = await _recordsSummary();
@@ -1051,6 +1075,7 @@ Object.assign(window, {
   recordHash,
   backupRecordsFromExport,
   planBackupDiff,
+  backupBackendMissing,
   backupSummaryOf,
   backupSummaryMismatch,
   backupExportFromRecords,
