@@ -46,7 +46,7 @@ Convention : **[F]** = fait établi, **[C]** = consensus de la littérature,
 |---|---|---|
 | $m$ | poids | kg |
 | $h$ | taille | cm |
-| $a$ | âge | années |
+| $a$ | âge **à la date de la boisson**, calculé depuis la date de naissance | années |
 | $A_i$ | éthanol de la boisson $i$ : $V \cdot \mathrm{ABV} \cdot 0{,}789$ | g |
 | $G(t)$ | éthanol dans l'estomac, pas encore absorbé | g |
 | $C(t)$ | alcoolémie sanguine | mg/L |
@@ -59,12 +59,13 @@ assimile 1 kg à 1 L, et ×1000 donne des mg/L, l'unité actuelle de l'app.
 
 ### 1.2 Coefficient $r$ : Watson plutôt que Widmark
 
-**Recommandation : remplacer automatiquement, sans réglage.** Si l'âge et la
-taille sont renseignés, on utilise Watson ; sinon, on retombe sur Widmark,
+**Recommandation : remplacer automatiquement, sans réglage.** Si la date de
+naissance et la taille sont renseignées, on utilise Watson ; sinon, on retombe sur Widmark,
 qui reste le comportement actuel. Un sélecteur « Widmark / Watson » dans les
 Paramètres n'apporte rien : personne ne choisira sciemment le modèle le
-moins précis, et il double les tests. Le profil gagne deux champs, **âge**
-et **taille**.
+moins précis, et il double les tests. Le profil gagne deux champs, **date de
+naissance** (saisie une seule fois) et **taille**. L'âge est recalculé pour
+chaque boisson : une soirée d'il y a trois ans utilise l'âge de l'époque.
 
 Eau corporelle totale selon Watson et al. (1980) [C] (en litres, $h$ en cm,
 $m$ en kg) :
@@ -243,7 +244,7 @@ snapshot `backups` **avant** la migration, comme pour v5.
 | `events` (nouvelle) | `++id, uid, type, at, updatedAt` ; `type` ∈ `meal`, `snack`, `vomit`, `breath` ; `value` + `unit` pour `breath` (mesure d'éthylotest) ; `note` facultative. |
 | `people` (nouvelle) | `++id, uid, name, friendAuthorId, updatedAt` (ami du partage ou contact libre). |
 | `backupOutbox` (nouvelle) | `++id, kind, uid, op, queuedAt` (§ 6). |
-| `settings` | `profile.age`, `profile.height`, `bac.breathUnit`, `lang`. |
+| `settings` | `profile.birthDate` (AAAA-MM-JJ), `profile.height`, `profile.birthdayShownYear`, `bac.breathUnit`, `lang`. |
 
 Export/import JSON : les nouvelles tables sont incluses. Un import ancien
 (sans ces tables) reste accepté, avec des tables vides.
@@ -304,9 +305,23 @@ Export/import JSON : les nouvelles tables sont incluses. Un import ancien
 
 ### 3.5 Profil
 
-Les Paramètres gagnent les champs Âge et Taille. Une ligne indique le
-modèle utilisé (« Watson » / « Widmark : renseigne âge et taille pour
-plus de précision ») et le $\beta$ retenu, avec un lien vers la calibration.
+Les Paramètres gagnent les champs Date de naissance et Taille. Une ligne
+indique le modèle utilisé (« Watson » / « Widmark : renseigne ta date de
+naissance et ta taille pour plus de précision ») et le $\beta$ retenu, avec
+un lien vers la calibration.
+
+- **Date de naissance** : un sélecteur de date natif, borné entre 18 et 110
+  ans avant aujourd'hui. Seule l'année et le jour servent au calcul ; la
+  date reste sur l'appareil, suit l'export/import et la sauvegarde du
+  compte, et n'est **jamais publiée** dans le partage.
+- **Anniversaire** : le jour J, à la première ouverture de l'app, un message
+  « Joyeux anniversaire, 27 ans ! 🎂 » s'affiche une fois (bandeau sous
+  l'en-tête, refermable), avec l'entrée `alcoRise` existante. Il est noté
+  dans `profile.birthdayShownYear` pour ne plus s'afficher de l'année. Pour
+  une naissance un 29 février, le message s'affiche le 28 février des
+  années non bissextiles.
+- **Migration** : il n'y avait pas de champ âge avant, donc rien à
+  convertir.
 
 ---
 
@@ -632,7 +647,7 @@ distinct.
 
 1. **Moteur unique** (`bac-engine.jsx`), à comportement identique :
    refactorisation pure qui prépare le reste.
-2. **Profil âge/taille + Watson** ; **β pessimiste** ; traîne de
+2. **Profil date de naissance/taille + Watson + anniversaire** ; **β pessimiste** ; traîne de
    Michaelis-Menten (O1) ; gel des formules mis à jour.
 3. **Durée de consommation** : `endedAt`, bandeau « En cours », enveloppe
    pessimiste.
