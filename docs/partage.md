@@ -106,18 +106,32 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
     reconfirmera. Deux entrées UI vers `JoinGroupForm` (friends.jsx) :
     l'écran d'amorçage hors groupe, et « Rejoindre un autre groupe » au pied
     de l'onglet quand on est déjà dans un groupe.
-  - *Retirer quelqu'un* : RPC `remove_member(group, user)` — autorisé au
+  - *Expulser quelqu'un* : RPC `remove_member(group, user)` — autorisé au
     **créateur** (`groups.created_by`), ou à **tout membre** si
     `created_by` est NULL ; le serveur purge drinks + profil +
-    membership du retiré. UI : bouton sur la fiche ami (visible selon
-    `shareState.creatorId`, le serveur re-vérifie), `Confirm.ask` danger.
+    membership de l'expulsé (`admin.purge_member`) mais GARDE sa clé de
+    récupération. L'expulsé **peut revenir** avec le code d'invitation (et
+    l'app republie alors tout son historique local). UI : bouton sur la
+    fiche ami (visible selon `shareState.creatorId`, le serveur
+    re-vérifie), `Confirm.ask` danger.
+  - *Bannir* : RPC `ban_member(group, user)` — **créateur strict**
+    (`admin.assert_group_creator`), pas soi-même. Expulse, inscrit dans
+    `group_bans` (RLS sans policy, aucun privilège client), et **change le
+    code d'invitation** (anciens `invites` supprimés, nouveau code renvoyé) :
+    un banni qui recrée un compte anonyme n'a plus de code valide.
+    `join_group` refuse un uid banni (`banned from group`) ; `merge_user`
+    fait suivre le ban sur la nouvelle identité (clé de récupération).
+    Les autres membres reçoivent le nouveau code au pull suivant (le pull
+    lit `invites`, le plus récent ; `inviteCode: undefined` = inconnu,
+    jamais effacé). `list_bans` / `unban_member` : créateur strict.
   - *Administration visuelle* : `GroupAdminPanel` (friends.jsx, sous la
     liste des amis) — panneau « Administration du groupe » listant les
-    profils avec un bouton « Retirer » chacun. Rendu UNIQUEMENT quand
+    profils avec « Expulser » et « Bannir » chacun, puis la liste
+    « Bannis » (« Débannir »). Rendu UNIQUEMENT quand
     `creatorId === userId` (créateur strict, pas le cas `created_by`
-    NULL). La SÉCURITÉ ne repose jamais sur cet affichage : la RPC
-    `remove_member` re-vérifie les droits côté serveur (RLS) quoi que
-    fasse l'UI — masquer/afficher n'est qu'un reflet des droits.
+    NULL). La SÉCURITÉ ne repose jamais sur cet affichage : les RPC
+    re-vérifient les droits côté serveur quoi que fasse l'UI —
+    masquer/afficher n'est qu'un reflet des droits.
   - *Chez les autres* : après chaque pull à liste de membres saine, le
     moteur **prune** du `sharedPool` les boissons d'auteurs absents de la
     liste (les DELETE serveur sont invisibles au pull incrémental).
@@ -125,6 +139,11 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
     le détecte (`authUserId` confirmé + absent de `members`) → reset
     local + toast. `members: null` (requête échouée) ne déclenche RIEN —
     une erreur réseau n'est pas une exclusion.
+  - *Écritures bornées, jamais rejetées* : les triggers
+    `stamp_shared_drink` / `clean_shared_profile` tronquent les textes et
+    bornent les nombres (degré 0–100, note 0–5…). Pas de `CHECK` sur les
+    tables partagées : un seul upsert rejeté bloquerait TOUTE la file
+    d'envoi du membre (`flushOutbox` réessaie en boucle).
   - Toute modification des droits/RPC passe par `supabase/schema.sql`
     (idempotent, à ré-exécuter intégralement dans SQL Editor).
 - **Identité et réinstallation (clé de récupération)** : l'identité est un

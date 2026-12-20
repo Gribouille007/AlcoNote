@@ -191,6 +191,9 @@ function shareErrorMessage(e) {
   if (/invalid invite/.test(msg))
     return "Code d'invitation invalide (8 caractères, ex. ABCD-EFGH)";
   if (/not a member/.test(msg)) return "Tu ne fais pas partie de ce groupe";
+  if (/banned from group/.test(msg)) return "Tu as été banni de ce groupe";
+  if (/only the group creator/.test(msg)) return "Réservé à la personne qui a créé le groupe";
+  if (/cannot ban yourself/.test(msg)) return "Tu ne peux pas te bannir toi-même";
   if (/unknown recovery key|invalid recovery key/.test(msg))
     return "Clé de récupération inconnue — vérifie-la (20 caractères)";
   if (/not authenticated|offline: identité/.test(msg))
@@ -386,6 +389,8 @@ function MockShareTransport() {
       // Posé par removeMember(moi) : le prochain pull ne me liste plus →
       // le moteur détecte l'exclusion (même signal que Supabase/RLS).
       kickedSelf: false,
+      // Miroir de group_bans : [{ userId, displayName, bannedAt }].
+      bans: [],
     };
   }
 
@@ -443,6 +448,26 @@ function MockShareTransport() {
       }
       write(srv);
     },
+    // Miroir de ban_member : expulsion + ban + NOUVEAU code d'invitation.
+    async banMember(groupId, userId) {
+      const srv = read(); if (!srv) return { inviteCode: null };
+      const m = srv.members.find(mm => mm.userId === userId);
+      srv.bans = (srv.bans || []).filter(b => b.userId !== userId);
+      srv.bans.unshift({ userId, displayName: (m && m.displayName) || null, bannedAt: new Date().toISOString() });
+      srv.inviteCode = _inviteCode();
+      write(srv);
+      await this.removeMember(groupId, userId);
+      return { groupId, inviteCode: srv.inviteCode };
+    },
+    async unbanMember(_groupId, userId) {
+      const srv = read(); if (!srv) return;
+      srv.bans = (srv.bans || []).filter(b => b.userId !== userId);
+      write(srv);
+    },
+    async listBans() {
+      const srv = read();
+      return (srv && srv.bans) || [];
+    },
     async pushUpserts(records) {
       const srv = read(); if (!srv) return;
       const byUid = new Map(srv.mine.map(r => [r.uid, r]));
@@ -484,6 +509,7 @@ function MockShareTransport() {
         profiles: members,
         members: withMeta ? members : undefined,
         creatorId: withMeta ? (srv.creatorId || null) : undefined,
+        inviteCode: withMeta ? (srv.inviteCode || null) : undefined,
         authUserId: shareState.userId,
         cursor: newCursor,
         error: null,
@@ -671,6 +697,25 @@ function SupabaseShareTransport(cfg) {
       const { error } = await sb.rpc('remove_member', { p_group_id: groupId, p_user_id: userId });
       if (error) throw error;
     },
+    // Bannir (créateur uniquement, re-vérifié côté serveur) : expulsion +
+    // interdiction de revenir + nouveau code d'invitation, renvoyé ici.
+    async banMember(groupId, userId) {
+      const sb = await ensureClient();
+      const { data, error } = await sb.rpc('ban_member', { p_group_id: groupId, p_user_id: userId });
+      if (error) throw error;
+      return { groupId: data.group_id, inviteCode: data.invite_code };
+    },
+    async unbanMember(groupId, userId) {
+      const sb = await ensureClient();
+      const { error } = await sb.rpc('unban_member', { p_group_id: groupId, p_user_id: userId });
+      if (error) throw error;
+    },
+    async listBans(groupId) {
+      const sb = await ensureClient();
+      const { data, error } = await sb.rpc('list_bans', { p_group_id: groupId });
+      if (error) throw error;
+      return (data || []).map(b => ({ userId: b.user_id, displayName: b.display_name || null, bannedAt: b.banned_at }));
+    },
     async pushUpserts(records) {
       const sb = await ensureClient();
       const rows = records.map(r => ({
@@ -699,8 +744,12 @@ function SupabaseShareTransport(cfg) {
         sb.from('shared_profiles').select('*').eq('group_id', gid),
         sb.from('group_members').select('user_id, display_name').eq('group_id', gid),
         sb.from('groups').select('created_by').eq('id', gid).maybeSingle(),
+        // Code d'invitation courant : un ban le change, les membres doivent
+        // afficher le nouveau (le plus récent = le seul valide après un ban).
+        sb.from('invites').select('token').eq('group_id', gid)
+          .order('created_at', { ascending: false }).limit(1).maybeSingle(),
       ] : [];
-      const [d, p, m, g] = await Promise.all([
+      const [d, p, m, g, inv] = await Promise.all([
         _drinksPage(sb.from('shared_drinks').select('*').eq('group_id', gid), cursor, afterUid)
           .order('updated_at', { ascending: true }).order('uid', { ascending: true }).limit(1000),
         ...metaQueries,
@@ -749,6 +798,9 @@ function SupabaseShareTransport(cfg) {
         profiles: members || [],
         members: withMeta ? members : undefined,
         creatorId: withMeta && g && !g.error ? ((g.data && g.data.created_by) || null) : undefined,
+        // undefined = inconnu (requête échouée / page suivante) : on garde le
+        // code en cache, jamais effacé sur une erreur.
+        inviteCode: withMeta && inv && !inv.error && inv.data ? inv.data.token : undefined,
         authUserId,
         cursor: newCursor,
         error: d.error || (m && m.error) || (p && p.error) || null,
@@ -1011,7 +1063,7 @@ async function _pullOnce(attempt) {
     // juste après la dernière clé (updated_at, uid) reçue.
     let since = Math.max(0, stored - PULL_OVERLAP_MS), afterUid = null;
     let maxSeen = stored;
-    let members = null, creatorId, authUserId = null, partialErr = null, pages = 0;
+    let members = null, creatorId, inviteCode, authUserId = null, partialErr = null, pages = 0;
     for (;;) {
       // Méta (profils / membres / créateur) sur la PREMIÈRE page seulement :
       // les pages suivantes du drainage ne re-téléchargent que les boissons.
@@ -1027,6 +1079,7 @@ async function _pullOnce(attempt) {
       // shared_drinks ferait « disparaître » les autres membres).
       if (Array.isArray(res.members)) members = res.members;
       if (res.creatorId !== undefined) creatorId = res.creatorId;
+      if (res.inviteCode) inviteCode = formatInviteCode(res.inviteCode);
       if (res.authUserId) authUserId = res.authUserId;
       const rows = res.drinks || [];
       for (const r of rows) if ((r.updatedAt || 0) > maxSeen) maxSeen = r.updatedAt || 0;
@@ -1084,6 +1137,11 @@ async function _pullOnce(attempt) {
       if (creatorId !== undefined && creatorId !== shareState.creatorId) {
         shareState.creatorId = creatorId;
         await _sset('share.creatorId', creatorId);
+      }
+      // Code d'invitation changé côté serveur (ban) : on affiche le nouveau.
+      if (inviteCode && inviteCode !== shareState.inviteCode) {
+        shareState.inviteCode = inviteCode;
+        await _sset('share.inviteCode', inviteCode);
       }
       shareState.members = members;
       // Mon profil tel que le GROUPE le voit (poids/sexe servent au calcul de
@@ -1190,6 +1248,23 @@ if (typeof window !== 'undefined') {
 
 // Purge LOCALE de tout l'état de groupe : sharedPool, cursor, clés share.*
 // de groupe, index de publication, state — sans aucun appel serveur.
+// Écho local d'une expulsion / d'un ban, sans attendre le prochain pull :
+// liste des membres, pool partagé et favori.
+async function _dropMemberLocal(userId) {
+    const db = await waitForDb();
+    if (db) {
+      const pool = await db.getAllSharedDrinks();
+      const uids = pool.filter(r => r.authorId === userId).map(r => r.uid);
+      if (uids.length) { await db.deleteSharedByUids(uids); _touchPool(); }
+    }
+    shareState.members = shareState.members.filter(m => m.userId !== userId);
+    if (shareState.favoriteId === userId) {
+      shareState.favoriteId = null;
+      await _sset('share.favoriteId', null);
+    }
+    _emit();
+}
+
 // Utilisée par leaveGroup() et par la détection d'exclusion du pull.
 // Ne touche JAMAIS aux tables perso (drinks/categories/ratings/settings
 // hors clés share.*) — règle d'or du moteur de partage.
@@ -1640,25 +1715,38 @@ const shareEngine = {
     await _resetGroupLocal();
   },
 
-  // Retire `userId` du groupe — créateur uniquement, ou tout membre quand le
+  // Expulse `userId` du groupe (il pourra revenir) — créateur uniquement, ou tout membre quand le
   // créateur est inconnu (le serveur RE-vérifie ces droits dans tous les
   // cas). Purge serveur via RPC, puis écho local immédiat (liste + pool)
   // sans attendre le prochain pull. Laisse remonter l'erreur à l'UI (toast).
   async removeMember(userId) {
     if (!shareState.groupId || !userId) return;
     await getTransport().removeMember(shareState.groupId, userId);
-    const db = await waitForDb();
-    if (db) {
-      const pool = await db.getAllSharedDrinks();
-      const uids = pool.filter(r => r.authorId === userId).map(r => r.uid);
-      if (uids.length) { await db.deleteSharedByUids(uids); _touchPool(); }
+    await _dropMemberLocal(userId);
+  },
+
+  // Bannir `userId` : comme removeMember (écho local immédiat), plus
+  // l'interdiction de revenir et le NOUVEAU code d'invitation du groupe.
+  // Créateur uniquement (le serveur re-vérifie). Erreurs remontées à l'UI.
+  async banMember(userId) {
+    if (!shareState.groupId || !userId) return;
+    const res = await getTransport().banMember(shareState.groupId, userId);
+    if (res && res.inviteCode) {
+      shareState.inviteCode = formatInviteCode(res.inviteCode);
+      await _sset('share.inviteCode', shareState.inviteCode);
     }
-    shareState.members = shareState.members.filter(m => m.userId !== userId);
-    if (shareState.favoriteId === userId) {
-      shareState.favoriteId = null;
-      await _sset('share.favoriteId', null);
-    }
-    _emit();
+    await _dropMemberLocal(userId);
+  },
+
+  async unbanMember(userId) {
+    if (!shareState.groupId || !userId) return;
+    await getTransport().unbanMember(shareState.groupId, userId);
+  },
+
+  // Bannis du groupe [{ userId, displayName, bannedAt }] — créateur uniquement.
+  async listBans() {
+    if (!shareState.groupId) return [];
+    return getTransport().listBans(shareState.groupId);
   },
 
   // Ma clé de récupération (générée si besoin). Pas d'appel réseau.

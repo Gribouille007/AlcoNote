@@ -217,7 +217,7 @@ Node ≥ 20, zéro framework) :
   (triple version identique, `STATIC_FILES` ⊇ scripts locaux et bundles,
   shell en cache), plateforme (portrait, zoom, barre d'état iOS, tuiles sans
   clé), partage (invitations sans expiration, RPC définies et grantées,
-  horodatage serveur), gel textuel des formules, onglets mémoïsés.
+  horodatage serveur, RLS des UPDATE, bans, écritures bornées), gel textuel des formules, onglets mémoïsés.
 - **DA documentée** (`unit-design-doc.test.js`) : `DESIGN.md` documente
   chaque token de `THEMES` et ses valeurs complètes, `MOTION`, les polices
   et `CAT_DEFAULT` sont identiques au code.
