@@ -1,7 +1,7 @@
-const CACHE_NAME = 'alconote-v3.54.1';
-const STATIC_CACHE = 'alconote-static-v3.54.1';
-const DYNAMIC_CACHE = 'alconote-dynamic-v3.54.1';
-const BUILD_ID = 'c40bad5919094ec4b3fb';
+const CACHE_NAME = 'alconote-v3.55.0';
+const STATIC_CACHE = 'alconote-static-v3.55.0';
+const DYNAMIC_CACHE = 'alconote-dynamic-v3.55.0';
+const BUILD_ID = '0e0d03fb217cecb69201';
 const SHELL_CACHE = STATIC_CACHE + '-' + BUILD_ID;
 const STATIC_FILES = [
     '/index.html',
@@ -36,6 +36,7 @@ const STATIC_FILES = [
     '/proto/dist/history.js',
     '/proto/dist/bac-engine.js',
     '/proto/dist/stats-map.js',
+    '/proto/dist/companions.js',
     '/proto/dist/stats.js',
     '/proto/dist/sessions.js',
     '/proto/dist/share.js',

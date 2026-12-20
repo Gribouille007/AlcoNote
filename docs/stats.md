@@ -295,6 +295,11 @@ sur un sous-ensemble de boissons.
 `proto/wrapped.jsx`. Bouton « Wrapped » sous la navigation de période de MON
 onglet Stats, sur Mois et Année (`WRAPPED_PERIODS`) ; jamais dans la vue
 d'un ami. Vue plein écran en portail (`WrappedPortal`, zIndex 62).
+- **Binôme** (`buildDuoCard`, compagnons) : la personne la plus présente sur
+  les sessions de la période (`companionDuo` = 1ʳᵉ ligne de
+  `companionStats`), sessions communes, alcool pur moyen, lieu favori
+  ensemble. Carte **privée** (`sensitive: 'people'`, `wrappedIsPrivate`) :
+  hors export par défaut et hors récap, comme les lieux.
 - **Trois couches** : `WRAPPED_STYLE` (toute la DA, cf. `DESIGN.md` § 11) ;
   constructeurs PURS `buildWrapped` → `build*Card` qui rendent un modèle
   neutre `{ id, kicker, title, figure, unit, lines, rows, bars, note,
@@ -346,6 +351,20 @@ signifie ici qu’aucune consommation alcoolisée n’a été enregistrée.
 l’affichage arrondit. Éthanol seul : sucres et autres ingrédients exclus
 (note sous la grille de Statistiques générales). Tuile « kcal éthanol »
 juste après « Alcool pur » (même Δ%), détail par boisson dans Top boissons.
+
+**Compagnons** (section `companions`, cahier v4 § 8.2 point 1 ; masquée
+dans la vue d'un ami — `hideCompanions` — et sur la page d'une session, qui a
+sa ligne « Avec : … · modifier » en tête) : `companionStats(sessions, people)`
+(pur, companions.jsx) — par personne, sessions communes (une session compte
+pour chaque compagnon présent sur au moins une de ses boissons ; sessions
+légères exclues), alcool pur moyen par session, dépense des seules sessions
+tarifées, ville la plus fréquente (`placeZoneLabel`, comme le Wrapped) ;
+plus la moyenne des sessions **sans** compagnon. Rappel affiché : c'est une
+corrélation. **Souvenir** (bandeau sous l'en-tête, `MemoryBanner`) :
+`companionMemory` — session avec compagnons commencée le même jour du
+calendrier il y a N ans (la plus récente) ; fermé = vu pour la journée
+(`companions.memorySeen`), désactivable (`companions.memories`, Paramètres ›
+Compagnons).
 
 **Bilan** (section `recap`, absente sur « Tout » et la page d’une session) :
 `buildPeriodRecap` (pur) rédige au plus quatre phrases à partir des mêmes

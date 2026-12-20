@@ -8,7 +8,7 @@ const { installStubs, loadDist } = require('./helpers/stub-globals');
 installStubs();
 global.React.Component = class {};   // app.jsx : AppErrorBoundary au chargement
 global.ReactDOM = { createRoot: () => ({ render: () => {} }) };
-loadDist('shared', 'data', 'stats-charts', 'categories', 'history', 'bac-engine', 'stats-map',
+loadDist('shared', 'data', 'stats-charts', 'categories', 'history', 'bac-engine', 'stats-map', 'companions',
   'stats', 'sessions', 'share', 'account', 'friends', 'compare', 'leaderboard', 'modals', 'wrapped', 'app');
 
 const {

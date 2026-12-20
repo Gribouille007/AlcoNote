@@ -442,6 +442,8 @@ function AppShell() {
     onOpenFriend: setOpenFriend
   }), /*#__PURE__*/React.createElement(BirthdayBanner, null), /*#__PURE__*/React.createElement(InProgressBanner, null), /*#__PURE__*/React.createElement(LastSessionRecap, {
     onOpen: setRecapSession
+  }), /*#__PURE__*/React.createElement(MemoryBanner, {
+    onOpen: setRecapSession
   }), /*#__PURE__*/React.createElement("main", {
     style: {
       flex: 1,
@@ -615,7 +617,7 @@ function AppShell() {
 // Outer App: hosts the data providers so AppShell's hooks read from
 // a single subscription rather than N parallel ones.
 function App() {
-  return /*#__PURE__*/React.createElement(SettingsProvider, null, /*#__PURE__*/React.createElement(CategoriesProvider, null, /*#__PURE__*/React.createElement(RatingsProvider, null, /*#__PURE__*/React.createElement(DrinksProvider, null, /*#__PURE__*/React.createElement(EventsProvider, null, /*#__PURE__*/React.createElement(CategoryIconsProvider, null, /*#__PURE__*/React.createElement(BacProvider, null, /*#__PURE__*/React.createElement(AppShell, null))))))));
+  return /*#__PURE__*/React.createElement(SettingsProvider, null, /*#__PURE__*/React.createElement(CategoriesProvider, null, /*#__PURE__*/React.createElement(RatingsProvider, null, /*#__PURE__*/React.createElement(DrinksProvider, null, /*#__PURE__*/React.createElement(EventsProvider, null, /*#__PURE__*/React.createElement(PeopleProvider, null, /*#__PURE__*/React.createElement(CategoryIconsProvider, null, /*#__PURE__*/React.createElement(BacProvider, null, /*#__PURE__*/React.createElement(AppShell, null)))))))));
 }
 
 // Remonte en haut chaque zone défilante d'un onglet (marquée

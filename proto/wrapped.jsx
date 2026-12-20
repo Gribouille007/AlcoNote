@@ -268,6 +268,24 @@ function buildPlacesCard(drinks) {
   };
 }
 
+// ── Binôme : la personne la plus présente (compagnons, cahier v4 § 8.2) ──
+// Noms de tiers : carte PRIVÉE (hors export par défaut, comme les lieux).
+function buildDuoCard(sessions, people) {
+  const duo = (people && people.length) ? companionDuo(sessions, people) : null;
+  if (!duo) return null;
+  const rows = [{ label: 'Alcool pur moyen / session', value: `${Math.round(duo.avgGrams)} g` }];
+  if (duo.place) rows.push({ label: 'Lieu favori ensemble', value: duo.place });
+  return {
+    id: 'duo', kicker: 'Ton binôme', title: duo.name, sensitive: 'people',
+    figure: String(duo.sessions), unit: _wPlural(duo.sessions, 'session ensemble', 'sessions ensemble'),
+    lines: [], rows,
+    note: 'Compagnons notés avec « Avec… ». Reste sur ton appareil.',
+  };
+}
+
+// Cartes exclues par défaut de l'export et du récap : lieux, noms de tiers.
+function wrappedIsPrivate(c) { return c.sensitive === 'places' || c.sensitive === 'people'; }
+
 // ── Évolution : une seule série par carte ────────────────────────
 // Année → alcool pur par mois ; mois → par semaine (lundi → dimanche, coupée
 // aux bords du mois). Départ / arrivée = premier et dernier seau COMPLET
@@ -403,7 +421,7 @@ function buildSoberCard(drinks, w) {
 
 // Bilan complet (pur). `allDrinks` = tout le journal, `allSessions` = sessions
 // calculées une fois sur tout l'historique (cachedBACSessions).
-function buildWrapped({ allDrinks, period, anchor, allSessions = [], favKeys = [], now = new Date() }) {
+function buildWrapped({ allDrinks, period, anchor, allSessions = [], favKeys = [], people = [], now = new Date() }) {
   const p = WRAPPED_PERIODS.includes(period) ? period : 'month';
   const w = wrappedRange(p, anchor, _firstDrinkDate(allDrinks), now);
   w.period = p;
@@ -422,6 +440,7 @@ function buildWrapped({ allDrinks, period, anchor, allSessions = [], favKeys = [
       buildSoberCard(drinks, w),
       buildBudgetCard(drinks),
       buildPlacesCard(drinks),
+      buildDuoCard(sessions, people),
     );
   }
   w.cards = cards.filter(Boolean);
@@ -599,7 +618,7 @@ function wrappedRecapRow(c) {
   const label = c.id === 'intro' ? 'Journal' : c.kicker;
   const title = c.id === 'intro' ? 'Sur la période'
     : c.id === 'habits' && !c.figure ? c.lines[0] : c.title;
-  const value = c.unit && ['intro', 'favorite', 'places', 'sober'].includes(c.id)
+  const value = c.unit && ['intro', 'favorite', 'places', 'sober', 'duo'].includes(c.id)
     ? `${c.figure} ${c.unit}` : c.figure || '';
   return { label, title, value };
 }
@@ -612,7 +631,7 @@ function WrappedRecap({ wrapped }) {
       <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: S.size.title, lineHeight: 1.15 }}>Ton récap</div>
       <div style={{ fontSize: S.size.line, color: T.ink2, marginBottom: 10 }}>{wrapped.label}</div>
       <WrappedPrint id="intro" height="clamp(96px, 17dvh, 180px)" />
-      {wrapped.cards.filter(c => c.sensitive !== 'places').map(c => {
+      {wrapped.cards.filter(c => !wrappedIsPrivate(c)).map(c => {
         const { label, title, value } = wrappedRecapRow(c);
         return <div key={c.id} style={{ display: 'flex', alignItems: 'center', textAlign: 'left', gap: 10,
           padding: '8px 0', borderBottom: `1px solid ${T.rule}` }}>
@@ -665,9 +684,10 @@ function WrappedView({ period, anchor, onClose }) {
   const bacOpts = useBacOpts();
   const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender, bacOpts), [drinks, weight, gender, bacOpts]);
   const favKeys = React.useMemo(() => parseFavorites(settings), [settings]);
+  const { people } = usePeople();
   const wrapped = React.useMemo(
-    () => buildWrapped({ allDrinks: drinks, period, anchor, allSessions, favKeys }),
-    [drinks, period, anchor, allSessions, favKeys]
+    () => buildWrapped({ allDrinks: drinks, period, anchor, allSessions, favKeys, people }),
+    [drinks, period, anchor, allSessions, favKeys, people]
   );
   const cards = React.useMemo(() => defaultExportCards(wrapped).length > 1
     ? [...wrapped.cards, { id: 'recap', kicker: 'Récap' }] : wrapped.cards, [wrapped]);
@@ -828,7 +848,7 @@ function WrappedEntry({ label, onOpen }) {
 // Cartes proposées à l'export et état par défaut : les lieux sont EXCLUS
 // tant que l'utilisateur ne les coche pas.
 function defaultExportCards(w) {
-  return w.cards.filter(c => c.sensitive !== 'places').map(c => c.id);
+  return w.cards.filter(c => !wrappedIsPrivate(c)).map(c => c.id);
 }
 
 // Masquage avant génération : montant → « Montant masqué », lignes sensibles
@@ -1208,7 +1228,8 @@ function WrappedExportSheet({ wrapped, initialId, onClose }) {
           <div style={{ background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 14, overflow: 'hidden' }}>
             {wrapped.cards.map((c, idx) => (
               <ToggleRow key={c.id} label={c.kicker} on={cardIds.includes(c.id)} onToggle={() => toggle(c.id)}
-                sub={c.sensitive === 'places' ? 'Exclue par défaut · villes seulement, jamais d’adresse ni de coordonnées' : null}
+                sub={c.sensitive === 'places' ? 'Exclue par défaut · villes seulement, jamais d’adresse ni de coordonnées'
+                  : c.sensitive === 'people' ? 'Exclue par défaut · contient le prénom d’une autre personne' : null}
                 last={idx === wrapped.cards.length - 1} />
             ))}
           </div>
@@ -1253,7 +1274,7 @@ function WrappedExportSheet({ wrapped, initialId, onClose }) {
 Object.assign(window, {
   WRAPPED_STYLE, WRAPPED_PERIODS, wrappedColor, wrappedFont,
   wrappedRange, wrappedScopeNote, buildWrapped, buildIntroCard, buildFavoriteCard,
-  discoveryKey, buildDiscoveriesCard, buildBudgetCard, placeZoneLabel, buildPlacesCard,
+  discoveryKey, buildDiscoveriesCard, buildBudgetCard, placeZoneLabel, buildPlacesCard, buildDuoCard, wrappedIsPrivate,
   wrappedBuckets, buildHabitsCard, soberRuns, buildSoberCard,
   WrappedCard, WrappedView, WrappedPortal, WrappedEntry,
   defaultExportCards, wrappedStories, maskWrappedCard, wrapPosterText, layoutWrappedPoster, renderWrappedPoster,

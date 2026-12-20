@@ -9,7 +9,7 @@ const { installStubs, loadDist } = require('./helpers/stub-globals');
 installStubs();
 global.React.Component = class {};
 global.ReactDOM = { createRoot: () => ({ render: () => {} }) };
-loadDist('shared', 'data', 'stats-charts', 'categories', 'history', 'bac-engine', 'stats-map',
+loadDist('shared', 'data', 'stats-charts', 'categories', 'history', 'bac-engine', 'stats-map', 'companions',
   'stats', 'sessions', 'share', 'account');
 const {
   stableStringify, recordHash, backupRecordsFromExport, planBackupDiff, backupSummaryOf,
@@ -23,6 +23,7 @@ const data = {
   drinkRatings: [{ id: 3, drinkName: 'Pils', rating: 4 }],
   settings: [{ key: 'userWeight', value: 70 }, { key: 'share.enabled', value: true }, { key: 'backup.lastAutoAt', value: 1 }],
   events: [{ id: 2, uid: 'e1', type: 'meal', at: '2026-06-01T19:00:00Z' }],
+  people: [{ id: 4, uid: 'p1', name: 'Léa', friendAuthorId: null }],
 };
 
 test('stableStringify / recordHash : ordre des clés indifférent, hexadécimal 28 car.', () => {
@@ -35,7 +36,7 @@ test('stableStringify / recordHash : ordre des clés indifférent, hexadécimal 
 test('enregistrements : clé kind|uid, id local retiré, réglages de l’appareil exclus', () => {
   const r = backupRecordsFromExport(data);
   assert.deepEqual([...r.keys()].sort(),
-    ['category|Bière', 'drink|d1', 'drink|d2', 'event|e1', 'rating|Pils', 'setting|userWeight']);
+    ['category|Bière', 'drink|d1', 'drink|d2', 'event|e1', 'person|p1', 'rating|Pils', 'setting|userWeight']);
   assert.equal('id' in r.get('drink|d1').payload, false);
 });
 
@@ -70,6 +71,7 @@ test('reconstruction : enregistrements → export restaurable, suppressions et m
   assert.deepEqual(out.drinks.map(d => d.name).sort(), ['Leffe', 'Pils']);
   assert.deepEqual(out.settings.map(s => s.key), ['userWeight']);
   assert.equal(out.events.length, 1);
+  assert.deepEqual(out.people.map(p => p.name), ['Léa'], 'les compagnons sont restaurés');
   assert.equal(out.personalOnly, true);
 });
 

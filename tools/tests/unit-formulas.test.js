@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const { installStubs, loadDist } = require('./helpers/stub-globals');
 
 installStubs();
-loadDist('shared', 'data', 'bac-engine', 'stats-map', 'stats');
+loadDist('shared', 'data', 'bac-engine', 'stats-map', 'companions', 'stats');
 
 const {
   // shared

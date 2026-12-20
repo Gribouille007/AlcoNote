@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { installStubs, loadDist } = require('./helpers/stub-globals');
 
 installStubs();
-loadDist('shared', 'data', 'bac-engine', 'stats-map', 'stats');
+loadDist('shared', 'data', 'bac-engine', 'stats-map', 'companions', 'stats');
 
 const {
   getPeriodRange, shiftAnchor, periodLabel, filterDrinksInRange,
@@ -864,7 +864,7 @@ test('computeBacForecast — pas de session en cours → vide', () => {
 test('STATS_PERIOD_MATRIX — couverture, validité et décisions clés', () => {
   const { STATS_PERIOD_MATRIX, ALL_PERIODS } = global;
   const ids = Object.keys(STATS_PERIOD_MATRIX);
-  assert.equal(ids.length, 11, 'les 11 sections déclarées');
+  assert.equal(ids.length, 12, 'les 12 sections déclarées');
   assert.ok(!STATS_PERIOD_MATRIX.recap.periods.includes('all'), 'bilan : pas de période précédente sur « Tout »');
   const valid = new Set(['today', 'week', 'month', 'year', 'school', 'all']);
   for (const [id, m] of Object.entries(STATS_PERIOD_MATRIX)) {

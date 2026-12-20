@@ -140,3 +140,21 @@ re-demander une permission ailleurs :
   quand l'utilisateur ouvre le scanner. `checkCameraPermission()`
   n'utilise QUE la Permissions API (jamais un `getUserMedia` « pour
   vérifier » — c'est une invite + un flash de caméra).
+
+## Compagnons (`people`, `drinks.with`)
+
+- Une **personne** est un contact libre ou un ami du partage
+  (`friendAuthorId` = son `userId`). `ensurePersonForFriend(member, people)`
+  crée la personne liée au premier choix de l'ami, puis la réutilise.
+- `drinks.with` stocke des **uid** de `people`, sur chaque boisson (pas sur la
+  session, dont l'id n'est pas stable). La page de session applique la même
+  liste à toutes ses boissons (`setDrinksCompanions`).
+- **Reprise** : à l'ouverture du formulaire d'ajout, `companionsCarryOver`
+  préremplit « Avec… » avec les compagnons de la dernière boisson de la
+  session **ouverte** ; session close ⇒ vide.
+- **Suppression** (Paramètres › Compagnons) : la personne disparaît de toutes
+  les boissons, les boissons restent.
+- **Confidentialité** : tout est local (export, sauvegarde du compte) ;
+  jamais publié au partage. Un nom saisi pour un nouveau compagnon qui existe
+  déjà (casse ignorée) sélectionne l'existant.
+

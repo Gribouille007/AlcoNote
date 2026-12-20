@@ -180,6 +180,7 @@ function backupRecordsFromExport(data) {
     add('setting', st.key, st);
   }
   for (const e of data.events || []) add('event', e.uid, e);
+  for (const p of data.people || []) add('person', p.uid, p);
   return out;
 }
 
@@ -252,14 +253,16 @@ function backupExportFromRecords(rows) {
     drinks: [],
     settings: [],
     drinkRatings: [],
-    events: []
+    events: [],
+    people: []
   };
   const table = {
     category: 'categories',
     drink: 'drinks',
     rating: 'drinkRatings',
     setting: 'settings',
-    event: 'events'
+    event: 'events',
+    person: 'people'
   };
   for (const r of rows || []) {
     if (r.deleted || !r.payload || !table[r.kind]) continue;

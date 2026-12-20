@@ -105,6 +105,11 @@ function AddDrinkSheet({
   const [already, setAlready] = React.useState(false);
   const [endTime, setEndTime] = React.useState(() => _now().time);
   const [rating, setRating] = React.useState(0);
+  // Compagnons (uid de `people`) : repris de la boisson précédente tant que
+  // la session est ouverte (cf. companionsCarryOver).
+  const [companions, setCompanions] = React.useState([]);
+  const settingsForBac = useSettings();
+  const bacOptsForCarry = useBacOpts();
   // Prix de CETTE entrée (string, parsé au submit). `priceIsReference` coché ⇒
   // ce prix devient/maj le prix de référence de la famille (repris par le
   // « + »). Décoché ⇒ prix exceptionnel, la référence ne bouge pas.
@@ -147,6 +152,13 @@ function AddDrinkSheet({
     setBarcode(null);
     setPriceAuto(true);
     setSuggestOpen(false);
+    {
+      const {
+        weight,
+        gender
+      } = widmarkParams(settingsForBac);
+      setCompanions(companionsCarryOver(cachedBACSessions(drinks, weight, gender, bacOptsForCarry)));
+    }
     if (prefill) {
       // NumberField state stays a string — coerce prefilled numbers so the
       // controlled input never flips number↔string mid-edit.
@@ -289,7 +301,8 @@ function AddDrinkSheet({
         price: hasPrice ? priceNum : null,
         // « Prix habituel » coché ⇒ au prix de référence (suit les cascades) ;
         // décoché ⇒ prix personnalisé (jamais écrasé par un changement de réf.).
-        priceIsCustom: hasPrice && !priceIsReference
+        priceIsCustom: hasPrice && !priceIsReference,
+        with: companions
       });
       if (rating > 0) await saveRating(drinkName, rating);
       // « Prix habituel » coché + valide ⇒ (re)définit la référence de la
@@ -730,6 +743,11 @@ function AddDrinkSheet({
   }, /*#__PURE__*/React.createElement(RatingField, {
     value: rating,
     onChange: setRating
+  })), /*#__PURE__*/React.createElement(FieldGroup, {
+    label: "Avec\u2026"
+  }, /*#__PURE__*/React.createElement(CompanionsField, {
+    value: companions,
+    onChange: setCompanions
   })), /*#__PURE__*/React.createElement(FieldGroup, {
     label: "Lieu (optionnel)"
   }, /*#__PURE__*/React.createElement(LocationField, {
@@ -3302,7 +3320,7 @@ function SettingsDrawer({
       lineHeight: 1.5,
       padding: '0 14px 12px'
     }
-  }, bacModelLine(settings, calib.calibration), defaults.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " Le calcul d\u2019alcool\xE9mie utilise par d\xE9faut ", defaults.join(' et '), "."))), /*#__PURE__*/React.createElement(DataSettings, {
+  }, bacModelLine(settings, calib.calibration), defaults.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " Le calcul d\u2019alcool\xE9mie utilise par d\xE9faut ", defaults.join(' et '), "."))), /*#__PURE__*/React.createElement(CompanionsSettings, null), /*#__PURE__*/React.createElement(DataSettings, {
     close: close
   }), /*#__PURE__*/React.createElement(SharingSection, null), /*#__PURE__*/React.createElement("div", {
     style: {

@@ -91,6 +91,11 @@ const EventsContext = React.createContext({
   events: [],
   loading: true
 });
+// Compagnons de soirée (table `people`), triés par nom.
+const PeopleContext = React.createContext({
+  people: [],
+  loading: true
+});
 
 // Channels each provider listens to. Hoisted to module scope so the
 // useDataVersion dep `channels.join(',')` stays a stable string and
@@ -102,6 +107,7 @@ const _CH_RATINGS = ['ratings'];
 const _CH_CATEGORIES = ['categories', 'drinks'];
 const _CH_SETTINGS = ['settings'];
 const _CH_EVENTS = ['events'];
+const _CH_PEOPLE = ['people'];
 // Dedicated channel for category icon overrides. Used by
 // CategoryIconsProvider — avoids re-fetching the entire settings table
 // on every theme toggle or unrelated setting write.
@@ -265,6 +271,36 @@ function EventsProvider({
 }
 function useEvents() {
   return React.useContext(EventsContext);
+}
+function PeopleProvider({
+  children
+}) {
+  const v = useDataVersion(_CH_PEOPLE);
+  const [state, setState] = React.useState({
+    people: [],
+    loading: true
+  });
+  React.useEffect(() => {
+    let alive = true;
+    (async () => {
+      const db = await waitForDb();
+      if (!db || typeof db.getAllPeople !== 'function') return;
+      const list = await db.getAllPeople();
+      if (alive) setState({
+        people: list,
+        loading: false
+      });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [v]);
+  return React.createElement(PeopleContext.Provider, {
+    value: state
+  }, children);
+}
+function usePeople() {
+  return React.useContext(PeopleContext);
 }
 
 // Calibration de β (cahier v4 § 5) : mesures d'éthylotest croisées avec le
@@ -1154,6 +1190,42 @@ async function deleteEvent(id) {
   const r = await db.deleteEvent(id);
   dataBus.bump('events');
   return r;
+}
+
+// ── Compagnons ────────────────────────────────────────────────────
+async function addPerson(payload) {
+  const db = await waitForDb();
+  if (!db) throw new Error('DB indisponible');
+  const r = await db.addPerson(payload);
+  dataBus.bump('people');
+  return r;
+}
+
+// La personne liée à un ami du partage, créée au premier choix.
+async function ensurePersonForFriend(member, people) {
+  const hit = (people || []).find(p => p.friendAuthorId && p.friendAuthorId === member.userId);
+  return hit || addPerson({
+    name: member.displayName || 'Ami',
+    friendAuthorId: member.userId
+  });
+}
+
+// Supprime la personne et la retire de toutes les boissons.
+async function deletePerson(id) {
+  const db = await waitForDb();
+  if (!db) throw new Error('DB indisponible');
+  const r = await db.deletePerson(id);
+  dataBus.bump('people');
+  dataBus.bump('drinks');
+  return r;
+}
+
+// Même liste de compagnons sur toutes les boissons d'une session.
+async function setDrinksCompanions(drinkIds, uids) {
+  const db = await waitForDb();
+  if (!db) throw new Error('DB indisponible');
+  await db.setDrinksCompanions(drinkIds, uids);
+  dataBus.bump('drinks');
 }
 
 // Boisson en cours → finie à `endMs` (jamais avant son début).
@@ -2047,6 +2119,13 @@ Object.assign(window, {
   EventsProvider,
   useEvents,
   useBacOpts,
+  PeopleContext,
+  PeopleProvider,
+  usePeople,
+  addPerson,
+  ensurePersonForFriend,
+  deletePerson,
+  setDrinksCompanions,
   CalibrationContext,
   CalibrationProvider,
   useCalibration,

@@ -657,7 +657,8 @@ distinct.
    **Livré en 3.54.0.**
 6. ✅ **Sauvegarde différentielle** : SQL, outbox, bascule. **Livré en 3.54.0** (Dexie v7 : `backupOutbox` +
    empreinte `backupSent`, l'outbox étant remplie par différence plutôt que par crochet sur chaque mutation).
-7. **Compagnons, V1** (§ 8.2, points 1 à 4).
+7. ✅ **Compagnons, V1** (§ 8.2, points 1 à 4). **Livré en 3.55.0** (Dexie v8 : `people` ; la
+   confirmation « des deux côtés » de la suggestion n'est pas faite : elle demanderait de publier).
 8. **Version anglaise** : le lot le plus long, à faire **en dernier** pour
    traduire aussi les textes ajoutés par les lots 1 à 7.
 

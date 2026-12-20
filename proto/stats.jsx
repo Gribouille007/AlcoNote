@@ -602,11 +602,11 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
   // Sections disponibles, dans l'ordre personnalisé (les flags de la vue
   // ami continuent de filtrer APRÈS l'ordre — l'ordre reste global).
   const availableSections = React.useMemo(() => {
-    const flags = { hideBac, hideMap, hidePrice };
+    const flags = { hideBac, hideMap, hidePrice, hideCompanions: storageScope !== '' };
     return sectionOrder
       .map(id => STATS_SECTIONS.find(s => s.id === id))
       .filter(s => s && !(s.hide && s.hide(flags)));
-  }, [sectionOrder, hideBac, hideMap, hidePrice]);
+  }, [sectionOrder, hideBac, hideMap, hidePrice, storageScope]);
   // … moins celles que l'utilisateur a masquées (sauf `forcedId`).
   const visibleSections = React.useMemo(
     () => visibleStatsSections(availableSections, hiddenSections, forcedId),
@@ -913,6 +913,8 @@ const STATS_SECTIONS = [
   { id: 'trends',   title: 'Tendances',     Comp: TrendsSection,
     periods: ['week', 'month', 'year', 'school', 'all'] },
   { id: 'spending', title: 'Dépenses',                Comp: SpendingSection, hide: (f) => f.hidePrice },
+  // Compagnons : locaux, jamais publiés → sans objet dans la vue d'un ami.
+  { id: 'companions', title: 'Compagnons',            Comp: CompanionsSection, hide: (f) => f.hideCompanions },
   // La carte ferme la page : c'est la seule figure qui capte des gestes.
   { id: 'map',      title: 'Carte des consommations', Comp: MapSection,      hide: (f) => f.hideMap },
 ];

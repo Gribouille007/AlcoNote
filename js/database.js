@@ -179,6 +179,14 @@ class AlcoNoteDB extends Dexie {
             backupSent: 'key, kind'
         });
 
+        // Version 8 — compagnons de soirée (cahier v4 § 8). PUREMENT ADDITIVE :
+        // table `people` (contact libre ou ami du partage, `friendAuthorId`) ;
+        // `drinks.with` (tableau d'uid de `people`, non indexé) n'a pas besoin
+        // de schéma. Aucune donnée existante touchée : pas de snapshot.
+        this.version(8).stores({
+            people: '++id, uid, name, friendAuthorId, updatedAt'
+        });
+
         // Add hooks for automatic timestamps.
         // Hooks 'updating' : Dexie 3 IGNORE toute mutation de l'argument
         // `modifications` — il faut RENVOYER les modifications additionnelles.
@@ -217,6 +225,14 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.events.hook('updating', function (modifications, primKey, obj, trans) {
+            return { updatedAt: new Date() };
+        });
+
+        this.people.hook('creating', function (primKey, obj, trans) {
+            obj.updatedAt = new Date();
+        });
+
+        this.people.hook('updating', function (modifications, primKey, obj, trans) {
             return { updatedAt: new Date() };
         });
 
@@ -266,7 +282,8 @@ function isBackupData(data) {
     return !!data?.version && rows(data.categories, 'name') && rows(data.drinks, 'name') &&
         (data.settings == null || rows(data.settings, 'key')) &&
         (data.drinkRatings == null || rows(data.drinkRatings, 'drinkName')) &&
-        (data.events == null || rows(data.events, 'type'));
+        (data.events == null || rows(data.events, 'type')) &&
+        (data.people == null || rows(data.people, 'name'));
 }
 
 function parseBackupJson(json) {
@@ -656,6 +673,8 @@ class DatabaseManager {
             // Fin de consommation (v6) : null = en cours, ISO = finie. Absent =
             // bolus au début (anciennes entrées, imports).
             if (drinkData.endedAt !== undefined) drinkToAdd.endedAt = drinkData.endedAt;
+            // Compagnons (v8) : uid de `people`. Absent = seul·e.
+            if (Array.isArray(drinkData.with) && drinkData.with.length) drinkToAdd.with = drinkData.with.slice();
 
             const id = await this.db.drinks.add(drinkToAdd);
 
@@ -783,6 +802,50 @@ class DatabaseManager {
         const row = await this.db.events.get(id);
         await this.db.events.delete(id);
         return row || null;
+    }
+
+    // ── Compagnons (`people`) ─────────────────────────────────────────────
+    async getAllPeople() {
+        try {
+            const rows = await this.db.people.toArray();
+            return rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
+        } catch (error) {
+            console.error('Error getting people:', error);
+            return [];
+        }
+    }
+
+    async addPerson(data) {
+        const row = { uid: data.uid || genUid(), name: String(data.name || '').trim(),
+            friendAuthorId: data.friendAuthorId || null };
+        if (!row.name) throw new Error('Nom requis');
+        const id = await this.db.people.add(row);
+        return this.db.people.get(id);
+    }
+
+    async updatePerson(id, updates) {
+        await this.db.people.update(id, updates);
+        return this.db.people.get(id);
+    }
+
+    // Supprime la personne ET la retire de toutes les boissons (aucun uid orphelin).
+    async deletePerson(id) {
+        return this.db.transaction('rw', this.db.people, this.db.drinks, async () => {
+            const row = await this.db.people.get(id);
+            if (!row) return null;
+            await this.db.people.delete(id);
+            await this.db.drinks.filter(d => Array.isArray(d.with) && d.with.includes(row.uid))
+                .modify(d => { d.with = d.with.filter(u => u !== row.uid); });
+            return row;
+        });
+    }
+
+    // Même liste de compagnons sur plusieurs boissons (page de session).
+    async setDrinksCompanions(ids, uids) {
+        const list = Array.isArray(uids) ? [...new Set(uids)] : [];
+        await this.db.transaction('rw', this.db.drinks, async () => {
+            for (const id of ids) await this.db.drinks.update(id, { with: list });
+        });
     }
 
     // ── Sauvegarde différentielle (outbox + empreinte envoyée) ────────────
@@ -1079,15 +1142,15 @@ class DatabaseManager {
 
     // Data export/import
     _personalTables() {
-        const { categories, drinks, settings, drinkRatings, events } = this.db;
-        return [categories, drinks, settings, drinkRatings, events];
+        const { categories, drinks, settings, drinkRatings, events, people } = this.db;
+        return [categories, drinks, settings, drinkRatings, events, people];
     }
 
     async _readPersonalTables() {
-        const [categories, drinks, settings, drinkRatings, events] = await Promise.all(
+        const [categories, drinks, settings, drinkRatings, events, people] = await Promise.all(
             this._personalTables().map(table => table.toArray())
         );
-        return { version: '1.0', exportDate: new Date().toISOString(), categories, drinks, settings, drinkRatings, events };
+        return { version: '1.0', exportDate: new Date().toISOString(), categories, drinks, settings, drinkRatings, events, people };
     }
 
     // JSON en clair. Les réglages `share.*` (état de partage de CET appareil)
@@ -1163,6 +1226,8 @@ class DatabaseManager {
             await this.db.drinkRatings.bulkAdd(data.drinkRatings ?? previous.drinkRatings);
             // Fichier antérieur à v6 (sans `events`) : accepté, table vide.
             await this.db.events.bulkAdd((data.events || []).map(e => e.uid ? e : { ...e, uid: genUid() }));
+            // Fichier antérieur à v8 (sans `people`) : accepté, table vide.
+            await this.db.people.bulkAdd((data.people || []).map(p => p.uid ? p : { ...p, uid: genUid() }));
         });
     }
 

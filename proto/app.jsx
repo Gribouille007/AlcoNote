@@ -363,6 +363,7 @@ function AppShell() {
       <BirthdayBanner />
       <InProgressBanner />
       <LastSessionRecap onOpen={setRecapSession} />
+      <MemoryBanner onOpen={setRecapSession} />
       <main style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         {activated.has('categories') && (
           <div ref={el => { tabRefs.current.categories = el; }} style={tabContainer('categories')}>
@@ -498,11 +499,13 @@ function App() {
         <RatingsProvider>
           <DrinksProvider>
             <EventsProvider>
-              <CategoryIconsProvider>
-                <BacProvider>
-                  <AppShell />
-                </BacProvider>
-              </CategoryIconsProvider>
+              <PeopleProvider>
+                <CategoryIconsProvider>
+                  <BacProvider>
+                    <AppShell />
+                  </BacProvider>
+                </CategoryIconsProvider>
+              </PeopleProvider>
             </EventsProvider>
           </DrinksProvider>
         </RatingsProvider>

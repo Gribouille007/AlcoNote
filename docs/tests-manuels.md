@@ -43,6 +43,13 @@ ci-dessous.
 - **v4 — profil** : taille + date de naissance → « Modèle : Watson » dans
   Paramètres ; date future refusée ; le jour J, « Joyeux anniversaire »
   une seule fois.
+- **v4 — compagnons** : « Avec… » → « Nouveau » → Léa → « Je commence » ;
+  la boisson suivante de la même soirée propose Léa d'office, une nouvelle
+  soirée non ; page de session « Avec : Léa · modifier » ; avec un ami du
+  groupe qui partage son historique et a bu en même temps : « Tu étais avec
+  … ? » (Oui ajoute, Non ne revient plus) ; Stats › Compagnons ; Wrapped de
+  l'année : carte « Ton binôme » décochée à l'export ; le même jour un an
+  après : bandeau Souvenir, refermable ; Paramètres › Compagnons › supprimer.
 - **Recherche Catégories** : taper le « + » sur un résultat de recherche
   ajoute bien la boisson (régression historique).
 - **Recherche tolérante** : « BIERE », « biere » et « Bière » donnent la même

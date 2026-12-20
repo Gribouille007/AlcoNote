@@ -127,6 +127,20 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
 - Onglet Amis hors partage : bouton « Activer le partage » direct (même
   confirmation que le switch des Paramètres).
 
+### Compagnons (« Avec… »)
+
+- Formulaire d'ajout : champ **« Avec… »** (`CompanionsField`, companions.jsx)
+  entre Note et Lieu : pastilles des personnes connues (`aria-pressed`), des
+  amis du groupe pas encore liés (un tap crée la personne liée), « + Nouveau »
+  (saisie + « Ajouter », Entrée valide, Échap annule). Prérempli par la
+  reprise de la session ouverte (`companionsCarryOver`).
+- Page de MA session : ligne « Avec : Paul, Léa · modifier » (ou « Avec qui ?
+  · ajouter ») → `CompanionsSheet` (dialogue en haut, comme Renommer), qui
+  applique la liste à toutes les boissons ; dessous, les suggestions « Tu
+  étais avec Paul ? [Oui] [Non] » (cf. `docs/partage.md`).
+- Bandeau **Souvenir** sous « Dernière session » ; Paramètres › Compagnons :
+  interrupteur Souvenirs + liste des personnes (suppression confirmée).
+
 ## Sheets / overlays
 
 - `SheetOverlay` accepte `side: 'bottom' | 'left' | 'right' | 'top'` et porte

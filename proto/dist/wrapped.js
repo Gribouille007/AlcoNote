@@ -407,6 +407,37 @@ function buildPlacesCard(drinks) {
   };
 }
 
+// ── Binôme : la personne la plus présente (compagnons, cahier v4 § 8.2) ──
+// Noms de tiers : carte PRIVÉE (hors export par défaut, comme les lieux).
+function buildDuoCard(sessions, people) {
+  const duo = people && people.length ? companionDuo(sessions, people) : null;
+  if (!duo) return null;
+  const rows = [{
+    label: 'Alcool pur moyen / session',
+    value: `${Math.round(duo.avgGrams)} g`
+  }];
+  if (duo.place) rows.push({
+    label: 'Lieu favori ensemble',
+    value: duo.place
+  });
+  return {
+    id: 'duo',
+    kicker: 'Ton binôme',
+    title: duo.name,
+    sensitive: 'people',
+    figure: String(duo.sessions),
+    unit: _wPlural(duo.sessions, 'session ensemble', 'sessions ensemble'),
+    lines: [],
+    rows,
+    note: 'Compagnons notés avec « Avec… ». Reste sur ton appareil.'
+  };
+}
+
+// Cartes exclues par défaut de l'export et du récap : lieux, noms de tiers.
+function wrappedIsPrivate(c) {
+  return c.sensitive === 'places' || c.sensitive === 'people';
+}
+
 // ── Évolution : une seule série par carte ────────────────────────
 // Année → alcool pur par mois ; mois → par semaine (lundi → dimanche, coupée
 // aux bords du mois). Départ / arrivée = premier et dernier seau COMPLET
@@ -617,6 +648,7 @@ function buildWrapped({
   anchor,
   allSessions = [],
   favKeys = [],
+  people = [],
   now = new Date()
 }) {
   const p = WRAPPED_PERIODS.includes(period) ? period : 'month';
@@ -629,7 +661,7 @@ function buildWrapped({
   w.empty = drinks.length === 0;
   const cards = [buildIntroCard(w, drinks, sessions)];
   if (!w.empty) {
-    cards.push(buildFavoriteCard(drinks, favKeys), buildDiscoveriesCard(allDrinks, w.range), buildHabitsCard(drinks, p, w), buildSoberCard(drinks, w), buildBudgetCard(drinks), buildPlacesCard(drinks));
+    cards.push(buildFavoriteCard(drinks, favKeys), buildDiscoveriesCard(allDrinks, w.range), buildHabitsCard(drinks, p, w), buildSoberCard(drinks, w), buildBudgetCard(drinks), buildPlacesCard(drinks), buildDuoCard(sessions, people));
   }
   w.cards = cards.filter(Boolean);
   return w;
@@ -941,7 +973,7 @@ function wrappedStories(w, ids) {
 function wrappedRecapRow(c) {
   const label = c.id === 'intro' ? 'Journal' : c.kicker;
   const title = c.id === 'intro' ? 'Sur la période' : c.id === 'habits' && !c.figure ? c.lines[0] : c.title;
-  const value = c.unit && ['intro', 'favorite', 'places', 'sober'].includes(c.id) ? `${c.figure} ${c.unit}` : c.figure || '';
+  const value = c.unit && ['intro', 'favorite', 'places', 'sober', 'duo'].includes(c.id) ? `${c.figure} ${c.unit}` : c.figure || '';
   return {
     label,
     title,
@@ -979,7 +1011,7 @@ function WrappedRecap({
   }, wrapped.label), /*#__PURE__*/React.createElement(WrappedPrint, {
     id: "intro",
     height: "clamp(96px, 17dvh, 180px)"
-  }), wrapped.cards.filter(c => c.sensitive !== 'places').map(c => {
+  }), wrapped.cards.filter(c => !wrappedIsPrivate(c)).map(c => {
     const {
       label,
       title,
@@ -1091,13 +1123,17 @@ function WrappedView({
   const bacOpts = useBacOpts();
   const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender, bacOpts), [drinks, weight, gender, bacOpts]);
   const favKeys = React.useMemo(() => parseFavorites(settings), [settings]);
+  const {
+    people
+  } = usePeople();
   const wrapped = React.useMemo(() => buildWrapped({
     allDrinks: drinks,
     period,
     anchor,
     allSessions,
-    favKeys
-  }), [drinks, period, anchor, allSessions, favKeys]);
+    favKeys,
+    people
+  }), [drinks, period, anchor, allSessions, favKeys, people]);
   const cards = React.useMemo(() => defaultExportCards(wrapped).length > 1 ? [...wrapped.cards, {
     id: 'recap',
     kicker: 'Récap'
@@ -1452,7 +1488,7 @@ function WrappedEntry({
 // Cartes proposées à l'export et état par défaut : les lieux sont EXCLUS
 // tant que l'utilisateur ne les coche pas.
 function defaultExportCards(w) {
-  return w.cards.filter(c => c.sensitive !== 'places').map(c => c.id);
+  return w.cards.filter(c => !wrappedIsPrivate(c)).map(c => c.id);
 }
 
 // Masquage avant génération : montant → « Montant masqué », lignes sensibles
@@ -2112,7 +2148,7 @@ function WrappedExportSheet({
     label: c.kicker,
     on: cardIds.includes(c.id),
     onToggle: () => toggle(c.id),
-    sub: c.sensitive === 'places' ? 'Exclue par défaut · villes seulement, jamais d’adresse ni de coordonnées' : null,
+    sub: c.sensitive === 'places' ? 'Exclue par défaut · villes seulement, jamais d’adresse ni de coordonnées' : c.sensitive === 'people' ? 'Exclue par défaut · contient le prénom d’une autre personne' : null,
     last: idx === wrapped.cards.length - 1
   }))), hasBudget && /*#__PURE__*/React.createElement("div", {
     style: {
@@ -2209,6 +2245,8 @@ Object.assign(window, {
   buildBudgetCard,
   placeZoneLabel,
   buildPlacesCard,
+  buildDuoCard,
+  wrappedIsPrivate,
   wrappedBuckets,
   buildHabitsCard,
   soberRuns,

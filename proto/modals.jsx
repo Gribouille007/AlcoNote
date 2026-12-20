@@ -76,6 +76,11 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   const [already, setAlready] = React.useState(false);
   const [endTime, setEndTime] = React.useState(() => _now().time);
   const [rating, setRating] = React.useState(0);
+  // Compagnons (uid de `people`) : repris de la boisson précédente tant que
+  // la session est ouverte (cf. companionsCarryOver).
+  const [companions, setCompanions] = React.useState([]);
+  const settingsForBac = useSettings();
+  const bacOptsForCarry = useBacOpts();
   // Prix de CETTE entrée (string, parsé au submit). `priceIsReference` coché ⇒
   // ce prix devient/maj le prix de référence de la famille (repris par le
   // « + »). Décoché ⇒ prix exceptionnel, la référence ne bouge pas.
@@ -113,6 +118,10 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
     setBarcode(null);
     setPriceAuto(true);
     setSuggestOpen(false);
+    {
+      const { weight, gender } = widmarkParams(settingsForBac);
+      setCompanions(companionsCarryOver(cachedBACSessions(drinks, weight, gender, bacOptsForCarry)));
+    }
     if (prefill) {
       // NumberField state stays a string — coerce prefilled numbers so the
       // controlled input never flips number↔string mid-edit.
@@ -231,6 +240,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
         // « Prix habituel » coché ⇒ au prix de référence (suit les cascades) ;
         // décoché ⇒ prix personnalisé (jamais écrasé par un changement de réf.).
         priceIsCustom: hasPrice && !priceIsReference,
+        with: companions,
       });
       if (rating > 0) await saveRating(drinkName, rating);
       // « Prix habituel » coché + valide ⇒ (re)définit la référence de la
@@ -458,6 +468,10 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
 
           <FieldGroup label="Note (optionnelle)">
             <RatingField value={rating} onChange={setRating} />
+          </FieldGroup>
+
+          <FieldGroup label="Avec…">
+            <CompanionsField value={companions} onChange={setCompanions} />
           </FieldGroup>
 
           <FieldGroup label="Lieu (optionnel)">
@@ -2040,6 +2054,8 @@ function SettingsDrawer({ open, onClose }) {
               {defaults.length > 0 && <> Le calcul d’alcoolémie utilise par défaut {defaults.join(' et ')}.</>}
             </div>
           </SettingsGroup>
+
+          <CompanionsSettings />
 
           <DataSettings close={close} />
 

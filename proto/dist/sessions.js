@@ -1375,7 +1375,8 @@ const SESSION_EXCLUDED_SECTIONS = {
   heatmap: 'Calendrier : une seule soirée = une case',
   sessions: 'Liste de sessions : la page EST une session',
   trends: 'Tendances : des mois de données',
-  recap: 'Bilan : compare deux périodes de même durée'
+  recap: 'Bilan : compare deux périodes de même durée',
+  companions: 'Compagnons : la ligne « Avec » en tête de page'
 };
 
 // Ordre des sections de la page : têtes fixes, puis l'ordre de Stats.
@@ -1603,7 +1604,9 @@ function SessionStatsView({
       overflow: 'auto',
       padding: '14px 16px calc(40px + env(safe-area-inset-bottom))'
     }
-  }, sp && sections.map(({
+  }, sp && canEdit && /*#__PURE__*/React.createElement(SessionCompanionsRow, {
+    session: session
+  }), sp && sections.map(({
     id,
     Comp
   }) => /*#__PURE__*/React.createElement(Comp, _extends({

@@ -70,13 +70,25 @@ utilisateur.**
   dans la même transaction), `rebaseBackupManifest(rows)`. Pas de snapshot :
   aucune donnée existante n'est touchée. Une mesure d'éthylotest est un
   événement `breath` avec `value` + `unit` (copiés par `addEvent`).
+- **v8 (cahier v4, lot 7)** : table additive **`people`** (`++id, uid, name,
+  friendAuthorId, updatedAt` ; contact libre, ou ami du partage lié par
+  `friendAuthorId`) et champ non indexé **`drinks.with`** (tableau d'**uid**
+  de `people`, jamais d'`id` local : l'`id` ne survit pas à la sauvegarde
+  en ligne ; absent = seul·e, `addDrink` ne l'écrit que non vide). CRUD
+  `getAllPeople` (trié par nom), `addPerson` (nom requis), `updatePerson`,
+  `deletePerson` (retire aussi l'uid de toutes les boissons, même
+  transaction), `setDrinksCompanions(ids, uids)` (page de session). Pas de
+  snapshot : aucune donnée existante touchée. `people` est une table perso
+  (export, import, sauvegarde en ligne kind `person`) ; un fichier antérieur
+  (sans `people`) s'importe avec une table vide. Testé dans
+  `db-migration-v6.test.js`.
 - **`uid` stable par boisson** (`genUid`, rétro-rempli en v5) : identité
   globale pour le partage, indépendante de l'`++id` local.
 - **`setSetting(key, null)` SUPPRIME la clé** (pas de valeur `null`
   fantôme). Les préférences partagées (`share.*`, dont `share.favoriteId`)
   suivent cette convention.
 - `importData` / `clearAllData` ne touchent **que** les tables perso
-  (`categories`, `drinks`, `settings`, `drinkRatings`, `events`) et sont
+  (`categories`, `drinks`, `settings`, `drinkRatings`, `events`, `people`) et sont
   **transactionnels** (rollback complet si échec). `sharedPool` /
   `shareOutbox` / `backups` ne sont pas wipés par là — `sharedPool` est
   dérivé/jetable (rechargé au pull, purgé au `leaveGroup`).

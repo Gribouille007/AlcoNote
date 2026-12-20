@@ -58,6 +58,11 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
   statistiques** : résumé comparé à la session moyenne, courbe
   d'alcoolémie de la soirée, boissons bues, rythme heure par heure,
   catégories, top, dépenses, carte.
+- **Compagnons** : champ « Avec… » à l'ajout (contacts ou amis du groupe),
+  repris pour toute la soirée ; « Avec : Paul, Léa · modifier » sur la page
+  de session, suggestion « Tu étais avec Paul ? » quand un ami qui partage
+  son historique buvait au même moment ; section Stats « Compagnons »,
+  souvenir « Il y a un an : soirée avec… », carte Wrapped « Ton binôme ».
 
 ### Statistiques
 Onze sections, toutes pliables, avec navigation par période
@@ -168,7 +173,7 @@ clé `cat.icon.<nom>`.
 ## Confidentialité
 
 - Le partage facultatif envoie au groupe les boissons sans localisation et
-  les notes. Le partage de l’alcoolémie ajoute le poids et le sexe.
+  les notes. Les compagnons de soirée ne sont jamais publiés. Le partage de l’alcoolémie ajoute le poids et le sexe.
 - APIs externes : OpenFoodFacts (scan), Nominatim (géocodage inverse),
   tiles.openstreetmap.org (carte). Aucun tracking.
 - Paramètres › Données › Exporter télécharge un JSON en clair (profil et

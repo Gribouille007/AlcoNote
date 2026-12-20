@@ -9,7 +9,7 @@ const { installStubs, loadDist } = require('./helpers/stub-globals');
 installStubs();
 global.dbManager = { getSetting: async () => null, getAllSettings: async () => ({}) };
 global.SHARE_CONFIG = { TRANSPORT: 'mock', PULL_INTERVAL_MS: 600000 };
-loadDist('shared', 'data', 'bac-engine', 'stats-map', 'stats', 'share', 'compare', 'leaderboard');
+loadDist('shared', 'data', 'bac-engine', 'stats-map', 'companions', 'stats', 'share', 'compare', 'leaderboard');
 
 const {
   LEADERBOARD_STATS, LEADERBOARD_GROUPS, leaderboardStatsFor, resolveLeaderboardStat,

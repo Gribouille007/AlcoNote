@@ -46,6 +46,7 @@ const SCRIPTS = [
   'proto/dist/history.js',
   'proto/dist/bac-engine.js',
   'proto/dist/stats-map.js',
+  'proto/dist/companions.js',
   'proto/dist/stats.js',
   'proto/dist/sessions.js',
   'proto/dist/share.js',

@@ -44,6 +44,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/stats.jsx` | Agrégats, sections BAC (jauge, records), registre `STATS_SECTIONS`, `StatsTab`, `Card`/`MiniStat`/`StatSection`… |
 | `proto/bac-engine.jsx` | Moteur d'alcoolémie unique : constantes du modèle, `simulateBac`, `computeBACSessions` / `computeBacOverTime` / `computeBacForecast`, calibration de β par éthylotest — chargé avant `stats` |
 | `proto/stats-map.jsx` | Section Carte (`MapSection`, Leaflet à la demande, tuiles OSM) — chargée avant `stats` |
+| `proto/companions.jsx` | Compagnons de soirée : helpers purs (`companionStats`, `companionMemory`, `companionSuggestions`…), champ « Avec… », ligne de la page de session, section Stats, bandeau Souvenir, réglages — chargé avant `stats` |
 | `proto/categories.jsx` | Onglet Catégories (grille, drill-down, favoris, `EditCategorySheet`) |
 | `proto/history.jsx` | Onglet Historique (jours, balayage, rendu au défilement) |
 | `proto/sessions.jsx` | Historique « Par session », noms, page d'une session |
@@ -61,7 +62,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 
 **Ordre de chargement** (`index.html`, scripts `defer` exécutés dans
 l'ordre) : React/ReactDOM/Dexie → `js/*` → `shared` → `data` →
-`stats-charts` → `categories` → `history` → `bac-engine` → `stats-map` → `stats` → `sessions` → `share` →
+`stats-charts` → `categories` → `history` → `bac-engine` → `stats-map` → `companions` → `stats` → `sessions` → `share` →
 `account` → `friends` → `compare` → `leaderboard` → `modals` → `wrapped` → `app`. Un fichier ne peut
 utiliser AU CHARGEMENT (top-level) que les globaux des fichiers précédents ;
 dans un composant (exécuté après le boot), tout est disponible.
@@ -270,7 +271,7 @@ Toute nouvelle feature doit arriver avec ses tests ; `npm test` doit
 `proto/data.jsx` expose les données via des contexts (cf. § Données
 partagées via Contexts) :
 - Lecture : `useCategories()`, `useDrinks()`, `useRatings()`,
-  `useSettings()`, `useFamilies()` ; icônes/couleurs de catégorie via
+  `useSettings()`, `useFamilies()`, `useEvents()`, `usePeople()` ; icônes/couleurs de catégorie via
   `CategoryIconsContext` / `CategoryColorsContext` (`<CategoryGlyph>`,
   `useCatPalette()`). Abonnement fin à un canal : `useDataVersion([...])`.
 - Mutations : `addDrink`, `updateDrink`, `deleteDrink`,
@@ -378,7 +379,7 @@ nouveau SW. Sans SW (preview `file://`), le footer affiche `—`.
 - Pousser des secrets : pas de clés API, pas de tokens, jamais (la clé
   Supabase `anon` est l'exception publique ; **jamais** `service_role`).
 - Faire écrire le moteur de partage dans les tables perso
-  (`drinks/categories/ratings/settings`) : il n'écrit QUE dans
-  `sharedPool` / `shareOutbox`.
+  (`drinks/categories/ratings/settings/events/people`) : il n'écrit QUE dans
+  `sharedPool` / `shareOutbox`. Il ne publie jamais `drinks.with` (compagnons).
 - Baisser / réutiliser un numéro de version Dexie, ou drop une table
   pleine sans snapshot `backups` préalable (= risque de perte de données).

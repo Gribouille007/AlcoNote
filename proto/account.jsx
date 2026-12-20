@@ -151,6 +151,7 @@ function backupRecordsFromExport(data) {
     add('setting', st.key, st);
   }
   for (const e of data.events || []) add('event', e.uid, e);
+  for (const p of data.people || []) add('person', p.uid, p);
   return out;
 }
 
@@ -197,8 +198,8 @@ function backupSummaryMismatch(local, remote) {
 // Enregistrements du serveur → export JSON restaurable (importData).
 function backupExportFromRecords(rows) {
   const data = { version: '1.0', exportDate: new Date().toISOString(), personalOnly: true,
-    categories: [], drinks: [], settings: [], drinkRatings: [], events: [] };
-  const table = { category: 'categories', drink: 'drinks', rating: 'drinkRatings', setting: 'settings', event: 'events' };
+    categories: [], drinks: [], settings: [], drinkRatings: [], events: [], people: [] };
+  const table = { category: 'categories', drink: 'drinks', rating: 'drinkRatings', setting: 'settings', event: 'events', person: 'people' };
   for (const r of rows || []) {
     if (r.deleted || !r.payload || !table[r.kind]) continue;
     if (r.kind === 'setting' && String(r.uid).startsWith('__')) continue;
