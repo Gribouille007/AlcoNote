@@ -188,9 +188,10 @@ async function _reconcileBackup(u) {
   const local = (await db.getAllDrinks()).length;
   const mine = _lsGet(ACCOUNT_KEYS.owner) === u.userId;
   if (meta && meta.drinks > 0 && (local === 0 || !mine)) {
+    const n = k => `${k} boisson${k > 1 ? 's' : ''}`;
     const ok = local === 0 || (await Confirm.ask({
       title: 'Restaurer ta sauvegarde ?',
-      message: `Ton compte a une sauvegarde du ${fmtBackupDate(new Date(meta.updatedAt))} (${meta.drinks} boisson${meta.drinks > 1 ? 's' : ''}). ` + `La restaurer remplace le journal de ce téléphone (${local} boisson${local > 1 ? 's' : ''}), qui reste copié dans les sauvegardes locales. ` + 'Sinon, c’est ce journal qui remplacera la sauvegarde en ligne.',
+      message: `Ton compte a une sauvegarde du ${fmtBackupDate(new Date(meta.updatedAt))} (${n(meta.drinks)}). ` + `La restaurer remplace le journal de ce téléphone (${n(local)}), qui reste copié dans les sauvegardes locales.`,
       confirmText: 'Restaurer',
       cancelText: 'Garder ce téléphone'
     }));
@@ -198,6 +199,16 @@ async function _reconcileBackup(u) {
       Toast.show('Sauvegarde du compte restaurée');
       return;
     }
+    // Le serveur ne garde qu'UNE version : l'écraser se confirme explicitement.
+    // Refus ou fenêtre fermée → rien n'est envoyé, la question revient au
+    // prochain lancement (ce téléphone ne devient pas la copie du compte).
+    if (!ok && !(await Confirm.ask({
+      title: 'Remplacer la sauvegarde en ligne ?',
+      message: `La sauvegarde du compte (${n(meta.drinks)}) sera définitivement remplacée par le journal de ce téléphone (${n(local)}).`,
+      confirmText: 'Remplacer',
+      cancelText: 'Annuler',
+      danger: true
+    }))) return;
   }
   if (!mine) {
     _lsSet(ACCOUNT_KEYS.owner, u.userId);

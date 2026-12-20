@@ -133,13 +133,29 @@ test('autre compte sur un téléphone déjà rempli : on demande avant d’écra
   await ctx.act(async () => { await account().signOut(); await ctx.sleep(100); });
   await db().addDrink({ name: 'Locale', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-03-03', time: '20:00' });
 
+  const before = backups();
   let done;
   await ctx.act(async () => { done = account().signIn('moi@exemple.test', 'motdepasse'); await ctx.sleep(300); });
   assert.match(ctx.text(), /Restaurer ta sauvegarde \?/);
   await answerConfirm(false);   // « Garder ce téléphone »
+  assert.match(ctx.text(), /Remplacer la sauvegarde en ligne \?/);
+  await answerConfirm(false);   // annulé (ou fenêtre fermée) : rien n'est écrit
   await ctx.act(async () => { await done; });
+  const me = W().accountState.user.userId;
+  const local = (await db().getAllDrinks()).length;
   assert.ok((await db().getAllDrinks()).some((d) => d.name === 'Locale'), 'journal local gardé');
-  assert.equal(ls().getItem('alconote.account.owner'), W().accountState.user.userId);
+  assert.deepEqual(backups()[me], before[me], 'sauvegarde en ligne intacte');
+  assert.notEqual(ls().getItem('alconote.account.owner'), me, 'ce téléphone n’est pas la copie du compte');
+  await ctx.act(async () => { await account().backupNow(); });
+  assert.deepEqual(backups()[me], before[me], 'même un envoi manuel n’écrase pas');
+
+  // Lancement suivant : la question revient ; confirmer le remplacement envoie ce journal.
+  await ctx.act(async () => { done = account().reload(); await ctx.sleep(300); });
+  await answerConfirm(false);
+  await answerConfirm(true);
+  await ctx.act(async () => { await done; });
+  assert.equal(ls().getItem('alconote.account.owner'), me);
+  assert.equal(backups()[me].drinks, local, 'sauvegarde remplacée par ce téléphone');
 });
 
 test('Paramètres › Compte : e-mail affiché, suppression du compte confirmée', async () => {

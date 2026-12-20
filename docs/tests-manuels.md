@@ -139,7 +139,9 @@ Android) quand on touche la zone concernée. Les tests automatisés
 - **Compte — réinstallation** : désinstaller la PWA → réinstaller → se
   connecter : journal restauré sans question, groupe et rôle retrouvés. Sur
   un téléphone qui a déjà un journal, la question « Restaurer ta
-  sauvegarde ? » apparaît ; « Garder ce téléphone » ne touche à rien.
+  sauvegarde ? » apparaît ; « Garder ce téléphone » ouvre une 2e question
+  (« Remplacer la sauvegarde en ligne ? ») : Annuler ou fermer n'envoie
+  rien et la question revient au lancement suivant.
 - **Compte — hors ligne** : mode avion → l'app s'ouvre et s'utilise
   normalement ; les boutons de connexion sont grisés avec l'explication.
 - **Sheets** : chaque fermeture (X, Annuler, succès, backdrop, Escape,

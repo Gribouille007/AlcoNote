@@ -174,6 +174,9 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
     journal effacé). À la connexion : téléphone vide ⇒ restauration
     d'office ; autre journal ⇒ `Confirm` (« Restaurer » / « Garder ce
     téléphone »). Restaurer passe par `importData` (snapshot local d'abord).
+    « Garder ce téléphone » écraserait la seule version en ligne : une 2e
+    `Confirm` (danger) le demande ; refus/fermeture ⇒ rien n'est envoyé et
+    l'appareil ne devient pas `owner` (la question revient au lancement).
   - **Supprimer mon compte** : `delete_my_account` (sauvegarde + données
     partagées + compte), le journal local reste.
 - **Rôle de créateur toujours tenu** : `admin.ensure_group_creator` (appelé
