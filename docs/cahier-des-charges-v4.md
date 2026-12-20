@@ -310,8 +310,8 @@ indique le modèle utilisé (« Watson » / « Widmark : renseigne ta date de
 naissance et ta taille pour plus de précision ») et le $\beta$ retenu, avec
 un lien vers la calibration.
 
-- **Date de naissance** : un sélecteur de date natif, borné entre 18 et 110
-  ans avant aujourd'hui. La
+- **Date de naissance** : un sélecteur de date natif, sans limite d'âge
+  (seule une date dans le futur est refusée). La
   date reste sur l'appareil, suit l'export/import et la sauvegarde du
   compte, et n'est **jamais publiée** dans le partage.
 - **Anniversaire** : le jour J, à la première ouverture de l'app, un message
