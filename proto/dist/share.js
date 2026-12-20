@@ -1949,7 +1949,9 @@ const shareEngine = {
     return shareState.errorDetail;
   },
   async setDisplayName(name) {
-    shareState.displayName = (name || '').trim();
+    // 100 = borne du serveur (clean_shared_profile) : au-delà, le pseudo
+    // publié différerait du local et serait republié à chaque lancement.
+    shareState.displayName = (name || '').trim().slice(0, 100);
     await _sset('share.displayName', shareState.displayName);
     _emit();
     publishMyProfile();

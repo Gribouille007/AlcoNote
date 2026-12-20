@@ -74,6 +74,27 @@ function FriendRow({ member, bac, onOpen, favorite, onToggleFav, index = 0 }) {
 //   · Expulser : la personne sort du groupe et peut revenir avec le code.
 //   · Bannir   : elle ne peut plus revenir, et le code du groupe change.
 //   · Bannis   : liste des bannis, chacun débannissable.
+// Expulser `member` après confirmation. Partagée par le panneau admin et la
+// fiche ami : un seul texte, une seule gestion d'erreur. Renvoie true si
+// l'expulsion a eu lieu.
+async function confirmAndExpel(member) {
+  const name = member.displayName || 'Anonyme';
+  const ok = await Confirm.ask({
+    title: `Expulser ${name} du groupe ?`,
+    message: "Son profil et ses boissons partagées seront supprimés du groupe pour tout le monde. Ses données personnelles sur son appareil ne sont pas touchées. Cette personne pourra revenir avec le code d'invitation.",
+    confirmText: 'Expulser', danger: true,
+  });
+  if (!ok) return false;
+  try {
+    await shareEngine.removeMember(member.userId);
+    Toast.show(`${name} expulsé du groupe`);
+    return true;
+  } catch (e) {
+    Toast.show(shareErrorMessage(e));
+    return false;
+  }
+}
+
 function GroupAdminPanel({ members }) {
   const s = useShare();
   const isCreator = !!s.groupId && !!s.userId && s.creatorId === s.userId;
@@ -87,21 +108,6 @@ function GroupAdminPanel({ members }) {
     if (isCreator) reloadBans(); else setBans([]);
   }, [isCreator, s.groupId, reloadBans]);
   if (!isCreator || (sorted.length === 0 && bans.length === 0)) return null;
-  const kick = async (m) => {
-    const name = m.displayName || 'Anonyme';
-    const ok = await Confirm.ask({
-      title: `Expulser ${name} du groupe ?`,
-      message: "Son profil et ses boissons partagées seront supprimés du groupe pour tout le monde. Ses données personnelles sur son appareil ne sont pas touchées. Cette personne pourra revenir avec le code d'invitation.",
-      confirmText: 'Expulser', danger: true,
-    });
-    if (!ok) return;
-    try {
-      await shareEngine.removeMember(m.userId);
-      Toast.show(`${name} expulsé du groupe`);
-    } catch (e) {
-      Toast.show(shareErrorMessage(e));
-    }
-  };
   const ban = async (m) => {
     const name = m.displayName || 'Anonyme';
     const ok = await Confirm.ask({
@@ -163,7 +169,7 @@ function GroupAdminPanel({ members }) {
             return (
               <div key={m.userId} style={rowStyle(i === sorted.length - 1)}>
                 <div style={nameStyle}>{name}</div>
-                <button type="button" onClick={() => kick(m)}
+                <button type="button" onClick={() => confirmAndExpel(m)}
                   aria-label={`Expulser ${name} du groupe`} style={btnStyle(false)}>
                   <SvgIcon icon={Ic.userMinus} size={13} /> Expulser
                 </button>
@@ -690,22 +696,7 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
   // reste dans le panneau d'administration (créateur uniquement).
   const canRemove = !!s.groupId && (s.creatorId == null || s.creatorId === s.userId);
   const name = friend.displayName || 'Anonyme';
-  const onRemove = async () => {
-    const ok = await Confirm.ask({
-      title: `Expulser ${name} ?`,
-      message: "Ses boissons partagées seront supprimées du groupe pour tout le monde. Ses données personnelles sur son appareil ne sont pas touchées. Cette personne pourra revenir avec le code d'invitation.",
-      confirmText: 'Expulser',
-      danger: true,
-    });
-    if (!ok) return;
-    try {
-      await shareEngine.removeMember(friend.userId);
-      Toast.show(`${name} expulsé du groupe`);
-      close();
-    } catch (e) {
-      Toast.show(shareErrorMessage(e));
-    }
-  };
+  const onRemove = async () => { if (await confirmAndExpel(friend)) close(); };
 
   const drinksValue = React.useMemo(
     () => ({ drinks: friendDrinks, loading: pool.loading }),

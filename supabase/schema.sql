@@ -77,6 +77,16 @@ create index if not exists shared_drinks_author_idx
 -- d'envoi du membre (flushOutbox réessaie en boucle) : ses boissons
 -- suivantes ne seraient plus jamais partagées. Les bornes sont larges : une
 -- saisie normale n'est jamais modifiée.
+-- Borne v dans [lo, hi] en laissant NULL intact. least/greatest ne
+-- conviennent PAS seuls : ils ignorent NULL, donc greatest(NULL, 0) vaut 0
+-- (une note ou un poids « inconnu » devenait 0).
+create or replace function public.clamp(v numeric, lo numeric, hi numeric)
+returns numeric language sql immutable
+set search_path = public
+as $$
+  select case when v is null then null else least(greatest(v, lo), hi) end;
+$$;
+
 create or replace function public.stamp_shared_drink()
 returns trigger
 language plpgsql
@@ -89,10 +99,10 @@ begin
   new.unit            := left(new.unit, 20);
   new."date"          := left(new."date", 20);
   new."time"          := left(new."time", 20);
-  new.quantity        := least(greatest(new.quantity, 0), 100000);
-  new.quantity_in_cl  := least(greatest(new.quantity_in_cl, 0), 100000);
-  new.alcohol_content := least(greatest(new.alcohol_content, 0), 100);
-  new.rating          := least(greatest(new.rating, 0), 5);
+  new.quantity        := public.clamp(new.quantity, 0, 100000);
+  new.quantity_in_cl  := public.clamp(new.quantity_in_cl, 0, 100000);
+  new.alcohol_content := public.clamp(new.alcohol_content, 0, 100);
+  new.rating          := public.clamp(new.rating, 0, 5);
   return new;
 end;
 $$;
@@ -129,7 +139,7 @@ as $$
 begin
   new.display_name := left(new.display_name, 100);
   new.bac_gender   := left(new.bac_gender, 20);
-  new.bac_weight   := least(greatest(new.bac_weight, 0), 1000);
+  new.bac_weight   := public.clamp(new.bac_weight, 0, 1000);
   return new;
 end;
 $$;

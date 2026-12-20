@@ -144,9 +144,9 @@ test('UI : créateur inconnu → tout membre voit le bouton, Confirm puis retrai
   await ctx.waitFor(() => ctx.text().includes('Statistiques partagées'), { label: 'fiche Léa' });
   // Groupe de démo re-seedé : created_by null → le bouton est visible.
   await ctx.clickAria(/Expulser Léa du groupe/, 300);
-  assert.match(ctx.text(), /Expulser Léa \?/, 'Confirm danger affichée');
+  assert.match(ctx.text(), /Expulser Léa du groupe \?/, 'Confirm danger affichée');
   assert.match(ctx.text(), /pourra revenir avec le code/, 'l’expulsé peut revenir : c’est dit');
-  assert.match(ctx.text(), /supprimées du groupe pour tout le monde/, 'conséquences expliquées');
+  assert.match(ctx.text(), /supprimés du groupe pour tout le monde/, 'conséquences expliquées');
   await ctx.clickText(/^Expulser$/, 450);
   assert.ok(!engine().state.members.some((m) => m.userId === 'mock-lea'), 'Léa expulsée du groupe');
   const pool = await dbm().getAllSharedDrinks();

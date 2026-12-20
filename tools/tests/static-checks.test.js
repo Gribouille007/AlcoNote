@@ -317,7 +317,10 @@ test('partage : codes tirés au hasard cryptographique, données bornées sans r
   assert.doesNotMatch(body, /random\(\)/, 'random() est prévisible');
   // Un envoi rejeté bloque toute la file d'envoi du membre : on borne dans
   // le trigger, jamais de CHECK sur les tables partagées.
-  assert.match(schemaSql, /new\.alcohol_content := least\(greatest\(new\.alcohol_content, 0\), 100\);/);
+  assert.match(schemaSql, /new\.alcohol_content := public\.clamp\(new\.alcohol_content, 0, 100\);/);
+  // least/greatest ignorent NULL : greatest(NULL, 0) = 0. Tout bornage passe
+  // par public.clamp, qui laisse NULL intact.
+  assert.doesNotMatch(schemaSql, /:= least\(greatest\(new\./, 'bornage sans clamp : NULL deviendrait 0');
   assert.match(schemaSql, /new\.name\s+:= left\(new\.name, 200\);/);
   assert.doesNotMatch(schemaSql, /alter table public\.shared_\w+\s+add (constraint|check)/i);
 });

@@ -141,7 +141,8 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
     une erreur réseau n'est pas une exclusion.
   - *Écritures bornées, jamais rejetées* : les triggers
     `stamp_shared_drink` / `clean_shared_profile` tronquent les textes et
-    bornent les nombres (degré 0–100, note 0–5…). Pas de `CHECK` sur les
+    bornent les nombres (degré 0–100, note 0–5…) via `public.clamp`, qui
+    laisse `NULL` intact (`greatest(NULL, 0)` vaut 0). Pas de `CHECK` sur les
     tables partagées : un seul upsert rejeté bloquerait TOUTE la file
     d'envoi du membre (`flushOutbox` réessaie en boucle).
   - Toute modification des droits/RPC passe par `supabase/schema.sql`

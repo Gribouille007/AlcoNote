@@ -1,0 +1,127 @@
+-- Scénarios du partage sur un vrai PostgreSQL (lancés par run.sh).
+-- Chaque vérification échoue avec un message explicite (ON_ERROR_STOP).
+\set ON_ERROR_STOP 1
+\set QUIET 1
+
+create function pg_temp.as_user(u text) returns void language sql as $$
+  select set_config('request.jwt.claim.sub', u, false)
+$$;
+create function pg_temp.ok(cond boolean, msg text) returns void language plpgsql as $$
+begin
+  if not coalesce(cond, false) then raise exception 'ÉCHEC : %', msg; end if;
+end $$;
+-- La requête `q` doit échouer avec un message qui contient `pat`.
+create function pg_temp.fails(q text, pat text) returns void language plpgsql as $$
+begin
+  begin
+    execute q;
+  exception when others then
+    if position(pat in sqlerrm) = 0 then
+      raise exception 'ÉCHEC : attendu « % », reçu « % » pour : %', pat, sqlerrm, q;
+    end if;
+    return;
+  end;
+  raise exception 'ÉCHEC : aucune erreur (attendu « % ») pour : %', pat, q;
+end $$;
+create function pg_temp.v(k text) returns text language sql as $$ select current_setting('t.' || k) $$;
+create function pg_temp.put(k text, val text) returns void language sql as $$ select set_config('t.' || k, val, false) $$;
+
+\o /dev/null
+insert into auth.users (id) values
+  ('aaaaaaaa-0000-0000-0000-000000000001'),   -- A : crée le groupe
+  ('bbbbbbbb-0000-0000-0000-000000000002'),   -- B : membre
+  ('cccccccc-0000-0000-0000-000000000003'),   -- C : un autre groupe
+  ('dddddddd-0000-0000-0000-000000000004');   -- D : B après réinstallation
+select pg_temp.put('A', 'aaaaaaaa-0000-0000-0000-000000000001'),
+       pg_temp.put('B', 'bbbbbbbb-0000-0000-0000-000000000002'),
+       pg_temp.put('C', 'cccccccc-0000-0000-0000-000000000003'),
+       pg_temp.put('D', 'dddddddd-0000-0000-0000-000000000004');
+set role authenticated;
+
+-- ── Création, adhésion ──────────────────────────────────────────────────
+select pg_temp.as_user(pg_temp.v('A'));
+create temp table g as select public.create_group() j;
+select pg_temp.put('gid', j->>'group_id'), pg_temp.put('code', j->>'invite_code') from g;
+select pg_temp.ok(pg_temp.v('code') ~ '^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$', 'format du code');
+select pg_temp.as_user(pg_temp.v('B'));
+select public.join_group(lower(replace(pg_temp.v('code'), '-', ' ')));  -- casse/tiret indifférents
+select public.claim_identity('KEYBBBBBBBBBBBBBBBB2', true);
+select pg_temp.as_user(pg_temp.v('C'));
+select pg_temp.put('gidC', (public.create_group())->>'group_id');
+
+-- ── Écritures bornées, NULL intact ─────────────────────────────────────
+select pg_temp.as_user(pg_temp.v('B'));
+insert into public.shared_drinks (uid, group_id, author_id, name, quantity, alcohol_content, rating, updated_at)
+  values ('d-null', pg_temp.v('gid')::uuid, auth.uid(), 'Leffe', null, null, null, 0),
+         ('d-big',  pg_temp.v('gid')::uuid, auth.uid(), repeat('x', 300), -5, 400, 99, 0);
+select pg_temp.ok(quantity is null and alcohol_content is null and rating is null, 'NULL reste NULL (boisson)')
+  from public.shared_drinks where uid = 'd-null';
+select pg_temp.ok(length(name) = 200 and quantity = 0 and alcohol_content = 100 and rating = 5 and updated_at > 0,
+                  'valeurs aberrantes bornées, horodatage serveur')
+  from public.shared_drinks where uid = 'd-big';
+insert into public.shared_profiles (user_id, group_id, display_name, bac_weight, updated_at)
+  values (auth.uid(), pg_temp.v('gid')::uuid, repeat('y', 300), null, 0);
+select pg_temp.ok(length(display_name) = 100 and bac_weight is null, 'profil : pseudo borné, poids NULL intact')
+  from public.shared_profiles where user_id = auth.uid();
+update public.shared_profiles set display_name = 'Bob' where user_id = auth.uid();
+
+-- ── RLS ─────────────────────────────────────────────────────────────────
+select pg_temp.fails($$update public.shared_drinks set group_id = current_setting('t.gidC')::uuid where uid = 'd-null'$$,
+                     'row-level security');
+select pg_temp.fails($$update public.shared_profiles set group_id = current_setting('t.gidC')::uuid$$,
+                     'row-level security');
+delete from public.group_members where user_id = auth.uid();   -- sans policy : 0 ligne
+select pg_temp.ok((select count(*) from public.group_members) = 2, 'pas de DELETE direct dans group_members');
+select pg_temp.fails('select * from public.group_bans', 'permission denied');
+select pg_temp.fails('select * from public.member_recovery', 'permission denied');
+
+-- ── Droits d'administration ─────────────────────────────────────────────
+select pg_temp.fails(format('select public.ban_member(%L, %L)', pg_temp.v('gid'), pg_temp.v('A')), 'only the group creator');
+select pg_temp.fails(format('select public.list_bans(%L)', pg_temp.v('gid')), 'only the group creator');
+select pg_temp.fails(format('select public.unban_member(%L, %L)', pg_temp.v('gid'), pg_temp.v('A')), 'only the group creator');
+
+-- ── Expulser : purge, clé conservée, retour possible ───────────────────
+select pg_temp.as_user(pg_temp.v('A'));
+select public.remove_member(pg_temp.v('gid')::uuid, pg_temp.v('B')::uuid);
+reset role;
+select pg_temp.ok(not exists (select 1 from public.group_members where user_id = pg_temp.v('B')::uuid), 'expulsé : plus membre');
+select pg_temp.ok(not exists (select 1 from public.shared_drinks where author_id = pg_temp.v('B')::uuid), 'expulsé : boissons purgées');
+select pg_temp.ok(exists (select 1 from public.member_recovery where user_id = pg_temp.v('B')::uuid), 'expulsé : clé conservée');
+set role authenticated;
+select pg_temp.as_user(pg_temp.v('B'));
+select pg_temp.ok((public.join_group(pg_temp.v('code')))->>'group_id' = pg_temp.v('gid'), 'expulsé : peut revenir');
+insert into public.shared_profiles (user_id, group_id, display_name, updated_at)
+  values (auth.uid(), pg_temp.v('gid')::uuid, 'Bob', 0);
+
+-- ── Bannir : code changé, retour refusé ────────────────────────────────
+select pg_temp.as_user(pg_temp.v('A'));
+select pg_temp.fails(format('select public.ban_member(%L, %L)', pg_temp.v('gid'), pg_temp.v('A')), 'cannot ban yourself');
+select pg_temp.put('code2', (public.ban_member(pg_temp.v('gid')::uuid, pg_temp.v('B')::uuid))->>'invite_code');
+select pg_temp.ok(pg_temp.v('code2') <> pg_temp.v('code'), 'ban : nouveau code');
+select pg_temp.ok((select token from public.invites where group_id = pg_temp.v('gid')::uuid) = pg_temp.v('code2'),
+                  'ban : seul le nouveau code reste (visible des membres)');
+select pg_temp.ok(json_array_length(public.list_bans(pg_temp.v('gid')::uuid)) = 1
+                  and public.list_bans(pg_temp.v('gid')::uuid)->0->>'display_name' = 'Bob', 'ban : listé avec son pseudo');
+select pg_temp.as_user(pg_temp.v('B'));
+select pg_temp.fails(format('select public.join_group(%L)', pg_temp.v('code')), 'invalid invite');
+select pg_temp.fails(format('select public.join_group(%L)', pg_temp.v('code2')), 'banned from group');
+
+-- ── Le ban suit la clé de récupération ─────────────────────────────────
+select pg_temp.as_user(pg_temp.v('D'));
+select pg_temp.ok((public.claim_identity('KEYBBBBBBBBBBBBBBBB2', false))->>'status' = 'restored', 'clé : identité restaurée');
+select pg_temp.fails(format('select public.join_group(%L)', pg_temp.v('code2')), 'banned from group');
+
+-- ── Débannir ────────────────────────────────────────────────────────────
+select pg_temp.as_user(pg_temp.v('A'));
+select public.unban_member(pg_temp.v('gid')::uuid, pg_temp.v('D')::uuid);
+select pg_temp.ok(json_array_length(public.list_bans(pg_temp.v('gid')::uuid)) = 0, 'débanni : liste vide');
+select pg_temp.as_user(pg_temp.v('D'));
+select pg_temp.ok((public.join_group(pg_temp.v('code2')))->>'group_id' = pg_temp.v('gid'), 'débanni : peut revenir');
+
+-- ── Sans session ────────────────────────────────────────────────────────
+select pg_temp.as_user('');
+select pg_temp.fails(format('select public.join_group(%L)', pg_temp.v('code2')), 'not authenticated');
+select pg_temp.fails(format('select public.list_bans(%L)', pg_temp.v('gid')), 'not authenticated');
+
+\o
+\echo 'scenarios SQL : OK'
