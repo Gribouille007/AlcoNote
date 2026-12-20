@@ -1,7 +1,7 @@
-const CACHE_NAME = 'alconote-v3.50.1';
-const STATIC_CACHE = 'alconote-static-v3.50.1';
-const DYNAMIC_CACHE = 'alconote-dynamic-v3.50.1';
-const BUILD_ID = 'dc3b12061f4f281a5e76';
+const CACHE_NAME = 'alconote-v3.50.2';
+const STATIC_CACHE = 'alconote-static-v3.50.2';
+const DYNAMIC_CACHE = 'alconote-dynamic-v3.50.2';
+const BUILD_ID = 'b4334e1f4e8ad8b38a7e';
 const SHELL_CACHE = STATIC_CACHE + '-' + BUILD_ID;
 const STATIC_FILES = [
     '/index.html',
@@ -20,6 +20,7 @@ const STATIC_FILES = [
     '/proto/dist/stats-charts.js',
     '/proto/dist/categories.js',
     '/proto/dist/history.js',
+    '/proto/dist/stats-map.js',
     '/proto/dist/stats.js',
     '/proto/dist/sessions.js',
     '/proto/dist/share.js',

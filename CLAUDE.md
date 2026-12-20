@@ -41,6 +41,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/data.jsx` | Providers/hooks de données, mutations, familles, recherche tolérante, favoris, prix, géolocalisation |
 | `proto/stats-charts.jsx` | `CHART` + primitives SVG + helpers anti-collision |
 | `proto/stats.jsx` | Moteur BAC/sessions, agrégats, registre `STATS_SECTIONS`, `StatsTab`, `Card`/`MiniStat`/`StatSection`… |
+| `proto/stats-map.jsx` | Section Carte (`MapSection`, Leaflet à la demande, tuiles OSM) — chargée avant `stats` |
 | `proto/categories.jsx` | Onglet Catégories (grille, drill-down, favoris, `EditCategorySheet`) |
 | `proto/history.jsx` | Onglet Historique (jours, balayage, rendu au défilement) |
 | `proto/sessions.jsx` | Historique « Par session », noms, page d'une session |
@@ -58,7 +59,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 
 **Ordre de chargement** (`index.html`, scripts `defer` exécutés dans
 l'ordre) : React/ReactDOM/Dexie → `js/*` → `shared` → `data` →
-`stats-charts` → `categories` → `history` → `stats` → `sessions` → `share` →
+`stats-charts` → `categories` → `history` → `stats-map` → `stats` → `sessions` → `share` →
 `account` → `friends` → `compare` → `leaderboard` → `modals` → `wrapped` → `app`. Un fichier ne peut
 utiliser AU CHARGEMENT (top-level) que les globaux des fichiers précédents ;
 dans un composant (exécuté après le boot), tout est disponible.

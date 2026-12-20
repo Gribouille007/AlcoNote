@@ -90,8 +90,8 @@ test('DA : window.confirm/alert interdits (Confirm.ask / Toast.show)', () => {
 
 test('DA : pas de <svg> inline hors fichiers système (Ic/SvgIcon, charts, map)', () => {
   // shared.jsx (banque d'icônes Ic), stats-charts.jsx (primitives SVG) et
-  // stats.jsx (jauge BAC, carte) SONT le système — les autres consomment.
-  const consumers = jsxFiles.filter((f) => !['shared.jsx', 'stats-charts.jsx', 'stats.jsx'].includes(f));
+  // stats.jsx (jauge BAC) et stats-map.jsx (carte) SONT le système — les autres consomment.
+  const consumers = jsxFiles.filter((f) => !['shared.jsx', 'stats-charts.jsx', 'stats.jsx', 'stats-map.jsx'].includes(f));
   const offenders = [];
   for (const f of consumers) {
     const src = read(path.join('proto', f));
@@ -404,7 +404,7 @@ test('sw.js : lancement depuis le shell en CACHE (jamais bloqué par un wifi fai
 });
 
 test('carte : tuiles sans clé d’API (jamais CARTO, filigrané « API KEY REQUIRED »)', () => {
-  const stats = read('proto/stats.jsx');
+  const stats = read('proto/stats-map.jsx');
   assert.ok(!/cartocdn\.com/.test(stats), 'aucune tuile CARTO');
   assert.match(stats, /tile\.openstreetmap\.org/, 'tuiles OpenStreetMap');
   assert.ok(!/[?&](api_?key|key|access_token)=/i.test(stats.match(/const MAP_TILE_URL = '([^']+)'/)[1]),

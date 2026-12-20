@@ -2,7 +2,7 @@
 
 Ce document est la liste des évolutions **validées par le propriétaire** et qui restent à faire, chacune sous forme d’une fiche prête à confier à un agent de code (Claude Code, Codex ou autre). Il ne contient que du travail à faire : une fiche livrée en sort.
 
-Version de référence : **3.50.1** (lue dans `sw.js`). Dernière revue du propriétaire : décembre 2026.
+Version de référence : **3.50.2** (lue dans `sw.js`). Dernière revue du propriétaire : décembre 2026.
 
 ## Sommaire
 
@@ -72,9 +72,9 @@ L’audit proposait de retirer les médailles du classement pour « Pic d’alco
 
 #### 1 · Découper `stats.jsx` (au fil des modifications)
 
-`proto/stats.jsx` dépasse 4 000 lignes. Ne le découpe pas d’un bloc : une extraction à la fois, quand une zone est touchée pour une autre raison.
+`proto/stats.jsx` compte encore près de 3 920 lignes (la carte est déjà dans `proto/stats-map.jsx`). Ne le découpe pas d’un bloc : une extraction à la fois, quand une zone est touchée pour une autre raison.
 
-> En travaillant sur une zone de `proto/stats.jsx`, extrais-la dans un fichier `proto/*.jsx` cohérent (périodes, agrégats, alcoolémie, sections ou carte). Inventorie d’abord ses dépendances globales et ses tests. Préserve les interfaces exposées sur `window`, les valeurs de référence et le rendu. Mets à jour l’ordre des scripts dans `index.html`, `STATIC_FILES` et la version de `sw.js`, et les outils de test. Vérifie l’extraction avec les tests concernés dans un commit à part.
+> En travaillant sur une zone de `proto/stats.jsx`, extrais-la dans un fichier `proto/*.jsx` cohérent (périodes, agrégats, alcoolémie ou sections). Inventorie d’abord ses dépendances globales et ses tests. Préserve les interfaces exposées sur `window`, les valeurs de référence et le rendu. Mets à jour l’ordre des scripts dans `index.html`, `STATIC_FILES` et la version de `sw.js`, et les outils de test. Vérifie l’extraction avec les tests concernés dans un commit à part.
 
 #### 2 · Héberger les dépendances restantes (si besoin)
 
@@ -123,3 +123,4 @@ Une ligne par intervention : version (lue dans `sw.js`), fiche par son titre, r�
 | 3.50.0 | AlcoNote Wrapped (écran, boisson favorite, découvertes, budget, lieux préférés, évolution, jours sans alcool, export en image) | Stats › Mois/Année › « Wrapped » : cartes plein écran (progression, pause, appui long, clavier, Retour, sans défilement auto en mouvement réduit). DA dans le seul objet `WRAPPED_STYLE` (DESIGN.md § 11, verrouillé). Cartes pures testées : période vide et en cours, ex æquo et noms longs, n° 1 = Top boissons, casse/accents et import antérieur, prix de réf./gratuits/sans prix, villes sans adresse ni coordonnées, départ à 0, 0 % et jour mixte, suite au 31 décembre. Export canvas 1080 px (lieux exclus par défaut, montant masquable) vérifié dans Chromium à 320 et 430 px, deux thèmes ; jsdom : entrée, navigation, export, Retour. Évolution d’un mois par semaine (pas par jour de semaine) pour avoir un départ et une arrivée. Partage système et appui long à vérifier sur téléphone. |
 | 3.50.1 | Tests dans un vrai navigateur | `npm run test:e2e` (Playwright 1.63, Chromium, `tools/e2e/`) : premier lancement + zoom, ajout puis édition, Statistiques + Wrapped, export puis import dans un contexte vierge ; 320 et 430 px, deux thèmes, contextes isolés, données fictives, réseau coupé, partage simulé ; 16/16 sur deux passes (~22 s). L’export n’est plus chiffré (décision du compte 3.49) : le parcours teste l’export JSON en clair. A révélé que Ctrl/⌘ + « + » zoomait encore la page : garde clavier ajoutée. Émulation mobile seulement : clavier virtuel et iOS à vérifier sur téléphone. |
 | 3.50.1 | Mesurer les performances | `npm run perf` (`tools/perf/bench.js`, Playwright, journal synthétique généré dans le navigateur de test, non livré) : 1 000 / 10 000 / 50 000 entrées, 3 passes, CPU ×4, empreinte des chiffres affichés. Tout sous la seconde jusqu’à 10 000 ; à 50 000, démarrage 4,0 s et période « Tout » 1,4 s (parcours linéaires listés dans `docs/ui.md`). Aucune optimisation faite, faute de lenteur à volume réaliste. Mesuré sur conteneur cloud, pas sur téléphone. |
+| 3.50.2 | Découper `stats.jsx` (première extraction) | Section Carte (`MapSection`, chargeur Leaflet, tuiles, liste d’un rond) déplacée telle quelle dans `proto/stats-map.jsx`, chargé avant `stats.js` (le registre `STATS_SECTIONS` la référence au chargement) ; `index.html`, `STATIC_FILES`, version du SW, `boot-app` et `loadDist` des tests unitaires suivis ; checks statiques (SVG système, tuiles sans clé) pointés sur le nouveau fichier. 508/508, e2e 16/16 ; section vérifiée dans Chromium (Leaflet indisponible hors réseau : message « Carte indisponible »). La fiche reste ouverte pour les zones suivantes. |

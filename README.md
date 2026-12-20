@@ -94,6 +94,7 @@ AlcoNote/
 │   ├── categories.jsx      # Onglet Catégories
 │   ├── history.jsx         # Onglet Historique
 │   ├── stats.jsx           # Onglet Statistiques
+│   ├── stats-map.jsx       # Section Carte des Stats
 │   ├── sessions.jsx        # Sessions : historique par session, page d'une session
 │   ├── modals.jsx          # Sheets : ajout, détail, édition, settings
 │   ├── app.jsx             # Shell, navigation, header, FAB

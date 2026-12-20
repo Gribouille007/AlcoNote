@@ -10,7 +10,7 @@ installStubs();
 // dbManager minimal AVANT share.js (initShare() top-level lit les settings).
 global.dbManager = { getSetting: async () => null, getAllSettings: async () => ({}) };
 global.SHARE_CONFIG = { TRANSPORT: 'mock', PULL_INTERVAL_MS: 600000 };
-loadDist('shared', 'data', 'stats', 'share', 'compare');
+loadDist('shared', 'data', 'stats-map', 'stats', 'share', 'compare');
 
 const {
   COMPARE_ME, compareDiff, fmtComparePct, compareDiffText, buildCompareProfile,
