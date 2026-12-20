@@ -283,6 +283,48 @@ test('partage : administration et clé de récupération hors d’atteinte des c
   assert.match(schemaSql, /sha256\(convert_to\(public\.normalize_invite_code\(p_key\)/);
 });
 
+test('partage : RLS — appartenance re-vérifiée à l’UPDATE, pas de DELETE direct des membres', () => {
+  // Sans is_member dans le WITH CHECK, un auteur réécrivait group_id vers
+  // un groupe dont il n'est pas membre (injection chez des inconnus).
+  assert.match(schemaSql, /create policy drinks_update[^;]*with check \(author_id = \(select auth\.uid\(\)\) and public\.is_member\(group_id\)\)/);
+  assert.match(schemaSql, /create policy profiles_update[^;]*with check \(user_id = \(select auth\.uid\(\)\) and public\.is_member\(group_id\)\)/);
+  // Quitter passe par leave_group (purge + rôle de créateur transmis).
+  assert.doesNotMatch(schemaSql, /create policy members_delete_self/);
+  assert.match(schemaSql, /drop policy if exists members_delete_self on public\.group_members;/);
+});
+
+test('partage : expulser ≠ bannir (le banni ne revient pas, l’expulsé si)', () => {
+  // Bans : comme member_recovery, RLS sans policy + aucun privilège client.
+  assert.match(schemaSql, /alter table public\.group_bans enable row level security;/);
+  assert.match(schemaSql, /revoke all on public\.group_bans from anon, authenticated;/);
+  assert.doesNotMatch(schemaSql, /create policy [^;]* on public\.group_bans/);
+  // join_group refuse un banni.
+  const join = schemaSql.slice(schemaSql.indexOf('create or replace function public.join_group'));
+  assert.match(join.slice(0, join.indexOf('$$;')), /from public\.group_bans[\s\S]*raise exception 'banned from group'/);
+  // ban_member change le code ; le ban suit la personne (merge_user).
+  const ban = schemaSql.slice(schemaSql.indexOf('create or replace function public.ban_member'));
+  assert.match(ban.slice(0, ban.indexOf('$$;')), /delete from public\.invites where group_id = p_group_id/);
+  assert.match(schemaSql, /insert into public\.group_bans[^;]*p_new/);
+  // L'expulsé garde sa clé de récupération (il peut revenir, même réinstallé).
+  const rm = schemaSql.slice(schemaSql.indexOf('create or replace function public.remove_member'));
+  assert.doesNotMatch(rm.slice(0, rm.indexOf('$$;')), /delete from public\.member_recovery/);
+});
+
+test('partage : codes tirés au hasard cryptographique, données bornées sans rejet', () => {
+  const gen = schemaSql.slice(schemaSql.indexOf('create or replace function public.gen_invite_code'));
+  const body = gen.slice(0, gen.indexOf('$$;'));
+  assert.match(body, /gen_random_bytes/);
+  assert.doesNotMatch(body, /random\(\)/, 'random() est prévisible');
+  // Un envoi rejeté bloque toute la file d'envoi du membre : on borne dans
+  // le trigger, jamais de CHECK sur les tables partagées.
+  assert.match(schemaSql, /new\.alcohol_content := public\.clamp\(new\.alcohol_content, 0, 100\);/);
+  // least/greatest ignorent NULL : greatest(NULL, 0) = 0. Tout bornage passe
+  // par public.clamp, qui laisse NULL intact.
+  assert.doesNotMatch(schemaSql, /:= least\(greatest\(new\./, 'bornage sans clamp : NULL deviendrait 0');
+  assert.match(schemaSql, /new\.name\s+:= left\(new\.name, 200\);/);
+  assert.doesNotMatch(schemaSql, /alter table public\.shared_\w+\s+add (constraint|check)/i);
+});
+
 // ── Service worker ─────────────────────────────────────────────────
 
 const sw = read('sw.js');

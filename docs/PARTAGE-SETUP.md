@@ -99,8 +99,15 @@ signaux.)
 select * from admin.purge_inactive(90);                      -- aperçu, ne supprime rien
 select * from admin.purge_inactive(90, p_dry_run => false);  -- supprime
 ```
-**Retirer une personne précise** (données partagées, appartenances, clé,
-compte) : `select admin.remove_user('<user_id>');`
+**Bannis d'un groupe** (le créateur les gère aussi dans l'app :
+Amis › Administration du groupe) :
+```sql
+select * from public.group_bans order by banned_at desc;
+```
+
+**Supprimer une personne de partout** (données partagées, appartenances, clé,
+compte — irréversible, à ne pas confondre avec Expulser) :
+`select admin.remove_user('<user_id>');`
 Si elle était admin d'un groupe, le rôle passe automatiquement au membre
 actif le plus ancien.
 

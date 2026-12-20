@@ -117,9 +117,15 @@ Android) quand on touche la zone concernée. Les tests automatisés
   permission navigateur ne redéclenche plus aucune invite ; le scanner
   ne demande la caméra qu'à sa première ouverture.
 - **Amis — admin** : le panneau « Administration du groupe » n'apparaît
-  que pour le créateur du groupe ; « Retirer » passe par une Confirm
-  danger, purge la liste et le pool ; un non-créateur ne voit PAS le
-  panneau (et le serveur refuse de toute façon).
+  que pour le créateur du groupe ; « Expulser » et « Bannir » passent par
+  une Confirm danger, purgent la liste et le pool ; un non-créateur ne voit
+  PAS le panneau (et le serveur refuse de toute façon).
+- **Amis — expulser / bannir** (2 téléphones) : expulser B → B voit « Tu ne
+  fais plus partie du groupe » → B rejoint avec le code : il revient et son
+  historique réapparaît chez A. Bannir B → le code change chez A (et chez
+  les autres membres après un pull) ; B ne peut plus rejoindre, ni avec
+  l'ancien code (« invalide ») ni avec le nouveau (« banni ») ; B apparaît
+  dans « Bannis » → « Débannir » → B peut rejoindre avec le nouveau code.
 - **Amis — réinstallation** : créateur d'un groupe → copier sa clé
   (Paramètres › Partage › Clé de récupération) → désinstaller la PWA →
   réinstaller → onglet Amis › Activer › « J'avais déjà un compte » → coller

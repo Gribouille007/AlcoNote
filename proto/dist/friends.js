@@ -115,86 +115,180 @@ function FriendRow({
 
 // Panneau d'administration du groupe — VISIBLE UNIQUEMENT pour le créateur
 // (groups.created_by, persisté dans shareState.creatorId). La sécurité ne
-// repose PAS sur cet affichage : le serveur re-vérifie les droits dans la
-// RPC remove_member (RLS + created_by) quoi que fasse l'UI — un non-créateur
-// qui forgerait l'appel reçoit une erreur. Ici on ne fait que refléter ces
-// droits pour offrir une gestion visuelle des profils du groupe.
+// repose PAS sur cet affichage : le serveur re-vérifie les droits dans les
+// RPC remove_member / ban_member / unban_member / list_bans quoi que fasse
+// l'UI — un non-créateur qui forgerait l'appel reçoit une erreur.
+//   · Expulser : la personne sort du groupe et peut revenir avec le code.
+//   · Bannir   : elle ne peut plus revenir, et le code du groupe change.
+//   · Bannis   : liste des bannis, chacun débannissable.
+// Expulser `member` après confirmation. Partagée par le panneau admin et la
+// fiche ami : un seul texte, une seule gestion d'erreur. Renvoie true si
+// l'expulsion a eu lieu.
+async function confirmAndExpel(member) {
+  const name = member.displayName || 'Anonyme';
+  const ok = await Confirm.ask({
+    title: `Expulser ${name} du groupe ?`,
+    message: "Son profil et ses boissons partagées seront supprimés du groupe pour tout le monde. Ses données personnelles sur son appareil ne sont pas touchées. Cette personne pourra revenir avec le code d'invitation.",
+    confirmText: 'Expulser',
+    danger: true
+  });
+  if (!ok) return false;
+  try {
+    await shareEngine.removeMember(member.userId);
+    Toast.show(`${name} expulsé du groupe`);
+    return true;
+  } catch (e) {
+    Toast.show(shareErrorMessage(e));
+    return false;
+  }
+}
 function GroupAdminPanel({
   members
 }) {
   const s = useShare();
   const isCreator = !!s.groupId && !!s.userId && s.creatorId === s.userId;
   const sorted = React.useMemo(() => sortGroupMembers(members), [members]);
-  if (!isCreator || sorted.length === 0) return null;
-  const remove = async m => {
+  const [bans, setBans] = React.useState([]);
+  const reloadBans = React.useCallback(async () => {
+    try {
+      setBans(await shareEngine.listBans());
+    } catch (e) {
+      setBans([]);
+    }
+  }, []);
+  React.useEffect(() => {
+    if (isCreator) reloadBans();else setBans([]);
+  }, [isCreator, s.groupId, reloadBans]);
+  if (!isCreator || sorted.length === 0 && bans.length === 0) return null;
+  const ban = async m => {
     const name = m.displayName || 'Anonyme';
     const ok = await Confirm.ask({
-      title: `Retirer ${name} du groupe ?`,
-      message: 'Son profil et ses boissons partagées seront supprimés du groupe pour tout le monde. Ses données personnelles sur son appareil ne sont pas touchées.',
-      confirmText: 'Retirer',
+      title: `Bannir ${name} ?`,
+      message: "Cette personne sera expulsée et ne pourra plus revenir, même avec le code d'invitation. Le code du groupe change : les membres actuels reçoivent le nouveau automatiquement, mais un code déjà envoyé à quelqu'un d'autre ne marchera plus.",
+      confirmText: 'Bannir',
       danger: true
     });
     if (!ok) return;
     try {
-      await shareEngine.removeMember(m.userId);
-      Toast.show(`${name} retiré du groupe`);
+      await shareEngine.banMember(m.userId);
+      Toast.show(`${name} banni du groupe`);
     } catch (e) {
       Toast.show(shareErrorMessage(e));
     }
+    reloadBans();
+  };
+  const unban = async b => {
+    const name = b.displayName || 'Anonyme';
+    const ok = await Confirm.ask({
+      title: `Débannir ${name} ?`,
+      message: "Cette personne pourra de nouveau rejoindre le groupe avec le code d'invitation actuel.",
+      confirmText: 'Débannir'
+    });
+    if (!ok) return;
+    try {
+      await shareEngine.unbanMember(b.userId);
+      Toast.show(`${name} débanni`);
+    } catch (e) {
+      Toast.show(shareErrorMessage(e));
+    }
+    reloadBans();
+  };
+  const rowStyle = last => ({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '12px 14px',
+    borderBottom: last ? 'none' : `1px solid ${T.rule}`
+  });
+  const nameStyle = {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    color: T.ink,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
+  };
+  const btnStyle = danger => ({
+    ...ghostButton,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    padding: '0 12px',
+    borderRadius: 10,
+    flexShrink: 0,
+    background: danger ? T.dangerSoftBg : T.surface,
+    border: `1px solid ${danger ? T.dangerSoftBorder : T.rule}`,
+    color: danger ? T.accent2 : T.ink,
+    fontSize: 11.5,
+    fontWeight: 500
+  });
+  const listStyle = {
+    marginTop: 10,
+    background: T.surface2,
+    border: `1px solid ${T.rule}`,
+    borderRadius: 14,
+    overflow: 'hidden'
   };
   return /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 18
     }
-  }, /*#__PURE__*/React.createElement(SectionHead, null, "Administration du groupe"), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(SectionHead, null, "Administration du groupe"), sorted.length > 0 && /*#__PURE__*/React.createElement("div", {
+    style: listStyle
+  }, sorted.map((m, i) => {
+    const name = m.displayName || 'Anonyme';
+    return /*#__PURE__*/React.createElement("div", {
+      key: m.userId,
+      style: rowStyle(i === sorted.length - 1)
+    }, /*#__PURE__*/React.createElement("div", {
+      style: nameStyle
+    }, name), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => confirmAndExpel(m),
+      "aria-label": `Expulser ${name} du groupe`,
+      style: btnStyle(false)
+    }, /*#__PURE__*/React.createElement(SvgIcon, {
+      icon: Ic.userMinus,
+      size: 13
+    }), " Expulser"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => ban(m),
+      "aria-label": `Bannir ${name} du groupe`,
+      style: btnStyle(true)
+    }, /*#__PURE__*/React.createElement(SvgIcon, {
+      icon: Ic.ban,
+      size: 13
+    }), " Bannir"));
+  })), bans.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     style: {
-      marginTop: 10,
-      background: T.surface2,
-      border: `1px solid ${T.rule}`,
-      borderRadius: 14,
-      overflow: 'hidden'
-    }
-  }, sorted.map((m, i) => /*#__PURE__*/React.createElement("div", {
-    key: m.userId,
-    style: {
-      display: 'flex',
-      alignItems: 'center',
-      gap: 10,
-      padding: '12px 14px',
-      borderBottom: i === sorted.length - 1 ? 'none' : `1px solid ${T.rule}`
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      flex: 1,
-      minWidth: 0,
-      fontSize: 14,
-      color: T.ink,
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
-      whiteSpace: 'nowrap'
-    }
-  }, m.displayName || 'Anonyme'), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => remove(m),
-    "aria-label": `Retirer ${m.displayName || 'Anonyme'} du groupe`,
-    style: {
-      ...ghostButton,
-      display: 'flex',
-      alignItems: 'center',
-      gap: 6,
-      padding: '7px 12px',
-      borderRadius: 10,
-      flexShrink: 0,
-      background: T.dangerSoftBg,
-      border: `1px solid ${T.dangerSoftBorder}`,
-      color: T.accent2,
-      fontSize: 11.5,
+      marginTop: 14,
+      color: T.muted,
+      fontSize: 10.5,
+      letterSpacing: 0.5,
+      textTransform: 'uppercase',
       fontWeight: 500
     }
-  }, /*#__PURE__*/React.createElement(SvgIcon, {
-    icon: Ic.userMinus,
-    size: 13
-  }), " Retirer")))), /*#__PURE__*/React.createElement("div", {
+  }, "Bannis"), /*#__PURE__*/React.createElement("div", {
+    style: listStyle
+  }, bans.map((b, i) => {
+    const name = b.displayName || 'Anonyme';
+    return /*#__PURE__*/React.createElement("div", {
+      key: b.userId,
+      style: rowStyle(i === bans.length - 1)
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        ...nameStyle,
+        color: T.muted
+      }
+    }, name), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => unban(b),
+      "aria-label": `Débannir ${name}`,
+      style: btnStyle(false)
+    }, "D\xE9bannir"));
+  }))), /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 8,
       color: T.muted,
@@ -202,7 +296,7 @@ function GroupAdminPanel({
       lineHeight: 1.5,
       letterSpacing: 0.1
     }
-  }, "Visible uniquement par la personne qui a cr\xE9\xE9 le groupe \u2014 le serveur re-v\xE9rifie ce droit \xE0 chaque retrait."));
+  }, "Visible uniquement par la personne qui a cr\xE9\xE9 le groupe \u2014 le serveur re-v\xE9rifie ce droit \xE0 chaque action."));
 }
 
 // Saisie d'un code d'invitation — chemin UNIQUE pour rejoindre un groupe,
@@ -975,26 +1069,14 @@ function FriendStatsView({
   const pool = useSharedPool(friend.userId);
   const friendDrinks = pool.drinks;
   const friendRatings = React.useMemo(() => sharedRatingsMap(friendDrinks), [friendDrinks]);
-  // « Retirer du groupe » : visible pour le CRÉATEUR du groupe, ou pour tout
+  // « Expulser du groupe » : visible pour le CRÉATEUR du groupe, ou pour tout
   // membre quand le créateur est inconnu (created_by NULL) — le serveur
-  // re-vérifie ces droits dans remove_member quoi qu'affiche l'UI.
+  // re-vérifie ces droits dans remove_member quoi qu'affiche l'UI. Bannir
+  // reste dans le panneau d'administration (créateur uniquement).
   const canRemove = !!s.groupId && (s.creatorId == null || s.creatorId === s.userId);
   const name = friend.displayName || 'Anonyme';
   const onRemove = async () => {
-    const ok = await Confirm.ask({
-      title: `Retirer ${name} ?`,
-      message: 'Ses boissons partagées seront supprimées du groupe pour tout le monde. Ses données personnelles sur son appareil ne sont pas touchées.',
-      confirmText: 'Retirer',
-      danger: true
-    });
-    if (!ok) return;
-    try {
-      await shareEngine.removeMember(friend.userId);
-      Toast.show(`${name} retiré du groupe`);
-      close();
-    } catch (e) {
-      Toast.show(shareErrorMessage(e));
-    }
+    if (await confirmAndExpel(friend)) close();
   };
   const drinksValue = React.useMemo(() => ({
     drinks: friendDrinks,
@@ -1143,7 +1225,7 @@ function FriendStatsView({
     size: 18
   })), canRemove && /*#__PURE__*/React.createElement("button", {
     type: "button",
-    "aria-label": `Retirer ${name} du groupe`,
+    "aria-label": `Expulser ${name} du groupe`,
     onClick: onRemove,
     style: {
       width: 38,

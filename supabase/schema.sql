@@ -54,11 +54,15 @@ create table if not exists public.shared_drinks (
   updated_at      bigint not null,
   deleted         boolean not null default false
 );
-create index if not exists shared_drinks_group_updated_idx
-  on public.shared_drinks (group_id, updated_at);
--- Pagination « keyset » du pull : (updated_at, uid) croissants.
+-- Pagination « keyset » du pull : (updated_at, uid) croissants. Couvre aussi
+-- les requêtes sur (group_id, updated_at) : l'ancien index sur ces deux seules
+-- colonnes faisait doublon.
 create index if not exists shared_drinks_group_updated_uid_idx
   on public.shared_drinks (group_id, updated_at, uid);
+drop index if exists public.shared_drinks_group_updated_idx;
+-- Boissons d'un auteur (quitter, expulser, bannir, fusion d'identités).
+create index if not exists shared_drinks_author_idx
+  on public.shared_drinks (author_id);
 
 -- Horodatage SERVEUR de chaque écriture. Le pull incrémental des amis avance
 -- un curseur sur updated_at : avec l'horloge du téléphone qui publie, un
@@ -66,13 +70,39 @@ create index if not exists shared_drinks_group_updated_uid_idx
 -- et sa boisson n'était jamais vue — le taux d'alcoolémie affiché chez les
 -- amis différait du sien. L'horloge du serveur est commune à tous ; le client
 -- relit en plus les 10 dernières minutes à chaque pull (PULL_OVERLAP_MS).
+--
+-- Le même trigger NETTOIE la ligne au lieu de la refuser : une valeur
+-- aberrante (nom de 10 Mo, degré à 400 %, note à 99) est tronquée / bornée.
+-- Un CHECK la rejetterait, et un seul envoi rejeté bloque TOUTE la file
+-- d'envoi du membre (flushOutbox réessaie en boucle) : ses boissons
+-- suivantes ne seraient plus jamais partagées. Les bornes sont larges : une
+-- saisie normale n'est jamais modifiée.
+-- Borne v dans [lo, hi] en laissant NULL intact. least/greatest ne
+-- conviennent PAS seuls : ils ignorent NULL, donc greatest(NULL, 0) vaut 0
+-- (une note ou un poids « inconnu » devenait 0).
+create or replace function public.clamp(v numeric, lo numeric, hi numeric)
+returns numeric language sql immutable
+set search_path = public
+as $$
+  select case when v is null then null else least(greatest(v, lo), hi) end;
+$$;
+
 create or replace function public.stamp_shared_drink()
 returns trigger
 language plpgsql
 set search_path = public
 as $$
 begin
-  new.updated_at := (extract(epoch from clock_timestamp()) * 1000)::bigint;
+  new.updated_at      := (extract(epoch from clock_timestamp()) * 1000)::bigint;
+  new.name            := left(new.name, 200);
+  new.category        := left(new.category, 100);
+  new.unit            := left(new.unit, 20);
+  new."date"          := left(new."date", 20);
+  new."time"          := left(new."time", 20);
+  new.quantity        := public.clamp(new.quantity, 0, 100000);
+  new.quantity_in_cl  := public.clamp(new.quantity_in_cl, 0, 100000);
+  new.alcohol_content := public.clamp(new.alcohol_content, 0, 100);
+  new.rating          := public.clamp(new.rating, 0, 5);
   return new;
 end;
 $$;
@@ -97,6 +127,26 @@ create table if not exists public.shared_profiles (
 -- Les clients tolèrent un backend où la colonne manque encore.
 alter table public.shared_profiles
   add column if not exists share_history boolean not null default true;
+create index if not exists shared_profiles_group_idx
+  on public.shared_profiles (group_id);
+
+-- Même principe que stamp_shared_drink : on borne, on ne rejette pas.
+create or replace function public.clean_shared_profile()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.display_name := left(new.display_name, 100);
+  new.bac_gender   := left(new.bac_gender, 20);
+  new.bac_weight   := public.clamp(new.bac_weight, 0, 1000);
+  return new;
+end;
+$$;
+drop trigger if exists shared_profiles_clean on public.shared_profiles;
+create trigger shared_profiles_clean
+  before insert or update on public.shared_profiles
+  for each row execute function public.clean_shared_profile();
 
 -- ── Privilèges de table (RLS filtre ENSUITE les lignes) ────────────────────
 -- Les rôles anon/authenticated reçoivent normalement ces droits par défaut sur
@@ -135,13 +185,14 @@ drop policy if exists groups_select on public.groups;
 create policy groups_select on public.groups
   for select using (public.is_member(id));
 
--- group_members : un membre voit ses co-membres ; auto-retrait autorisé.
+-- group_members : un membre voit ses co-membres. Aucune écriture directe :
+-- quitter passe par leave_group (qui purge aussi mes boissons et mon profil,
+-- et transmet le rôle de créateur). L'ancienne policy members_delete_self
+-- permettait de contourner tout ça.
 drop policy if exists members_select on public.group_members;
 create policy members_select on public.group_members
   for select using (public.is_member(group_id));
 drop policy if exists members_delete_self on public.group_members;
-create policy members_delete_self on public.group_members
-  for delete using (user_id = auth.uid());
 
 -- invites : visibles par les membres du groupe (création via RPC).
 drop policy if exists invites_select on public.invites;
@@ -149,29 +200,36 @@ create policy invites_select on public.invites
   for select using (public.is_member(group_id));
 
 -- shared_drinks : lecture = membres ; écriture = auteur membre uniquement.
+-- L'UPDATE re-vérifie l'appartenance sur la ligne MODIFIÉE : sans ça, un
+-- auteur pouvait réécrire group_id vers un groupe dont il n'est pas membre
+-- (injection de boissons chez des inconnus).
+-- `(select auth.uid())` : évalué une fois par requête, pas une fois par ligne.
 drop policy if exists drinks_select on public.shared_drinks;
 create policy drinks_select on public.shared_drinks
   for select using (public.is_member(group_id));
 drop policy if exists drinks_insert on public.shared_drinks;
 create policy drinks_insert on public.shared_drinks
-  for insert with check (author_id = auth.uid() and public.is_member(group_id));
+  for insert with check (author_id = (select auth.uid()) and public.is_member(group_id));
 drop policy if exists drinks_update on public.shared_drinks;
 create policy drinks_update on public.shared_drinks
-  for update using (author_id = auth.uid()) with check (author_id = auth.uid());
+  for update using (author_id = (select auth.uid()))
+  with check (author_id = (select auth.uid()) and public.is_member(group_id));
 drop policy if exists drinks_delete on public.shared_drinks;
 create policy drinks_delete on public.shared_drinks
-  for delete using (author_id = auth.uid());
+  for delete using (author_id = (select auth.uid()));
 
--- shared_profiles : lecture = membres ; écriture = soi-même.
+-- shared_profiles : lecture = membres ; écriture = soi-même, dans un groupe
+-- dont on est membre (même raison que drinks_update).
 drop policy if exists profiles_select on public.shared_profiles;
 create policy profiles_select on public.shared_profiles
   for select using (public.is_member(group_id));
 drop policy if exists profiles_upsert on public.shared_profiles;
 create policy profiles_upsert on public.shared_profiles
-  for insert with check (user_id = auth.uid() and public.is_member(group_id));
+  for insert with check (user_id = (select auth.uid()) and public.is_member(group_id));
 drop policy if exists profiles_update on public.shared_profiles;
 create policy profiles_update on public.shared_profiles
-  for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+  for update using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()) and public.is_member(group_id));
 
 -- ── Codes d'invitation ─────────────────────────────────────────────────────
 -- Forme canonique d'un code : MAJUSCULES sans séparateur. Un code se transmet
@@ -179,7 +237,9 @@ create policy profiles_update on public.shared_profiles
 -- « AB12CD34 » désignent LE MÊME code. Toute comparaison passe par ici (côté
 -- client comme côté serveur) — sinon un tiret oublié = « code invalide ».
 create or replace function public.normalize_invite_code(raw text)
-returns text language sql immutable as $$
+returns text language sql immutable
+set search_path = public
+as $$
   select upper(regexp_replace(coalesce(raw, ''), '[^A-Za-z0-9]', '', 'g'));
 $$;
 
@@ -188,15 +248,20 @@ $$;
 -- unique ferait échouer la migration sur une base historique douteuse).
 create index if not exists invites_token_norm_idx
   on public.invites (public.normalize_invite_code(token));
+create index if not exists invites_group_idx on public.invites (group_id);
 
--- Génère un code lisible (sans I/O/0/1), format XXXX-XXXX.
+-- Génère un code lisible (sans I/O/0/1), format XXXX-XXXX. Tirage
+-- cryptographique (pgcrypto) : random() est prévisible. 256 est un multiple
+-- de 32, donc `octet % 32` reste uniforme sur l'alphabet.
 create or replace function public.gen_invite_code()
-returns text language sql volatile as $$
+returns text language sql volatile
+set search_path = public
+as $$
   with picked as (
     select string_agg(
-             substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
-                    (floor(random() * 32) + 1)::int, 1), '') as t
-    from generate_series(1, 8)
+             substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', get_byte(b.bytes, i) % 32 + 1, 1),
+             '' order by i) as t
+    from (select extensions.gen_random_bytes(8) as bytes) b, generate_series(0, 7) i
   )
   select substr(t, 1, 4) || '-' || substr(t, 5, 4) from picked;
 $$;
@@ -242,10 +307,34 @@ create table if not exists public.member_recovery (
 alter table public.member_recovery enable row level security;
 revoke all on public.member_recovery from anon, authenticated;
 
+-- ── Bannissements ──────────────────────────────────────────────────────────
+-- Expulser (remove_member) retire quelqu'un, qui peut revenir avec le code
+-- d'invitation. Bannir l'en empêche : join_group refuse un uid banni, et
+-- ban_member change le code du groupe (un banni qui recrée un compte
+-- anonyme n'a plus de code valide). Le ban suit la personne si elle
+-- présente sa clé de récupération depuis un nouveau compte (merge_user).
+-- `display_name` = pseudo au moment du ban, pour la liste des bannis (le
+-- profil du banni est supprimé).
+create table if not exists public.group_bans (
+  group_id     uuid not null references public.groups(id) on delete cascade,
+  user_id      uuid not null,
+  display_name text,
+  banned_by    uuid,
+  banned_at    timestamptz not null default now(),
+  primary key (group_id, user_id)
+);
+create index if not exists group_bans_user_idx on public.group_bans (user_id);
+-- Comme member_recovery : RLS sans policy, aucun privilège client. Lecture
+-- et écriture UNIQUEMENT via list_bans / ban_member / unban_member.
+alter table public.group_bans enable row level security;
+revoke all on public.group_bans from anon, authenticated;
+
 -- Hash d'une clé : SHA-256 de sa forme CANONIQUE (mêmes règles que les codes
 -- d'invitation : casse, tirets, espaces indifférents).
 create or replace function public.recovery_key_hash(p_key text)
-returns text language sql immutable as $$
+returns text language sql immutable
+set search_path = public
+as $$
   select encode(sha256(convert_to(public.normalize_invite_code(p_key), 'UTF8')), 'hex');
 $$;
 
@@ -274,6 +363,39 @@ begin
    limit 1;
   if v_next is not null then
     update public.groups set created_by = v_next where id = p_group_id;
+  end if;
+end;
+$$;
+
+-- Retire `p_user_id` du groupe et supprime ses données PARTAGÉES dans ce
+-- groupe (boissons, profil). Ses données personnelles restent sur son
+-- appareil, et sa clé de récupération est conservée : elle lui permet de
+-- revenir avec sa même identité (expulsion), et fait suivre son ban s'il
+-- change de compte. S'il revient, l'app republie tout son historique.
+create or replace function admin.purge_member(p_group_id uuid, p_user_id uuid)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  delete from public.shared_drinks   where group_id = p_group_id and author_id = p_user_id;
+  delete from public.shared_profiles where group_id = p_group_id and user_id   = p_user_id;
+  delete from public.group_members   where group_id = p_group_id and user_id   = p_user_id;
+  perform admin.ensure_group_creator(p_group_id);
+end;
+$$;
+
+-- Droit d'administrer : le CRÉATEUR du groupe uniquement.
+create or replace function admin.assert_group_creator(p_group_id uuid)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if not exists (select 1 from public.groups
+                  where id = p_group_id and created_by = auth.uid()) then
+    raise exception 'only the group creator can manage bans';
   end if;
 end;
 $$;
@@ -313,6 +435,19 @@ begin
   update public.shared_drinks set author_id  = p_new where author_id  = p_old;
   update public.groups        set created_by = p_new where created_by = p_old;
   update public.invites       set created_by = p_new where created_by = p_old;
+  -- Un ban suit la personne : présenter sa clé depuis un nouveau compte ne
+  -- doit pas lever le ban.
+  insert into public.group_bans (group_id, user_id, display_name, banned_by, banned_at)
+    select group_id, p_new, display_name, banned_by, banned_at
+      from public.group_bans where user_id = p_old
+    on conflict (group_id, user_id) do nothing;
+  delete from public.group_bans where user_id = p_old;
+  for r in select b.group_id from public.group_bans b
+            join public.group_members m on m.group_id = b.group_id and m.user_id = p_new
+           where b.user_id = p_new loop
+    perform admin.purge_member(r.group_id, p_new);
+  end loop;
+  update public.group_bans set banned_by = p_new where banned_by = p_old;
   delete from public.shared_profiles where user_id = p_old;
   delete from public.group_members   where user_id = p_old;
   if exists (select 1 from public.member_recovery where user_id = p_old) then
@@ -437,6 +572,10 @@ begin
   if inv.token is null then raise exception 'invalid invite'; end if;
   if inv.expires_at is not null and inv.expires_at < now() then raise exception 'expired invite'; end if;
   if inv.uses >= inv.max_uses then raise exception 'invite exhausted'; end if;
+  if exists (select 1 from public.group_bans
+              where group_id = inv.group_id and user_id = auth.uid()) then
+    raise exception 'banned from group';
+  end if;
   insert into public.group_members (group_id, user_id)
     values (inv.group_id, auth.uid())
     on conflict (group_id, user_id) do nothing;
@@ -500,12 +639,13 @@ begin
 end;
 $$;
 
--- Retire un membre du groupe (et purge toutes ses données partagées).
--- Droits : le CRÉATEUR du groupe (groups.created_by) peut retirer n'importe
--- qui ; si created_by est NULL (groupe historique au créateur inconnu), tout
--- membre peut retirer. Pas de nouvelle policy nécessaire : les écritures
--- passent par SECURITY DEFINER et la lecture de groups.created_by côté client
--- est déjà couverte par la policy groups_select.
+-- EXPULSER un membre du groupe (et purger ses données partagées dans ce
+-- groupe). Il peut revenir avec le code d'invitation ; pour l'en empêcher :
+-- ban_member. Droits : le CRÉATEUR du groupe (groups.created_by) peut
+-- expulser n'importe qui ; si created_by est NULL (groupe historique au
+-- créateur inconnu), tout membre peut expulser. Pas de nouvelle policy
+-- nécessaire : les écritures passent par SECURITY DEFINER et la lecture de
+-- groups.created_by côté client est déjà couverte par la policy groups_select.
 create or replace function public.remove_member(p_group_id uuid, p_user_id uuid)
 returns void
 language plpgsql security definer
@@ -519,12 +659,71 @@ begin
   if v_creator is not null and v_creator <> auth.uid() then
     raise exception 'only the group creator can remove members';
   end if;
-  delete from public.shared_drinks   where group_id = p_group_id and author_id = p_user_id;
-  delete from public.shared_profiles where group_id = p_group_id and user_id   = p_user_id;
-  delete from public.group_members   where group_id = p_group_id and user_id   = p_user_id;
-  delete from public.member_recovery where user_id = p_user_id
-     and not exists (select 1 from public.group_members where user_id = p_user_id);
-  perform admin.ensure_group_creator(p_group_id);
+  -- La clé de récupération n'est PLUS supprimée ici : l'expulsé peut
+  -- revenir, et doit pouvoir retrouver son identité s'il réinstalle.
+  perform admin.purge_member(p_group_id, p_user_id);
+end;
+$$;
+
+-- BANNIR : expulser + interdire le retour + changer le code d'invitation du
+-- groupe (les membres récupèrent le nouveau au pull suivant). Créateur
+-- uniquement ; on ne peut pas se bannir soi-même. Renvoie le nouveau code.
+create or replace function public.ban_member(p_group_id uuid, p_user_id uuid)
+returns json
+language plpgsql security definer
+set search_path = public
+as $$
+declare v_name text; v_code text;
+begin
+  perform admin.assert_group_creator(p_group_id);
+  if p_user_id is null or p_user_id = auth.uid() then raise exception 'cannot ban yourself'; end if;
+  select coalesce(nullif(sp.display_name, ''), nullif(gm.display_name, ''))
+    into v_name
+    from public.group_members gm
+    left join public.shared_profiles sp on sp.group_id = gm.group_id and sp.user_id = gm.user_id
+   where gm.group_id = p_group_id and gm.user_id = p_user_id;
+  insert into public.group_bans (group_id, user_id, display_name, banned_by)
+    values (p_group_id, p_user_id, v_name, auth.uid())
+    on conflict (group_id, user_id) do update
+      set banned_by = excluded.banned_by,
+          display_name = coalesce(excluded.display_name, public.group_bans.display_name);
+  perform admin.purge_member(p_group_id, p_user_id);
+  delete from public.invites where group_id = p_group_id;
+  v_code := public.gen_invite_code();
+  insert into public.invites (token, group_id, created_by, expires_at)
+    values (v_code, p_group_id, auth.uid(), null);
+  return json_build_object('group_id', p_group_id, 'invite_code', v_code);
+end;
+$$;
+
+-- Lever un ban : la personne pourra revenir avec le code d'invitation
+-- actuel. Créateur uniquement.
+create or replace function public.unban_member(p_group_id uuid, p_user_id uuid)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  perform admin.assert_group_creator(p_group_id);
+  delete from public.group_bans where group_id = p_group_id and user_id = p_user_id;
+end;
+$$;
+
+-- Liste des bannis du groupe (plus récents d'abord). Créateur uniquement.
+create or replace function public.list_bans(p_group_id uuid)
+returns json
+language plpgsql security definer
+set search_path = public
+as $$
+declare v json;
+begin
+  perform admin.assert_group_creator(p_group_id);
+  select coalesce(json_agg(json_build_object(
+           'user_id', b.user_id, 'display_name', b.display_name, 'banned_at', b.banned_at)
+         order by b.banned_at desc), '[]'::json)
+    into v
+    from public.group_bans b where b.group_id = p_group_id;
+  return v;
 end;
 $$;
 
@@ -536,6 +735,9 @@ grant execute on function public.leave_group(uuid)           to anon, authentica
 grant execute on function public.remove_member(uuid, uuid)   to anon, authenticated;
 grant execute on function public.claim_identity(text, boolean) to anon, authenticated;
 grant execute on function public.touch_member(uuid)          to anon, authenticated;
+grant execute on function public.ban_member(uuid, uuid)      to anon, authenticated;
+grant execute on function public.unban_member(uuid, uuid)    to anon, authenticated;
+grant execute on function public.list_bans(uuid)             to anon, authenticated;
 
 -- ══ Administration (SQL Editor uniquement) ═════════════════════════════════
 -- Vue d'ensemble : une ligne par (groupe, membre), avec sa dernière activité.

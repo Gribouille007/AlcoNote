@@ -217,7 +217,12 @@ Node ≥ 20, zéro framework) :
   (triple version identique, `STATIC_FILES` ⊇ scripts locaux et bundles,
   shell en cache), plateforme (portrait, zoom, barre d'état iOS, tuiles sans
   clé), partage (invitations sans expiration, RPC définies et grantées,
-  horodatage serveur), gel textuel des formules, onglets mémoïsés.
+  horodatage serveur, RLS des UPDATE, bans, écritures bornées), gel textuel des formules, onglets mémoïsés.
+- **Backend SQL** (`sql-scenarios.test.js` → `supabase/tests/run.sh`,
+  aussi `npm run test:sql`) : rejoue `supabase/schema.sql` deux fois
+  (idempotence) sur un PostgreSQL jetable puis `scenarios.sql` (expulser,
+  bannir, RLS, bornage). Ignoré si PostgreSQL n'est pas installé — à lancer
+  avant tout changement de `schema.sql` appliqué en prod.
 - **DA documentée** (`unit-design-doc.test.js`) : `DESIGN.md` documente
   chaque token de `THEMES` et ses valeurs complètes, `MOTION`, les polices
   et `CAT_DEFAULT` sont identiques au code.

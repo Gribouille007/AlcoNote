@@ -136,18 +136,19 @@ test('leave volontaire puis re-join : groupe re-seedé au créateur INCONNU', as
     'back-catalog republié aussi après un leave volontaire');
 });
 
-// ── UI : bouton « Retirer du groupe » sur la fiche ami ──────────────
+// ── UI : bouton « Expulser du groupe » sur la fiche ami ──────────────
 
 test('UI : créateur inconnu → tout membre voit le bouton, Confirm puis retrait', async () => {
   await ctx.clickAria(/Amis/, 300);
   await ctx.clickAria(/Voir les statistiques de Léa/, 450);
   await ctx.waitFor(() => ctx.text().includes('Statistiques partagées'), { label: 'fiche Léa' });
   // Groupe de démo re-seedé : created_by null → le bouton est visible.
-  await ctx.clickAria(/Retirer Léa du groupe/, 300);
-  assert.match(ctx.text(), /Retirer Léa \?/, 'Confirm danger affichée');
-  assert.match(ctx.text(), /supprimées du groupe pour tout le monde/, 'conséquences expliquées');
-  await ctx.clickText(/^Retirer$/, 450);
-  assert.ok(!engine().state.members.some((m) => m.userId === 'mock-lea'), 'Léa retirée du groupe');
+  await ctx.clickAria(/Expulser Léa du groupe/, 300);
+  assert.match(ctx.text(), /Expulser Léa du groupe \?/, 'Confirm danger affichée');
+  assert.match(ctx.text(), /pourra revenir avec le code/, 'l’expulsé peut revenir : c’est dit');
+  assert.match(ctx.text(), /supprimés du groupe pour tout le monde/, 'conséquences expliquées');
+  await ctx.clickText(/^Expulser$/, 450);
+  assert.ok(!engine().state.members.some((m) => m.userId === 'mock-lea'), 'Léa expulsée du groupe');
   const pool = await dbm().getAllSharedDrinks();
   assert.ok(!pool.some((r) => r.authorId === 'mock-lea'), 'ses boissons purgées');
   await ctx.waitFor(() => !ctx.text().includes('Statistiques partagées'), { label: 'fiche fermée' });
@@ -160,7 +161,7 @@ test('UI : un AUTRE est créateur → bouton masqué', async () => {
   await ctx.clickAria(/Voir les statistiques de Tom/, 450);
   await ctx.waitFor(() => ctx.text().includes('Statistiques partagées'), { label: 'fiche Tom' });
   const kickBtn = ctx.qa('button')
-    .find((b) => /Retirer Tom du groupe/.test(b.getAttribute('aria-label') || ''));
+    .find((b) => /Expulser Tom du groupe/.test(b.getAttribute('aria-label') || ''));
   assert.ok(!kickBtn, 'pas de bouton pour un non-créateur');
   await ctx.clickAria(/^Retour$/, 300);
   engine().state.creatorId = null;
@@ -184,15 +185,59 @@ test('UI : le panneau admin n’apparaît QUE pour le créateur', async () => {
   assert.match(ctx.text(), /re-vérifie ce droit/, 'la garantie serveur est expliquée');
 });
 
-test('UI : retirer un profil depuis le panneau admin (Confirm + purge)', async () => {
-  await ctx.clickAria(/Retirer Tom du groupe/, 300);
-  assert.match(ctx.text(), /Retirer Tom du groupe \?/, 'Confirm danger affichée');
-  await ctx.clickText(/^Retirer$/, 450);
+test('UI : bannir depuis le panneau admin (Confirm, nouveau code, liste des bannis)', async () => {
+  // Léa a été expulsée plus haut : elle REVIENT (une expulsion n'est pas un
+  // ban), puis l'admin la bannit.
+  const srv = JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server'));
+  srv.members.push({ userId: 'mock-lea', displayName: 'Léa', shareBac: false, bacWeight: null, bacGender: null });
+  srv.creatorId = engine().state.userId; // le pull reconfirme : je suis le créateur
+  ctx.window.localStorage.setItem('alconote.mock.server', JSON.stringify(srv));
+  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(250); });
+  await ctx.waitFor(() => ctx.qa('button').some((b) => /Bannir Léa du groupe/.test(b.getAttribute('aria-label') || '')),
+    { label: 'Léa de retour' });
+  const oldCode = engine().state.inviteCode;
+  await ctx.clickAria(/Bannir Léa du groupe/, 300);
+  assert.match(ctx.text(), /Bannir Léa \?/, 'Confirm danger affichée');
+  assert.match(ctx.text(), /Le code du groupe change/, 'changement de code annoncé');
+  await ctx.clickText(/^Bannir$/, 450);
+  assert.ok(!engine().state.members.some((m) => m.userId === 'mock-lea'), 'Léa sortie du groupe');
+  assert.ok(!(await dbm().getAllSharedDrinks()).some((r) => r.authorId === 'mock-lea'), 'ses boissons purgées');
+  assert.ok(engine().state.inviteCode && engine().state.inviteCode !== oldCode, 'nouveau code d’invitation');
+  await ctx.waitFor(() => ctx.text().includes('Bannis'), { label: 'liste des bannis' });
+  assert.ok(ctx.qa('button').some((b) => /Débannir Léa/.test(b.getAttribute('aria-label') || '')),
+    'Léa débannissable');
+});
+
+test('pull : un code changé côté serveur remplace le code affiché', async () => {
+  const srv = JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server'));
+  srv.inviteCode = 'WXYZ-2345';
+  ctx.window.localStorage.setItem('alconote.mock.server', JSON.stringify(srv));
+  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(250); });
+  assert.equal(engine().state.inviteCode, 'WXYZ-2345');
+});
+
+test('UI : débannir depuis la liste des bannis', async () => {
+  await ctx.clickAria(/Débannir Léa/, 300);
+  assert.match(ctx.text(), /Débannir Léa \?/, 'Confirm affichée');
+  // Le bouton de la ligne porte le même texte : on vise celui de la Confirm.
+  const confirmBtn = ctx.qa('[role="dialog"] button').find((b) => /^Débannir$/.test(b.textContent || ''));
+  await ctx.act(async () => { ctx.click(confirmBtn); await ctx.sleep(450); });
+  // La Confirm se referme (animation) avant de résoudre : on attend le toast.
+  await ctx.waitFor(() => ctx.text().includes('Léa débanni'), { label: 'débannissement confirmé' });
+  assert.equal((await engine().listBans()).length, 0, 'plus aucun banni');
+  await ctx.waitFor(() => !ctx.qa('button').some((b) => /Débannir Léa/.test(b.getAttribute('aria-label') || '')),
+    { label: 'ligne du banni retirée' });
+});
+
+test('UI : expulser un profil depuis le panneau admin (Confirm + purge)', async () => {
+  await ctx.clickAria(/Expulser Tom du groupe/, 300);
+  assert.match(ctx.text(), /Expulser Tom du groupe \?/, 'Confirm danger affichée');
+  await ctx.clickText(/^Expulser$/, 450);
   assert.ok(!engine().state.members.some((m) => m.userId === 'mock-tom'),
-    'Tom retiré de la liste des membres');
+    'Tom expulsé de la liste des membres');
   const pool = await dbm().getAllSharedDrinks();
   assert.ok(!pool.some((r) => r.authorId === 'mock-tom'), 'ses boissons purgées du pool');
-  // Plus aucun ami → le panneau disparaît avec la liste.
+  // Plus aucun ami ni banni → le panneau disparaît avec la liste.
   await ctx.waitFor(() => !ctx.text().includes('Administration du groupe'),
     { label: 'panneau retiré quand la liste est vide' });
 });
