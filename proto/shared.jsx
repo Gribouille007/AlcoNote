@@ -1744,7 +1744,7 @@ function useSWVersion() {
 //      libre (les touchAction inline des charts restent compatibles) ;
 //   3. ici : les events propriétaires `gesture*` (pinch Safari iOS, qui
 //      ignore user-scalable), une garde anti double-tap-zoom WebKit et
-//      le Ctrl/⌘+molette desktop.
+//      le Ctrl/⌘+molette et les raccourcis Ctrl/⌘ + « + » « - » « 0 » desktop.
 // Le zoom INTERNE de la carte Leaflet n'est pas concerné : il vit dans
 // `.leaflet-container` (exclu de la garde double-tap) et son pinch est
 // géré par Leaflet en touch events sur son propre conteneur.
@@ -1772,6 +1772,11 @@ function useSWVersion() {
   window.addEventListener('wheel', (e) => {
     if (e.ctrlKey) e.preventDefault();
   }, { passive: false });
+  // Raccourcis clavier de zoom (Ctrl/⌘ + « + », « - », « 0 ») : décision du
+  // propriétaire, aucun raccourci n'agrandit la page (trouvé par la suite e2e).
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && ['+', '=', '-', '_', '0'].includes(e.key)) e.preventDefault();
+  });
 })();
 
 // ── Portrait verrouillé ────────────────────────────────────────────

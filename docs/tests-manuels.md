@@ -4,6 +4,21 @@ Parcours à vérifier à la main (idéalement sur téléphone réel, iOS ET
 Android) quand on touche la zone concernée. Les tests automatisés
 (`npm test`) restent obligatoires dans tous les cas.
 
+## Navigateur réel (Playwright)
+
+`npm run test:e2e` rejoue quatre parcours dans Chromium (`tools/e2e/`) :
+premier lancement et zoom verrouillé, ajout puis édition d'une boisson,
+Statistiques et Wrapped, export puis import dans un contexte vierge. Chacun
+tourne en contexte isolé, à 320 et 430 px, en thème sombre et clair, avec des
+données fictives ; le réseau est coupé hors serveur local et polices, et le
+partage passe sur le transport simulé. Première fois sur une machine :
+`npx playwright install chromium`. C'est une **émulation mobile** (viewport,
+tactile) : clavier virtuel, barre d'état iOS, retour haptique, partage
+système et gestes réels restent à vérifier sur téléphone avec la liste
+ci-dessous.
+
+## Parcours manuels
+
 - Add drink avec / sans prefill, chaque unité, chaque catégorie.
 - **Recherche Catégories** : taper le « + » sur un résultat de recherche
   ajoute bien la boisson (régression historique).

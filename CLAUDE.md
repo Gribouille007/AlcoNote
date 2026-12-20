@@ -229,6 +229,10 @@ Node ≥ 20, zéro framework) :
   chaque token de `THEMES` et ses valeurs complètes, `MOTION`, les polices
   et `CAT_DEFAULT` sont identiques au code.
 
+**Navigateur réel** : `npm run test:e2e` (Playwright, `tools/e2e/`, hors
+`npm test`) — quatre parcours × 320/430 px × deux thèmes, cf.
+`docs/tests-manuels.md`. À lancer quand on touche à ces parcours.
+
 Un check statique qui casse = une règle de ce fichier enfreinte : corriger
 le code, ne jamais assouplir le check pour passer (sauf changement de règle
 voulu, reporté ici dans le même commit).

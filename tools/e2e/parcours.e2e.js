@@ -1,0 +1,128 @@
+// Parcours dans un vrai navigateur (Chromium via Playwright), en complément
+// des tests Node/jsdom. Quatre parcours × largeurs 320 / 430 px × thèmes
+// sombre / clair, chacun dans un contexte isolé (stockage vierge).
+// Lancer : npm run test:e2e   (cf. docs/tests-manuels.md § Navigateur réel)
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const { startServer, MATRIX, openApp, seed, assertNoHorizontalOverflow, chromium } = require('./helpers');
+
+let server, browser;
+test.before(async () => { server = await startServer(); browser = await chromium.launch(); });
+test.after(async () => { await browser?.close(); server?.close(); });
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+const sample = (o = {}) => ({ name: 'Pils fictive', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: isoToday(), time: '20:00', ...o });
+
+for (const { width, theme } of MATRIX) {
+  const tag = `${width}px ${theme}`;
+
+  test(`premier lancement + zoom verrouillé (${tag})`, async () => {
+    const { context, page, errors } = await openApp(browser, server.url, { width, theme });
+    try {
+      await page.getByText('Nouvelle catégorie').first().waitFor();
+      assert.equal(await page.evaluate(() => T._name), theme, 'thème appliqué');
+      assert.equal(await page.evaluate(() => window.dbManager.getAllCategories().then(c => c.length)), 0, 'aucune catégorie créée d’office');
+      // Zoom : meta viewport, touch-action et Ctrl+molette bloqués.
+      const zoom = await page.evaluate(() => {
+        const meta = document.querySelector('meta[name="viewport"]').content;
+        const ev = new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true });
+        document.body.dispatchEvent(ev);
+        const key = new KeyboardEvent('keydown', { key: '+', ctrlKey: true, bubbles: true, cancelable: true });
+        document.dispatchEvent(key);
+        return { meta, touch: getComputedStyle(document.documentElement).touchAction, wheel: ev.defaultPrevented, key: key.defaultPrevented };
+      });
+      assert.match(zoom.meta, /maximum-scale=1/);
+      assert.match(zoom.meta, /user-scalable=no/);
+      assert.match(zoom.touch, /pan-x pan-y/);
+      assert.ok(zoom.wheel, 'Ctrl+molette empêché');
+      assert.ok(zoom.key, 'Ctrl + « + » empêché');
+      await assertNoHorizontalOverflow(page, assert);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  test(`ajout puis édition d’une boisson (${tag})`, async () => {
+    const { context, page, errors } = await openApp(browser, server.url, { width, theme });
+    try {
+      await seed(page, { categories: ['Bière', 'Vin'] });
+      await page.getByRole('button', { name: 'Ajouter une boisson' }).click();
+      await page.getByLabel('Boisson', { exact: true }).fill('Blonde fictive');
+      await page.getByLabel('Quantité', { exact: true }).fill('33');
+      await page.getByLabel('Degré d\'alcool', { exact: true }).fill('6,5');
+      await assertNoHorizontalOverflow(page, assert);
+      await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+      // Premier ajout : la demande de géolocalisation (une seule fois) — refusée.
+      await page.getByRole('button', { name: 'Non merci' }).click();
+      await page.waitForFunction(() => window.dbManager.getAllDrinks().then(d => d.length === 1));
+      const added = await page.evaluate(() => window.dbManager.getAllDrinks().then(d => d[0]));
+      assert.equal(added.name, 'Blonde fictive');
+      assert.equal(added.alcoholContent, 6.5, 'la virgule est acceptée');
+
+      // Édition depuis l'Historique.
+      await page.getByRole('tab', { name: 'Historique' }).click();
+      await page.getByRole('button', { name: /^Modifier Blonde fictive/ }).click();
+      const qty = page.getByLabel('Quantité', { exact: true });
+      await qty.fill('50');
+      await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+      await page.waitForFunction(() => window.dbManager.getAllDrinks().then(d => d[0].quantity === 50));
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  test(`Statistiques et Wrapped (${tag})`, async () => {
+    const { context, page, errors } = await openApp(browser, server.url, { width, theme, tab: 'stats' });
+    try {
+      await seed(page, { drinks: [sample({ price: 3.2 }), sample({ name: 'Rouge fictif', category: 'Vin', quantity: 12, alcoholContent: 13, time: '21:00' })] });
+      await page.getByText('Statistiques générales').waitFor();
+      await assertNoHorizontalOverflow(page, assert);
+      for (const p of ['Jour', 'Mois', 'Année', 'Tout']) {
+        await page.getByRole('tab', { name: p, exact: true }).click();
+        await page.getByText('Statistiques générales').waitFor();
+      }
+      await page.getByRole('tab', { name: 'Mois', exact: true }).click();
+      await page.getByRole('button', { name: /Ouvrir le Wrapped/ }).click();
+      await page.getByRole('button', { name: 'Mettre en pause' }).click();
+      await page.getByRole('button', { name: 'Carte suivante' }).click();
+      await page.getByText('Boisson favorite').waitFor();
+      await assertNoHorizontalOverflow(page, assert);
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog', { name: /^Wrapped/ }).waitFor({ state: 'detached' });
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  test(`export puis import (${tag})`, async () => {
+    const { context, page, errors } = await openApp(browser, server.url, { width, theme });
+    let file;
+    try {
+      await seed(page, { drinks: [sample(), sample({ name: 'Été fictif à Liège', time: '22:00' })] });
+      await page.getByRole('button', { name: 'Ouvrir les paramètres' }).click();
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: 'Exporter', exact: true }).click(),
+      ]);
+      file = require('path').join(require('os').tmpdir(), `alconote-e2e-${width}-${theme}.json`);
+      await download.saveAs(file);
+      const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+      assert.equal(json.drinks.length, 2);
+      assert.ok(json.drinks.some(d => d.name === 'Été fictif à Liège'), 'accents conservés');
+    } finally { await context.close(); }
+
+    // Import dans un contexte vierge (autre « appareil »).
+    const fresh = await openApp(browser, server.url, { width, theme });
+    try {
+      await fresh.page.getByRole('button', { name: 'Ouvrir les paramètres' }).click();
+      const [chooser] = await Promise.all([
+        fresh.page.waitForEvent('filechooser'),
+        fresh.page.getByRole('button', { name: 'Importer', exact: true }).click(),
+      ]);
+      await chooser.setFiles(file);
+      await fresh.page.locator('[aria-labelledby="alco-confirm-title"]').getByRole('button', { name: 'Importer', exact: true }).click();
+      await fresh.page.waitForFunction(() => window.dbManager.getAllDrinks().then(d => d.length === 2));
+      assert.deepEqual([...errors, ...fresh.errors], []);
+    } finally { await fresh.context.close(); }
+  });
+}
