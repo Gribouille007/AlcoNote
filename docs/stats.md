@@ -231,6 +231,46 @@ sur un sous-ensemble de boissons.
   l'Historique et Stats, session en cours), `app-friends.test.js` (sessions
   d'un ami en lecture seule).
 
+## Wrapped (bilan en cartes)
+
+`proto/wrapped.jsx`. Bouton « Wrapped » sous la navigation de période de MON
+onglet Stats, sur Mois et Année (`WRAPPED_PERIODS`) ; jamais dans la vue
+d'un ami. Vue plein écran en portail (`WrappedPortal`, zIndex 62).
+- **Trois couches** : `WRAPPED_STYLE` (toute la DA, cf. `DESIGN.md` § 11) ;
+  constructeurs PURS `buildWrapped` → `build*Card` qui rendent un modèle
+  neutre `{ id, kicker, title, figure, unit, lines, rows, bars, note,
+  sensitive }` (null = carte masquée) ; deux rendus du même modèle
+  (`WrappedCard` à l'écran, `layoutWrappedPoster` → `renderWrappedPoster`
+  pour l'image). Une nouvelle carte = un constructeur + une ligne dans
+  `buildWrapped`, aucun style.
+- **Fenêtre observée** (`wrappedRange`) : du début de période (ou du premier
+  jour du journal) à la fin de période (ou aujourd'hui). La carte
+  d'ouverture le dit (« Période en cours… », « Journal commencé le… »).
+  Période vide = la seule carte d'ouverture.
+- **Cartes** : ouverture (agrégats de Stats) ; boisson favorite = n° 1 de
+  `topDrinksByName` (le même helper que Top boissons, ex æquo listés,
+  variantes = familles, favoris épinglés exclus et signalés) ; découvertes
+  (première saisie connue de tout le journal par date + heure, clé
+  `discoveryKey` = casse/accents repliés ; masquée sans découverte) ;
+  évolution (année : par mois, mois : par semaine ; départ/arrivée = premier
+  et dernier seau COMPLET, pas de % si départ à 0) ; jours sans alcool
+  (`alcoholDates`, fenêtre observée, plus longues suites) ; budget
+  (`computeSpendingSummary`/`priceCoverage`, comme Dépenses) ; lieux
+  (`placeZoneLabel` : ville tirée de l'adresse déjà géocodée, positions sans
+  libellé rattachées à une zone à moins de 3 km, jamais d'adresse ni de
+  coordonnées ; aucune position demandée).
+- **Navigation** : segments de progression écrits en rAF (pas de setState
+  par frame), tap tiers gauche/droite, appui long = pause, boutons
+  Précédente/Suivante, pause, ← → Espace Échap, Retour système. Réduction des
+  animations : pas de défilement automatique ni de glissement.
+- **Export** (`WrappedExportSheet`) : cartes au choix (lieux décochés par
+  défaut), « Masquer le montant » (`maskWrappedCard`), aperçu, téléchargement
+  et partage système (`navigator.share` avec fichier) sur action explicite.
+  Image 1080 px de large, dessinée sur `<canvas>` sans dépendance ; libellés
+  d'axe via `thinnedAxisLabels`. Tests : `unit-wrapped.test.js` (cartes,
+  mise en page, masquage, absence d'identifiant/coordonnées),
+  `app-wrapped.test.js` (entrée, navigation, export, Retour).
+
 ## Sections statistiques
 
 Les jours avec alcool, les séries et les jours sobres sont fondés sur

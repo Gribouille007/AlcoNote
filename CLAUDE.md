@@ -11,7 +11,7 @@ concernée** (chaque information n'existe qu'à un seul endroit).
 | Tout écran, composant, couleur, typo, animation | `DESIGN.md` (valeurs et intention visuelles) |
 | Formulaires, navigation entre onglets, ajout de boisson, sheets/overlays, clavier, Retour système, perf des onglets (Historique) | `docs/ui.md` |
 | Familles, prix, recherche, catégories (création, renommage, icônes, couleurs), géolocalisation, caméra | `docs/donnees.md` |
-| Charts, BAC (modèle, prévision), sessions, sections de l'onglet Stats, calendrier, carte | `docs/stats.md` |
+| Charts, BAC (modèle, prévision), sessions, sections de l'onglet Stats, calendrier, carte, Wrapped | `docs/stats.md` (+ `DESIGN.md` § 11 pour la DA du Wrapped) |
 | Partage entre amis : moteur, pull/push, groupes, invitations, comptes et sauvegarde en ligne, Comparer, Classement, pastille favori | `docs/partage.md` (+ `docs/PARTAGE-SETUP.md` pour le backend Supabase) |
 | `js/database.js` : schéma Dexie, migrations, import/export, backups | `docs/base-de-donnees.md` |
 | Zoom, barre d'état iOS, orientation portrait | `docs/plateforme.md` |
@@ -41,10 +41,12 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/data.jsx` | Providers/hooks de données, mutations, familles, recherche tolérante, favoris, prix, géolocalisation |
 | `proto/stats-charts.jsx` | `CHART` + primitives SVG + helpers anti-collision |
 | `proto/stats.jsx` | Moteur BAC/sessions, agrégats, registre `STATS_SECTIONS`, `StatsTab`, `Card`/`MiniStat`/`StatSection`… |
+| `proto/stats-map.jsx` | Section Carte (`MapSection`, Leaflet à la demande, tuiles OSM) — chargée avant `stats` |
 | `proto/categories.jsx` | Onglet Catégories (grille, drill-down, favoris, `EditCategorySheet`) |
 | `proto/history.jsx` | Onglet Historique (jours, balayage, rendu au défilement) |
 | `proto/sessions.jsx` | Historique « Par session », noms, page d'une session |
 | `proto/modals.jsx` | `AddDrinkSheet`, `ScannerSheet`, `DrinkDetailSheet`, `EditEntrySheet`, `EditFamilySheet`… |
+| `proto/wrapped.jsx` | Wrapped : `WRAPPED_STYLE` (toute sa DA), cartes pures `build*Card`, vue stories, export image canvas |
 | `proto/share.jsx` | Moteur de partage (`shareEngine`, transports, `sharedPool`) |
 | `proto/account.jsx` | Compte (`accountEngine` : connexion, liaison de l'ancienne identité anonyme, sauvegarde en ligne), `AccountPanel`, `AccountSettings` |
 | `proto/friends.jsx` / `compare.jsx` / `leaderboard.jsx` | Onglet Amis, Comparer, Classement |
@@ -57,8 +59,8 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 
 **Ordre de chargement** (`index.html`, scripts `defer` exécutés dans
 l'ordre) : React/ReactDOM/Dexie → `js/*` → `shared` → `data` →
-`stats-charts` → `categories` → `history` → `stats` → `sessions` → `share` →
-`account` → `friends` → `compare` → `leaderboard` → `modals` → `app`. Un fichier ne peut
+`stats-charts` → `categories` → `history` → `stats-map` → `stats` → `sessions` → `share` →
+`account` → `friends` → `compare` → `leaderboard` → `modals` → `wrapped` → `app`. Un fichier ne peut
 utiliser AU CHARGEMENT (top-level) que les globaux des fichiers précédents ;
 dans un composant (exécuté après le boot), tout est disponible.
 
@@ -228,6 +230,12 @@ Node ≥ 20, zéro framework) :
   chaque token de `THEMES` et ses valeurs complètes, `MOTION`, les polices
   et `CAT_DEFAULT` sont identiques au code.
 
+**Navigateur réel** : `npm run test:e2e` (Playwright, `tools/e2e/`, hors
+`npm test`) — quatre parcours × 320/430 px × deux thèmes, cf.
+`docs/tests-manuels.md`. À lancer quand on touche à ces parcours.
+Performance : `npm run perf` (banc hors PWA, mesures de référence et
+limites dans `docs/ui.md` § Banc de performance).
+
 Un check statique qui casse = une règle de ce fichier enfreinte : corriger
 le code, ne jamais assouplir le check pour passer (sauf changement de règle
 voulu, reporté ici dans le même commit).
@@ -247,8 +255,9 @@ Toute nouvelle feature doit arriver avec ses tests ; `npm test` doit
   `window` puisqu'il n'y a pas de modules).
 - `React`, `ReactDOM` et tous les helpers exposés sont en globaux.
 - Aucune dépendance externe nouvelle : les seules sont React/ReactDOM/Dexie
-  (unpkg), les polices Google (Geist, Geist Mono, Instrument Serif — dans
-  `index.html`), Leaflet chargé à la demande depuis `MapSection`, Quagga
+  et Leaflet (+ markercluster, leaflet.heat ; chargé à la demande par
+  `MapSection`) hébergés dans `assets/vendor/`, les polices Geist, Geist Mono
+  et Instrument Serif hébergées dans `assets/fonts/` (OFL), Quagga
   injecté à la demande par `js/scanner/camera-scanner.js`, le SDK Supabase
   (partage). Pas de framework CSS : styles inline + tokens.
 
@@ -333,7 +342,7 @@ est servi depuis le shell en CACHE (`shellFirst`) : le shell est versionné
 avec le SW, donc cohérent avec les scripts en cache, et la mise à jour
 passe par le cycle du SW — plus jamais d'attente réseau au démarrage
 (avant : network-first, jusqu'à 3,5 s perdues à chaque lancement en wifi
-faible). Polices Google en cache-first. Toute stratégie network-first
+faible). Polices et Leaflet sont locaux et précachés (`STATIC_FILES`). Toute stratégie network-first
 restante passe par `fetchWithTimeout` — navigations hors shell (ou 1re
 visite sans cache) bornées à `NAVIGATION_TIMEOUT_MS` (3,5 s),
 APIs tierces (OpenFoodFacts / Nominatim) à `API_TIMEOUT_MS` (8 s →

@@ -658,7 +658,9 @@ function ScannerSheet({ onClose, onScanned }) {
               <div>Vérifie le degré et la quantité consommée.</div>
             </>}
             {mode === 'result' && !found && (product.unavailable
-              ? 'Recherche indisponible. Tu peux compléter la fiche à la main.'
+              ? (navigator.onLine === false
+                ? 'Hors ligne : le catalogue de produits demande Internet. Tu peux compléter la fiche à la main.'
+                : 'Recherche indisponible. Tu peux compléter la fiche à la main.')
               : 'Produit inconnu. Renseigne la boisson pour la retrouver au prochain scan.')}
           </div>
           <button type="button" style={primary} onClick={() => {

@@ -1,8 +1,4 @@
 (() => {
-    const fonts = document.getElementById('alco-fonts');
-    if (fonts.sheet) fonts.media = 'all';
-    else fonts.onload = () => { fonts.media = 'all'; };
-
     const sw = navigator.serviceWorker;
     if (!sw || location.protocol === 'file:') return;
 

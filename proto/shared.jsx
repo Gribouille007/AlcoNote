@@ -345,6 +345,13 @@ const Ic = {
   compare: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="3" x2="12" y2="21"/><rect x="4" y="11" width="5" height="9" rx="1"/><rect x="15" y="6" width="5" height="14" rx="1"/></svg>,
   // Échange gauche ↔ droite (inverser les deux personnes comparées).
   swap: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><polyline points="17 3 21 7 17 11"/><line x1="21" y1="7" x2="7" y2="7"/><polyline points="7 13 3 17 7 21"/><line x1="3" y1="17" x2="17" y2="17"/></svg>,
+  // Lecture / pause (Wrapped : défilement automatique des cartes).
+  play:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><polygon points="7 4 19 12 7 20 7 4"/></svg>,
+  pause: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>,
+  // Partage système (flèche qui sort d'une boîte ouverte).
+  share: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>,
+  // Étincelle (entrée du Wrapped, bilan de la période).
+  sparkle: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>,
   // Trophée (Classement du groupe).
   trophy: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M16 5h3v2a3 3 0 0 1-3 3"/><path d="M8 5H5v2a3 3 0 0 0 3 3"/><line x1="12" y1="13" x2="12" y2="17"/><path d="M8.5 20.5h7"/><path d="M9.5 17h5l1 3.5h-7z"/></svg>,
 };
@@ -1737,7 +1744,7 @@ function useSWVersion() {
 //      libre (les touchAction inline des charts restent compatibles) ;
 //   3. ici : les events propriétaires `gesture*` (pinch Safari iOS, qui
 //      ignore user-scalable), une garde anti double-tap-zoom WebKit et
-//      le Ctrl/⌘+molette desktop.
+//      le Ctrl/⌘+molette et les raccourcis Ctrl/⌘ + « + » « - » « 0 » desktop.
 // Le zoom INTERNE de la carte Leaflet n'est pas concerné : il vit dans
 // `.leaflet-container` (exclu de la garde double-tap) et son pinch est
 // géré par Leaflet en touch events sur son propre conteneur.
@@ -1765,6 +1772,11 @@ function useSWVersion() {
   window.addEventListener('wheel', (e) => {
     if (e.ctrlKey) e.preventDefault();
   }, { passive: false });
+  // Raccourcis clavier de zoom (Ctrl/⌘ + « + », « - », « 0 ») : décision du
+  // propriétaire, aucun raccourci n'agrandit la page (trouvé par la suite e2e).
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && ['+', '=', '-', '_', '0'].includes(e.key)) e.preventDefault();
+  });
 })();
 
 // ── Portrait verrouillé ────────────────────────────────────────────

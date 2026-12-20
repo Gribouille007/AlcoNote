@@ -189,3 +189,40 @@ l'onglet à CPU ×6). Règles :
   Catégories 0,64 s → ~0,04 s ; boot jusqu'à la grille 0,98 s → 0,46 s ;
   ajout avec l'Historique affiché 1,37 s → ~0,55 s. Identique à 5 000
   boissons (DOM initial constant ≈ 1 360 nœuds).
+
+### Banc de performance (`npm run perf`)
+
+`tools/perf/bench.js` (Playwright, hors PWA : le journal synthétique est
+généré dans le navigateur de test, jamais livré) mesure démarrage,
+Historique, recherche, sessions, ouverture des Stats et changement de
+période, en médiane sur plusieurs passes, et imprime une **empreinte des
+chiffres affichés** : une optimisation se compare avant/après sur les mêmes
+données, empreinte identique. `--profile` liste les fonctions au plus fort
+temps propre pendant Historique → Stats « Tout ».
+
+```bash
+npm run perf -- 1000 10000 50000 --runs=3 --profile
+```
+
+Mesures de décembre 2026 (v3.50.1, Chromium 158 headless, conteneur cloud
+4 vCPU Xeon 2,3 GHz, CPU ×4, 3 passes, médiane en ms) :
+
+| Entrées | Démarrage | Historique | Recherche | Sessions | Stats | Période Année | Période Tout |
+|---|---|---|---|---|---|---|---|
+| 1 000 | 590 | 97 | 61 | 95 | 353 | 315 | 152 |
+| 10 000 | 895 | 79 | 135 | 119 | 322 | 300 | 332 |
+| 50 000 | 4 001 | 102 | 145 | 243 | 939 | 562 | 1 442 |
+
+Lecture : jusqu'à 10 000 entrées (≈ 16 ans au rythme synthétique de
+~1,7 boisson/jour) tout reste sous la seconde ; aucune optimisation n'a été
+faite. À 50 000 (≈ 80 ans, cas limite), le démarrage et « Tout » dépassent la
+seconde ; le profil désigne des parcours linéaires sur toutes les boissons
+ou tous les jours de l'historique : `computeRollingDaily` (série jour par
+jour depuis la première boisson pour n'en garder que 30 jours),
+`alcoholDates`/`soberDaysInRange`, `aggregateGeneral`, `computeMonthlyTrends`,
+`buildCalendarModel`, `isPricedDrink`. Premières pistes si un vrai journal
+s'en approche : borner `computeRollingDaily` aux 60 derniers jours, partager
+un seul `alcoholDates` entre sections. Limites : machine de CI, pas un
+téléphone (un milieu de gamme est plus lent qu'un CPU ×4 sur desktop) ;
+journal régulier (pas de photos, de partage, ni de catégories nombreuses) ;
+variance d'une passe à l'autre de ±30 %.

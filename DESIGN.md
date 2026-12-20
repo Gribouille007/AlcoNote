@@ -130,7 +130,7 @@ Each drink category owns a hue. Defaults (`CAT_DEFAULT`):
 
 ## 3. Typography Rules
 
-Three families, loaded from Google Fonts (`index.html`):
+Three families, self-hosted in `assets/fonts/` (`fonts.css`, OFL licences alongside):
 
 | Token | Stack | Use |
 |---|---|---|
@@ -387,3 +387,43 @@ radius    99 · 12 · 14 · 16 · 20 · 22
 spacing   4 6 8 10 12 14 16 18 22
 motion    180 exit · 220 base · 300 page · 340 sheet · no bounce
 ```
+
+---
+
+## 11. Wrapped (period recap in full-screen cards)
+
+The Wrapped (`proto/wrapped.jsx`) is the only "stories" screen. **All of its
+look lives in one frozen object, `WRAPPED_STYLE`** — screen and exported
+image read the same values. To restyle the Wrapped, edit that object (and
+this table): the card builders produce style-free content models and never
+change. `tools/tests/unit-design-doc.test.js` keeps this table identical
+to the code.
+
+| Key | Value | Role |
+|---|---|---|
+| `color.bg` | `bg` | Page background (screen and image) |
+| `color.card` | `surface2` | Card blocks of the exported image |
+| `color.ink` | `ink` | Card title |
+| `color.ink2` | `ink2` | Unit next to the figure, sentences |
+| `color.muted` | `muted` | Notes, axis labels, row labels (image) |
+| `color.rule` | `rule` | Card border, row separators (image) |
+| `color.accent` | `accent` | Kicker, key figure, bars |
+| `color.track` | `surface3` | Progress segment, empty part |
+| `color.progress` | `ink` | Progress segment, filled part |
+| `size.kicker` | `10` | Uppercase kicker (tracking 1.4) |
+| `size.title` | `30` | Card title, serif italic, 2 lines max |
+| `size.figure` | `72` | Key figure, serif italic, accent |
+| `size.unit` | `16` | Unit after the figure |
+| `size.line` | `14` | Explanatory sentence |
+| `size.row` | `13` | Rows of the exported image |
+| `size.note` | `11` | Method note under the card |
+| `story.ms` | `6500` | Auto-advance per card (none in reduced motion) |
+| `story.holdMs` | `260` | Long press = pause |
+| `export.width` | `1080` | Exported image width (height follows the cards) |
+| `export.scale` | `3` | Image px per CSS px |
+
+Colours are **token names**, resolved against `T` at render time (both
+themes for free, never a literal). Fonts are roles (`serif` / `sans` /
+`num`). Card chrome on screen reuses `Card`, `StatRow` and `SvgBarChart`;
+transitions between cards use the existing `slideLeft` / `slideRight`
+keyframes with `MOTION.base` / `MOTION.easeOut` (`WRAPPED_STYLE.motion`).

@@ -90,8 +90,8 @@ test('DA : window.confirm/alert interdits (Confirm.ask / Toast.show)', () => {
 
 test('DA : pas de <svg> inline hors fichiers système (Ic/SvgIcon, charts, map)', () => {
   // shared.jsx (banque d'icônes Ic), stats-charts.jsx (primitives SVG) et
-  // stats.jsx (jauge BAC, carte) SONT le système — les autres consomment.
-  const consumers = jsxFiles.filter((f) => !['shared.jsx', 'stats-charts.jsx', 'stats.jsx'].includes(f));
+  // stats.jsx (jauge BAC) et stats-map.jsx (carte) SONT le système — les autres consomment.
+  const consumers = jsxFiles.filter((f) => !['shared.jsx', 'stats-charts.jsx', 'stats.jsx', 'stats-map.jsx'].includes(f));
   const offenders = [];
   for (const f of consumers) {
     const src = read(path.join('proto', f));
@@ -403,8 +403,28 @@ test('sw.js : lancement depuis le shell en CACHE (jamais bloqué par un wifi fai
   assert.ok(staticFiles().includes('/index.html'), 'shell précaché');
 });
 
+test('dépendances hébergées : polices et Leaflet servis et précachés localement', () => {
+  const html = read('index.html');
+  const src = [html, read('sw.js'), ...jsxFiles.map((f) => read(path.join('proto', f)))].join('\n');
+  assert.ok(!/unpkg\.com|fonts\.googleapis\.com|fonts\.gstatic\.com/.test(src), 'plus aucun CDN pour polices/Leaflet');
+  assert.match(html, /href="assets\/fonts\/fonts\.css"/);
+  const css = read('assets/fonts/fonts.css');
+  for (const fam of ['Geist', 'Geist Mono', 'Instrument Serif']) assert.ok(css.includes(`font-family: '${fam}'`), fam);
+  const woff2 = [...css.matchAll(/url\(\.\/([\w-]+\.woff2)\)/g)].map((m) => `/assets/fonts/${m[1]}`);
+  const files = staticFiles();
+  for (const f of ['/assets/fonts/fonts.css', ...woff2, '/assets/vendor/leaflet/leaflet.js',
+    '/assets/vendor/leaflet/leaflet.css', '/assets/vendor/leaflet/leaflet.markercluster.js',
+    '/assets/vendor/leaflet/MarkerCluster.css', '/assets/vendor/leaflet/leaflet-heat.js']) {
+    assert.ok(files.includes(f), `${f} précaché`);
+  }
+  for (const l of ['fonts/geist', 'fonts/geist-mono', 'fonts/instrument-serif', 'vendor/leaflet/leaflet',
+    'vendor/leaflet/leaflet.markercluster', 'vendor/leaflet/leaflet.heat']) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'assets', `${l}.LICENSE`)), `avis de licence ${l}`);
+  }
+});
+
 test('carte : tuiles sans clé d’API (jamais CARTO, filigrané « API KEY REQUIRED »)', () => {
-  const stats = read('proto/stats.jsx');
+  const stats = read('proto/stats-map.jsx');
   assert.ok(!/cartocdn\.com/.test(stats), 'aucune tuile CARTO');
   assert.match(stats, /tile\.openstreetmap\.org/, 'tuiles OpenStreetMap');
   assert.ok(!/[?&](api_?key|key|access_token)=/i.test(stats.match(/const MAP_TILE_URL = '([^']+)'/)[1]),

@@ -44,6 +44,7 @@ const SCRIPTS = [
   'proto/dist/stats-charts.js',
   'proto/dist/categories.js',
   'proto/dist/history.js',
+  'proto/dist/stats-map.js',
   'proto/dist/stats.js',
   'proto/dist/sessions.js',
   'proto/dist/share.js',
@@ -52,6 +53,7 @@ const SCRIPTS = [
   'proto/dist/compare.js',
   'proto/dist/leaderboard.js',
   'proto/dist/modals.js',
+  'proto/dist/wrapped.js',
   'proto/dist/app.js',
 ];
 

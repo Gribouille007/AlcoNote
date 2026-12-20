@@ -103,3 +103,19 @@ test('DESIGN.md : palette de catégories = CAT_DEFAULT', () => {
     assert.equal(Number(r[2]), Number(c), `DESIGN.md § 2.3 : chroma de ${name}`);
   }
 });
+
+test('DESIGN.md § 11 : la table du Wrapped = WRAPPED_STYLE', () => {
+  loadDist('data', 'stats-charts', 'stats-map', 'stats', 'wrapped');
+  const S = global.WRAPPED_STYLE;
+  const flat = {};
+  for (const group of ['color', 'size', 'story', 'export']) {
+    for (const [k, v] of Object.entries(S[group])) flat[`${group}.${k}`] = String(v);
+  }
+  const rows = new Map(tableRows.filter((c) => c.length >= 3).map((c) => [unquote(c[0]), unquote(c[1])]));
+  const documented = ['color', 'size', 'story.ms', 'story.holdMs', 'export.width', 'export.scale'];
+  for (const [key, val] of Object.entries(flat)) {
+    if (!documented.some((p) => key === p || key.startsWith(`${p}.`))) continue;
+    assert.equal(rows.get(key), val, `DESIGN.md § 11 : ${key} doit valoir ${val}`);
+  }
+  for (const v of Object.values(S.color)) assert.ok(v in THEMES.dark, `WRAPPED_STYLE.color → token inconnu ${v}`);
+});

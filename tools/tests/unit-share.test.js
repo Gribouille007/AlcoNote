@@ -13,7 +13,7 @@ global.dbManager = {
   getAllSettings: async () => ({}),
 };
 global.SHARE_CONFIG = { TRANSPORT: 'mock', PULL_INTERVAL_MS: 600000 };
-loadDist('shared', 'data', 'stats', 'share');
+loadDist('shared', 'data', 'stats-map', 'stats', 'share');
 
 const { localDrinkToShared, tsFromDateTime } = global;
 

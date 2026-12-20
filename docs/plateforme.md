@@ -4,7 +4,7 @@ Contraintes d'affichage liées aux navigateurs mobiles et aux PWA installées.
 
 **Zoom** : le zoom de page est définitivement désactivé (meta viewport +
 `touch-action: pan-x pan-y` sur html/body + guards `gesture*` /
-double-tap / Ctrl+molette dans `installZoomGuards()`, shared.jsx). Ne
+double-tap / Ctrl+molette / Ctrl+« + » « - » « 0 » dans `installZoomGuards()`, shared.jsx). Ne
 jamais réintroduire un mécanisme qui en dépend ; le zoom interne de la
 carte Leaflet reste fonctionnel.
 

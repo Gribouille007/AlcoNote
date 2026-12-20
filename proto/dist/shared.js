@@ -1120,6 +1120,65 @@ const Ic = {
     x2: "17",
     y2: "17"
   })),
+  // Lecture / pause (Wrapped : défilement automatique des cartes).
+  play: /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.6",
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  }, /*#__PURE__*/React.createElement("polygon", {
+    points: "7 4 19 12 7 20 7 4"
+  })),
+  pause: /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.8",
+    strokeLinecap: "round"
+  }, /*#__PURE__*/React.createElement("line", {
+    x1: "8",
+    y1: "5",
+    x2: "8",
+    y2: "19"
+  }), /*#__PURE__*/React.createElement("line", {
+    x1: "16",
+    y1: "5",
+    x2: "16",
+    y2: "19"
+  })),
+  // Partage système (flèche qui sort d'une boîte ouverte).
+  share: /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.6",
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"
+  }), /*#__PURE__*/React.createElement("polyline", {
+    points: "16 6 12 2 8 6"
+  }), /*#__PURE__*/React.createElement("line", {
+    x1: "12",
+    y1: "2",
+    x2: "12",
+    y2: "15"
+  })),
+  // Étincelle (entrée du Wrapped, bilan de la période).
+  sparkle: /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.6",
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"
+  })),
   // Trophée (Classement du groupe).
   trophy: /*#__PURE__*/React.createElement("svg", {
     viewBox: "0 0 24 24",
@@ -3104,7 +3163,7 @@ function useSWVersion() {
 //      libre (les touchAction inline des charts restent compatibles) ;
 //   3. ici : les events propriétaires `gesture*` (pinch Safari iOS, qui
 //      ignore user-scalable), une garde anti double-tap-zoom WebKit et
-//      le Ctrl/⌘+molette desktop.
+//      le Ctrl/⌘+molette et les raccourcis Ctrl/⌘ + « + » « - » « 0 » desktop.
 // Le zoom INTERNE de la carte Leaflet n'est pas concerné : il vit dans
 // `.leaflet-container` (exclu de la garde double-tap) et son pinch est
 // géré par Leaflet en touch events sur son propre conteneur.
@@ -3138,6 +3197,11 @@ function useSWVersion() {
     if (e.ctrlKey) e.preventDefault();
   }, {
     passive: false
+  });
+  // Raccourcis clavier de zoom (Ctrl/⌘ + « + », « - », « 0 ») : décision du
+  // propriétaire, aucun raccourci n'agrandit la page (trouvé par la suite e2e).
+  window.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && ['+', '=', '-', '_', '0'].includes(e.key)) e.preventDefault();
   });
 })();
 

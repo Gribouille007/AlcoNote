@@ -4,6 +4,21 @@ Parcours à vérifier à la main (idéalement sur téléphone réel, iOS ET
 Android) quand on touche la zone concernée. Les tests automatisés
 (`npm test`) restent obligatoires dans tous les cas.
 
+## Navigateur réel (Playwright)
+
+`npm run test:e2e` rejoue quatre parcours dans Chromium (`tools/e2e/`) :
+premier lancement et zoom verrouillé, ajout puis édition d'une boisson,
+Statistiques et Wrapped, export puis import dans un contexte vierge. Chacun
+tourne en contexte isolé, à 320 et 430 px, en thème sombre et clair, avec des
+données fictives ; le réseau est coupé hors serveur local et polices, et le
+partage passe sur le transport simulé. Première fois sur une machine :
+`npx playwright install chromium`. C'est une **émulation mobile** (viewport,
+tactile) : clavier virtuel, barre d'état iOS, retour haptique, partage
+système et gestes réels restent à vérifier sur téléphone avec la liste
+ci-dessous.
+
+## Parcours manuels
+
 - Add drink avec / sans prefill, chaque unité, chaque catégorie.
 - **Recherche Catégories** : taper le « + » sur un résultat de recherche
   ajoute bien la boisson (régression historique).
@@ -63,6 +78,11 @@ Android) quand on touche la zone concernée. Les tests automatisés
   ancien fichier chiffré avec un mauvais mot de passe puis le bon. Annuler
   la suppression puis tester l’effacement définitif et vérifier le
   redémarrage à vide.
+- **Wrapped** — Stats › Mois puis Année › « Wrapped » : les cartes avancent
+  seules, un appui long met en pause, tap à gauche/droite navigue, Retour
+  ferme. Exporter : décocher/cocher des cartes, masquer le montant, aperçu
+  puis « Télécharger » et « Partager » (feuille système). Vérifier les deux
+  thèmes, un nom très long et le mode avion.
 - **Résumé du lendemain** — Après une soirée terminée, rouvrir l’app : le
   bandeau « Dernière session » apparaît sous l’en-tête, ouvre la page de la
   session au toucher et ne revient plus (ni après un redémarrage, ni après
@@ -144,6 +164,13 @@ Android) quand on touche la zone concernée. Les tests automatisés
   rien et la question revient au lancement suivant.
 - **Compte — hors ligne** : mode avion → l'app s'ouvre et s'utilise
   normalement ; les boutons de connexion sont grisés avec l'explication.
+- **Hors ligne — polices, carte, catalogue** : après un lancement en ligne,
+  mode avion puis relancer l'app : polices Geist / Instrument Serif
+  intactes (pas de police système) ; Stats › Carte affiche les points et
+  « Hors ligne : le fond de carte demande Internet… » ; scanner un code
+  inconnu → « Hors ligne : le catalogue de produits demande Internet… »,
+  « Compléter à la main » fonctionne ; Amis → « Vous n'êtes pas
+  connecté·e à Internet ».
 - **Sheets** : chaque fermeture (X, Annuler, succès, backdrop, Escape,
   Retour système) glisse vers sa sortie au lieu de disparaître sec ;
   aucune interaction possible pendant la sortie.
