@@ -937,6 +937,7 @@ function WrappedView({
       overflow: 'hidden'
     }
   }, /*#__PURE__*/React.createElement("div", {
+    key: k < i ? 'fait' : k === i ? 'en-cours' : 'a-venir',
     ref: k === i ? fillRef : null,
     style: {
       height: '100%',
@@ -1126,7 +1127,7 @@ function maskWrappedCard(card, {
   if (!(hideAmount && card.sensitive === 'amount')) return card;
   return {
     ...card,
-    figure: 'Montant masqué',
+    figure: card.figure == null ? null : 'Montant masqué',
     unit: null,
     lines: [],
     rows: (card.rows || []).map(r => r.sensitive ? {

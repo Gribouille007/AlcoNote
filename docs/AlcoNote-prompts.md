@@ -2,7 +2,7 @@
 
 Ce document est la liste des évolutions **validées par le propriétaire** et qui restent à faire, chacune sous forme d’une fiche prête à confier à un agent de code (Claude Code, Codex ou autre). Il ne contient que du travail à faire : une fiche livrée en sort.
 
-Version de référence : **3.51.0** (lue dans `sw.js`). Dernière revue du propriétaire : décembre 2026.
+Version de référence : **3.51.1** (lue dans `sw.js`). Dernière revue du propriétaire : décembre 2026.
 
 ## Sommaire
 

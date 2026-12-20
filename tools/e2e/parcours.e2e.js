@@ -84,6 +84,12 @@ for (const { width, theme } of MATRIX) {
       }
       await page.getByRole('tab', { name: 'Mois', exact: true }).click();
       await page.getByRole('button', { name: /Ouvrir le Wrapped/ }).click();
+      // Barre de progression : celle d'une carte quittée en arrière repart de zéro.
+      await page.getByRole('button', { name: 'Carte suivante' }).click();
+      await page.waitForTimeout(800);
+      await page.getByRole('button', { name: 'Carte précédente' }).click();
+      const fills = await page.evaluate(() => [...document.querySelectorAll('[role="dialog"] [aria-hidden="true"] > div > div')].map((e) => e.style.transform));
+      assert.equal(fills[1], 'scaleX(0)', `barre de la carte 2 vidée au retour (${fills})`);
       await page.getByRole('button', { name: 'Mettre en pause' }).click();
       await page.getByRole('button', { name: 'Carte suivante' }).click();
       await page.getByText('Boisson favorite').waitFor();

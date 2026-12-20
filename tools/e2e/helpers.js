@@ -1,6 +1,6 @@
 // Harnais Playwright : serveur statique local + contexte isolé par parcours.
 // Aucune donnée réelle, aucun réseau tiers requis (le partage reste sur le
-// transport mock, les CDN optionnels peuvent échouer sans casser l'app).
+// transport mock).
 'use strict';
 const http = require('http');
 const fs = require('fs');

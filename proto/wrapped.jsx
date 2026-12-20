@@ -597,7 +597,9 @@ function WrappedView({ period, anchor, onClose }) {
               flex: 1, height: S.progressHeight, borderRadius: S.radius.progress,
               background: wrappedColor('track'), overflow: 'hidden',
             }}>
-              <div ref={k === i ? fillRef : null} style={{
+              {/* La clé change avec l'état : React recrée la barre, sinon le
+                  remplissage écrit hors React (useStoryClock) resterait au retour. */}
+              <div key={k < i ? 'fait' : k === i ? 'en-cours' : 'a-venir'} ref={k === i ? fillRef : null} style={{
                 height: '100%', background: wrappedColor('progress'), transformOrigin: 'left center',
                 transform: `scaleX(${k < i ? 1 : 0})`,
               }} />
@@ -681,7 +683,7 @@ function defaultExportCards(w) {
 function maskWrappedCard(card, { hideAmount = false } = {}) {
   if (!(hideAmount && card.sensitive === 'amount')) return card;
   return {
-    ...card, figure: 'Montant masqué', unit: null, lines: [],
+    ...card, figure: card.figure == null ? null : 'Montant masqué', unit: null, lines: [],
     rows: (card.rows || []).map(r => (r.sensitive ? { ...r, value: '•••' } : r)),
   };
 }

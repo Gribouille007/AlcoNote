@@ -243,4 +243,6 @@ test('export : découpe de texte avec accents et ellipse', () => {
   const hard = wrapPosterText('Supercalifragilisticexpialidocious', '400 20px x', 100, measure);
   assert.ok(hard.length > 1 && hard.every(l => measure(l, '400 20px x') <= 100));
   assert.equal(maskWrappedCard({ id: 'x', figure: '3' }, { hideAmount: true }).figure, '3');
+  // Budget sans aucun prix : rien à masquer, pas de « Montant masqué » contradictoire.
+  assert.equal(maskWrappedCard({ id: 'budget', sensitive: 'amount', figure: null, title: 'Aucun prix saisi' }, { hideAmount: true }).figure, null);
 });
