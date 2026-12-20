@@ -1,7 +1,7 @@
-const CACHE_NAME = 'alconote-v3.49.1';
-const STATIC_CACHE = 'alconote-static-v3.49.1';
-const DYNAMIC_CACHE = 'alconote-dynamic-v3.49.1';
-const BUILD_ID = '33a095850bc578687435';
+const CACHE_NAME = 'alconote-v3.50.0';
+const STATIC_CACHE = 'alconote-static-v3.50.0';
+const DYNAMIC_CACHE = 'alconote-dynamic-v3.50.0';
+const BUILD_ID = '093cb9b74ec0ab18caa6';
 const SHELL_CACHE = STATIC_CACHE + '-' + BUILD_ID;
 const STATIC_FILES = [
     '/index.html',
@@ -28,6 +28,7 @@ const STATIC_FILES = [
     '/proto/dist/compare.js',
     '/proto/dist/leaderboard.js',
     '/proto/dist/modals.js',
+    '/proto/dist/wrapped.js',
     '/proto/dist/app.js',
     '/assets/icons/apple-touch-icon.png',
     '/assets/icons/icon-128x128.png',

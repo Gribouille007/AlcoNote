@@ -639,6 +639,8 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
   // (sous les contextes de la vue : mes boissons, ou celles d'un ami).
   const [openSessionId, setOpenSessionId] = React.useState(null);
   const onOpenSession = React.useCallback((s) => setOpenSessionId(s.id), []);
+  // Wrapped (bilan en cartes) : Mois / Année, sur MA vue uniquement.
+  const [wrappedOpen, setWrappedOpen] = React.useState(false);
 
   React.useEffect(() => {
     try { localStorage.setItem(_statsKey('alconote.stats.period', storageScope), period); } catch {}
@@ -865,6 +867,9 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
         <PeriodNav period={period} anchor={anchor}
           onShift={(d) => setAnchor(shiftAnchor(period, anchor, d))}
           onReset={() => setAnchor(new Date())} />
+        {canReorder && WRAPPED_PERIODS.includes(period) && (
+          <WrappedEntry label={periodLabel(period, anchor)} onOpen={() => setWrappedOpen(true)} />
+        )}
         {shownSections.map(({ id, Comp }) => <Comp key={id} {...sp} />)}
         {!hasPeriodData && <StatsEmptyState scope="period" />}
         {hasPeriodData && shownSections.length === 0 && hiddenCount > 0 && (
@@ -875,6 +880,9 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
             onCustomize={canReorder ? openCustomize : null} />
         )}
       </div>
+      {wrappedOpen && (
+        <WrappedPortal period={period} anchor={anchor} onClose={() => setWrappedOpen(false)} />
+      )}
       {openSessionId && (
         <SessionStatsPortal key={openSessionId} sessionId={openSessionId}
           onClose={() => setOpenSessionId(null)}
@@ -2268,15 +2276,20 @@ function CategorySection({ drinks, collapsed, toggleSection }) {
   );
 }
 
-function StatRow({ label, value, truncate }) {
+// `truncate` coupe la VALEUR (nom long à droite) ; `truncateLabel` coupe le
+// LIBELLÉ et garde la valeur entière (liste de noms → compteur).
+function StatRow({ label, value, truncate, truncateLabel }) {
   return (
     <div style={{
       display: 'flex', justifyContent: 'space-between', gap: 8,
       fontSize: 11, borderTop: `1px dashed ${T.rule}`, paddingTop: 5,
     }}>
-      <span style={{ color: T.muted, letterSpacing: 0.1 }}>{label}</span>
       <span style={{
-        color: T.ink2, fontFamily: fontNum,
+        color: T.muted, letterSpacing: 0.1,
+        ...(truncateLabel ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : {}),
+      }}>{label}</span>
+      <span style={{
+        color: T.ink2, fontFamily: fontNum, ...(truncateLabel ? { flexShrink: 0 } : {}),
         ...(truncate ? {
           maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         } : {}),
@@ -2286,26 +2299,31 @@ function StatRow({ label, value, truncate }) {
 }
 
 // ── 4. Top 10 des boissons ────────────────────────────────────────
+// Classement des boissons par nombre de saisies (helper pur, partagé par
+// Top boissons et la carte « Boisson favorite » du Wrapped : même clé, même
+// tri, donc même n° 1). Même clé normalisée que `aggregateGeneral`
+// (« Boissons diff. ») : « Pilsner » et « pilsner  » forment UNE ligne ; le
+// nom affiché est la première casse rencontrée. Tri stable : à égalité,
+// l'ordre de première apparition dans `drinks`.
+function topDrinksByName(drinks) {
+  const map = {};
+  for (const d of (drinks || [])) {
+    const key = drinkNameKey(d.name);
+    if (!map[key]) {
+      map[key] = { key, name: (d.name || '').trim(), count: 0, volumeCl: 0, kcal: 0, lastDate: null };
+    }
+    const e = map[key];
+    e.count++;
+    e.kcal += drinkAlcoholGrams(d) * ETHANOL_KCAL_PER_G;
+    e.volumeCl += toCl(d.quantity, d.unit);
+    if (!e.lastDate || (d.date || '') > e.lastDate) e.lastDate = d.date;
+  }
+  return Object.values(map).sort((a, b) => b.count - a.count);
+}
+
 function TopDrinksSection({ drinks, collapsed, toggleSection }) {
   const ratings = useRatings();
-  const top = React.useMemo(() => {
-    const map = {};
-    for (const d of drinks) {
-      // Même clé normalisée que `aggregateGeneral` (« Boissons diff. ») :
-      // « Pilsner » et « pilsner  » forment UNE ligne. Le nom affiché est
-      // la première casse rencontrée.
-      const key = drinkNameKey(d.name);
-      if (!map[key]) {
-        map[key] = { name: (d.name || '').trim(), count: 0, volumeCl: 0, kcal: 0, lastDate: null };
-      }
-      const e = map[key];
-      e.count++;
-      e.kcal += drinkAlcoholGrams(d) * ETHANOL_KCAL_PER_G;
-      e.volumeCl += toCl(d.quantity, d.unit);
-      if (!e.lastDate || (d.date || '') > e.lastDate) e.lastDate = d.date;
-    }
-    return Object.values(map).sort((a, b) => b.count - a.count).slice(0, 10);
-  }, [drinks]);
+  const top = React.useMemo(() => topDrinksByName(drinks).slice(0, 10), [drinks]);
 
   if (top.length === 0) {
     return (
@@ -4341,7 +4359,7 @@ function SpendingSection({ drinks, prevDrinks, period, range, collapsed, toggleS
 Object.assign(window, {
   StatsTab, PeriodSwitcher, PeriodNav,
   GeneralSection, TemporalSection, CategorySection,
-  TopDrinksSection, BACSection, MapSection, TrendsSection,
+  TopDrinksSection, topDrinksByName, BACSection, MapSection, TrendsSection,
   HeatmapSection, SessionsSection,
   SpendingSection, bucketSpend,
   BACGauge, BACRecordRow, bacLevel, BAC_LEVELS,

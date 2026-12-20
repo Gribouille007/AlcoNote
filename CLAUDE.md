@@ -11,7 +11,7 @@ concernée** (chaque information n'existe qu'à un seul endroit).
 | Tout écran, composant, couleur, typo, animation | `DESIGN.md` (valeurs et intention visuelles) |
 | Formulaires, navigation entre onglets, ajout de boisson, sheets/overlays, clavier, Retour système, perf des onglets (Historique) | `docs/ui.md` |
 | Familles, prix, recherche, catégories (création, renommage, icônes, couleurs), géolocalisation, caméra | `docs/donnees.md` |
-| Charts, BAC (modèle, prévision), sessions, sections de l'onglet Stats, calendrier, carte | `docs/stats.md` |
+| Charts, BAC (modèle, prévision), sessions, sections de l'onglet Stats, calendrier, carte, Wrapped | `docs/stats.md` (+ `DESIGN.md` § 11 pour la DA du Wrapped) |
 | Partage entre amis : moteur, pull/push, groupes, invitations, comptes et sauvegarde en ligne, Comparer, Classement, pastille favori | `docs/partage.md` (+ `docs/PARTAGE-SETUP.md` pour le backend Supabase) |
 | `js/database.js` : schéma Dexie, migrations, import/export, backups | `docs/base-de-donnees.md` |
 | Zoom, barre d'état iOS, orientation portrait | `docs/plateforme.md` |
@@ -45,6 +45,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/history.jsx` | Onglet Historique (jours, balayage, rendu au défilement) |
 | `proto/sessions.jsx` | Historique « Par session », noms, page d'une session |
 | `proto/modals.jsx` | `AddDrinkSheet`, `ScannerSheet`, `DrinkDetailSheet`, `EditEntrySheet`, `EditFamilySheet`… |
+| `proto/wrapped.jsx` | Wrapped : `WRAPPED_STYLE` (toute sa DA), cartes pures `build*Card`, vue stories, export image canvas |
 | `proto/share.jsx` | Moteur de partage (`shareEngine`, transports, `sharedPool`) |
 | `proto/account.jsx` | Compte (`accountEngine` : connexion, liaison de l'ancienne identité anonyme, sauvegarde en ligne), `AccountPanel`, `AccountSettings` |
 | `proto/friends.jsx` / `compare.jsx` / `leaderboard.jsx` | Onglet Amis, Comparer, Classement |
@@ -58,7 +59,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 **Ordre de chargement** (`index.html`, scripts `defer` exécutés dans
 l'ordre) : React/ReactDOM/Dexie → `js/*` → `shared` → `data` →
 `stats-charts` → `categories` → `history` → `stats` → `sessions` → `share` →
-`account` → `friends` → `compare` → `leaderboard` → `modals` → `app`. Un fichier ne peut
+`account` → `friends` → `compare` → `leaderboard` → `modals` → `wrapped` → `app`. Un fichier ne peut
 utiliser AU CHARGEMENT (top-level) que les globaux des fichiers précédents ;
 dans un composant (exécuté après le boot), tout est disponible.
 

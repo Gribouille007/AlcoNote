@@ -52,6 +52,7 @@ const SCRIPTS = [
   'proto/dist/compare.js',
   'proto/dist/leaderboard.js',
   'proto/dist/modals.js',
+  'proto/dist/wrapped.js',
   'proto/dist/app.js',
 ];
 

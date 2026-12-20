@@ -63,6 +63,11 @@ Android) quand on touche la zone concernée. Les tests automatisés
   ancien fichier chiffré avec un mauvais mot de passe puis le bon. Annuler
   la suppression puis tester l’effacement définitif et vérifier le
   redémarrage à vide.
+- **Wrapped** — Stats › Mois puis Année › « Wrapped » : les cartes avancent
+  seules, un appui long met en pause, tap à gauche/droite navigue, Retour
+  ferme. Exporter : décocher/cocher des cartes, masquer le montant, aperçu
+  puis « Télécharger » et « Partager » (feuille système). Vérifier les deux
+  thèmes, un nom très long et le mode avion.
 - **Résumé du lendemain** — Après une soirée terminée, rouvrir l’app : le
   bandeau « Dernière session » apparaît sous l’en-tête, ouvre la page de la
   session au toucher et ne revient plus (ni après un redémarrage, ni après
