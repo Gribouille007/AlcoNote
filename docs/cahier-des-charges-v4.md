@@ -4,9 +4,8 @@ Alcoolémie personnalisée, repas et vomissements, durée de consommation,
 calibration par éthylotest, sauvegarde différentielle, version anglaise et
 compagnons de soirée.
 
-Statut : **proposition à valider par le propriétaire** (décembre 2026). Les
-points ouverts sont regroupés au § 10 ; tant qu'ils ne sont pas tranchés,
-les valeurs indiquées sont des propositions.
+Statut : **revu par le propriétaire** (décembre 2026). Les décisions
+tranchées et celles qui restent ouvertes sont au § 10.
 
 Convention : **[F]** = fait établi, **[C]** = consensus de la littérature,
 **[H]** = hypothèse de travail à vérifier avant d'implémenter.
@@ -15,10 +14,14 @@ Convention : **[F]** = fait établi, **[C]** = consensus de la littérature,
 
 ## 0. Principes transverses
 
-1. **Pessimisme systématique.** Partout où un paramètre est incertain, le
-   moteur prend la valeur qui donne l'alcoolémie la plus **haute** et la
-   sobriété la plus **tardive**. L'app ne sous-estime jamais
-   volontairement.
+1. **Pessimisme là où l'incertitude est réelle.** On prend la meilleure
+   estimation disponible (Watson par exemple), sans marge ajoutée pour le
+   principe. Le moteur ne choisit la valeur la plus défavorable (alcoolémie
+   haute, sobriété tardive) que pour ce qu'on ne peut ni mesurer ni
+   estimer correctement :
+   - $\beta$ tant qu'il n'est pas calibré, puis sa borne basse ;
+   - la boisson en cours ;
+   - $k_a$.
 2. **Une seule valeur affichée.** Aucune fourchette, aucun « entre … et … ».
    La valeur affichée est l'enveloppe pessimiste.
 3. **Un seul moteur.** Aujourd'hui trois fonctions recalculent le taux
@@ -82,14 +85,13 @@ Exemples :
 | Homme, 30 ans, 180 cm, 75 kg | 44,1 L | 0,736 | 0,68 |
 | Femme, 30 ans, 165 cm, 60 kg | 30,3 L | 0,632 | 0,55 |
 
-> ⚠️ **Watson n'est pas « plus prudent » que Widmark.** Pour un profil
-> mince, il donne un $r$ plus grand, donc un taux **plus bas**. Pour rester
-> fidèle au principe 0.1, on applique une marge [H] :
-> $$r_{\text{retenu}} = (1-\varepsilon_r)\, r_{\text{W}}, \qquad \varepsilon_r = 0{,}10$$
-> ($\varepsilon_r$ est de l'ordre de l'erreur standard de la régression de
-> Watson, à vérifier). Voir la décision D1.
+Watson est **plus précis** que Widmark, car il tient compte de l'âge, de la
+taille et de la corpulence [C]. Pour un profil mince, il donne un taux plus
+bas que Widmark, et c'est la valeur la plus juste. **Décision (D1) :**
+$r = r_{\text{W}}$, sans marge.
 
-Le genre « non précisé » utilise l'équation femme (la plus prudente).
+Le genre « non précisé » utilise l'équation femme : l'information manque
+vraiment, et c'est l'équation la plus prudente des deux.
 
 ### 1.3 Absorption du premier ordre, repas
 
@@ -130,26 +132,24 @@ moyennes. L'app reste un **indicateur**, jamais une mesure.
 
 ### 1.4 Vomissement
 
-**Fait physiologique [C].** Vomir ne retire que l'alcool **encore dans
-l'estomac** ($G$). L'alcool déjà absorbé reste dans le sang. Le modèle le
-traduit sans cas particulier : à l'instant $t_v$,
+**Décision (D2) : le vomi est un événement affiché et compté, sans effet sur
+l'alcoolémie.**
 
-$$G(t_v^+) = (1 - f_v)\, G(t_v^-)$$
+Pourquoi on ne vide pas l'estomac dans le modèle ($G \leftarrow 0$) :
 
-$C$ ne change pas instantanément. Conséquences, toutes cohérentes avec la
-physiologie :
-
-- vomir 10 min après une boisson fait nettement baisser le pic à venir ;
-- vomir 2 h après la dernière boisson ne change presque rien, car $G \approx 0$.
-
-> ⚠️ **Conflit avec le principe 0.1.** La fraction $f_v$ réellement expulsée
-> est inconnue : aucune donnée fiable n'existe, à ma connaissance. En
-> pessimisme strict, $f_v = 0$ : le bouton n'a alors **aucun** effet sur le
-> taux. Proposition [H] : $f_v = 0{,}5$ par défaut, avec l'option « mode
-> strict » qui le met à 0. Voir la décision D2.
+- **Fait [C] :** vomir ne retire que l'alcool encore dans l'estomac.
+  L'alcool déjà absorbé reste dans le sang. À jeun, il ne reste presque
+  rien dans l'estomac 30 min après une boisson, et vider l'estomac ne
+  changerait rien.
+- **Le seul cas où l'effet serait notable** est un vomi dans les minutes qui
+  suivent une boisson. C'est justement là que « estomac entièrement vidé »
+  est faux : un vomissement ne vide l'estomac qu'en partie, et de façon
+  très variable. Le modèle **sous-estimerait** alors le taux, à l'heure où
+  on regarde l'heure de conduite.
+- Le bouton reste donc une donnée de vie (historique, stats, fun stat),
+  sans faire baisser la jauge.
 
 Le bouton peut servir plusieurs fois par session, à des heures différentes.
-Chaque vomissement s'applique au contenu de l'estomac **à son heure**.
 
 **Sécurité.** À l'appui, une carte sobre s'affiche (sans alerte bloquante) :
 « Ne reste pas seul·e · position latérale de sécurité si quelqu'un est
@@ -193,7 +193,7 @@ Le même principe vaut pour toute incertitude à scénarios discrets.
 - **Avec calibration** : $\beta$ = borne basse unilatérale à 95 % de
   l'estimation (§ 5.4), bornée à $[80,\ 250]$ mg/L/h.
 - Une seule valeur est affichée dans les Paramètres : « Élimination retenue :
-  128 mg/L/h · 2 calibrations, 24 mesures ».
+  128 mg/L/h · 4 soirées, 15 mesures ».
 
 **Effet visible** : passer de 150 à 100 rallonge d'environ 50 % le temps de
 retour à zéro, $t_0 = C/\beta$. C'est voulu (principe 0.1) ; voir D3 pour
@@ -240,11 +240,10 @@ snapshot `backups` **avant** la migration, comme pour v5.
 |---|---|
 | `drinks.endedAt` | ISO, nullable. Index non requis. |
 | `drinks.with` | tableau d'ids de `people` (§ 8). |
-| `events` (nouvelle) | `++id, uid, type, at, updatedAt` ; `type` ∈ `meal`, `snack`, `vomit` ; `note` facultative. |
+| `events` (nouvelle) | `++id, uid, type, at, updatedAt` ; `type` ∈ `meal`, `snack`, `vomit`, `breath` ; `value` + `unit` pour `breath` (mesure d'éthylotest) ; `note` facultative. |
 | `people` (nouvelle) | `++id, uid, name, friendAuthorId, updatedAt` (ami du partage ou contact libre). |
-| `calibrations` (nouvelle) | `++id, uid, startedAt, doseG, unit, points[{at, value}], beta, se, valid` |
 | `backupOutbox` (nouvelle) | `++id, kind, uid, op, queuedAt` (§ 6). |
-| `settings` | `profile.age`, `profile.height`, `bac.vomitStrict`, `lang`. |
+| `settings` | `profile.age`, `profile.height`, `bac.breathUnit`, `lang`. |
 
 Export/import JSON : les nouvelles tables sont incluses. Un import ancien
 (sans ces tables) reste accepté, avec des tables vides.
@@ -323,128 +322,107 @@ plus de précision ») et le $\beta$ retenu, avec un lien vers la calibration.
 
 ## 5. Calibration de $\beta$ par éthylotest
 
-### 5.1 Pourquoi l'exemple « une bière » ne suffit pas
+### 5.1 Principe : des mesures prises pendant tes soirées
 
-Exemple : une bière de 33 cL à 5 % pour un homme de 75 kg. Elle contient
-$A = 33 \times 0{,}05 \times 10 \times 0{,}789 \approx 13$ g. Le pic
-théorique, sans élimination, vaut :
+Il n'y a pas de test dédié. Pendant ou après une soirée enregistrée, tu
+saisis tes mesures d'éthylotest au fil de l'eau : une valeur, une heure. Les
+boissons sont celles de l'historique. L'app retient les mesures
+exploitables, estime $\beta$ et accumule soirée après soirée.
 
-$$\frac{13 \times 1000}{0{,}736 \times 75} \approx 236\ \text{mg/L} \approx 0{,}12\ \text{mg/L d'air}$$
+**Pourquoi la pente suffit.** Une fois l'alcool absorbé, et tant que rien
+n'est bu entre deux mesures, le taux baisse en ligne droite :
 
-Le pic réel est plus bas (élimination pendant l'absorption). Toute la
-descente se fait donc :
+$$C(t_k) \approx c - \beta\, t_k$$
 
-- dans la zone non linéaire, sous 0,2 g/L (O1) ;
-- au niveau du bruit d'un éthylotest grand public.
+La pente $\beta$ ne dépend alors **ni de $r$, ni du poids, ni des quantités
+bues** : les mesures seules la donnent. L'historique sert à vérifier que
+chaque mesure tombe dans la phase de descente.
 
-La pente obtenue serait inexploitable. Il faut un pic visé d'environ
-**0,5 g/L** (≈ 0,25 mg/L d'air).
+### 5.2 Quelles mesures sont exploitables (contrôlé par l'app)
 
-### 5.2 Dose calculée par l'app
+Pour une série, c'est-à-dire les mesures d'une même session :
 
-Pic visé $C^* = 500$ mg/L. On compense l'élimination pendant l'absorption
-(environ 45 min à jeun) :
+1. **Absorption terminée** : la mesure tombe au moins **45 min** après la
+   fin de la dernière boisson, ou au moins **1 h 30** si un repas a été
+   saisi dans les 3 h précédentes (§ 1.3).
+2. **Rien bu entre la première et la dernière mesure** retenues. Une
+   boisson ajoutée coupe la série en deux.
+3. **Zone linéaire** : la valeur est au-dessus de 200 mg/L de sang, soit
+   0,10 mg/L d'air. En dessous, l'élimination ralentit (§ 1.6, O1).
+4. **Au moins 3 mesures** couvrant **au moins 1 h**. Avec 2 mesures, l'erreur
+   est trop grande (voir le tableau ci-dessous). Une série plus courte est
+   gardée dans l'historique mais n'entre pas dans le calcul.
+5. Pente plausible : dans $[50,\ 300]$ mg/L/h. Une série hors plage est
+   ignorée et signalée.
 
-$$A = \frac{(C^* + \beta_0 \cdot 0{,}75\,\text{h})\; r\, m}{1000}$$
+Les mesures rejetées restent visibles dans l'historique et sur la courbe de
+la session, avec le motif du rejet (« trop tôt après ta dernière boisson »,
+« trop bas »…).
 
-Exemple (homme, 75 kg, $r = 0{,}736$, $\beta_0 = 150$ pour le calcul de
-dose) : $A \approx 34$ g, soit environ 85 cL de bière à 5 % (1,7 pinte), ou
-environ 43 cL de vin à 10 %.
+**Précision attendue [H]** pour une erreur d'éthylotest de
+$\sigma \approx 50$ mg/L de sang par mesure :
 
-Garde-fous :
+| Mesures dans une série | Durée couverte | Erreur sur $\beta$ (mg/L/h) |
+|---|---|---|
+| 2 | 1 h | ≈ 70 |
+| 3 | 1 h | ≈ 70 |
+| 4 (toutes les 30 min) | 1 h 30 | ≈ 45 |
+| 7 (toutes les 15 min) | 1 h 30 | ≈ 38 |
+| 3 (toutes les heures) | 2 h | ≈ 35 |
 
-- l'app refuse un pic visé supérieur à 0,8 g/L ;
-- elle affiche la dose en volume pour une boisson choisie, dont le degré est
-  connu.
+On gagne surtout en **étalant** les mesures dans le temps, plus qu'en les
+multipliant. Chaque soirée ajoutée améliore l'estimation : avec 3 soirées
+de 4 mesures sur 1 h 30, l'erreur tombe vers 26 mg/L/h.
 
-### 5.3 Conditions de mesure : protocole à afficher dans l'app
+### 5.3 Conditions de mesure (rappelées à l'écran de saisie)
 
-**Avant le test**
-
-1. Aucun alcool depuis **24 h**. Une première mesure avant de boire doit
-   donner **0,00**, sinon le test est refusé.
-2. **À jeun depuis au moins 4 h** (pas de repas ; de l'eau, oui). Raison 1 :
-   l'absorption est rapide et nette, la phase de descente est longue et
-   exploitable. Raison 2 : un repas accélère l'élimination [C]
-   (Ramchandani 2001, à vérifier). À jeun, on mesure donc le $\beta$ le plus
-   bas, ce qui va dans le sens prudent.
-3. Hydratation normale, pas de sport intense dans les 3 h, pas malade, pas
-   de médicament qui interagit avec l'alcool.
-4. À la maison, **sans conduire ensuite**, idéalement pas seul·e.
-5. Le soir si possible, aux heures où tu bois d'habitude.
-
-**Prise de la dose**
-
-6. Une seule boisson de degré connu, volume mesuré (étiquette, verre
-   doseur).
-7. Tout boire en **20 minutes au plus**. Appuyer sur « J'ai fini » dans
-   l'écran de calibration : l'heure de fin est enregistrée.
-
-**Mesures**
-
-8. **Première mesure 30 min après la fin**, au plus tôt. L'alcool resté en
-   bouche fausse les mesures pendant environ 15 à 20 min [C] (le protocole
-   légal français en impose 30).
-9. Puis **une mesure toutes les 10 minutes**, l'app rappelant l'échéance
-   tant qu'elle est ouverte, pendant **au moins 2 h** ou jusqu'à ce que
-   l'éthylotest affiche moins de 0,10 mg/L d'air.
-10. Pour chaque mesure :
-    - pas de nourriture, de boisson, de cigarette, de vapotage ni de
-      bain de bouche dans les 15 min qui précèdent (de l'eau est possible
-      jusqu'à 5 min avant) ;
-    - même appareil, chargé, à température ambiante (15 à 25 °C), après sa
-      chauffe ;
-    - un souffle long et régulier, selon la notice ;
-    - l'heure est prise par l'app au moment de la saisie (bouton « Saisir
-      maintenant ») ; on peut la corriger si la saisie est faite plus tard.
-11. Si l'appareil le permet, deux souffles à 2 min d'intervalle, et l'app
-    garde la moyenne. Les éthylotests à semi-conducteur ont besoin de temps
-    de récupération ; ceux à pile à combustible sont plus fiables [C].
-12. Rester assis·e et éveillé·e, ne rien boire ni manger d'autre.
-
-**Répéter**
-
-13. Refaire le test **sur 2 ou 3 jours différents**. L'app combine les
-    séries (§ 5.4) ; chaque série supplémentaire resserre la borne retenue.
+- **Ne pas souffler moins de 20 min après une gorgée**, quelle qu'elle soit.
+  L'alcool resté en bouche fausse fortement la mesure pendant environ 15 à
+  20 min [C].
+- Rien manger, fumer, vapoter ni de bain de bouche dans les 15 min
+  précédentes ; de l'eau est possible jusqu'à 5 min avant.
+- Toujours le **même appareil**, chargé, à température ambiante, après sa
+  chauffe. Souffle long et régulier selon la notice.
+- Si l'appareil le permet, deux souffles à 2 min d'intervalle ; l'app garde
+  la moyenne.
+- L'idéal : 3 à 5 mesures **espacées de 20 à 30 min**, en fin de soirée,
+  après la dernière boisson.
 
 ### 5.4 Saisie et calcul
 
-- **Unité de l'appareil** : mg/L d'air (défaut en France), g/L de sang, ‰ ou
-  % BAC. Conversion vers le sang en mg/L :
-
-| Unité affichée | Conversion |
-|---|---|
-| mg/L d'air | × 2000 [F, rapport légal français] |
-| g/L de sang | × 1000 |
-| ‰ (g/kg) | × 1055 |
-| % BAC (g/dL) | × 10 000 |
+- **Où saisir** : bouton « Mesure éthylotest » dans le bandeau de session en
+  cours, sur la page de session et dans le menu du FAB. La saisie est
+  possible après coup, avec l'heure modifiable.
+- **Unité de l'appareil**, choisie une fois dans les Paramètres :
+  - mg/L d'air, × 2000 [F, rapport légal français] ;
+  - g/L de sang, × 1000 ;
+  - ‰ (g/kg), × 1055 ;
+  - % BAC (g/dL), × 10 000.
 
   Le rapport sang/air réel est en moyenne plus élevé (≈ 2100 à 2300 [C]).
-  Utiliser 2000 sous-estime donc la pente, ce qui va dans le sens prudent.
-- **Points retenus** :
-  - après le maximum observé, une fois que deux mesures consécutives ont
-    baissé ;
-  - au-dessus de 200 mg/L de sang (zone linéaire) ;
-  - sinon, la série est rejetée avec un message clair.
-- **Validité d'une série** : au moins 6 points, au moins 60 min couvertes,
-  $R^2 \geq 0{,}9$, pente dans $[50,\ 300]$ mg/L/h.
-- **Estimation** : régression linéaire $C = c_j - \beta t$. Avec plusieurs
-  séries, on estime une pente commune avec une ordonnée par série
-  (ANCOVA) :
+  Utiliser 2000 sous-estime légèrement $\beta$, ce qui va dans le sens
+  prudent.
+- **Estimation** : pente commune à toutes les séries valides, avec une
+  ordonnée propre à chaque série (ANCOVA), par moindres carrés :
 
-$$\beta_{\text{retenu}} = \hat\beta - t_{0{,}95;\,\nu}\cdot \mathrm{SE}(\hat\beta),\quad \text{borné à } [80,\ 250]$$
+$$\beta_{\text{retenu}} = \hat\beta - t_{0{,}95;\,\nu}\cdot \mathrm{SE}(\hat\beta),\quad \nu = N - S - 1,\quad \text{borné à } [80,\ 250]$$
 
-  Ordre de grandeur [H] : erreur de mesure $\sigma \approx 50$ mg/L, 13
-  points sur 2 h. On obtient $\mathrm{SE} \approx 22$ mg/L/h, soit une marge
-  d'environ 40 ; avec 3 séries, la marge tombe à environ 22.
-- L'écran affiche la courbe des mesures et la droite ajustée, puis une
-  seule valeur, $\beta_{\text{retenu}}$, et le nombre de séries. Chaque
-  série peut être supprimée.
-- Le moteur utilise $\beta_{\text{retenu}}$ dès qu'au moins une série est
-  valide.
+  avec $N$ mesures retenues et $S$ séries. Peu de mesures donnent une borne
+  basse, donc prudente ; elle remonte vers la vraie valeur à mesure que les
+  soirées s'accumulent.
+- **Affichage** : une seule valeur dans les Paramètres, par exemple
+  « Élimination retenue : 128 mg/L/h · 4 soirées, 15 mesures ». Les mesures
+  apparaissent aussi en points sur la courbe d'alcoolémie de la page de
+  session.
+- Le moteur utilise $\beta_{\text{retenu}}$ dès qu'une série est valide ;
+  sinon, $\beta_0 = 100$ (§ 1.6).
+- **Bonus** : les mesures sont aussi une stat (« ton record mesuré »,
+  « écart moyen entre l'app et l'éthylotest »).
 
-**Option O2 (plus tard)** : estimer aussi $r$ à partir des ordonnées
-$c_j$, puisque la dose $A$ est connue.
+**Option O2 (plus tard)** : estimer aussi $r$ à partir des ordonnées et des
+quantités de l'historique. Elle est sensible aux erreurs de saisie des
+volumes et à l'absorption incomplète ; on ne l'implémente qu'avec assez de
+soirées.
 
 ---
 
@@ -600,10 +578,9 @@ Priorité proposée : **V1** = 1, 2, 3, 4 ; **V2** = 5 à 9.
   < 1 mg/L.
 - Avec $k_a = 7$ et Widmark, l'écart avec l'ancien moteur reste
   < 5 % du pic sur les scénarios en or (preuve de continuité).
-- Vomi juste après une boisson : le pic baisse. Vomi 3 h après : variation
-  < 1 mg/L.
-- Plusieurs repas et vomis dans la même session : ordre chronologique
-  respecté.
+- Un vomi ne change jamais la courbe ; il apparaît dans l'historique et les
+  stats.
+- Plusieurs repas dans la même session : ordre chronologique respecté.
 - Boisson en cours : la valeur affichée est ≥ chacun des deux scénarios.
 - β pessimiste : sobriété toujours ≥ celle du modèle central, sur un
   échantillon aléatoire de journaux (test de propriété).
@@ -613,8 +590,11 @@ Priorité proposée : **V1** = 1, 2, 3, 4 ; **V2** = 5 à 9.
 - Série synthétique $\beta = 150$ avec un bruit $\sigma = 50$ : en moyenne,
   $\beta_{\text{retenu}} < 150$ (prudent), et la couverture de la borne
   à 95 % est vérifiée par simulation Monte-Carlo.
-- Rejets : moins de 6 points, $R^2$ faible, pente hors plage, première
-  mesure non nulle.
+- Rejets : mesure moins de 45 min après la fin d'une boisson (1 h 30 après
+  un repas), boisson entre deux mesures (série coupée), valeur sous
+  200 mg/L, moins de 3 mesures ou moins d'1 h couverte, pente hors plage.
+- Plusieurs soirées : pente commune, ordonnées séparées ; la borne remonte
+  quand on ajoute des séries.
 
 ### Données
 
@@ -631,15 +611,17 @@ Priorité proposée : **V1** = 1, 2, 3, 4 ; **V2** = 5 à 9.
 
 ## 10. Décisions à trancher
 
-| # | Question | Proposition |
+| # | Question | Statut |
 |---|---|---|
-| D1 | Marge $\varepsilon_r$ sur Watson (taux plus haut) ? | 10 % |
-| D2 | Fraction expulsée par un vomi $f_v$ ? | 0,5 par défaut, « mode strict » = 0 |
-| D3 | L'historique (sessions, records, classement) est-il recalculé avec le modèle pessimiste ? | Oui, pour n'avoir qu'un seul chiffre partout. Les pics deviennent plus hauts, les sessions plus longues, et certaines peuvent **fusionner**. Le classement compare des personnes aux réglages différents. |
-| D4 | Traîne de Michaelis-Menten (O1), « sobre » = < 50 mg/L ? | Oui |
-| D5 | Garder le choix Widmark / Watson dans les Paramètres ? | Non, bascule automatique selon le profil |
-| D6 | Publier repas et vomis dans le partage ? | Jamais par défaut, réglage séparé |
+| D1 | Marge sur Watson ? | **Tranché : aucune.** Watson est la meilleure estimation, on ne surestime pas par principe. |
+| D2 | Effet d'un vomi sur l'alcoolémie ? | **Tranché : aucun.** Événement compté et affiché (historique, stats), sans effet sur le taux (§ 1.4). |
+| D3 | L'historique (sessions, records, classement) est-il recalculé avec le modèle pessimiste ? | **Tranché : oui.** Un seul chiffre partout. Les pics deviennent plus hauts, les sessions plus longues, et certaines peuvent fusionner. |
+| D4 | Traîne de Michaelis-Menten (O1), « sobre » = < 50 mg/L ? | Proposé : oui |
+| D5 | Garder le choix Widmark / Watson dans les Paramètres ? | **Tranché : non**, bascule automatique selon le profil. |
+| D6 | Publier repas et vomis dans le partage ? | Proposé : jamais par défaut, réglage séparé |
 | D7 | Messages anglais de `BAC_LEVELS` | À rédiger et à faire valider |
+| D8 | Calibration | **Tranché :** mesures saisies pendant les soirées, croisées avec l'historique (§ 5), sans test dédié. |
+| D9 | Compagnons | **Tranché :** les 9 idées du § 8.2 sont validées, dans l'ordre V1 puis V2. |
 
 ---
 
@@ -654,8 +636,8 @@ distinct.
    à jour.
 3. **Durée de consommation** : `endedAt`, bandeau « En cours », enveloppe
    pessimiste.
-4. **Repas et vomis** : table `events`, moteur, historique, stats.
-5. **Calibration** : écran, protocole, régression, table `calibrations`.
+4. **Repas et vomis** : table `events`, repas dans le moteur, vomis dans l'historique et les stats.
+5. **Calibration** : saisie des mesures (`events.breath`), sélection des points exploitables, régression, affichage.
 6. **Sauvegarde différentielle** : SQL, outbox, bascule.
 7. **Compagnons, V1** (§ 8.2, points 1 à 4).
 8. **Version anglaise** : le lot le plus long, à faire **en dernier** pour
