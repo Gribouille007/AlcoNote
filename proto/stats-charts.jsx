@@ -137,7 +137,7 @@ const CHART = Object.freeze({
 // plafonnés (bacChartRange suit le pic réel).
 const BAC_CHART_CAP = 1500;
 // Seuils d'affichage BAC (mg/L) — mêmes valeurs que BAC_RECORD_MIN /
-// BAC_LEGAL_LIMIT (stats.jsx, chargé après ce fichier) ; le gel des
+// BAC_LEGAL_LIMIT (stats.jsx et bac-engine.jsx, chargés après ce fichier) ; le gel des
 // formules verrouille les deux côtés.
 const BAC_ZONE_LIGHT = 200;
 const BAC_ZONE_LEGAL = 500;

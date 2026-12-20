@@ -463,17 +463,18 @@ test('alcoolémie — délais calculés sur la courbe', () => {
 // deux verrous dans le même commit.
 test('gel — déclarations littérales des constantes de formules', () => {
   const statsSrc = read('proto/stats.jsx');
+  const engineSrc = read('proto/bac-engine.jsx');
   const sharedSrc = read('proto/shared.jsx');
   const frozen = [
-    [statsSrc, 'proto/stats.jsx', /const BAC_ELIM_RATE = 150;/],
-    [statsSrc, 'proto/stats.jsx', /const BAC_ABSORPTION_H = 0\.5;/],
-    [statsSrc, 'proto/stats.jsx', /const DEFAULT_WEIGHT_KG = 70;/],
-    [statsSrc, 'proto/stats.jsx', /const WIDMARK_R_MALE = 0\.68;/],
-    [statsSrc, 'proto/stats.jsx', /const WIDMARK_R_FEMALE = 0\.55;/],
-    [statsSrc, 'proto/stats.jsx', /const BAC_LEGAL_LIMIT = 500;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BAC_ELIM_RATE = 150;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BAC_ABSORPTION_H = 0\.5;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const DEFAULT_WEIGHT_KG = 70;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const WIDMARK_R_MALE = 0\.68;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const WIDMARK_R_FEMALE = 0\.55;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BAC_LEGAL_LIMIT = 500;/],
     [statsSrc, 'proto/stats.jsx', /const BAC_RECORD_MIN = 200;/],
-    [statsSrc, 'proto/stats.jsx', /const FORECAST_MAX_RATE_GPH = 60;/],
-    [statsSrc, 'proto/stats.jsx', /const FORECAST_HORIZON_H = 12;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_MAX_RATE_GPH = 60;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_HORIZON_H = 12;/],
     [sharedSrc, 'proto/shared.jsx', /const ETHANOL_DENSITY_G_PER_ML = 0\.789;/],
     [sharedSrc, 'proto/shared.jsx', /const ETHANOL_KCAL_PER_G = 7;/],
   ];

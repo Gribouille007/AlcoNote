@@ -645,8 +645,8 @@ Priorité proposée : **V1** = 1, 2, 3, 4 ; **V2** = 5 à 9.
 Ordre conseillé : chaque lot est livrable seul, testé, avec un commit
 distinct.
 
-1. **Moteur unique** (`bac-engine.jsx`), à comportement identique :
-   refactorisation pure qui prépare le reste.
+1. ✅ **Moteur unique** (`bac-engine.jsx`), à comportement identique :
+   refactorisation pure qui prépare le reste. **Livré en 3.52.1.**
 2. **Profil date de naissance/taille + Watson + anniversaire** ; **β pessimiste** ; traîne de
    Michaelis-Menten (O1) ; gel des formules mis à jour.
 3. **Durée de consommation** : `endedAt`, bandeau « En cours », enveloppe

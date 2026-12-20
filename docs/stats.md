@@ -95,6 +95,17 @@ cas :
 
 ## BAC
 
+**Moteur unique : `proto/bac-engine.jsx`** (chargé avant `stats`). Il porte
+les constantes du modèle et une seule marche exacte, `walkBac(bps, opts)` :
+points de rupture `{ t, dr }` triés (dr = variation du débit d'absorption,
+mg/L/h), temps dans l'unité de l'appelant (`scale` = unités par heure),
+élimination constante avec clamp à zéro. Chaque morceau de courbe est remis
+à `onSegment(t0, t1, b0, b1, kind, dh)` (`idle`, `rise`, `zero`, `slope`).
+`computeBACSessions`, `computeBacOverTime` et `computeBacForecast` n'en sont
+que des adaptateurs : aucune autre fonction ne recalcule un taux. Toute
+évolution du modèle (cahier des charges v4, lots 2 à 4) se fait dans ce
+fichier.
+
 `computeBacOverTime(drinks, weight, gender)` retourne :
 - `points: { t (heures relatives à maintenant), bac (mg/L) }[]` —
   la courbe affichée démarre au **dernier épisode** (dernier passage

@@ -4,7 +4,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 // renommage, et page de statistiques d'UNE session.
 //
 // Une session = un épisode d'alcoolémie (de la sortie de 0 au retour à 0),
-// calculé par le moteur Widmark UNIQUE `computeBACSessions` (stats.jsx), via
+// calculé par le moteur Widmark UNIQUE `computeBACSessions` (bac-engine.jsx), via
 // le cache `cachedBACSessions` (compare.jsx) : l'Historique, Stats et la page
 // d'une session lisent les MÊMES objets — aucune recomputation par écran.
 // Le NOM d'une session est accroché à ses boissons (data.jsx › § Noms de

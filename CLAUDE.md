@@ -16,6 +16,7 @@ concernée** (chaque information n'existe qu'à un seul endroit).
 | `js/database.js` : schéma Dexie, migrations, import/export, backups | `docs/base-de-donnees.md` |
 | Zoom, barre d'état iOS, orientation portrait | `docs/plateforme.md` |
 | Fiches de travail validées (backlog) et leurs prompts | `docs/AlcoNote-prompts.md` |
+| Évolutions v4 (alcoolémie, calibration, sauvegarde, anglais, compagnons) et règles qu'elles lèvent | `docs/cahier-des-charges-v4.md` |
 | Avant de pousser | `docs/tests-manuels.md` (parcours de la zone touchée) |
 
 `README.md` donne la vue produit.
@@ -40,7 +41,8 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/shared.jsx` | Tokens (`THEMES`/`T`, `MOTION`, `CAT`), `Ic`/`SvgIcon`, primitives de formulaire, `SheetOverlay` + gestes, `Confirm`/`Toast`, formatteurs, garde-fous (zoom, orientation, Retour) |
 | `proto/data.jsx` | Providers/hooks de données, mutations, familles, recherche tolérante, favoris, prix, géolocalisation |
 | `proto/stats-charts.jsx` | `CHART` + primitives SVG + helpers anti-collision |
-| `proto/stats.jsx` | Moteur BAC/sessions, agrégats, registre `STATS_SECTIONS`, `StatsTab`, `Card`/`MiniStat`/`StatSection`… |
+| `proto/stats.jsx` | Agrégats, sections BAC (jauge, records), registre `STATS_SECTIONS`, `StatsTab`, `Card`/`MiniStat`/`StatSection`… |
+| `proto/bac-engine.jsx` | Moteur d'alcoolémie unique : constantes du modèle, marche exacte `walkBac`, `computeBACSessions` / `computeBacOverTime` / `computeBacForecast` — chargé avant `stats` |
 | `proto/stats-map.jsx` | Section Carte (`MapSection`, Leaflet à la demande, tuiles OSM) — chargée avant `stats` |
 | `proto/categories.jsx` | Onglet Catégories (grille, drill-down, favoris, `EditCategorySheet`) |
 | `proto/history.jsx` | Onglet Historique (jours, balayage, rendu au défilement) |
@@ -59,7 +61,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 
 **Ordre de chargement** (`index.html`, scripts `defer` exécutés dans
 l'ordre) : React/ReactDOM/Dexie → `js/*` → `shared` → `data` →
-`stats-charts` → `categories` → `history` → `stats-map` → `stats` → `sessions` → `share` →
+`stats-charts` → `categories` → `history` → `bac-engine` → `stats-map` → `stats` → `sessions` → `share` →
 `account` → `friends` → `compare` → `leaderboard` → `modals` → `wrapped` → `app`. Un fichier ne peut
 utiliser AU CHARGEMENT (top-level) que les globaux des fichiers précédents ;
 dans un composant (exécuté après le boot), tout est disponible.

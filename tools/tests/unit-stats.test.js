@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { installStubs, loadDist } = require('./helpers/stub-globals');
 
 installStubs();
-loadDist('shared', 'data', 'stats-map', 'stats');
+loadDist('shared', 'data', 'bac-engine', 'stats-map', 'stats');
 
 const {
   getPeriodRange, shiftAnchor, periodLabel, filterDrinksInRange,
@@ -1017,4 +1017,31 @@ test('priceCoverage — prix manquant ≠ boisson gratuite', () => {
   assert.equal(priceCoverageLabel({ missing: 1, free: 0 }), '1 boisson sans prix');
   assert.equal(priceCoverageLabel({ missing: 0, free: 2 }), '2 gratuites');
   assert.equal(priceCoverageLabel(priceCoverage([{ price: 3 }])), '');
+});
+
+// Moteur unique (bac-engine.jsx) : la marche exacte commune aux trois API.
+test('walkBac : une boisson de 300 mg/L absorbée en 30 min, élimination 150 mg/L/h', () => {
+  const { walkBac } = global;
+  const P = 300, T = BAC_ABSORPTION_H;
+  const segs = [];
+  const end = walkBac([{ t: 0, dr: P / T }, { t: T, dr: -P / T }], {
+    t: 0, onSegment: (t0, t1, b0, b1, kind) => segs.push({ t1, b1, kind }),
+  });
+  // Montée à (P/T − 150)·T = 225 mg/L en 0,5 h, puis retour exact à 0 en 0,5 + 225/150 = 2 h.
+  assert.deepEqual(segs.map((s) => s.kind), ['rise', 'zero']);
+  assert.ok(Math.abs(segs[0].b1 - (P - BAC_ELIM_RATE * T)) < 1e-9);
+  assert.ok(Math.abs(end.t - 2) < 1e-12);
+  assert.equal(end.bac, 0);
+});
+
+test('walkBac : à zéro, l\'élimination ne crée pas de dette (deux épisodes séparés)', () => {
+  const { walkBac } = global;
+  const zeros = [];
+  walkBac([
+    { t: 0, dr: 300 / BAC_ABSORPTION_H }, { t: BAC_ABSORPTION_H, dr: -300 / BAC_ABSORPTION_H },
+    { t: 10, dr: 300 / BAC_ABSORPTION_H }, { t: 10 + BAC_ABSORPTION_H, dr: -300 / BAC_ABSORPTION_H },
+  ], { t: 0, onSegment: (t0, t1, b0, b1, kind) => { if (kind === 'zero') zeros.push(t1); } });
+  // Le second épisode est identique au premier, décalé de 10 h.
+  assert.equal(zeros.length, 2);
+  assert.ok(Math.abs(zeros[1] - zeros[0] - 10) < 1e-9);
 });

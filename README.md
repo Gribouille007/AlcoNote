@@ -93,6 +93,7 @@ AlcoNote/
 │   ├── stats-charts.jsx    # SVG charts (interactifs)
 │   ├── categories.jsx      # Onglet Catégories
 │   ├── history.jsx         # Onglet Historique
+│   ├── bac-engine.jsx      # Moteur d'alcoolémie unique (sessions, taux, prévision)
 │   ├── stats.jsx           # Onglet Statistiques
 │   ├── stats-map.jsx       # Section Carte des Stats
 │   ├── sessions.jsx        # Sessions : historique par session, page d'une session
