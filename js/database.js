@@ -138,6 +138,35 @@ class AlcoNoteDB extends Dexie {
             }
         });
 
+        // Version 6 — cahier des charges v4. PUREMENT ADDITIVE : une table
+        // `events` (repas, grignotage, vomi ; mesure d'éthylotest au lot 5) et
+        // le champ non indexé `drinks.endedAt` (fin de consommation : absent =
+        // ancienne entrée, bolus ; null = boisson en cours ; ISO = finie).
+        // Snapshot complet dans `backups` AVANT la migration.
+        this.version(6).stores({
+            events: '++id, uid, type, at, updatedAt'
+        }).upgrade(async (tx) => {
+            try {
+                const [categories, drinks, settings, drinkRatings] = await Promise.all([
+                    tx.table('categories').toArray(),
+                    tx.table('drinks').toArray(),
+                    tx.table('settings').toArray(),
+                    tx.table('drinkRatings').toArray()
+                ]);
+                await tx.table('backups').add({
+                    createdAt: new Date(),
+                    label: 'pre-v6',
+                    json: JSON.stringify({
+                        version: '1.0', exportDate: new Date().toISOString(), reason: 'pre-v6-migration',
+                        categories, drinks, settings, drinkRatings
+                    })
+                });
+            } catch (e) {
+                console.error('v6 migration failed:', e);
+                throw e;
+            }
+        });
+
         // Add hooks for automatic timestamps.
         // Hooks 'updating' : Dexie 3 IGNORE toute mutation de l'argument
         // `modifications` — il faut RENVOYER les modifications additionnelles.
@@ -168,6 +197,14 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.settings.hook('updating', function (modifications, primKey, obj, trans) {
+            return { updatedAt: new Date() };
+        });
+
+        this.events.hook('creating', function (primKey, obj, trans) {
+            obj.updatedAt = new Date();
+        });
+
+        this.events.hook('updating', function (modifications, primKey, obj, trans) {
             return { updatedAt: new Date() };
         });
 
@@ -216,7 +253,8 @@ function isBackupData(data) {
         row && typeof row[key] === 'string' && row[key].trim());
     return !!data?.version && rows(data.categories, 'name') && rows(data.drinks, 'name') &&
         (data.settings == null || rows(data.settings, 'key')) &&
-        (data.drinkRatings == null || rows(data.drinkRatings, 'drinkName'));
+        (data.drinkRatings == null || rows(data.drinkRatings, 'drinkName')) &&
+        (data.events == null || rows(data.events, 'type'));
 }
 
 function parseBackupJson(json) {
@@ -603,6 +641,9 @@ class DatabaseManager {
                 // prix de référence de la famille (suit les cascades de réf.).
                 priceIsCustom: drinkData.priceIsCustom === true
             };
+            // Fin de consommation (v6) : null = en cours, ISO = finie. Absent =
+            // bolus au début (anciennes entrées, imports).
+            if (drinkData.endedAt !== undefined) drinkToAdd.endedAt = drinkData.endedAt;
 
             const id = await this.db.drinks.add(drinkToAdd);
 
@@ -698,6 +739,36 @@ class DatabaseManager {
             console.error('Error deleting drink:', error);
             throw error;
         }
+    }
+
+    // ── Événements (repas, grignotage, vomi) ─────────────────────────────
+    // `at` : ISO de l'instant de l'événement. Le moteur d'alcoolémie lit les
+    // repas (absorption ralentie) ; le vomi n'a aucun effet sur le taux.
+    async getAllEvents() {
+        try {
+            const rows = await this.db.events.toArray();
+            return rows.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+        } catch (error) {
+            console.error('Error getting events:', error);
+            return [];
+        }
+    }
+
+    async addEvent(data) {
+        const row = { uid: data.uid || genUid(), type: data.type, at: data.at, note: data.note || null };
+        const id = await this.db.events.add(row);
+        return this.db.events.get(id);
+    }
+
+    async updateEvent(id, updates) {
+        await this.db.events.update(id, updates);
+        return this.db.events.get(id);
+    }
+
+    async deleteEvent(id) {
+        const row = await this.db.events.get(id);
+        await this.db.events.delete(id);
+        return row || null;
     }
 
     // Settings operations
@@ -945,15 +1016,15 @@ class DatabaseManager {
 
     // Data export/import
     _personalTables() {
-        const { categories, drinks, settings, drinkRatings } = this.db;
-        return [categories, drinks, settings, drinkRatings];
+        const { categories, drinks, settings, drinkRatings, events } = this.db;
+        return [categories, drinks, settings, drinkRatings, events];
     }
 
     async _readPersonalTables() {
-        const [categories, drinks, settings, drinkRatings] = await Promise.all(
+        const [categories, drinks, settings, drinkRatings, events] = await Promise.all(
             this._personalTables().map(table => table.toArray())
         );
-        return { version: '1.0', exportDate: new Date().toISOString(), categories, drinks, settings, drinkRatings };
+        return { version: '1.0', exportDate: new Date().toISOString(), categories, drinks, settings, drinkRatings, events };
     }
 
     // JSON en clair. Les réglages `share.*` (état de partage de CET appareil)
@@ -1027,6 +1098,8 @@ class DatabaseManager {
             await this.db.drinks.bulkAdd(drinks);
             await this.db.settings.bulkAdd(settings);
             await this.db.drinkRatings.bulkAdd(data.drinkRatings ?? previous.drinkRatings);
+            // Fichier antérieur à v6 (sans `events`) : accepté, table vide.
+            await this.db.events.bulkAdd((data.events || []).map(e => e.uid ? e : { ...e, uid: genUid() }));
         });
     }
 

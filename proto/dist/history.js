@@ -164,7 +164,8 @@ function HistoryTab({
     weight,
     gender
   } = widmarkParams(settings);
-  const sessions = React.useMemo(() => bySession ? cachedBACSessions(drinks, weight, gender) : null, [bySession, drinks, weight, gender]);
+  const bacOpts = useBacOpts();
+  const sessions = React.useMemo(() => bySession ? cachedBACSessions(drinks, weight, gender, bacOpts) : null, [bySession, drinks, weight, gender, bacOpts]);
   const sessionIndex = React.useMemo(() => sessions ? sessionIndexByDrinkId(sessions) : null, [sessions]);
   const names = useSessionNames();
   // Re-rendu pile au retour à 0 de la session en cours (badge « En cours »).
@@ -222,6 +223,27 @@ function HistoryTab({
     return r.groups;
   }, [filtered, bySession, sessions, sessionIndex, names, ongoingKey]);
   const groupCount = bySession ? sessionGroups.length : dayGroups.length;
+  // Événements (repas, vomis) mêlés aux boissons, par jour — seulement sans
+  // filtre ni recherche (ils n'ont ni catégorie ni nom à chercher).
+  const {
+    events
+  } = useEvents();
+  const showEvents = filter === 'all' && !deferredQuery.trim();
+  const eventsByDay = React.useMemo(() => showEvents ? groupEventsByDay(events) : null, [events, showEvents]);
+  // Par session : événements de [début, fin] de chaque session (tableaux
+  // stables tant que sessions et événements ne bougent pas → memo intact).
+  const sessionEvents = React.useMemo(() => {
+    const m = new Map();
+    if (!showEvents || !sessions || !(events || []).length) return m;
+    for (const sess of sessions) {
+      const out = events.filter(ev => {
+        const t = eventTs(ev);
+        return t >= sess.startTs && t <= sess.endTs;
+      });
+      if (out.length) m.set(sess.id, out);
+    }
+    return m;
+  }, [events, showEvents, sessions]);
 
   // Recherche/filtre changé → on repart des premiers jours, en haut de liste
   // (sinon on garderait une grande fenêtre déjà étendue sur un nouveau
@@ -369,6 +391,8 @@ function HistoryTab({
     group: g,
     name: g.name,
     ongoing: g.ongoing,
+    events: g.session ? sessionEvents.get(g.session.id) || null : null,
+    readOnly: readOnly,
     onOpenSession: openSession,
     onRenameSession: readOnly ? null : renameSession,
     onOpenEntry: readOnly ? null : setEditEntry,
@@ -381,6 +405,8 @@ function HistoryTab({
     day: g.day,
     entries: g.entries,
     totalCl: g.totalCl,
+    events: eventsByDay ? eventsByDay.get(g.day) : null,
+    readOnly: readOnly,
     isCollapsed: collapsed.has(g.day),
     onToggle: toggleDay,
     onOpenEntry: readOnly ? null : setEditEntry,
@@ -415,6 +441,8 @@ function HistoryTab({
 const DayGroup = React.memo(function DayGroup({
   day,
   entries,
+  events = null,
+  readOnly = false,
   totalCl = 0,
   isCollapsed,
   onToggle,
@@ -536,15 +564,14 @@ const DayGroup = React.memo(function DayGroup({
       // arrondis du bas de la carte.
       overflow: 'hidden'
     }
-  }, entries.map((e, i) => /*#__PURE__*/React.createElement(EntryRow, {
-    key: e.id || i,
-    entry: e,
+  }, /*#__PURE__*/React.createElement(TimelineRows, {
+    entries: entries,
+    events: events,
+    readOnly: readOnly,
     onOpenEntry: onOpenEntry,
     onDirectAdd: onDirectAdd,
-    onDelete: onDelete,
-    first: i === 0,
-    last: i === entries.length - 1
-  }))))));
+    onDelete: onDelete
+  })))));
 });
 const EntryRow = React.memo(function EntryRow({
   entry: e,
@@ -580,7 +607,7 @@ const EntryRow = React.memo(function EntryRow({
       marginTop: 2,
       letterSpacing: 0.1
     }
-  }, e.family.quantity, " ", e.family.unit, " \xB7 ", e.family.alcohol, "\xB0", e.place && /*#__PURE__*/React.createElement("span", null, " \xB7 ", e.place)));
+  }, e.family.quantity, " ", e.family.unit, " \xB7 ", e.family.alcohol, "\xB0", e.raw && e.raw.endedAt === null && /*#__PURE__*/React.createElement("span", null, " \xB7 en cours"), e.place && /*#__PURE__*/React.createElement("span", null, " \xB7 ", e.place)));
   return /*#__PURE__*/React.createElement("div", {
     style: {
       position: 'relative',
@@ -671,6 +698,172 @@ const EntryRow = React.memo(function EntryRow({
     onAdd: () => onDirectAdd(e.family),
     label: `Ajouter ${e.family.name} à nouveau`
   })));
+});
+
+// ── Événements dans l'Historique (cahier des charges v4 § 3.3) ──────
+
+// Événements groupés par jour local, chacun avec sa clé `ts` locale
+// 'AAAA-MM-JJTHH:MM' (même format que les entrées). Helper pur.
+function groupEventsByDay(events) {
+  const byDay = new Map();
+  for (const ev of events || []) {
+    const t = eventTs(ev);
+    if (!Number.isFinite(t) || !EVENT_TYPES[ev.type]) continue;
+    const d = new Date(t);
+    const ts = `${localDate(d)}T${localTime(d)}`;
+    const day = ts.slice(0, 10);
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push({
+      ...ev,
+      ts
+    });
+  }
+  return byDay;
+}
+
+// Boissons + événements triés par heure décroissante (comme les entrées).
+// → [{ kind: 'drink', entry } | { kind: 'event', event }]. Helper pur.
+function mergeTimeline(entries, events) {
+  const out = (entries || []).map(e => ({
+    kind: 'drink',
+    entry: e,
+    ts: e.ts
+  }));
+  for (const ev of events || []) {
+    const ts = ev.ts || (() => {
+      const d = new Date(eventTs(ev));
+      return `${localDate(d)}T${localTime(d)}`;
+    })();
+    out.push({
+      kind: 'event',
+      event: ev,
+      ts
+    });
+  }
+  return events && events.length ? out.sort((a, b) => b.ts.localeCompare(a.ts)) : out;
+}
+function TimelineRows({
+  entries,
+  events,
+  readOnly,
+  onOpenEntry,
+  onDirectAdd,
+  onDelete
+}) {
+  const items = mergeTimeline(entries, events);
+  return items.map((it, i) => it.kind === 'drink' ? /*#__PURE__*/React.createElement(EntryRow, {
+    key: it.entry.id || i,
+    entry: it.entry,
+    onOpenEntry: onOpenEntry,
+    onDirectAdd: onDirectAdd,
+    onDelete: onDelete,
+    first: i === 0,
+    last: i === items.length - 1
+  }) : /*#__PURE__*/React.createElement(EventRow, {
+    key: 'ev' + it.event.id,
+    event: it.event,
+    readOnly: readOnly,
+    last: i === items.length - 1
+  }));
+}
+
+// Ligne compacte d'un événement : icône, libellé, heure. Tap = modifier,
+// balayage = supprimer (annulable), comme une boisson.
+const EventRow = React.memo(function EventRow({
+  event: ev,
+  readOnly = false,
+  last
+}) {
+  useTheme();
+  const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.meal;
+  const t = new Date(eventTs(ev));
+  const remove = async () => {
+    try {
+      const row = await deleteEvent(ev.id);
+      Toast.show(`${meta.label} supprimé`, row ? {
+        undo: () => addEvent(row)
+      } : undefined);
+    } catch (e) {
+      Toast.show('Erreur lors de la suppression');
+    }
+  };
+  const swipe = useSwipeToDelete(remove);
+  const body = /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+    style: {
+      display: 'flex',
+      color: ev.type === 'vomit' ? T.accent2 : T.ink2
+    }
+  }, /*#__PURE__*/React.createElement(SvgIcon, {
+    icon: meta.icon,
+    size: 14
+  })), /*#__PURE__*/React.createElement("span", {
+    style: {
+      flex: 1,
+      minWidth: 0,
+      color: T.ink2,
+      fontSize: 13
+    }
+  }, meta.label), /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontFamily: fontNum,
+      fontSize: 11,
+      color: T.ink2
+    }
+  }, localTime(t)));
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      position: 'relative',
+      overflow: 'hidden',
+      borderBottom: last ? 'none' : `1px solid ${T.rule}`
+    }
+  }, !readOnly && /*#__PURE__*/React.createElement("div", {
+    onClick: remove,
+    style: {
+      position: 'absolute',
+      inset: 0,
+      background: T.dangerBg,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      paddingRight: 18,
+      color: T.dangerBtnInk,
+      fontSize: 12,
+      fontWeight: 500,
+      gap: 8,
+      cursor: 'pointer'
+    }
+  }, /*#__PURE__*/React.createElement(SvgIcon, {
+    icon: Ic.trash,
+    size: 15
+  }), /*#__PURE__*/React.createElement("span", null, "Supprimer")), /*#__PURE__*/React.createElement("div", _extends({}, readOnly ? null : swipe.handlers, {
+    style: {
+      position: 'relative',
+      background: T.surface,
+      touchAction: 'pan-y'
+    }
+  }), readOnly ? /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 12,
+      padding: '10px 10px 10px 18px',
+      minHeight: 40
+    }
+  }, body) : /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => EventEditor.open(ev),
+    "aria-label": `Modifier ${meta.label.toLowerCase()} de ${localTime(t)}`,
+    style: {
+      ...ghostButton,
+      width: '100%',
+      display: 'flex',
+      alignItems: 'center',
+      gap: 12,
+      padding: '10px 10px 10px 18px',
+      minHeight: 40,
+      textAlign: 'left'
+    }
+  }, body)));
 });
 
 // Balayage vers la gauche = suppression. Contrôleur 100 % IMPÉRATIF : la
@@ -826,5 +1019,9 @@ Object.assign(window, {
   HistoryTab,
   DayGroup,
   EntryRow,
-  useSwipeToDelete
+  useSwipeToDelete,
+  groupEventsByDay,
+  mergeTimeline,
+  TimelineRows,
+  EventRow
 });

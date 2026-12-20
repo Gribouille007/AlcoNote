@@ -26,7 +26,7 @@ test('premier lancement : aucune catégorie créée automatiquement', async () =
 });
 
 test('ajout sans catégorie : le formulaire propose d’en nommer une, créée à l’enregistrement', async () => {
-  await ctx.clickAria(/Ajouter une boisson/, 250);
+  await ctx.openAddDrink(250);
   await ctx.waitFor(() => ctx.findInputByAria(/^Boisson$/), { label: 'AddDrinkSheet ouverte' });
   const field = ctx.findInputByAria(/^Nom de la nouvelle catégorie$/);
   assert.ok(field, 'champ « nouvelle catégorie » ouvert d’emblée');
@@ -40,7 +40,7 @@ test('ajout sans catégorie : le formulaire propose d’en nommer une, créée �
   await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'Orval');
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '33');
   await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '6,2');
-  await ctx.clickText(/^Enregistrer$/, 500);
+  await ctx.clickText(/^Je commence$/, 500);
 
   const cats = await db().getAllCategories();
   assert.deepEqual(cats.map((c) => c.name), ['Bières belges'], 'catégorie créée (nom nettoyé)');
@@ -51,7 +51,7 @@ test('ajout sans catégorie : le formulaire propose d’en nommer une, créée �
 });
 
 test('« + Nouvelle » : un nom équivalent (casse, espaces) sélectionne l’existante — pas de doublon', async () => {
-  await ctx.clickAria(/Ajouter une boisson/, 250);
+  await ctx.openAddDrink(250);
   await ctx.waitFor(() => ctx.findInputByAria(/^Boisson$/), { label: 'AddDrinkSheet ouverte' });
   await ctx.clickAria(/^Nouvelle catégorie pour cette boisson$/, 120);
   await ctx.setInput(ctx.findInputByAria(/^Nom de la nouvelle catégorie$/), ' BIÈRES belges ');
@@ -62,14 +62,14 @@ test('« + Nouvelle » : un nom équivalent (casse, espaces) sélectionne l’ex
   await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'Chimay');
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '33');
   await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '7');
-  await ctx.clickText(/^Enregistrer$/, 500);
+  await ctx.clickText(/^Je commence$/, 500);
   assert.equal((await db().getAllCategories()).length, 1, 'toujours une seule catégorie');
   const d = (await db().getAllDrinks()).find((x) => x.name === 'Chimay');
   assert.equal(d.category, 'Bières belges');
 });
 
 test('nom de catégorie tapé puis « Enregistrer » direct (sans « Choisir ») : validé au blur', async () => {
-  await ctx.clickAria(/Ajouter une boisson/, 250);
+  await ctx.openAddDrink(250);
   await ctx.waitFor(() => ctx.findInputByAria(/^Boisson$/), { label: 'AddDrinkSheet ouverte' });
   await ctx.clickAria(/^Nouvelle catégorie pour cette boisson$/, 120);
   const field = ctx.findInputByAria(/^Nom de la nouvelle catégorie$/);
@@ -78,7 +78,7 @@ test('nom de catégorie tapé puis « Enregistrer » direct (sans « Choisir »)
   await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'Côtes du Rhône');
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '12');
   await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '13');
-  await ctx.clickText(/^Enregistrer$/, 500);
+  await ctx.clickText(/^Je commence$/, 500);
   const d = (await db().getAllDrinks()).find((x) => x.name === 'Côtes du Rhône');
   assert.ok(d, 'boisson enregistrée');
   assert.equal(d.category, 'Vins');

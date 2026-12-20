@@ -20,6 +20,19 @@ ci-dessous.
 ## Parcours manuels
 
 - Add drink avec / sans prefill, chaque unité, chaque catégorie.
+- **v4 — boisson en cours** : « + » → menu → « Ajouter une boisson » →
+  « Je commence » ; le bandeau « En cours » montre la boisson, « Fini » la
+  clôt ; après 1 h 30 la question « Tu as fini ta X ? » apparaît ; Retour
+  système depuis le menu du FAB le referme sans quitter l'app.
+- **v4 — « Déjà finie ? »** : Début / Fin saisis, fin avant le début = le
+  lendemain ; l'entrée affiche sa fin dans « Modifier l'entrée ».
+- **v4 — repas / vomi** : depuis le menu du FAB et depuis le bandeau ; la
+  ligne apparaît dans l'Historique (filtre Tout), se modifie d'un tap, se
+  supprime par balayage avec « Annuler » ; la courbe de la session porte un
+  trait vertical ; un vomi montre les consignes 15 / 112 (liens d'appel).
+- **v4 — profil** : taille + date de naissance → « Modèle : Watson » dans
+  Paramètres ; date future refusée ; le jour J, « Joyeux anniversaire »
+  une seule fois.
 - **Recherche Catégories** : taper le « + » sur un résultat de recherche
   ajoute bien la boisson (régression historique).
 - **Recherche tolérante** : « BIERE », « biere » et « Bière » donnent la même

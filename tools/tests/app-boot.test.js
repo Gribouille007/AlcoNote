@@ -36,9 +36,10 @@ test('header : bouton paramètres + titre + pile BAC', () => {
   assert.ok(pill, 'pastille BAC perso montée dans le header');
 });
 
-test('FAB « Ajouter une boisson » présent', () => {
-  const fab = ctx.buttons().find((b) => /Ajouter une boisson/.test(b.getAttribute('aria-label') || ''));
+test('FAB « Ajouter » présent (ouvre le menu Boisson · Repas · Vomi)', () => {
+  const fab = ctx.buttons().find((b) => /^Ajouter$/.test(b.getAttribute('aria-label') || ''));
   assert.ok(fab);
+  assert.equal(fab.getAttribute('aria-haspopup'), 'menu');
 });
 
 test('catégories de l’utilisateur affichées (Bière, Vin…)', async () => {

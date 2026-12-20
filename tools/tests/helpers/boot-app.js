@@ -179,6 +179,12 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
       await act(async () => { ctx.click(el); await sleep(ms); });
       return el;
     },
+    // Le FAB ouvre un menu (Boisson · Repas · Vomi, cahier v4 § 3.2) :
+    // ouvre l'ajout de boisson via ce menu.
+    async openAddDrink(ms = 250) {
+      await ctx.clickAria(/^Ajouter$/, 150);
+      return ctx.clickAria(/^Ajouter une boisson$/, ms);
+    },
     // Trouve un bouton par son texte (regex), clique, attend.
     async clickText(re, ms = 200) {
       const el = [...window.document.querySelectorAll('button')]

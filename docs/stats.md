@@ -125,29 +125,59 @@ hors du graphe) + un anneau pointillé discret au pic sur la courbe (prop
 - `soberInH` / `legalInH` : heures avant le retour **final** à 0 /
   sous `BAC_LEGAL_LIMIT` (500 mg/L). Calculées sur la courbe exacte —
   elles intègrent l'absorption en cours (le taux peut encore monter).
-  Les cellules « Sobriété » et « Conduite (<500) » affichent le délai puis
+  Les cellules « Sobriété » (sous 50 mg/L) et « Conduite (<500) » affichent le délai puis
   l’heure locale estimée. La jauge reprend les cinq messages historiques
   de `BAC_LEVELS`. Les valeurs par défaut du profil apparaissent dans
   Paramètres › Profil tant que le poids ou le sexe manque.
 
-Modèle : Widmark avec absorption linéaire sur `BAC_ABSORPTION_H`
-(0,5 h), élimination constante `BAC_ELIM_RATE` (150 mg/L/h), intégré
-par **marche exacte des points de rupture avec clamp à zéro** — le
-MÊME schéma que `computeBACSessions`. L'élimination s'arrête quand le
-taux touche 0 : ne jamais revenir à une forme fermée
-`max(0, Σ absorbé − elim·Δt)`, qui accumule une « dette » virtuelle
-pendant les creux à zéro et écrase l'épisode suivant (bug historique :
-boire la veille + ce soir → taux du soir affiché 0).
+Modèle (cahier v4, lots 2-4 — `proto/bac-engine.jsx`, moteur UNIQUE) :
+- **Volume de distribution** : Watson si le profil a date de naissance ET
+  taille (`watsonTBW` ; sexe non renseigné → équation féminine, prudente),
+  `r = TBW / (0,8·m)` borné à [0,3 ; 1,2], âge à la date de CHAQUE boisson
+  (`ageAt`). Sinon Widmark `widmarkR` 0,68 / 0,55. `bacUsesWatson(profile)`.
+- **Estomac du 1er ordre** : `k_a` = 7 h⁻¹ à jeun, 4 pendant 1 h 30 après un
+  grignotage, 2 pendant 3 h après un repas (`BAC_KA_*`, `SNACK_EFFECT_H`,
+  `MEAL_EFFECT_H`) ; effets superposés → le plus lent gagne (`kaAt`).
+- **Élimination** : β prudent `BAC_BETA0` = 100 mg/L/h, queue
+  Michaelis-Menten `Vmax·C/(Km+C)` avec `Km` = 100, `Vmax = β(Km+500)/500`,
+  plafonnée à β (`bacElimRate`) : jamais plus vite que β, plus lent sous
+  ~500 mg/L. Sobre = sous `BAC_SOBER` (50 mg/L).
+- **Durée de consommation** : `endedAt` absent = ancienne saisie (bolus),
+  `null` = en cours, ISO = finie ; ingestion uniforme du début à la fin.
+  Une boisson en cours est simulée DEUX fois (a : bolus au début ; b :
+  uniforme jusqu'à maintenant, borné à début + `DRINK_MAX_OPEN_H` = 4 h) et
+  l'app affiche le **max des deux** (enveloppe pessimiste, jamais de
+  fourchette).
+- **Intégration** (`simulateBac`) : pas de 1 min (`BAC_STEP_MS`), estomac
+  décroissant exactement, sang par Euler avec l'élimination au point
+  milieu, clamp à 0 ; les périodes quiescentes (C < 1, estomac vide) sont
+  sautées. Une session s'ouvre à la 1re ingestion et se clôt quand plus rien
+  n'est ingéré, ≥ `SESSION_MIN_TAIL_H` (30 min) après la fin de la dernière
+  ingestion, estomac vide et C < 50 ; `light` = pic < 50.
+- **Vomi** : aucun effet sur le taux (décision D4 du cahier) — compté dans
+  l'Historique et les Stats seulement.
+- Profil passé par `bacOptsFromSettings(settings, events)` / `useBacOpts()`
+  (data.jsx) à `computeBACSessions`, `computeBacOverTime`,
+  `computeBacForecast`. **Comparer / Classement / vue ami** gardent la base
+  commune (poids/sexe Widmark, sans repas) : date de naissance, taille et
+  événements ne sont JAMAIS publiés.
 
 **Prévision de session** (`computeBacForecast(currentBac, allSessions,
-weight, gender, nowMs, futurePoints)`) : projette la courbe par la **même
-marche exacte** en partant de `currentBac` à t=0, alimentée par (a)
-l'absorption ENCORE en cours des verres déjà bus — la courbe monte donc
-après un verre récent au lieu de plonger — et (b) une injection constante
-au rythme courant jusqu'à `estStopMs` (durée moyenne des sessions
-passées), puis élimination jusqu'à 0. Toute la courbe (jusqu'à 0) est
-rendue ; `FORECAST_HORIZON_H` n'est qu'un garde-fou (`truncated`). Ne pas
-re-tronquer le graphe avec `keepRiseFocus`.
+weight, gender, nowMs, futurePoints, opts)`) : re-simule les boissons de la
+session en cours (y compris en cours de consommation) + une ingestion
+virtuelle uniforme au rythme courant jusqu'à `estStopMs` (durée moyenne des
+sessions passées), en partant de `startBac`, max avec la courbe réelle, et
+s'arrête au passage sous 50 mg/L. `FORECAST_HORIZON_H` n'est qu'un garde-fou
+(`truncated`). Ne pas re-tronquer le graphe avec `keepRiseFocus`.
+
+**Événements (repas / vomis)** : table Dexie `events`, contexte
+`EventsContext` / `useEvents()`. Stats : tuile **Vomis** (Général, avec Δ%,
+seulement s'il y en a), carte **Vomis** de la section Sessions
+(`vomitSessionStats` : sessions concernées, taux moyen au vomi via
+`curveBacAt`, délai depuis la dernière boisson), **Durée de consommation**
+par catégorie dans Temporel (`drinkDurationByCategory`, boissons finies
+seulement, min et cL/min), marqueurs verticaux sur la courbe d'une session
+(prop `markers` de `SvgBACProjection`, `sessionEventMarkers`).
 
 **Unité d'affichage : mg/L partout** (repère graphique 500 mg/L = 0,5 g/L).
 Formateur de durée unique pour le BAC : `fmtDurationHM(h)` (« 2h16 »,
@@ -165,7 +195,7 @@ sur un sous-ensemble de boissons.
 - **Moteur** : une boisson sans alcool (ou trop faible pour dépasser
   l'élimination) bue à jeun ouvre une session **« légère »** (`light: true`,
   `peakBac` 0) qui couvre la fenêtre d'absorption de ses boissons
-  (`absorbEndTs`, 30 min après la dernière) puis se clôt. Elle COMPTE comme
+  (au moins 30 min après la fin de la dernière, `SESSION_MIN_TAIL_H`) puis se clôt ; `light` = pic < 50 mg/L. Elle COMPTE comme
   session (liste, Historique « Par session », nombre de sessions, libellé
   « N consos · sans alcoolémie », page de session avec une phrase au lieu
   d'une courbe plate) mais JAMAIS dans le temps/% bourré, la session moyenne
@@ -173,9 +203,9 @@ sur un sous-ensemble de boissons.
   `bacSessionsOnly()` filtre les sessions à taux > 0. Bugs historiques :
   (1) elle restait ouverte et avalait la session suivante, même des jours
   plus tard ; (2) elle était écartée (« Hors session ») — signalé comme bug
-  par l'utilisateur. Chaque session porte `curve` : les sommets EXACTS
-  `{ ts, bac }` de sa courbe affine par morceaux (début à 0, pic, retour à 0)
-  — la page d'une session la rejoue sans second moteur.
+  par l'utilisateur. Chaque session porte `curve` : la courbe simulée
+  `{ ts, bac }` décimée (un point toutes les 5 min + le pic + le dernier
+  point) — la page d'une session la rejoue sans second moteur.
 - **Nom** : accroché aux BOISSONS, jamais à l'id (`sess::<startTs>` bouge
   quand une boisson s'insère avant). Setting Dexie **`session.names`** = JSON
   `{ uid de boisson → nom }` (suit l'export/import, purement local, jamais

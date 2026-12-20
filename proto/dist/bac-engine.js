@@ -1,19 +1,36 @@
 /* AUTO-GENERATED from proto/bac-engine.jsx — do not edit by hand. */
-// bac-engine.jsx — Moteur d'alcoolémie UNIQUE (cahier des charges v4, lot 1).
+// bac-engine.jsx — Moteur d'alcoolémie UNIQUE (cahier des charges v4, § 1).
 // Chargé AVANT stats.js. Toute courbe d'alcoolémie de l'app (sessions,
-// jauge temps réel, prévision) passe par la même marche exacte `walkBac` ;
+// jauge temps réel, prévision) passe par la même simulation `simulateBac` ;
 // les trois API historiques (computeBACSessions, computeBacOverTime,
-// computeBacForecast) en sont des adaptateurs, à comportement identique.
+// computeBacForecast) en sont des adaptateurs.
 // Seul drinkAlcoholGrams (shared.jsx) est lu, et uniquement à l'appel.
 //
-// Modèle : Widmark, absorption linéaire sur BAC_ABSORPTION_H, élimination
-// constante BAC_ELIM_RATE, clamp à zéro (l'élimination s'arrête quand le
-// taux touche 0). La courbe est affine par morceaux : sa pente ne change
-// qu'aux points de rupture (début/fin d'absorption d'une boisson) et au
-// passage par zéro, que la marche place exactement.
+// Modèle (pessimiste : on surestime, on ne sous-estime jamais) :
+//   • diffusion r : Watson (date de naissance + taille + poids), sinon Widmark ;
+//   • estomac du 1er ordre : dG/dt = I(t) − k_a·G, k_a selon les repas ;
+//   • ingestion uniforme du début à la fin d'une boisson (bolus sans fin) ;
+//     boisson EN COURS = max point par point de deux scénarios (a : tout bu
+//     au début ; b : bu uniformément jusqu'à maintenant) ;
+//   • élimination β0 = 100 mg/L/h, traîne de Michaelis-Menten sous C_réf,
+//     plafonnée à β au-dessus ; « sobre » = C < BAC_SOBER.
+// Le vomi n'a AUCUN effet sur le taux (décision D2).
 
-const BAC_ELIM_RATE = 150; // mg/L/h, standard Widmark β
-const BAC_ABSORPTION_H = 0.5; // h, linear absorption window (alcohol fully absorbed 30 min after a drink)
+const HOUR_MS = 3600_000;
+const BAC_STEP_MS = 60_000; // pas d'intégration : 1 min
+const BAC_BETA0 = 100; // mg/L/h, β sans calibration (bas de la plage adulte)
+const BAC_KA_FASTED = 7; // h⁻¹, absorption à jeun (t½ ≈ 6 min)
+const BAC_KA_SNACK = 4; // h⁻¹, après un grignotage
+const BAC_KA_MEAL = 2; // h⁻¹, après un repas
+const SNACK_EFFECT_H = 1.5; // h, durée d'effet d'un grignotage
+const MEAL_EFFECT_H = 3; // h, durée d'effet d'un repas
+const BAC_KM = 100; // mg/L, constante de Michaelis (haut de 50–100 : traîne lente)
+const BAC_CREF = 500; // mg/L, taux où l'élimination vaut β
+const BAC_SOBER = 50; // mg/L, sous ce taux on est « sobre » (fin de session)
+const BLOOD_WATER = 0.8; // fraction d'eau du sang (Watson → r)
+const DRINK_MAX_OPEN_H = 4; // h, une boisson en cours est close au plus à début + 4 h
+const SESSION_MIN_TAIL_H = 0.5; // h, une session reste ouverte ≥ 30 min après sa dernière ingestion
+const FORECAST_MIN_ELAPSED_H = 0.5; // h, plancher du temps écoulé pour le rythme de la prévision
 const FORECAST_MAX_RATE_GPH = 60; // cap on the projected drinking pace (~6 standard drinks/h)
 const FORECAST_HORIZON_H = 12; // h, max projected horizon rendered
 const DEFAULT_WEIGHT_KG = 70; // poids supposé quand le profil ne renseigne rien
@@ -21,373 +38,476 @@ const WIDMARK_R_MALE = 0.68; // facteur de distribution de Widmark (homme)
 const WIDMARK_R_FEMALE = 0.55; // facteur de distribution de Widmark (femme)
 // Repère historique du modèle, en mg/L.
 const BAC_LEGAL_LIMIT = 500;
+const G_EPS = 1; // mg/L-équivalent : estomac considéré vide en dessous
 
-// Facteur de distribution de Widmark selon le genre. Source unique : la valeur
-// vivait en dur dans les trois fonctions BAC.
+// Facteur de distribution de Widmark selon le genre (repli sans profil complet).
 function widmarkR(gender) {
   return gender === 'female' ? WIDMARK_R_FEMALE : WIDMARK_R_MALE;
 }
+const _ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+// Âge en années révolues à l'instant `atMs` ; null si date invalide ou future.
+function ageAt(birthDate, atMs) {
+  const m = _ISO_DAY.exec(String(birthDate || ''));
+  if (!m) return null;
+  const by = +m[1],
+    bm = +m[2],
+    bd = +m[3];
+  const d = new Date(atMs);
+  let age = d.getFullYear() - by;
+  if (d.getMonth() + 1 < bm || d.getMonth() + 1 === bm && d.getDate() < bd) age--;
+  return age >= 0 ? age : null;
+}
+
+// Eau corporelle totale de Watson (1980), en litres (h en cm, m en kg).
+// Genre non précisé → équation femme (la plus prudente des deux).
+function watsonTBW(gender, age, heightCm, weightKg) {
+  return gender === 'male' ? 2.447 - 0.09516 * age + 0.1074 * heightCm + 0.3362 * weightKg : -2.097 + 0.1069 * heightCm + 0.2466 * weightKg;
+}
+
+// Le profil permet-il Watson ? (date de naissance + taille valides)
+function bacUsesWatson(profile, atMs = Date.now()) {
+  const p = profile || {};
+  const h = Number(p.height);
+  return Number.isFinite(h) && h > 0 && ageAt(p.birthDate, atMs) != null;
+}
+
+// Coefficient r du profil à l'instant `atMs` (l'âge est celui de la boisson).
+function bacR(profile, atMs) {
+  const p = profile || {};
+  const m = Number(p.weight) || DEFAULT_WEIGHT_KG;
+  if (bacUsesWatson(p, atMs)) {
+    const r = watsonTBW(p.gender, ageAt(p.birthDate, atMs), Number(p.height), m) / (BLOOD_WATER * m);
+    // Garde-fou contre une saisie aberrante (taille/poids incohérents).
+    if (Number.isFinite(r)) return Math.min(1.2, Math.max(0.3, r));
+  }
+  return widmarkR(p.gender);
+}
 
 // Contribution totale d'une boisson au taux, en mg/L (avant élimination).
-function drinkPeakBac(grams, weight, gender) {
-  return grams * 1000 / ((weight || DEFAULT_WEIGHT_KG) * widmarkR(gender));
-}
-
-// Marche exacte du modèle linéaire. `bps` : points de rupture triés
-// { t, dr, … } (dr = variation du débit d'absorption, mg/L/h). Le temps est
-// dans l'unité de l'appelant : `scale` = unités de t par heure (3 600 000
-// pour des ms, 1 pour des heures). Départ en `t` avec `bac` et `rate`.
-//
-// Chaque morceau de courbe est remis à `onSegment(t0, t1, b0, b1, kind, dh)`
-// (dh = durée en heures, telle qu'utilisée pour l'intégration) :
-//   'idle'  : à zéro sans montée (b0 = b1 = 0) ;
-//   'rise'  : montée depuis zéro ;
-//   'zero'  : descente jusqu'à zéro, en t1 exact ;
-//   'slope' : morceau affine quelconque.
-// `onBreakpoint(bp, bac)` est appelé après chaque point de rupture (débit à
-// jour). Après le dernier, la décroissance jusqu'à 0 est émise ('zero').
-// Retourne l'état final { t, bac, rate }.
-function walkBac(bps, {
-  t,
-  bac = 0,
-  rate = 0,
-  elim = BAC_ELIM_RATE,
-  scale = 1,
-  onSegment,
-  onBreakpoint
-} = {}) {
-  const seg = onSegment || (() => {});
-  for (const bp of bps) {
-    while (t < bp.t) {
-      const net = rate - elim; // mg/L/h
-      const dh = (bp.t - t) / scale;
-      if (bac <= 1e-9) {
-        if (net <= 0) {
-          seg(t, bp.t, 0, 0, 'idle', dh);
-          bac = 0;
-          t = bp.t;
-          break;
-        }
-        const end = net * dh; // à zéro, l'absorption dépasse l'élimination : le taux monte
-        seg(t, bp.t, 0, end, 'rise', dh);
-        bac = end;
-        t = bp.t;
-        break;
-      }
-      if (net < 0) {
-        const hZero = bac / -net; // heures avant le retour à 0
-        if (hZero <= dh) {
-          const tz = t + hZero * scale;
-          seg(t, tz, bac, 0, 'zero', hZero);
-          bac = 0;
-          t = tz;
-          continue; // le reste du segment s'écoule à zéro
-        }
-      }
-      const end = Math.max(0, bac + net * dh);
-      seg(t, bp.t, bac, end, 'slope', dh);
-      bac = end;
-      t = bp.t;
-    }
-    rate += bp.dr;
-    if (rate < 1e-9) rate = 0;
-    if (onBreakpoint) onBreakpoint(bp, bac);
-  }
-  // Après le dernier point de rupture il ne reste que l'élimination.
-  if (bac > 1e-9) {
-    const hZero = bac / elim;
-    const tz = t + hZero * scale;
-    seg(t, tz, bac, 0, 'zero', hZero);
-    bac = 0;
-    t = tz;
-  }
-  return {
-    t,
-    bac,
-    rate
+function drinkPeakBac(grams, weight, gender, profile = null, atMs = Date.now()) {
+  const p = profile || {
+    weight,
+    gender
   };
+  return grams * 1000 / ((Number(p.weight) || DEFAULT_WEIGHT_KG) * bacR(p, atMs));
 }
 
-// Évaluation par interpolation linéaire entre sommets { h, bac } triés.
-// `outside` : valeur hors de la courbe ('zero' → 0, 'clamp' → bord).
-function bacAtVerts(verts, x, outside = 'zero') {
-  const first = verts[0],
-    last = verts[verts.length - 1];
-  if (x <= first.h) return outside === 'clamp' ? first.bac : 0;
-  if (x >= last.h) return outside === 'clamp' ? last.bac : 0;
-  let lo = 0,
-    hi = verts.length - 1;
-  while (hi - lo > 1) {
-    const mid = lo + hi >> 1;
-    if (verts[mid].h <= x) lo = mid;else hi = mid;
-  }
-  const a = verts[lo],
-    b = verts[hi];
-  const f = (x - a.h) / Math.max(1e-12, b.h - a.h);
-  return a.bac + (b.bac - a.bac) * f;
+// Vitesse d'élimination (mg/L/h) au taux C. `mm` : traîne de Michaelis-Menten
+// calée sur β à C_réf, plafonnée à β au-dessus (jamais plus rapide que β).
+function bacElimRate(C, beta = BAC_BETA0, mm = true) {
+  if (C <= 0) return 0;
+  if (!mm) return beta;
+  const vmax = beta * (BAC_KM + BAC_CREF) / BAC_CREF;
+  return Math.min(beta, vmax * C / (BAC_KM + C));
 }
 
-// Sommets { h, bac } d'une marche, sans doublon consécutif.
-function vertsCollector(h0, bac0) {
-  const verts = [{
-    h: h0,
-    bac: bac0
-  }];
-  const onSegment = (_t0, t1, _b0, b1) => {
-    const last = verts[verts.length - 1];
-    if (Math.abs(last.h - t1) < 1e-9 && Math.abs(last.bac - b1) < 1e-9) return;
-    verts.push({
-      h: t1,
-      bac: b1
+// Instant (ms) d'un événement (`at` ISO ou ms).
+function eventTs(e) {
+  if (!e) return NaN;
+  return typeof e.at === 'number' ? e.at : Date.parse(e.at);
+}
+
+// Fenêtres d'effet des repas triées { t0, t1, k } (vomis et mesures ignorés).
+function mealWindows(events) {
+  const out = [];
+  for (const e of events || []) {
+    if (!e || e.type !== 'meal' && e.type !== 'snack') continue;
+    const t0 = eventTs(e);
+    if (!Number.isFinite(t0)) continue;
+    const meal = e.type === 'meal';
+    out.push({
+      t0,
+      t1: t0 + (meal ? MEAL_EFFECT_H : SNACK_EFFECT_H) * HOUR_MS,
+      k: meal ? BAC_KA_MEAL : BAC_KA_SNACK
     });
-  };
-  return {
-    verts,
-    onSegment
-  };
+  }
+  return out.sort((a, b) => a.t0 - b.t0);
+}
+
+// k_a à l'instant t : le plus faible des repas actifs, sinon à jeun.
+// `cursor` { lo } : parcours en temps croissant (O(1) amorti).
+function kaAt(meals, t, cursor = {
+  lo: 0
+}) {
+  let k = BAC_KA_FASTED;
+  while (cursor.lo < meals.length && meals[cursor.lo].t0 + MEAL_EFFECT_H * HOUR_MS <= t) cursor.lo++;
+  for (let i = cursor.lo; i < meals.length && meals[i].t0 <= t; i++) {
+    if (t < meals[i].t1 && meals[i].k < k) k = meals[i].k;
+  }
+  return k;
 }
 
 // Boissons datées valides, avec `_ts` (ms), triées.
 function timedDrinks(drinks) {
-  return drinks.filter(d => d.date && d.time).map(d => ({
+  return (drinks || []).filter(d => d.date && d.time).map(d => ({
     ...d,
     _ts: new Date(`${d.date}T${d.time}`).getTime()
   })).filter(d => Number.isFinite(d._ts)).sort((a, b) => a._ts - b._ts);
 }
 
-// BAC-driven sessions: a session begins at the first drink that pushes
-// BAC from 0 to >0 and ends exactly when BAC returns to 0. Replaces the
-// legacy 4-hour gap heuristic so a "session" reflects a real drinking
-// episode (matches the BAC projection curve and the "Temps bourré" /
-// records-per-session features).
-//
-// Each session carries its own deterministic id (`sess::<startTs>`) —
-// clé de rendu / d'ouverture de sa page. Son NOM ne s'y accroche pas (l'id
-// bouge si une boisson s'insère avant) : il vit sur les uid de ses boissons
-// (cf. sessions.jsx › resolveSessionName).
-function computeBACSessions(drinks, weight = DEFAULT_WEIGHT_KG, gender = 'male') {
-  const hour = 3600_000;
-  const T = BAC_ABSORPTION_H;
-  const valid = timedDrinks(drinks);
-  if (valid.length === 0) return [];
-  for (const d of valid) {
-    d._grams = drinkAlcoholGrams(d);
-    d._peak = drinkPeakBac(d._grams, weight, gender);
-  }
-  const bps = [];
-  for (const d of valid) {
-    bps.push({
-      t: d._ts,
-      dr: d._peak / T,
-      d
-    }); // absorption begins
-    bps.push({
-      t: d._ts + T * hour,
-      dr: -d._peak / T
-    }); // absorption ends
-  }
-  bps.sort((a, b) => a.t - b.t);
-  const sessions = [];
-  let cur = null;
-
-  // Sommets exacts { ts, bac } de la courbe de la session ouverte : la courbe
-  // est affine par morceaux, `curve` la restitue donc EXACTEMENT (page d'une
-  // session), sans second moteur ni échantillonnage.
-  const knot = (ts, b) => {
-    const c = cur.curve,
-      last = c[c.length - 1];
-    if (last && Math.abs(last.ts - ts) < 1e-6) {
-      last.bac = b;
-      return;
-    }
-    c.push({
-      ts,
-      bac: b
-    });
-  };
-  const close = endTs => {
-    cur.endTs = endTs;
-    cur.avgBac = cur.area / Math.max(1e-9, (endTs - cur.startTs) / hour);
-    knot(endTs, 0);
-    cur = null;
-  };
-  const onSegment = (t0, t1, b0, b1, kind, dh) => {
-    if (kind === 'idle') {
-      // Session « légère » : une boisson sans alcool (ou trop faible pour
-      // dépasser l'élimination) bue à jeun n'élève JAMAIS le taux, mais
-      // c'est bien une session (l'utilisateur a bu) — elle reste ouverte
-      // pendant la fenêtre d'absorption de ses boissons (`absorbEndTs`),
-      // puis se clôt. Sans clôture, elle restait ouverte et avalait la
-      // suivante, même des jours plus tard (bug historique) ; avec une
-      // clôture immédiate, elle était écartée (« Hors session », bug
-      // signalé : bière sans alcool / très peu alcoolisée sans session).
-      if (cur && !(cur.peakBac <= 1e-6 && t1 <= cur.absorbEndTs)) close(t0);
-      return;
-    }
-    if (!cur) return;
-    cur.area += (b0 + b1) / 2 * dh; // aire (trapèze), mg/L·h
-    if (kind === 'zero') close(t1);else knot(t1, b1);
-  };
-  const onBreakpoint = (bp, bac) => {
-    // A drink-start breakpoint opens or extends a session.
-    if (bp.d) {
-      if (!cur) {
-        cur = {
-          id: 'sess::' + bp.d._ts,
-          startTs: bp.d._ts,
-          endTs: bp.d._ts,
-          // provisional, set when the session closes
-          lastDrinkTs: bp.d._ts,
-          drinks: [bp.d],
-          grams: bp.d._grams,
-          absorbEndTs: bp.d._ts + T * hour,
-          // fin d'absorption de la dernière boisson
-          peakBac: bac,
-          peakTs: bp.d._ts,
-          area: 0,
-          // ∫ bac dt sur la session (mg/L·h)
-          avgBac: 0,
-          // = area / durée (mg/L), posé à la clôture
-          curve: [] // sommets exacts { ts, bac } (cf. knot)
-        };
-        sessions.push(cur);
-        knot(bp.t, bac);
-      } else {
-        cur.drinks.push(bp.d);
-        cur.lastDrinkTs = bp.d._ts;
-        cur.grams += bp.d._grams;
-        cur.absorbEndTs = Math.max(cur.absorbEndTs, bp.d._ts + T * hour);
-      }
-    }
-    // The session peak always sits on a breakpoint, so re-check after each.
-    if (cur && bac > cur.peakBac) {
-      cur.peakBac = bac;
-      cur.peakTs = bp.t;
-    }
-  };
-  const end = walkBac(bps, {
-    t: bps[0].t,
-    scale: hour,
-    onSegment,
-    onBreakpoint
-  });
-  if (cur) close(end.t); // session « légère » encore ouverte en fin de journal
-
-  // Session dont le taux n'a jamais quitté 0 (boisson sans alcool ou très
-  // peu alcoolisée) : c'est une session « légère » (`light: true`) — elle
-  // compte comme session (liste, Historique, nombre de sessions) mais JAMAIS
-  // dans le temps bourré, les moyennes de pic/taux ni la prévision (taux 0).
-  for (const s of sessions) {
-    s.light = s.peakBac <= 1e-6;
-    if (s.light) {
-      s.peakBac = 0;
-      s.peakTs = s.startTs;
-      s.avgBac = 0;
-    }
-  }
-  return sessions;
+// Boisson en cours : `endedAt === null` (champ absent = ancienne entrée, bolus).
+function isDrinkInProgress(d) {
+  return !!d && d.endedAt === null;
 }
 
-// Courbe BAC temps réel (fenêtre 48 h), par la même marche walkBac.
-// L'ancienne forme fermée max(0, Σ absorbé(t) − elim·(t − t_première))
-// continuait d'« éliminer » virtuellement pendant les périodes à zéro : avec
-// deux épisodes dans la fenêtre (la veille + ce soir), la dette accumulée
-// écrasait le taux du soir à 0 — taux courant, sobriété et projection faux.
+// Fin effective (ms) d'une boisson terminée ; = début si absente/incohérente.
+function drinkEndTs(d, startTs) {
+  const e = d && d.endedAt ? Date.parse(d.endedAt) : NaN;
+  return Number.isFinite(e) && e > startTs ? e : startTs;
+}
+
+// Ingestions { start, endA, endB, endMax, dose (mg/L), drink } triées. Une
+// boisson en cours : scénario a = bolus au début, b = uniforme jusqu'à
+// maintenant (borné à DRINK_MAX_OPEN_H).
+function buildIntakes(drinks, profile, nowMs) {
+  const m = Number(profile.weight) || DEFAULT_WEIGHT_KG;
+  return timedDrinks(drinks).map(d => {
+    d._grams = drinkAlcoholGrams(d);
+    const start = d._ts;
+    let endA, endB;
+    if (isDrinkInProgress(d)) {
+      d._live = true;
+      endA = start;
+      endB = Math.max(start, Math.min(nowMs, start + DRINK_MAX_OPEN_H * HOUR_MS));
+    } else {
+      endA = endB = drinkEndTs(d, start);
+    }
+    d._endTs = endB;
+    return {
+      start,
+      endA,
+      endB,
+      endMax: Math.max(endA, endB),
+      dose: 1000 * d._grams / (m * bacR(profile, start)),
+      drink: d
+    };
+  });
+}
+
+// Simulation numérique (pas de 1 min). L'estomac décroît exactement
+// (G·e^{−k·dt} + entrée constante du pas), le sang par Euler sur le flux
+// absorbé (élimination évaluée au point milieu). Deux états avancent de
+// front (scénarios a et b, identiques sans boisson en cours) ; le taux rendu
+// est leur max. Les périodes à zéro sont sautées : le coût suit la durée des
+// sessions, pas l'historique.
 //
-// Retourne :
-//   points    : échantillons {t (h, rel. maintenant), bac} à la minute, du
-//               début du DERNIER épisode au retour à 0 (+30 min de marge) —
-//               un épisode de la veille déjà éliminé n'écrase plus l'échelle.
-//   current   : taux maintenant (mg/L, arrondi).
-//   soberInH  : heures avant le retour FINAL à 0 (tient compte de
-//               l'absorption en cours : le taux peut encore monter) ; 0 si sobre.
-//   legalInH  : heures avant de repasser définitivement sous BAC_LEGAL_LIMIT.
-//   sobrietyT : instant (h, rel. maintenant) du retour final à 0 ; firstT :
-//               première boisson de la fenêtre.
-function computeBacOverTime(drinks, weight, gender) {
-  const elimRate = BAC_ELIM_RATE;
-  const now = Date.now();
-  // 48 h (et non 24) : une session marathon à cheval sur plus d'une journée
-  // (festival…) serait tronquée par une fenêtre de 24 h — l'épisode courant
-  // perdrait ses premières boissons et le taux/la sobriété seraient faux.
-  // Le coût reste négligeable : l'échantillonnage démarre au DERNIER épisode.
-  const lookback = 48 * 3600_000;
-  const recent = timedDrinks(drinks).filter(d => d._ts <= now && now - d._ts <= lookback);
-  if (recent.length === 0) {
+// Options : events, beta, mm (traîne MM, défaut true), scenario ('max' |
+// 'a' | 'b'), t0 / C0 (état de départ), until (ms : simuler au moins
+// jusque-là), tailMs (prolonger après la dernière clôture), onSample(ts, bac).
+// Retourne { sessions, endT }.
+function simulateBac(intakes, opts = {}) {
+  const beta = opts.beta || BAC_BETA0;
+  const mm = opts.mm !== false;
+  const scen = opts.scenario || 'max';
+  const meals = mealWindows(opts.events);
+  const cursor = {
+    lo: 0
+  };
+  const until = opts.until != null ? opts.until : -Infinity;
+  const tailMs = opts.tailMs || 0;
+  const onSample = opts.onSample || null;
+  const dt = BAC_STEP_MS,
+    dtH = dt / HOUR_MS;
+  const n = intakes.length;
+  const sessions = [];
+  if (n === 0) return {
+    sessions,
+    endT: opts.t0 || 0
+  };
+  let t = intakes[0].start;
+  if (opts.t0 != null && opts.t0 < t) t = opts.t0;
+  let Ga = 0,
+    Gb = 0,
+    Ca = opts.C0 || 0,
+    Cb = opts.C0 || 0;
+  let next = 0;
+  let active = [];
+  let cur = null,
+    lastClose = -Infinity;
+  const pick = (a, b) => scen === 'a' ? a : scen === 'b' ? b : Math.max(a, b);
+  let Cd = pick(Ca, Cb);
+  if (onSample) onSample(t, Cd);
+
+  // Un pas pour un état (bolus ajouté en début de pas, `cont` = quantité
+  // ingérée uniformément pendant le pas). Écrit dans `out` (pas d'allocation).
+  const out = {
+    G: 0,
+    C: 0
+  };
+  let kPrev = -1,
+    E = 0;
+  const step = (G, C, bolus, cont, k) => {
+    if (k !== kPrev) {
+      kPrev = k;
+      E = Math.exp(-k * dtH);
+    }
+    G += bolus;
+    const G1 = G * E + cont / (k * dtH) * (1 - E);
+    const absorbed = G + cont - G1;
+    const elim = Math.min(C + absorbed, bacElimRate(C + absorbed / 2, beta, mm) * dtH);
+    out.G = G1;
+    out.C = Math.max(0, C + absorbed - elim);
+  };
+  const closeSession = endTs => {
+    const s = cur;
+    s.endTs = endTs;
+    s.avgBac = s.area / Math.max(1e-9, (endTs - s.startTs) / HOUR_MS);
+    const raw = s._raw,
+      pk = s._peakIdx;
+    s.curve = raw.filter((p, i) => i % 5 === 0 || i === pk || i === raw.length - 1);
+    delete s._raw;
+    delete s._peakIdx;
+    s.light = s.peakBac < BAC_SOBER;
+    lastClose = endTs;
+    cur = null;
+  };
+  let guard = 0;
+  while (guard++ < 5_000_000) {
+    // Activation des ingestions qui commencent dans ce pas.
+    while (next < n && intakes[next].start < t + dt) {
+      const it = intakes[next++];
+      active.push(it);
+      if (!cur) {
+        cur = {
+          id: 'sess::' + it.start,
+          startTs: it.start,
+          endTs: it.start,
+          startBac: Cd,
+          lastDrinkTs: it.start,
+          lastEndTs: it.endMax,
+          drinks: [],
+          grams: 0,
+          peakBac: Cd,
+          peakTs: it.start,
+          area: 0,
+          avgBac: 0,
+          curve: [],
+          light: false,
+          _raw: [{
+            ts: t,
+            bac: Cd
+          }],
+          _peakIdx: 0
+        };
+        sessions.push(cur);
+      }
+      if (it.drink) {
+        cur.drinks.push(it.drink);
+        cur.grams += it.drink._grams || 0;
+      }
+      cur.lastDrinkTs = Math.max(cur.lastDrinkTs, it.start);
+      cur.lastEndTs = Math.max(cur.lastEndTs, it.endMax);
+    }
+    if (!cur && active.length === 0) {
+      const stopAt = Math.max(until, lastClose + tailMs);
+      const nextStart = next < n ? intakes[next].start : Infinity;
+      // Quiescence (sang < 1 mg/L, estomac vide) : saut au prochain événement.
+      if (Cd < 1 && pick(Ga, Gb) < 0.01) {
+        if (nextStart === Infinity && t >= stopAt) break;
+        const land = nextStart === Infinity ? stopAt : nextStart;
+        Ga = Gb = Ca = Cb = Cd = 0;
+        t = land;
+        if (onSample) onSample(t, 0);
+        continue;
+      }
+      if (nextStart === Infinity && t >= stopAt) break;
+    }
+
+    // Ingestion du pas, par scénario.
+    let bolA = 0,
+      contA = 0,
+      bolB = 0,
+      contB = 0,
+      ends = false;
+    const t1 = t + dt;
+    for (const it of active) {
+      if (it.endA <= it.start) {
+        if (it.start >= t) bolA += it.dose;
+      } else {
+        const ov = Math.min(it.endA, t1) - Math.max(it.start, t);
+        if (ov > 0) contA += it.dose * ov / (it.endA - it.start);
+      }
+      if (it.endB <= it.start) {
+        if (it.start >= t) bolB += it.dose;
+      } else {
+        const ov = Math.min(it.endB, t1) - Math.max(it.start, t);
+        if (ov > 0) contB += it.dose * ov / (it.endB - it.start);
+      }
+      if (it.endMax < t1) ends = true;
+    }
+    // Un bolus (endMax = start < t1) sort de la liste après son pas : compté une fois.
+    if (ends) active = active.filter(it => it.endMax >= t1);
+    const k = kaAt(meals, t, cursor);
+    step(Ga, Ca, bolA, contA, k);
+    if (Ga === Gb && Ca === Cb && bolA === bolB && contA === contB) {
+      Ga = Gb = out.G;
+      Ca = Cb = out.C; // sans boisson en cours : a ≡ b
+    } else {
+      Ga = out.G;
+      Ca = out.C;
+      step(Gb, Cb, bolB, contB, k);
+      Gb = out.G;
+      Cb = out.C;
+    }
+    const prev = Cd;
+    t = t1;
+    Cd = pick(Ca, Cb);
+    if (onSample) onSample(t, Cd);
+    if (cur) {
+      cur.area += (prev + Cd) / 2 * dtH;
+      cur._raw.push({
+        ts: t,
+        bac: Cd
+      });
+      if (Cd > cur.peakBac) {
+        cur.peakBac = Cd;
+        cur.peakTs = t;
+        cur._peakIdx = cur._raw.length - 1;
+      }
+      const nextStart = next < n ? intakes[next].start : Infinity;
+      if (active.length === 0 && nextStart >= t1 && t >= cur.lastEndTs + SESSION_MIN_TAIL_H * HOUR_MS && pick(Ga, Gb) < G_EPS && Cd < BAC_SOBER) {
+        closeSession(t);
+      }
+    }
+  }
+  if (cur) closeSession(t);
+  return {
+    sessions,
+    endT: t
+  };
+}
+
+// Profil du moteur depuis les arguments historiques + options.
+function _bacProfile(weight, gender, opts) {
+  const o = opts || {};
+  return {
+    weight: Number(weight) || DEFAULT_WEIGHT_KG,
+    gender,
+    birthDate: o.birthDate || null,
+    height: o.height || null
+  };
+}
+
+// Options moteur (profil Watson + événements) depuis les réglages.
+function bacOptsFromSettings(settings, events) {
+  const s = settings || {};
+  return {
+    birthDate: s.userBirthDate || null,
+    height: Number(s.userHeight) || null,
+    events: events || []
+  };
+}
+
+// Sessions d'alcoolémie : une session commence à la première ingestion et
+// se clôt quand le taux repasse sous BAC_SOBER, l'estomac vide, au moins
+// SESSION_MIN_TAIL_H après la fin de sa dernière boisson. Session « légère »
+// (`light`) : pic resté sous BAC_SOBER (boisson sans alcool, très faible…) —
+// elle compte comme session mais jamais dans le temps bourré ni la prévision.
+//
+// Chaque session porte son id déterministe (`sess::<startTs>`) ; son NOM vit
+// sur les uid de ses boissons (cf. sessions.jsx › resolveSessionName).
+// `curve` : points { ts, bac } (un par 5 min + pic + fin) ; `startBac` : taux
+// hérité de la session précédente au moment du début.
+function computeBACSessions(drinks, weight = DEFAULT_WEIGHT_KG, gender = 'male', opts = {}) {
+  const nowMs = opts.nowMs != null ? opts.nowMs : Date.now();
+  const intakes = buildIntakes(drinks, _bacProfile(weight, gender, opts), nowMs);
+  if (intakes.length === 0) return [];
+  return simulateBac(intakes, {
+    events: opts.events,
+    beta: opts.beta,
+    mm: opts.mm
+  }).sessions;
+}
+
+// Interpolation linéaire sur des points triés ({ [key], bac }) ; hors bornes :
+// 0 avant, dernière valeur après.
+// Taux d'une courbe de session { ts, bac } à l'instant ts (interpolé).
+function curveBacAt(curve, ts) {
+  return _interpBac(curve || [], ts, 'ts');
+}
+function _interpBac(arr, x, key) {
+  if (!arr.length || x < arr[0][key]) return 0;
+  const last = arr[arr.length - 1];
+  if (x >= last[key]) return last.bac;
+  let lo = 0,
+    hi = arr.length - 1;
+  while (hi - lo > 1) {
+    const mid = lo + hi >> 1;
+    if (arr[mid][key] <= x) lo = mid;else hi = mid;
+  }
+  const a = arr[lo],
+    b = arr[hi];
+  return a.bac + (b.bac - a.bac) * ((x - a[key]) / Math.max(1e-12, b[key] - a[key]));
+}
+
+// Dernier passage descendant sous `limit` (h), null si jamais au-dessus.
+function _lastDropBelow(samples, limit) {
+  for (let i = samples.length - 1; i >= 0; i--) {
+    if (samples[i].bac >= limit) {
+      const a = samples[i],
+        b = samples[i + 1];
+      if (!b) return a.h;
+      const f = (a.bac - limit) / Math.max(1e-12, a.bac - b.bac);
+      return a.h + (b.h - a.h) * f;
+    }
+  }
+  return null;
+}
+
+// Courbe temps réel (fenêtre 48 h). Retourne :
+//   points    : {t (h, rel. maintenant), bac} à la minute, du début de la
+//               DERNIÈRE session à 30 min après sa fin ;
+//   current   : taux maintenant (mg/L, arrondi) ;
+//   soberInH  : heures avant de repasser définitivement sous BAC_SOBER ;
+//   legalInH  : heures avant de repasser définitivement sous BAC_LEGAL_LIMIT ;
+//   sobrietyT : fin (h, rel.) de la dernière session ; firstT : première
+//               boisson de la fenêtre.
+function computeBacOverTime(drinks, weight, gender, opts = {}) {
+  const now = opts.nowMs != null ? opts.nowMs : Date.now();
+  const beta = opts.beta || BAC_BETA0;
+  const lookback = 48 * HOUR_MS;
+  const inWindow = (drinks || []).filter(d => {
+    if (!d.date || !d.time) return false;
+    const ts = new Date(`${d.date}T${d.time}`).getTime();
+    return ts <= now && now - ts <= lookback;
+  });
+  const intakes = buildIntakes(inWindow, _bacProfile(weight, gender, opts), now);
+  if (intakes.length === 0) {
     return {
       points: [],
       current: 0,
       drinks: [],
-      elimRate,
+      elimRate: beta,
       nowT: 0,
       soberInH: 0,
       legalInH: 0
     };
   }
-  const bps = [];
-  for (const d of recent) {
-    const peak = drinkPeakBac(drinkAlcoholGrams(d), weight, gender);
-    const h0 = (d._ts - now) / 3600_000; // heures relatives à maintenant (≤ 0)
-    bps.push({
-      t: h0,
-      dr: peak / BAC_ABSORPTION_H
-    });
-    bps.push({
-      t: h0 + BAC_ABSORPTION_H,
-      dr: -peak / BAC_ABSORPTION_H
-    });
-  }
-  bps.sort((a, b) => a.t - b.t);
-  const firstT = bps[0].t;
+  const samples = [];
   const {
-    verts,
-    onSegment
-  } = vertsCollector(firstT, 0);
-  walkBac(bps, {
-    t: firstT,
-    onSegment
+    sessions
+  } = simulateBac(intakes, {
+    events: opts.events,
+    beta,
+    until: now + 0.5 * HOUR_MS,
+    tailMs: 0.5 * HOUR_MS,
+    onSample: (ts, bac) => samples.push({
+      h: (ts - now) / HOUR_MS,
+      bac
+    })
   });
-  const bacAtH = x => bacAtVerts(verts, x);
-
-  // Dernier passage (depuis la fin) au-dessus de `limit` → instant exact du
-  // crossing descendant vers le sommet suivant (la courbe se clôt à 0, donc
-  // le successeur existe et est ≤ limit).
-  const lastDropBelow = limit => {
-    for (let i = verts.length - 1; i >= 0; i--) {
-      if (verts[i].bac > limit + 1e-9) {
-        const a = verts[i],
-          b = verts[i + 1];
-        const f = (a.bac - limit) / Math.max(1e-12, a.bac - b.bac);
-        return a.h + (b.h - a.h) * f;
-      }
-    }
-    return null;
-  };
-  const zeroH = lastDropBelow(0);
-  const legalH = lastDropBelow(BAC_LEGAL_LIMIT);
-  const soberInH = zeroH != null ? Math.max(0, zeroH) : 0;
-  const legalInH = legalH != null ? Math.max(0, legalH) : 0;
-
-  // Début du DERNIER épisode (≤ maintenant) : dernier sommet à 0 suivi d'une
-  // montée. La courbe affichée démarre là — un épisode de la veille déjà
-  // éliminé reste compté (drinks/current) mais n'aplatit plus le graphe.
-  let chartStartH = firstT;
-  for (let i = 0; i < verts.length - 1; i++) {
-    if (verts[i].h > 1e-9) break;
-    if (verts[i].bac <= 1e-9 && verts[i + 1].bac > 1e-9) chartStartH = verts[i].h;
-  }
-
-  // Échantillonnage à la minute (scrub fluide), borné à la vraie session :
-  // du début d'épisode à 30 min après le retour à zéro, prolongé à 30 min
-  // après « maintenant » tant que la sobriété est récente. Si elle date de
-  // plus d'une heure, on n'étire plus jusqu'au présent — des heures de ligne
-  // plate écraseraient l'épisode (le marqueur « maintenant » des charts est
-  // conditionnel et sort proprement de la fenêtre).
-  const endH = verts[verts.length - 1].h;
+  const bacAtH = x => _interpBac(samples, x, 'h');
+  const soberH = _lastDropBelow(samples, BAC_SOBER);
+  const legalH = _lastDropBelow(samples, BAC_LEGAL_LIMIT);
+  const firstT = (intakes[0].start - now) / HOUR_MS;
+  let lastSess = sessions[sessions.length - 1];
+  for (const s of sessions) if (s.startTs <= now) lastSess = s;
+  const chartStartH = (lastSess.startTs - now) / HOUR_MS;
+  const endH = (lastSess.endTs - now) / HOUR_MS;
   const tMax = endH > -1 ? Math.max(0.5, endH + 0.5) : endH + 0.5;
-  const step = 1 / 60;
   const pts = [];
-  for (let t = chartStartH; t <= tMax + 1e-6; t += step) {
+  for (let t = chartStartH; t <= tMax + 1e-6; t += 1 / 60) {
     pts.push({
       t: +t.toFixed(4),
       bac: bacAtH(t)
@@ -396,55 +516,37 @@ function computeBacOverTime(drinks, weight, gender) {
   return {
     points: pts,
     current: Math.round(bacAtH(0)),
-    drinks: recent,
-    elimRate,
+    drinks: intakes.map(it => it.drink),
+    elimRate: beta,
     nowT: 0,
     sobrietyT: endH,
     firstT,
-    soberInH,
-    legalInH
+    soberInH: soberH != null ? Math.max(0, soberH) : 0,
+    legalInH: legalH != null ? Math.max(0, legalH) : 0
   };
 }
 
-// Forecast: extrapolate the *current* session forward by assuming the
-// user keeps drinking at the same g/h pace until their mean historical
-// drinking span (first → last drink) is reached, then declines at the
-// standard Widmark elimination rate down to 0.
+// Prévision : la session en cours continue au rythme courant (g/h) jusqu'à
+// sa durée de consommation historique moyenne (1re → dernière boisson),
+// puis s'élimine. La projection est simulée par le MÊME moteur : boissons de
+// la session (une boisson en cours garde l'enveloppe max a/b, b = finie
+// maintenant) + une ingestion virtuelle uniforme [maintenant, arrêt estimé].
+// Elle est prise au max point par point avec la courbe réalisée
+// `futurePoints` (jamais plus optimiste qu'elle).
 //
-//   currentRateGph  = grams_so_far / max(30min, elapsed_in_session)
-//   estStopMs       = sessionStart + mean(past drinking spans)
-//
-// La courbe projetée est intégrée par la MÊME marche walkBac, en partant de
-// `currentBac` à t=0 avec :
-//   • l'absorption RESTANTE des verres déjà bus (fenêtres d'absorption qui
-//     dépassent « maintenant ») — l'ancien modèle l'ignorait : juste après
-//     l'ajout d'un verre, la prévision plongeait alors que la projection
-//     montait encore (+300 mg/L d'absorption en vol) ;
-//   • une injection constante au rythme courant jusqu'à `estStopMs`.
-// La courbe va jusqu'à son retour à 0 ; FORECAST_HORIZON_H n'est plus
-// qu'un garde-fou (flag `truncated` quand il tronque réellement).
-//
-// The function also returns the mean historical peak BAC and the ETA at
-// which the projected curve first reaches that peak — `null` if the
-// projection never gets there (which the chart renders as an "∞" marker
-// pinned to the right edge).
-function computeBacForecast(currentBac, allSessions, weight, gender, nowMs, futurePoints = []) {
+// Retourne aussi le pic moyen historique et l'ETA à laquelle la projection
+// l'atteint (null si jamais : marqueur « ∞ »).
+function computeBacForecast(currentBac, allSessions, weight, gender, nowMs, futurePoints = [], opts = {}) {
   const sessions = (allSessions || []).filter(s => s && s.drinks && s.drinks.length > 0);
-  // The ongoing session is the one whose BAC window contains "now"
-  // (first drink ≤ now ≤ sober-up end). Sessions are chronological and
-  // never overlap, so there is at most one.
-  const ongoing = sessions.find(s => s.startTs <= nowMs && s.endTs >= nowMs) || null;
-  // Sessions « légères » (taux resté à 0) exclues des références : elles
-  // tireraient pic moyen et durée moyenne vers zéro.
+  // En cours : contient « maintenant », ou une boisson pas encore finie (une
+  // session mémoïsée peut dater d'avant que le scénario b ne l'allonge).
+  const ongoing = sessions.find(s => s.startTs <= nowMs && (s.endTs >= nowMs || s.drinks.some(isDrinkInProgress))) || null;
   const past = sessions.filter(s => s !== ongoing && s.endTs <= nowMs && !s.light);
   const hasHistory = past.length >= 1;
   const hasCurrentSession = !!ongoing && currentBac > 0;
   const meanPeakBac = hasHistory ? past.reduce((s, x) => s + (x.peakBac || 0), 0) / past.length : null;
-  // "Drinking span" = first drink → last drink, WITHOUT the sober-up
-  // tail. Averaging `endTs − startTs` would bake the elimination tail
-  // (peak / elimRate hours) into the duration and make the projection
-  // assume the user keeps drinking long after they normally stop —
-  // inflating the projected peak by hundreds of mg/L.
+  // Durée de consommation = 1re → dernière boisson, SANS la traîne
+  // d'élimination (sinon la projection boirait longtemps après l'arrêt).
   const meanDrinkingMs = hasHistory ? past.reduce((s, x) => s + Math.max(0, (x.lastDrinkTs || x.startTs) - x.startTs), 0) / past.length : null;
   if (!hasCurrentSession) {
     return {
@@ -461,82 +563,57 @@ function computeBacForecast(currentBac, allSessions, weight, gender, nowMs, futu
     };
   }
   const sessionStartMs = ongoing.startTs;
-  // Pace = pure alcohol consumed so far / time since the session's first
-  // drink. Reuse the grams computeBACSessions already attached (`_grams`);
-  // only count drinks already poured (≤ now) so a future-dated entry can't
-  // inflate the rate. Elapsed is floored at the absorption window so a single
-  // just-logged drink (≈0 elapsed) doesn't blow the rate up. Capped at
-  // FORECAST_MAX_RATE_GPH as a physical backstop.
   const poured = ongoing.drinks.filter(d => d._ts <= nowMs);
   const totalGrams = poured.reduce((s, d) => s + (d._grams || 0), 0);
-  const elapsedH = Math.max(BAC_ABSORPTION_H, (nowMs - sessionStartMs) / 3600_000);
+  const elapsedH = Math.max(FORECAST_MIN_ELAPSED_H, (nowMs - sessionStartMs) / HOUR_MS);
   const currentRateGph = Math.min(totalGrams / elapsedH, FORECAST_MAX_RATE_GPH);
-
-  // Project drinking at the current pace until the user would normally
-  // stop (current session start + mean historical drinking span). No
-  // history → assume they stop now and only the elimination tail shows.
   const estStopMs = meanDrinkingMs != null ? Math.max(nowMs, sessionStartMs + meanDrinkingMs) : nowMs;
-
-  // Injection rate of the EXTRA (still-to-come) drinking, at the current pace.
-  const consumptionSlope = drinkPeakBac(currentRateGph, weight, gender); // mg/L/h
-  const tStopH = Math.max(0, (estStopMs - nowMs) / 3600_000);
-
-  // `futurePoints` (the realized curve) is accepted for API symmetry but the
-  // walk rebuilds the baseline from the drink peaks for an exact t=0 continuity.
-  void futurePoints;
-  const fbps = [];
-  let rate0 = 0; // active absorption rate at t=0 (mg/L/h)
-  for (const d of poured) {
-    const peak = drinkPeakBac(d._grams || 0, weight, gender);
-    const endRelH = (d._ts - nowMs) / 3600_000 + BAC_ABSORPTION_H; // absorption end
-    if (endRelH > 1e-9) {
-      // still absorbing at now
-      rate0 += peak / BAC_ABSORPTION_H;
-      fbps.push({
-        t: endRelH,
-        dr: -peak / BAC_ABSORPTION_H
-      });
-    }
-    // fully absorbed before now → already baked into currentBac.
+  const profile = _bacProfile(weight, gender, opts);
+  const intakes = buildIntakes(poured, profile, nowMs);
+  const extraH = (estStopMs - nowMs) / HOUR_MS;
+  if (extraH > 1e-9 && currentRateGph > 0) {
+    intakes.push({
+      start: nowMs,
+      endA: estStopMs,
+      endB: estStopMs,
+      endMax: estStopMs,
+      dose: 1000 * currentRateGph * extraH / (profile.weight * bacR(profile, nowMs)),
+      drink: null
+    });
+    intakes.sort((a, b) => a.start - b.start);
   }
-  if (tStopH > 1e-9 && consumptionSlope > 0) {
-    rate0 += consumptionSlope;
-    fbps.push({
-      t: tStopH,
-      dr: -consumptionSlope
+  const samples = [];
+  if (intakes.length) {
+    simulateBac(intakes, {
+      events: opts.events,
+      beta: opts.beta,
+      t0: sessionStartMs,
+      C0: ongoing.startBac || 0,
+      onSample: (ts, bac) => {
+        if (ts >= nowMs - BAC_STEP_MS) samples.push({
+          h: (ts - nowMs) / HOUR_MS,
+          bac
+        });
+      }
     });
   }
-  fbps.sort((a, b) => a.t - b.t);
-  const bac0 = Math.max(0, currentBac);
-  const {
-    verts: fverts,
-    onSegment
-  } = vertsCollector(0, bac0);
-  walkBac(fbps, {
-    t: 0,
-    bac: bac0,
-    rate: rate0,
-    onSegment
-  });
-  const tEndH = fverts[fverts.length - 1].h; // curve returns to 0 here
-  // The whole curve (down to 0) should fit the chart; FORECAST_HORIZON_H is
-  // only a safety so a pathological pace can't trail a multi-hour array.
-  // `truncated` lets the chart flag that the tail was clipped.
+  const fp = (futurePoints || []).filter(p => p && Number.isFinite(p.t));
+  const valueAt = x => Math.max(_interpBac(samples, x, 'h'), fp.length ? _interpBac(fp, x, 't') : 0, x <= 1e-9 ? currentBac : 0);
+
+  // Fin de projection : dernier passage sous BAC_SOBER (simulée ou réalisée).
+  const tEndH = Math.max(_lastDropBelow(samples, BAC_SOBER) || 0, _lastDropBelow(fp.map(p => ({
+    h: p.t,
+    bac: p.bac
+  })), BAC_SOBER) || 0);
   const truncated = tEndH > FORECAST_HORIZON_H;
   const tLastH = Math.min(Math.max(tEndH, 1 / 60), FORECAST_HORIZON_H);
   const projectedPoints = [];
-  const step = 1 / 60; // 1-min resolution, matches SvgBACForecast scrub granularity
-  for (let t = 0; t <= tLastH + 1e-6; t += step) {
+  for (let t = 0; t <= tLastH + 1e-6; t += 1 / 60) {
     projectedPoints.push({
       t: +t.toFixed(4),
-      bac: bacAtVerts(fverts, t, 'clamp')
+      bac: valueAt(t)
     });
   }
-
-  // ETA peak: first time the projection crosses the historical peak.
-  // Scan the actual curve (it can rise even when netSlope ≤ 0, thanks to the
-  // baseline's in-flight absorption), so a simple slope test would miss it.
-  // null when the projection never reaches it (peak too high vs. the curve).
   let etaPeakHours = null;
   if (meanPeakBac != null && projectedPoints.length > 0) {
     if (currentBac >= meanPeakBac) {
@@ -563,9 +640,36 @@ function computeBacForecast(currentBac, allSessions, weight, gender, nowMs, futu
     sessionStartMs
   };
 }
+
+// Anniversaire aujourd'hui ? Naissance un 29 février → 28 février les années
+// non bissextiles. Retourne l'âge atteint, ou null.
+function birthdayToday(birthDate, now = new Date()) {
+  const m = _ISO_DAY.exec(String(birthDate || ''));
+  if (!m) return null;
+  const by = +m[1],
+    bm = +m[2],
+    bd = +m[3];
+  const y = now.getFullYear();
+  if (y <= by) return null;
+  const leap = y % 4 === 0 && y % 100 !== 0 || y % 400 === 0;
+  const day = bm === 2 && bd === 29 && !leap ? 28 : bd;
+  return now.getMonth() + 1 === bm && now.getDate() === day ? y - by : null;
+}
 Object.assign(window, {
-  BAC_ELIM_RATE,
-  BAC_ABSORPTION_H,
+  BAC_STEP_MS,
+  BAC_BETA0,
+  BAC_KA_FASTED,
+  BAC_KA_SNACK,
+  BAC_KA_MEAL,
+  SNACK_EFFECT_H,
+  MEAL_EFFECT_H,
+  BAC_KM,
+  BAC_CREF,
+  BAC_SOBER,
+  BLOOD_WATER,
+  DRINK_MAX_OPEN_H,
+  SESSION_MIN_TAIL_H,
+  FORECAST_MIN_ELAPSED_H,
   FORECAST_MAX_RATE_GPH,
   FORECAST_HORIZON_H,
   DEFAULT_WEIGHT_KG,
@@ -573,10 +677,24 @@ Object.assign(window, {
   WIDMARK_R_FEMALE,
   BAC_LEGAL_LIMIT,
   widmarkR,
+  ageAt,
+  watsonTBW,
+  bacUsesWatson,
+  bacR,
   drinkPeakBac,
-  walkBac,
-  bacAtVerts,
+  bacElimRate,
+  eventTs,
+  mealWindows,
+  kaAt,
+  timedDrinks,
+  isDrinkInProgress,
+  drinkEndTs,
+  buildIntakes,
+  simulateBac,
+  bacOptsFromSettings,
   computeBACSessions,
   computeBacOverTime,
-  computeBacForecast
+  computeBacForecast,
+  birthdayToday,
+  curveBacAt
 });

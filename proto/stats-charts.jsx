@@ -845,7 +845,7 @@ function SvgLineChart({
 function SvgBACProjection({
   points, width = 320, height = 200, nowMs = Date.now(),
   showNow = true, focusDefaultT = 0, ariaLabel = "Projection d'alcoolémie dans le temps",
-  peakT = null,
+  peakT = null, markers = null,
 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   // Hooks always run first and unconditionally so React's hook order
@@ -1040,6 +1040,13 @@ function SvgBACProjection({
             strokeDasharray={CHART.dash.marker} />
         );
       })()}
+      {/* Événements (repas / vomi) : traits verticaux fins, sans texte —
+          leur nom vit dans la tooltip, aucun chevauchement possible. */}
+      {(markers || []).filter(m => m.t >= minT && m.t <= maxT).map((m, i) => (
+        <line key={`ev-${i}`} x1={xs(m.t)} x2={xs(m.t)} y1={pad.t} y2={baseY}
+          stroke={m.color} strokeWidth={CHART.stroke.reference}
+          strokeDasharray={CHART.dash.marker} opacity={0.7} />
+      ))}
       {/* "Now" vertical marker */}
       {showNow && 0 >= minT && 0 <= maxT && (
         <line x1={xs(0)} x2={xs(0)} y1={pad.t} y2={baseY}
@@ -1081,6 +1088,7 @@ function SvgBACProjection({
               `${Math.round(focus.bac)} mg/L`,
               fmtStatus(focus.bac),
               showNow ? fmtRel(focus.t) : `à ${fmtClock(focus.t)}`,
+              ...(markers || []).filter(m => Math.abs(m.t - focus.t) < (maxT - minT) / 40).map(m => m.label),
             ]} />
         </>
       )}

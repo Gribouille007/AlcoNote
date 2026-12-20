@@ -544,6 +544,8 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
   // session reflects the user's real elimination rate.
   const weight = Number(settings.userWeight) || DEFAULT_WEIGHT_KG;
   const gender = settings.userGender || 'male';
+  // Profil Watson + repas (vide pour la fiche d'un ami : EventsContext neutre).
+  const bacOpts = useBacOpts();
   const agg = React.useMemo(() => aggregateGeneral(inRange), [inRange]);
   const prevAgg = React.useMemo(
     () => inPrevRange ? aggregateGeneral(inPrevRange) : null,
@@ -555,8 +557,8 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
   // Cache commun (cachedBACSessions, clé = tableau de boissons) : l'Historique
   // « Par session » et la page d'une session lisent les MÊMES objets.
   const allSessions = React.useMemo(
-    () => cachedBACSessions(drinks, weight, gender),
-    [drinks, weight, gender]
+    () => cachedBACSessions(drinks, weight, gender, bacOpts),
+    [drinks, weight, gender, bacOpts]
   );
   const sessions = React.useMemo(
     () => sessionsForRange(allSessions, allRange),
@@ -594,7 +596,7 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
     settings, range: allRange, anchor, onPickPeriod: pickPeriod,
     agg, prevAgg, sessions, prevSessions, allSessions,
     streak, streakRecord, bourreMs, prevBourreMs,
-    weight, gender, bacAvailable, hidePrice, onOpenSession,
+    weight, gender, bacOpts, bacAvailable, hidePrice, onOpenSession,
   };
 
   // Sections disponibles, dans l'ordre personnalisé (les flags de la vue
@@ -1460,6 +1462,8 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
   const durations = React.useMemo(() => computeSessionDurationBuckets(sessions), [sessions]);
   const names = useSessionNames();
   const nowMs = useSessionEndTick(sessions);
+  const { events } = useEvents();
+  const vomit = React.useMemo(() => vomitSessionStats(events, sessions), [events, sessions]);
 
   return (
     <StatSection id="sessions" title="Sessions" collapsed={collapsed} toggleSection={toggleSection}
@@ -1522,6 +1526,19 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
                 {(w) => <SvgHistogram buckets={durations} width={w} height={150} color={T.accent}
                   ariaLabel="Distribution des durées de session" />}
               </ChartAutoWidth>
+            </Card>
+          )}
+          {vomit && (
+            <Card style={{ marginTop: 10 }}>
+              <div style={{
+                color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 10, letterSpacing: -0.1,
+              }}>Vomis</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px 14px' }}>
+                <StatRow label="Sessions concernées" value={`${vomit.sessionsWithVomit} (${Math.round(vomit.pctSessions)} %)`} />
+                <StatRow label="Taux moyen au vomi" value={`${Math.round(vomit.meanBac)} mg/L`} />
+                <StatRow label="Délai depuis la dernière boisson"
+                  value={vomit.meanDelayH == null ? '—' : fmtDurationHM(vomit.meanDelayH)} />
+              </div>
             </Card>
           )}
         </>
@@ -1594,6 +1611,60 @@ function RecapSection({ drinks, prevDrinks, range, prevRange, period, agg, prevA
 }
 
 // ── 1. Général ────────────────────────────────────────────────────
+// ── Événements (repas / vomis) — helpers purs (cahier v4 lot 4) ───
+// Nombre d'événements d'un type dans une plage { start, end } (Dates).
+function countEventsInRange(events, type, range) {
+  if (!events || !range) return 0;
+  const a = range.start.getTime(), b = range.end.getTime();
+  return events.filter(e => e.type === type && eventTs(e) >= a && eventTs(e) <= b).length;
+}
+
+// Vomis rapportés aux sessions : part des sessions avec ≥ 1 vomi, taux
+// moyen au moment du vomi (courbe de la session) et délai moyen depuis la
+// dernière boisson commencée avant lui. null si aucun vomi en session.
+function vomitSessionStats(events, sessions) {
+  const vomits = (events || []).filter(e => e.type === 'vomit').map(eventTs).filter(Number.isFinite);
+  if (!vomits.length || !sessions || !sessions.length) return null;
+  let withVomit = 0, n = 0, bacSum = 0, delaySum = 0, delayN = 0;
+  for (const s of sessions) {
+    const inS = vomits.filter(t => t >= s.startTs && t <= s.endTs);
+    if (!inS.length) continue;
+    withVomit++;
+    for (const t of inS) {
+      n++;
+      bacSum += curveBacAt(s.curve, t);
+      const before = (s.drinks || []).filter(d => d._ts <= t);
+      if (before.length) { delaySum += (t - before[before.length - 1]._ts) / 3600_000; delayN++; }
+    }
+  }
+  if (!n) return null;
+  return {
+    count: n, sessionsWithVomit: withVomit,
+    pctSessions: (withVomit / sessions.length) * 100,
+    meanBac: bacSum / n,
+    meanDelayH: delayN ? delaySum / delayN : null,
+  };
+}
+
+// Durée moyenne de consommation par catégorie, sur les seules boissons
+// terminées avec une durée réelle (endedAt > début). cL/min = débit moyen.
+function drinkDurationByCategory(drinks) {
+  const by = new Map();
+  for (const d of drinks || []) {
+    if (!d.endedAt || !d.date || !d.time) continue;
+    const start = new Date(`${d.date}T${d.time}`).getTime();
+    const min = (Date.parse(d.endedAt) - start) / 60_000;
+    if (!Number.isFinite(min) || min <= 0) continue;
+    const k = d.category || 'Autre';
+    const acc = by.get(k) || { category: k, n: 0, min: 0, cl: 0 };
+    acc.n++; acc.min += min; acc.cl += toCl(d.quantity, d.unit) || 0;
+    by.set(k, acc);
+  }
+  return [...by.values()]
+    .map(a => ({ category: a.category, n: a.n, meanMin: a.min / a.n, clPerMin: a.cl / a.min }))
+    .sort((x, y) => y.n - x.n);
+}
+
 function GeneralSection({
   drinks, prevDrinks, prevRange, period, range, collapsed, toggleSection,
   agg, prevAgg, sessions, prevSessions, streak, streakRecord, bourreMs, prevBourreMs,
@@ -1629,6 +1700,13 @@ function GeneralSection({
     if (prev == null || prev === 0) return null;
     return ((cur - prev) / prev) * 100;
   };
+
+  const { events } = useEvents();
+  const vomits = React.useMemo(() => countEventsInRange(events, 'vomit', range), [events, range]);
+  const prevVomits = React.useMemo(
+    () => hasPrev ? countEventsInRange(events, 'vomit', prevRange) : null,
+    [events, prevRange, hasPrev]
+  );
 
   const cards = React.useMemo(() => {
     // « Sessions » et « Temps bourré » dérivent du modèle BAC (poids/sexe) :
@@ -1674,6 +1752,10 @@ function GeneralSection({
       out.push({ v: (agg.count / days).toFixed(1), l: 'Boissons/jour',
         delta: pctChange(agg.count / days, prevDays && prevAgg ? prevAgg.count / prevDays : null) });
     }
+    // Vomis : seulement s'il y en a eu (sur la période ou la précédente).
+    if (vomits > 0 || prevVomits > 0) {
+      out.push({ v: vomits, l: 'Vomis', delta: pctChange(vomits, prevVomits), icon: Ic.vomit });
+    }
     if (period === 'month' || period === 'year' || period === 'school' || period === 'all') {
       const weeks = Math.max(1, days / 7);
       const prevWeeks = prevDays ? Math.max(1, prevDays / 7) : 0;
@@ -1681,7 +1763,7 @@ function GeneralSection({
         delta: pctChange(agg.count / weeks, prevWeeks && prevAgg ? prevAgg.count / prevWeeks : null) });
     }
     return out;
-  }, [agg, prevAgg, sessions, prevSessions, sober, prevSober, bourreMs, prevBourreMs, days, prevDays, period, drinks, bacAvailable]);
+  }, [agg, prevAgg, sessions, prevSessions, sober, prevSober, bourreMs, prevBourreMs, days, prevDays, period, drinks, bacAvailable, vomits, prevVomits]);
 
   return (
     <StatSection id="general" title="Statistiques générales" sub="Vue d'ensemble de votre consommation" collapsed={collapsed} toggleSection={toggleSection}>
@@ -1834,6 +1916,7 @@ function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessio
   const { avgDurationH: avgDuration, meanGapDays: between } = React.useMemo(
     () => sessionGapStats(sessions), [sessions]
   );
+  const durationsByCat = React.useMemo(() => drinkDurationByCategory(drinks), [drinks]);
 
   const fmtH = (h) => {
     if (!h) return '—';
@@ -1928,6 +2011,18 @@ function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessio
               />
             )}
           </ChartAutoWidth>
+        </Card>
+      )}
+
+      {durationsByCat.length > 0 && (
+        <Card style={{ marginTop: 10 }}>
+          <div style={{
+            color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 10, letterSpacing: -0.1,
+          }}>Durée de consommation</div>
+          {durationsByCat.map(c => (
+            <StatRow key={c.category} label={c.category}
+              value={`${Math.round(c.meanMin)} min · ${c.clPerMin.toFixed(1).replace('.', ',')} cL/min`} />
+          ))}
         </Card>
       )}
     </StatSection>
@@ -2226,6 +2321,7 @@ function useBacInfo() {
 function BacProvider({ children }) {
   const { drinks } = useDrinks();
   const settings = useSettings();
+  const bacOpts = useBacOpts();
   const [bacTick, setBacTick] = React.useState(0);
   React.useEffect(() => {
     const id = setInterval(() => setBacTick(t => t + 1), 60_000);
@@ -2235,11 +2331,11 @@ function BacProvider({ children }) {
     const w = Number(settings.userWeight) || DEFAULT_WEIGHT_KG;
     const g = settings.userGender || 'male';
     if (typeof computeBacOverTime !== 'function') return { current: 0, points: [], drinks: [] };
-    return computeBacOverTime(drinks, w, g);
+    return computeBacOverTime(drinks, w, g, bacOpts);
     // bacTick is an intentional dep: it keeps the value decaying live even
     // when neither the drinks nor the Widmark settings change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drinks, settings.userWeight, settings.userGender, bacTick]);
+  }, [drinks, settings.userWeight, settings.userGender, bacOpts, bacTick]);
   return <BacContext.Provider value={bacInfo}>{children}</BacContext.Provider>;
 }
 
@@ -2412,7 +2508,7 @@ function ForecastMiniStats({ forecast, fmtTime }) {
   );
 }
 
-function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessions, period, weight, gender, onOpenSession }) {
+function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessions, period, weight, gender, bacOpts, onOpenSession }) {
   const bacInfo = useBacInfo();
   const currentBAC = bacInfo.current || 0;
   const level = bacLevel(currentBAC);
@@ -2439,9 +2535,9 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
   const forecast = React.useMemo(
     () => computeBacForecast(
       currentBAC, allSessions, weight, gender, Date.now(),
-      (bacInfo.points || []).filter(p => p.t >= -1e-9)
+      (bacInfo.points || []).filter(p => p.t >= -1e-9), bacOpts
     ),
-    [currentBAC, allSessions, weight, gender, bacInfo.points]
+    [currentBAC, allSessions, weight, gender, bacInfo.points, bacOpts]
   );
   // Clip the realized curve to the ongoing session so "Prévision de
   // session" shows only the current episode + its projection, not the
@@ -2457,10 +2553,10 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
   // sous-estimée de toute la montée restante juste après une boisson).
   const hoursToSober = bacInfo.soberInH != null
     ? bacInfo.soberInH
-    : currentBAC / BAC_ELIM_RATE;
+    : currentBAC / BAC_BETA0;
   const hoursToLegal = bacInfo.legalInH != null
     ? bacInfo.legalInH
-    : Math.max(0, (currentBAC - BAC_LEGAL_LIMIT) / BAC_ELIM_RATE);
+    : Math.max(0, (currentBAC - BAC_LEGAL_LIMIT) / BAC_BETA0);
 
   // Pic de la session en cours (ou de la dernière) et son heure — atteint
   // ou encore à venir (absorption en cours).
@@ -3381,6 +3477,7 @@ Object.assign(window, {
   BacContext, useBacInfo, BacProvider, BACProjectionResponsive,
   BACForecastResponsive,
   ForecastToggle, ForecastMiniStats,
+  countEventsInRange, vomitSessionStats, drinkDurationByCategory,
   STATS_SECTIONS, STATS_PERIOD_MATRIX, buildPeriodRecap, priceCoverage, priceCoverageLabel, RecapSection, ALL_PERIODS, GLOBAL_CHART_PERIODS,
   loadCollapsedSections, saveCollapsedSections, bacChartHeight,
   ScopeChip, DEFAULT_SECTION_ORDER, SECTION_ORDER_KEY,

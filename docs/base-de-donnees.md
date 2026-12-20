@@ -53,13 +53,21 @@ utilisateur.**
   (`return { updatedAt: new Date() }`) — Dexie 3 IGNORE toute mutation de
   l'argument `modifications` (bug historique : `updatedAt` jamais avancé →
   corrections jamais republiées au groupe). Testé dans `db.test.js`.
+- **v6 (cahier v4, lot 4)** : table additive **`events`** (`++id, uid, type,
+  at, updatedAt` ; `type` ∈ `snack` / `meal` / `vomit`, `at` ISO), précédée
+  du snapshot `backups` **`pre-v6`**. Champ **`drinks.endedAt`** sans index
+  ni migration : absent = ancienne saisie (bolus), `null` = en cours, ISO =
+  finie (`addDrink` le recopie dès qu'il n'est pas `undefined`). CRUD
+  `getAllEvents` (trié par `at`), `addEvent`, `updateEvent`, `deleteEvent`
+  (renvoie la ligne, pour l'« Annuler »). Testé dans `db-migration-v6.test.js`.
+  Les événements ne sont JAMAIS publiés au partage.
 - **`uid` stable par boisson** (`genUid`, rétro-rempli en v5) : identité
   globale pour le partage, indépendante de l'`++id` local.
 - **`setSetting(key, null)` SUPPRIME la clé** (pas de valeur `null`
   fantôme). Les préférences partagées (`share.*`, dont `share.favoriteId`)
   suivent cette convention.
 - `importData` / `clearAllData` ne touchent **que** les tables perso
-  (`categories`, `drinks`, `settings`, `drinkRatings`) et sont
+  (`categories`, `drinks`, `settings`, `drinkRatings`, `events`) et sont
   **transactionnels** (rollback complet si échec). `sharedPool` /
   `shareOutbox` / `backups` ne sont pas wipés par là — `sharedPool` est
   dérivé/jetable (rechargé au pull, purgé au `leaveGroup`).
@@ -70,7 +78,8 @@ utilisateur.**
   et le profil. Le marqueur `personalOnly` préserve les réglages `share.*`
   de l’appareil à l’import et ces clés sont exclues du fichier.
 - L’export n’est plus chiffré (Paramètres › Exporter télécharge le JSON
-  directement). `importData(json, password)` relit encore les fichiers de
+  directement). Le JSON porte `events` depuis la v6 ; un fichier plus
+  ancien, sans ce tableau, reste accepté (table vide). `importData(json, password)` relit encore les fichiers de
   l’ancien format chiffré `AlcoNote-AES-GCM-v1` (AES-256-GCM, PBKDF2-SHA-256
   600 000 itérations) : le mot de passe n’est demandé que pour eux, et le
   fichier est authentifié avant toute écriture. Les anciens JSON complets

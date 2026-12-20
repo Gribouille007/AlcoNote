@@ -86,6 +86,29 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
 - **Périodes Stats** : jamais de navigation vers le futur
   (`canShiftForward`) ; hors période courante (`isCurrentPeriod`), lien
   « Revenir à aujourd'hui ».
+- **Menu du FAB** (cahier v4 § 3.2) : le « + » (`aria-label` « Ajouter »,
+  `aria-haspopup="menu"`) ouvre `FabMenu` : Ajouter une boisson (principal) ·
+  Noter un repas · Noter un vomi. Les tests passent par `ctx.openAddDrink()`.
+- **Début / fin d'une boisson** : le bouton principal d'`AddDrinkSheet` est
+  « Je commence » (`endedAt: null`) ; « Déjà finie ? » ouvre Début / Fin
+  (`drinkEndedAtFor`, fin avant début ⇒ lendemain ; début > 4 h ⇒ bolus) et
+  le bouton redevient « Enregistrer ». `EditEntrySheet` montre la fin
+  (« Fin (en cours) »).
+- **Bandeau « En cours »** (`InProgressBanner`, app.jsx) : une ligne par
+  boisson en cours (« depuis HH:MM · durée ») avec « Fini » ; après 1 h 30,
+  « Tu as fini ta X ? » [Oui, à HH:MM (`suggestDrinkEnd`)] [Encore en cours]
+  [Choisir l'heure] ; à début + 4 h, clôture automatique avec toast
+  « Annuler ». Pied : « J'ai mangé » / « Vomi », « Tout fini » dès 2
+  boissons. Rafraîchi toutes les 30 s et au retour au premier plan ; pastille
+  d'icône via la Badging API quand elle existe.
+- **Repas / vomi** : `EventSheet` (modals.jsx, ouverte par
+  `EventEditor.open(ev?)`) : type, « Maintenant / Il y a 15 min / 30 min /
+  1 h », date + heure ; ajout annulable, édition, suppression. Un vomi
+  affiche `VomitSafetyCard` (PLS, 15 / 112). L'Historique (filtre « Tout »,
+  sans recherche) intercale les événements entre les boissons
+  (`mergeTimeline`, `EventRow` : tap = modifier, balayage = supprimer).
+- **Anniversaire** : `BirthdayBanner`, une fois par an
+  (`profile.birthdayShownYear`), refermable.
 - **Échap** ne ferme que l'overlay du DESSUS (pile `_overlayStack` de
   `SheetOverlay`).
 - Onglet Amis hors partage : bouton « Activer le partage » direct (même

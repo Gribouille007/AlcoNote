@@ -576,6 +576,46 @@ const Ic = {
   }), /*#__PURE__*/React.createElement("polyline", {
     points: "12 7 12 12 15 14"
   })),
+  // Repas (fourchette + couteau), vomi (goutte), téléphone (appel d'urgence).
+  meal: /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.6",
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "M5 3v5a2 2 0 0 0 4 0V3"
+  }), /*#__PURE__*/React.createElement("line", {
+    x1: "7",
+    y1: "3",
+    x2: "7",
+    y2: "21"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M17 21V3c-1.9 1.2-3 3.4-3 6.5V13h3"
+  })),
+  vomit: /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.6",
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "M12 3s-5.5 6.2-5.5 10.5a5.5 5.5 0 0 0 11 0C17.5 9.2 12 3 12 3z"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M14.5 14a2.5 2.5 0 0 1-2.5 2.5"
+  })),
+  phone: /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.6",
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"
+  })),
   edit: /*#__PURE__*/React.createElement("svg", {
     viewBox: "0 0 24 24",
     fill: "none",
@@ -2103,6 +2143,11 @@ const BackStack = (() => {
   // popstate, so N layers closing in the same tick each get their own
   // entry consumed instead of one resetting the flag for all the others.
   let suppress = 0;
+  // Entrées libérées dans ce tick, pas encore « back »-ées : une couche qui
+  // se ferme pendant qu'une autre s'ouvre (menu du FAB → feuille) passe son
+  // entrée à la nouvelle au lieu d'un back() asynchrone qui, résolu APRÈS le
+  // pushState, dépilerait l'entrée de la nouvelle couche.
+  let released = 0;
   const install = () => {
     if (installed || typeof window === 'undefined') return;
     installed = true;
@@ -2127,6 +2172,11 @@ const BackStack = (() => {
         pushed: false
       };
       stack.push(entry);
+      if (released > 0) {
+        released--;
+        entry.pushed = true;
+        return entry;
+      }
       // `pushed` records whether we actually added a history entry, so a
       // swallowed pushState (e.g. sandboxed iframe) doesn't make remove()
       // fire an unmatched history.back() and desync the counter.
@@ -2144,12 +2194,17 @@ const BackStack = (() => {
       stack.splice(i, 1);
       if (entry.closedByPop) return; // Back already consumed the trap entry
       if (!entry.pushed) return; // never added an entry → nothing to undo
-      suppress++;
-      try {
-        history.back();
-      } catch {
-        suppress--;
-      }
+      released++;
+      Promise.resolve().then(() => {
+        if (released <= 0) return; // reprise par un push du même tick
+        released--;
+        suppress++;
+        try {
+          history.back();
+        } catch {
+          suppress--;
+        }
+      });
     }
   };
 })();

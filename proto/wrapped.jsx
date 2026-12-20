@@ -662,7 +662,8 @@ function WrappedView({ period, anchor, onClose }) {
   const { drinks } = useDrinks();
   const settings = useSettings();
   const { weight, gender } = widmarkParams(settings);
-  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender), [drinks, weight, gender]);
+  const bacOpts = useBacOpts();
+  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender, bacOpts), [drinks, weight, gender, bacOpts]);
   const favKeys = React.useMemo(() => parseFavorites(settings), [settings]);
   const wrapped = React.useMemo(
     () => buildWrapped({ allDrinks: drinks, period, anchor, allSessions, favKeys }),

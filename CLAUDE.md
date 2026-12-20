@@ -205,7 +205,8 @@ Node ≥ 20, zéro framework) :
   (`helpers/stub-globals.js`). La recherche tolérante et les helpers de
   rendu de l'Historique vivent dans `unit-search.test.js`.
 - **DB** (`db*.test.js`) : `js/database.js` sur `fake-indexeddb`
-  (conversions d'unités, settings, migrations v4→v5, import/export).
+  (conversions d'unités, settings, migrations v4→v5→v6, `events`,
+  import/export).
 - **Intégration** (`app-*.test.js`) : la vraie app compilée bootée sous
   jsdom + fake-indexeddb + transport de partage mock
   (`helpers/boot-app.js`). Toujours appeler `cleanup()` dans `after()`
@@ -312,14 +313,15 @@ rebuilder la map à chaque bump.
 Les méthodes de calcul des stats sont **verrouillées par deux verrous**
 et ne changent JAMAIS silencieusement :
 1. `tools/tests/unit-formulas.test.js` — gel des constantes
-   (`BAC_ELIM_RATE` 150, `BAC_ABSORPTION_H` 0.5, `widmarkR` 0.68/0.55,
-   `BAC_LEGAL_LIMIT` 500, `BAC_RECORD_MIN` 200, `DEFAULT_WEIGHT_KG` 70,
+   (moteur v4 : `BAC_BETA0` 100, `BAC_KA_*` 7/4/2, `BAC_KM` 100,
+   `BAC_SOBER` 50, `DRINK_MAX_OPEN_H` 4, équations de Watson,
+   `widmarkR` 0.68/0.55, `BAC_LEGAL_LIMIT` 500, `BAC_RECORD_MIN` 200, `DEFAULT_WEIGHT_KG` 70,
    `ETHANOL_DENSITY_G_PER_ML` 0.789, `toCl` 4 unités) + **valeurs en
-   or** sur scénarios fixes (grammes exacts, pic Widmark, session
+   or** sur scénarios fixes (grammes exacts, bolus analytique, session
    scriptée à 3 verres, prévision avec ETA, bornes et messages verbatim
    de `bacLevel`, résumé Dépenses…).
 2. `static-checks.test.js` — gel TEXTUEL : les déclarations littérales
-   (`const BAC_ELIM_RATE = 150;`…) doivent exister verbatim dans les
+   (`const BAC_BETA0 = 100;`…) doivent exister verbatim dans les
    sources.
 
 Si un test de gel échoue : c'est soit un bug à corriger, soit un

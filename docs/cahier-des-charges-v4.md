@@ -647,11 +647,12 @@ distinct.
 
 1. ✅ **Moteur unique** (`bac-engine.jsx`), à comportement identique :
    refactorisation pure qui prépare le reste. **Livré en 3.52.1.**
-2. **Profil date de naissance/taille + Watson + anniversaire** ; **β pessimiste** ; traîne de
-   Michaelis-Menten (O1) ; gel des formules mis à jour.
-3. **Durée de consommation** : `endedAt`, bandeau « En cours », enveloppe
-   pessimiste.
-4. **Repas et vomis** : table `events`, repas dans le moteur, vomis dans l'historique et les stats.
+2. ✅ **Profil date de naissance/taille + Watson + anniversaire** ; **β pessimiste** ; traîne de
+   Michaelis-Menten (O1) ; gel des formules mis à jour. **Livré en 3.53.0.**
+3. ✅ **Durée de consommation** : `endedAt`, bandeau « En cours », enveloppe
+   pessimiste. **Livré en 3.53.0.**
+4. ✅ **Repas et vomis** : table `events`, repas dans le moteur, vomis dans l'historique et les stats.
+   **Livré en 3.53.0**, sans le réglage de publication D6 (rien n'est publié) ni la carte Wrapped « Vomis ».
 5. **Calibration** : saisie des mesures (`events.breath`), sélection des points exploitables, régression, affichage.
 6. **Sauvegarde différentielle** : SQL, outbox, bascule.
 7. **Compagnons, V1** (§ 8.2, points 1 à 4).

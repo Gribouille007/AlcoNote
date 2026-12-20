@@ -49,9 +49,10 @@ test('v4 → v5 : drink conservé, uid backfillé, snapshot backups écrit', asy
   assert.equal(ratings.length, 1, 'ratings conservés');
 
   // Snapshot de sécurité écrit AVANT la migration.
-  const backup = await dbManager.getLatestBackup();
-  assert.ok(backup, 'backup pré-v5 présent');
-  assert.equal(backup.label, 'pre-v5');
+  // (v4 → v6 enchaîne les deux migrations : pre-v5 puis pre-v6.)
+  const all = await dbManager.db.backups.orderBy('id').toArray();
+  assert.deepEqual(all.map(b => b.label), ['pre-v5', 'pre-v6']);
+  const backup = all[0];
   const snap = JSON.parse(backup.json);
   assert.equal(snap.reason, 'pre-v5-migration');
   assert.ok(snap.drinks.some((d) => d.name === 'Vieille Pilsner'), 'le snapshot contient les données');

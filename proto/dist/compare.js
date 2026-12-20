@@ -1254,13 +1254,31 @@ function _cmpBucket(drinks) {
 }
 const _cmpDayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
-// Sessions Widmark d'une personne (tout l'historique), mémoïsées.
-function cachedBACSessions(drinks, weight, gender) {
+// Identifiant stable d'un tableau d'événements (clé de cache).
+const _cmpEventIds = new WeakMap();
+let _cmpEventSeq = 0;
+function _cmpOptsKey(opts) {
+  if (!opts) return '';
+  let ev = '';
+  if (opts.events && opts.events.length) {
+    if (!_cmpEventIds.has(opts.events)) _cmpEventIds.set(opts.events, ++_cmpEventSeq);
+    ev = _cmpEventIds.get(opts.events);
+  }
+  return `${opts.birthDate || ''}|${opts.height || ''}|${ev}`;
+}
+
+// Sessions d'une personne (tout l'historique), mémoïsées. `opts` : profil
+// Watson + repas (moi seulement ; Comparer et Classement passent sans, même
+// base pour tous : ces données ne sont jamais publiées). Une boisson en cours
+// rend le résultat dépendant de « maintenant » : clé à la minute.
+function cachedBACSessions(drinks, weight, gender, opts = null) {
   const b = _cmpBucket(drinks);
-  const k = `${weight}|${gender}`;
+  const live = (drinks || CMP_NO_DRINKS).some(isDrinkInProgress) ? Math.floor(Date.now() / 60000) : '';
+  const k = `${weight}|${gender}|${_cmpOptsKey(opts)}|${live}`;
   let v = b.sessions.get(k);
   if (!v) {
-    v = computeBACSessions(drinks || CMP_NO_DRINKS, weight, gender);
+    if (live !== '') for (const key of [...b.sessions.keys()]) if (!key.endsWith('|')) b.sessions.delete(key);
+    v = computeBACSessions(drinks || CMP_NO_DRINKS, weight, gender, opts || {});
     b.sessions.set(k, v);
   }
   return v;

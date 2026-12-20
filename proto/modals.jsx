@@ -35,6 +35,22 @@ function alcoholError(value) {
 // catégorie) — le sélecteur est remplacé par une étiquette, la boisson y va
 // d'office et l'autocomplétion ne propose que les boissons de cette catégorie.
 // Sinon la catégorie par défaut est la DERNIÈRE UTILISÉE (lastUsedCategory).
+// `endedAt` d'une nouvelle entrée (helper pur, testé). Sans heure de fin, la
+// boisson est EN COURS (null) — sauf si elle a commencé il y a plus de
+// DRINK_MAX_OPEN_H : saisie après coup, finie à son début (bolus). Une fin
+// antérieure au début passe au lendemain (soirée à cheval sur minuit).
+function drinkEndedAtFor(date, time, endTime, nowMs = Date.now()) {
+  const start = new Date(`${date}T${time}`).getTime();
+  if (!Number.isFinite(start)) return null;
+  if (endTime == null) {
+    return nowMs - start > DRINK_MAX_OPEN_H * 3600_000 ? new Date(start).toISOString() : null;
+  }
+  let end = new Date(`${date}T${endTime}`).getTime();
+  if (!Number.isFinite(end)) end = start;
+  if (end < start) end += 86400_000;
+  return new Date(end).toISOString();
+}
+
 function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null, onClose }) {
   const { categories } = useCategories();
   const { drinks } = useDrinks();
@@ -55,6 +71,10 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   const [alc, setAlc] = React.useState('');
   const [date, setDate] = React.useState(() => _now().date);
   const [time, setTime] = React.useState(() => _now().time);
+  // « Déjà finie » : saisie après coup avec une heure de fin. Sinon la boisson
+  // est EN COURS (endedAt = null) jusqu'au bouton « Fini » du bandeau.
+  const [already, setAlready] = React.useState(false);
+  const [endTime, setEndTime] = React.useState(() => _now().time);
   const [rating, setRating] = React.useState(0);
   // Prix de CETTE entrée (string, parsé au submit). `priceIsReference` coché ⇒
   // ce prix devient/maj le prix de référence de la famille (repris par le
@@ -87,6 +107,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
     if (!open) return;
     const n = _now();
     setDate(n.date); setTime(n.time); setErr(''); setBusy(false);
+    setAlready(false); setEndTime(n.time);
     submittingRef.current = false;
     setLoc(null); setLocTouched(false);
     setBarcode(null);
@@ -195,7 +216,10 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
       // Catégorie nommée dans le formulaire (« + Nouvelle », ou proposée par
       // le scan) : créée maintenant, au moment où l'utilisateur enregistre.
       const category = await ensureCategory(cat);
+      const startDate = date || _now().date, startTime = time || _now().time;
+      const endedAt = drinkEndedAtFor(startDate, startTime, already ? (endTime || startTime) : null);
       const created = await addDrink({
+        endedAt,
         name: drinkName, category, quantity: qtyNum, barcode,
         unit, alcoholContent: alcNum,
         // Les champs natifs date/heure peuvent être VIDÉS par l'utilisateur
@@ -214,7 +238,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
       if (priceIsReference && hasPrice) {
         await setReferencePrice({ name: drinkName, quantity: qtyNum, unit, alcohol: alcNum }, priceNum);
       }
-      Toast.show(`« ${drinkName} » ajoutée`);
+      Toast.show(endedAt === null ? `« ${drinkName} » en cours` : `« ${drinkName} » ajoutée`);
       close();
       // Géolocalisation fiable et non bloquante (centralisée dans data.jsx :
       // survit à la fermeture, reverse-geocode borné + retry). Un lieu
@@ -419,10 +443,18 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
                   width: '100%', WebkitAppearance: 'none', appearance: 'none',
                 }}/>
             </FieldGroup>
-            <FieldGroup label="Heure">
+            <FieldGroup label={already ? 'Début' : 'Heure'}>
               <TimeField value={time} onChange={setTime} ariaLabel="Heure" />
             </FieldGroup>
           </div>
+          {already && (
+            <FieldGroup label="Fin">
+              <TimeField value={endTime} onChange={setEndTime} ariaLabel="Heure de fin" />
+            </FieldGroup>
+          )}
+          <button type="button" onClick={() => setAlready(v => !v)} aria-pressed={already} style={{
+            ...ghostButton, color: T.accent, fontSize: 13, minHeight: 40, marginBottom: 8,
+          }}>{already ? 'Je la bois encore' : 'Déjà finie ?'}</button>
 
           <FieldGroup label="Note (optionnelle)">
             <RatingField value={rating} onChange={setRating} />
@@ -465,7 +497,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
             cursor: busy ? 'wait' : 'pointer', letterSpacing: 0.1, opacity: busy ? 0.5 : 1,
             border: 'none', fontFamily: 'inherit',
             boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
-          }}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button>
+          }}>{busy ? 'Enregistrement…' : already ? 'Enregistrer' : 'Je commence'}</button>
         </div>
       </div>
 
@@ -1036,6 +1068,192 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
 // Edit a single drink entry — touches `db.drinks[id]` only and does
 // NOT cascade to its sibling entries. After save, IndexedDB rebucketing
 // happens naturally because `buildFamilies` keys on (name+qty+unit+abv).
+// ── Événements : repas, grignotage, vomi (cahier des charges v4 § 3.2) ──
+// Ajout ou modification d'un événement horodaté. `initial` : { type } pour
+// un ajout, ou la ligne complète { id, uid, type, at } pour une modification.
+// L'heure peut être passée (« il y a 20 min »). Le vomi affiche une carte de
+// sécurité sobre (D2 : sans effet sur le taux).
+const EVENT_AGO_MIN = [0, 15, 30, 60];
+
+function EventSheet({ initial, onClose }) {
+  const editing = !!(initial && initial.id != null);
+  const startAt = editing ? new Date(initial.at) : new Date();
+  const [type, setType] = React.useState((initial && initial.type) || 'meal');
+  const [date, setDate] = React.useState(localDate(startAt));
+  const [time, setTime] = React.useState(localTime(startAt));
+  const [busy, setBusy] = React.useState(false);
+  const busyRef = React.useRef(false);
+  const [closing, close] = useSheetClose(onClose);
+  const isMealish = type === 'meal' || type === 'snack';
+
+  const setAgo = (min) => {
+    const d = new Date(Date.now() - min * 60_000);
+    setDate(localDate(d)); setTime(localTime(d));
+  };
+  const atIso = () => {
+    const ms = new Date(`${date || localDate(new Date())}T${time || localTime(new Date())}`).getTime();
+    return new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString();
+  };
+  const label = EVENT_TYPES[type].label;
+
+  const save = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true);
+    try {
+      if (editing) {
+        await updateEvent(initial.id, { type, at: atIso() });
+        Toast.show(`${label} modifié`);
+      } else {
+        const row = await addEvent({ type, at: atIso() });
+        Toast.show(`${label} noté`, row && row.id != null ? {
+          undo: async () => { try { await deleteEvent(row.id); } catch (e) { Toast.show('Erreur lors de l\'annulation'); } },
+        } : undefined);
+      }
+      close();
+    } catch (e) {
+      Toast.show('Erreur lors de l\'enregistrement');
+    } finally {
+      busyRef.current = false; setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      const row = await deleteEvent(initial.id);
+      Toast.show(`${label} supprimé`, row ? { undo: () => addEvent(row) } : undefined);
+      close();
+    } catch (e) {
+      Toast.show('Erreur lors de la suppression');
+    } finally { busyRef.current = false; }
+  };
+
+  const segBtn = (on) => ({
+    flex: 1, minHeight: 40, borderRadius: 10, fontSize: 13, cursor: 'pointer',
+    border: `1px solid ${on ? T.accent : T.rule}`, fontFamily: 'inherit',
+    background: on ? T.accentSoft : T.surface, color: on ? T.ink : T.ink2,
+    fontWeight: on ? 600 : 400, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+  });
+
+  return (
+    <SheetOverlay onClose={close} closing={closing} label={editing ? 'Modifier l\'événement' : 'Nouvel événement'}>
+      <div style={{
+        background: T.bg, borderRadius: '22px 22px 0 0', padding: '10px 0 0',
+        maxHeight: '92dvh', display: 'flex', flexDirection: 'column',
+        borderTop: `1px solid ${T.rule}`, borderLeft: `1px solid ${T.rule}`, borderRight: `1px solid ${T.rule}`,
+        overflowX: 'hidden',
+      }}>
+        <div style={{ display: 'grid', placeItems: 'center', padding: '6px 0 4px' }}>
+          <div style={{ width: 42, height: 4, borderRadius: 99, background: T.rule }}/>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 18px 14px' }}>
+          <div style={{ width: 30 }}/>
+          <div style={{ fontFamily: fontSerif, fontSize: 22, color: T.ink, letterSpacing: -0.3, fontStyle: 'italic' }}>
+            {isMealish ? 'J\'ai mangé' : 'Vomi'}
+          </div>
+          <button type="button" onClick={close} aria-label="Fermer" style={{
+            width: 30, height: 30, borderRadius: 99, background: T.surface2,
+            display: 'grid', placeItems: 'center', color: T.ink2, cursor: 'pointer',
+            border: 'none', padding: 0, fontFamily: 'inherit',
+          }}>
+            <SvgIcon icon={Ic.close} size={14} />
+          </button>
+        </div>
+
+        <div style={{ overflowY: 'auto', overflowX: 'hidden', padding: '0 18px 20px', flex: 1 }}>
+          <FieldGroup label="Type">
+            <div role="radiogroup" aria-label="Type d'événement" style={{ display: 'flex', gap: 8 }}>
+              {['snack', 'meal', 'vomit'].map(k => (
+                <button key={k} type="button" role="radio" aria-checked={type === k}
+                  onClick={() => setType(k)} style={segBtn(type === k)}>
+                  <SvgIcon icon={EVENT_TYPES[k].icon} size={14} /> {EVENT_TYPES[k].label}
+                </button>
+              ))}
+            </div>
+          </FieldGroup>
+
+          <FieldGroup label="Quand">
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+              {EVENT_AGO_MIN.map(m => (
+                <button key={m} type="button" onClick={() => setAgo(m)} style={{
+                  ...segBtn(false), flex: '0 0 auto', padding: '0 12px', fontSize: 12,
+                }}>{m === 0 ? 'Maintenant' : m < 60 ? `Il y a ${m} min` : 'Il y a 1 h'}</button>
+              ))}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 10 }}>
+              <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date"
+                style={{ ...inputS(), padding: '10px 12px', minWidth: 0, maxWidth: '100%', width: '100%',
+                  WebkitAppearance: 'none', appearance: 'none' }}/>
+              <TimeField value={time} onChange={setTime} ariaLabel="Heure" />
+            </div>
+          </FieldGroup>
+
+          {isMealish ? (
+            <div style={{ color: T.muted, fontSize: 12, lineHeight: 1.5 }}>
+              {type === 'meal'
+                ? 'Un repas ralentit l\'absorption pendant 3 h.'
+                : 'Un grignotage ralentit l\'absorption pendant 1 h 30.'}
+            </div>
+          ) : (
+            <VomitSafetyCard />
+          )}
+        </div>
+
+        <div style={{
+          padding: '12px 18px calc(22px + env(safe-area-inset-bottom))',
+          borderTop: `1px solid ${T.rule}`, display: 'flex', gap: 10,
+        }}>
+          {editing ? (
+            <button type="button" onClick={remove} style={{
+              flex: 1, padding: '14px', textAlign: 'center', borderRadius: 12,
+              background: T.dangerSoftBg, color: T.accent2, fontSize: 13, cursor: 'pointer',
+              border: `1px solid ${T.dangerSoftBorder}`, fontFamily: 'inherit',
+            }}>Supprimer</button>
+          ) : (
+            <button type="button" onClick={close} style={{
+              flex: 1, padding: '14px', textAlign: 'center', borderRadius: 12,
+              background: T.surface2, color: T.ink2, fontSize: 13, cursor: 'pointer',
+              border: `1px solid ${T.rule}`, fontFamily: 'inherit',
+            }}>Annuler</button>
+          )}
+          <button type="button" onClick={busy ? undefined : save} disabled={busy} style={{
+            flex: 2, padding: '14px', textAlign: 'center', borderRadius: 12,
+            background: T.accent, color: T.accentInk, fontSize: 13, fontWeight: 600,
+            cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.5 : 1,
+            border: 'none', fontFamily: 'inherit',
+            boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
+          }}>{editing ? 'Enregistrer' : 'Noter'}</button>
+        </div>
+      </div>
+    </SheetOverlay>
+  );
+}
+
+// Carte de sécurité du vomi : sobre, jamais bloquante, appel direct.
+function VomitSafetyCard() {
+  const link = {
+    display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 40, padding: '0 14px',
+    borderRadius: 10, background: T.surface2, color: T.ink, fontSize: 13, fontWeight: 600,
+    textDecoration: 'none', border: `1px solid ${T.rule}`,
+  };
+  return (
+    <div role="note" aria-label="Sécurité" style={{
+      padding: 14, borderRadius: 14, background: T.surface, border: `1px solid ${T.rule}`,
+    }}>
+      <div style={{ color: T.ink, fontSize: 13, lineHeight: 1.5 }}>
+        Ne reste pas seul·e · position latérale de sécurité si quelqu'un est inconscient · 15 / 112
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <a href="tel:15" aria-label="Appeler le 15" style={link}><SvgIcon icon={Ic.phone} size={14} /> 15</a>
+        <a href="tel:112" aria-label="Appeler le 112" style={link}><SvgIcon icon={Ic.phone} size={14} /> 112</a>
+      </div>
+      <div style={{ color: T.muted, fontSize: 11.5, marginTop: 8 }}>
+        Noté dans l'historique, sans effet sur l'alcoolémie affichée.
+      </div>
+    </div>
+  );
+}
+
 function EditEntrySheet({ entry, onClose }) {
   const { categories } = useCategories();
   const ratings = useRatings();
@@ -1047,6 +1265,11 @@ function EditEntrySheet({ entry, onClose }) {
   const [cat, setCat] = React.useState(raw.category || '');
   const [date, setDate] = React.useState(raw.date || _now().date);
   const [time, setTime] = React.useState(raw.time || _now().time);
+  // Heure de fin (v6) : '' = en cours (endedAt null) ou ancienne entrée sans fin.
+  const [endTime, setEndTime] = React.useState(() => {
+    const e = raw.endedAt ? new Date(raw.endedAt) : null;
+    return e && Number.isFinite(e.getTime()) ? localTime(e) : '';
+  });
   // Ratings are keyed by the canonical drink name; editing an entry's
   // rating moves the value to whatever name the user saves under.
   const [rating, setRating] = React.useState(
@@ -1093,6 +1316,8 @@ function EditEntrySheet({ entry, onClose }) {
         // l'entrée plutôt que d'écrire une date/heure fantôme.
         date: date || raw.date,
         time: time || raw.time,
+        // Fin saisie → recalculée sur le (nouveau) début ; vide → inchangée.
+        ...(endTime ? { endedAt: drinkEndedAtFor(date || raw.date, time || raw.time, endTime) } : null),
         location: loc,
         price: hasPrice ? priceNum : null,
         // Saisir un prix sur UNE entrée la rend personnalisée (protégée des
@@ -1203,10 +1428,13 @@ function EditEntrySheet({ entry, onClose }) {
                   width: '100%', WebkitAppearance: 'none', appearance: 'none',
                 }}/>
             </FieldGroup>
-            <FieldGroup label="Heure">
+            <FieldGroup label="Début">
               <TimeField value={time} onChange={setTime} ariaLabel="Heure" />
             </FieldGroup>
           </div>
+          <FieldGroup label={raw.endedAt === null && !endTime ? 'Fin (en cours)' : 'Fin'}>
+            <TimeField value={endTime} onChange={setEndTime} ariaLabel="Heure de fin" />
+          </FieldGroup>
 
           <FieldGroup label="Note">
             <RatingField value={rating} onChange={setRating} />
@@ -1762,12 +1990,16 @@ function SettingsDrawer({ open, onClose }) {
             <ProfileRow label="Poids (kg)" numeric min={30} max={200} step={0.5}
               value={settings.userWeight != null ? String(settings.userWeight) : ''}
               onSave={(v) => { const n = parseDecimal(v); saveSetting('userWeight', (v && !isNaN(n)) ? n : null); }} />
-            <GenderPicker value={settings.userGender || ''} onChange={(v) => saveSetting('userGender', v || null)} last />
-            {defaults.length > 0 && (
-              <div style={{ color: T.ink2, fontSize: 12, lineHeight: 1.5, padding: '0 14px 12px' }}>
-                Le calcul d’alcoolémie utilise par défaut {defaults.join(' et ')}.
-              </div>
-            )}
+            <GenderPicker value={settings.userGender || ''} onChange={(v) => saveSetting('userGender', v || null)} />
+            <ProfileRow label="Taille (cm)" numeric min={50} max={250} step={1}
+              value={settings.userHeight != null ? String(settings.userHeight) : ''}
+              onSave={(v) => { const n = parseDecimal(v); saveSetting('userHeight', (v && n > 0) ? Math.round(n) : null); }} />
+            <BirthDateRow value={settings.userBirthDate || ''}
+              onSave={(v) => saveSetting('userBirthDate', v || null)} last />
+            <div style={{ color: T.ink2, fontSize: 12, lineHeight: 1.5, padding: '0 14px 12px' }}>
+              {bacModelLine(settings)}
+              {defaults.length > 0 && <> Le calcul d’alcoolémie utilise par défaut {defaults.join(' et ')}.</>}
+            </div>
           </SettingsGroup>
 
           <DataSettings close={close} />
@@ -1806,6 +2038,46 @@ function ThemePicker() {
           {label}
         </button>
       ))}
+    </div>
+  );
+}
+
+// Ligne « modèle utilisé » du profil (helper pur) : Watson si date de
+// naissance et taille, sinon Widmark ; β retenu (sans calibration au lot 2).
+function bacModelLine(settings) {
+  const s = settings || {};
+  const watson = bacUsesWatson({ birthDate: s.userBirthDate, height: Number(s.userHeight) });
+  const model = watson
+    ? 'Modèle : Watson.'
+    : 'Modèle : Widmark — renseigne ta date de naissance et ta taille pour plus de précision.';
+  return `${model} Élimination retenue : ${BAC_BETA0} mg/L/h.`;
+}
+
+// Date de naissance : sélecteur natif, sans limite d'âge ; seule une date
+// future est refusée. Reste sur l'appareil (jamais publiée dans le partage).
+function BirthDateRow({ value, onSave, last }) {
+  const [v, setV] = React.useState(value);
+  const [err, setErr] = React.useState('');
+  React.useEffect(() => setV(value), [value]);
+  const commit = (next) => {
+    setV(next);
+    if (next && next > localDate(new Date())) { setErr('Date dans le futur'); return; }
+    setErr('');
+    if (next !== value) onSave(next);
+  };
+  return (
+    <div style={{ padding: '10px 14px', borderBottom: last ? 'none' : `1px solid ${T.rule}` }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <span style={{ color: T.ink, fontSize: 13.5, letterSpacing: -0.1 }}>Date de naissance</span>
+        <input type="date" value={v} max={localDate(new Date())} aria-label="Date de naissance"
+          onChange={(e) => commit(e.target.value)}
+          style={{
+            width: 150, background: T.surface2, border: `1px solid ${err ? T.accent2 : T.rule}`,
+            borderRadius: 8, padding: '6px 10px', color: T.ink, fontSize: 13,
+            fontFamily: fontNum, outline: 'none', WebkitAppearance: 'none', appearance: 'none',
+          }}/>
+      </div>
+      {err && <div role="alert" style={{ color: T.accent2, fontSize: 12, marginTop: 6 }}>{err}</div>}
     </div>
   );
 }
@@ -2050,6 +2322,6 @@ function SharingSection() {
 Object.assign(window, {
   AddDrinkSheet, ScannerSheet, DrinkDetailSheet, EditFamilySheet, EditEntrySheet,
   SettingsDrawer, ImpactStat, FactCell,
-  ThemePicker, ProfileRow, GenderPicker, SettingsGroup, SettingRow,
+  drinkEndedAtFor, bacModelLine, BirthDateRow, EventSheet, VomitSafetyCard, ThemePicker, ProfileRow, GenderPicker, SettingsGroup, SettingRow,
   ToggleRow, SharingSection, backupKind, fmtBackupDate,
 });

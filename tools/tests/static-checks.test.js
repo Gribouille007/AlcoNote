@@ -466,8 +466,22 @@ test('gel — déclarations littérales des constantes de formules', () => {
   const engineSrc = read('proto/bac-engine.jsx');
   const sharedSrc = read('proto/shared.jsx');
   const frozen = [
-    [engineSrc, 'proto/bac-engine.jsx', /const BAC_ELIM_RATE = 150;/],
-    [engineSrc, 'proto/bac-engine.jsx', /const BAC_ABSORPTION_H = 0\.5;/],
+    // Modèle v4 (cahier des charges § 1) : regelé sur les nouvelles valeurs.
+    [engineSrc, 'proto/bac-engine.jsx', /const BAC_BETA0 = 100;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BAC_KA_FASTED = 7;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BAC_KA_SNACK = 4;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BAC_KA_MEAL = 2;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const SNACK_EFFECT_H = 1\.5;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const MEAL_EFFECT_H = 3;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BAC_KM = 100;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BAC_CREF = 500;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BAC_SOBER = 50;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BLOOD_WATER = 0\.8;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const BAC_STEP_MS = 60_000;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const DRINK_MAX_OPEN_H = 4;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const SESSION_MIN_TAIL_H = 0\.5;/],
+    [engineSrc, 'proto/bac-engine.jsx', /2\.447 - 0\.09516 \* age \+ 0\.1074 \* heightCm \+ 0\.3362 \* weightKg/],
+    [engineSrc, 'proto/bac-engine.jsx', /-2\.097 \+ 0\.1069 \* heightCm \+ 0\.2466 \* weightKg/],
     [engineSrc, 'proto/bac-engine.jsx', /const DEFAULT_WEIGHT_KG = 70;/],
     [engineSrc, 'proto/bac-engine.jsx', /const WIDMARK_R_MALE = 0\.68;/],
     [engineSrc, 'proto/bac-engine.jsx', /const WIDMARK_R_FEMALE = 0\.55;/],

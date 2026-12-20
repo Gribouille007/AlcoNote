@@ -201,6 +201,18 @@ function pctVsBaseline(cur, base) {
 
 // Courbe d'une session pour SvgBACProjection : t en heures relatives à
 // `refMs` (maintenant pour une session en cours, sa fin sinon).
+// Repas / grignotages / vomis de la session → marqueurs de la courbe.
+function sessionEventMarkers(s, events, refMs) {
+  if (!s || !events || !events.length) return [];
+  return events.filter(e => {
+    const ts = eventTs(e);
+    return ts >= s.startTs && ts <= s.endTs;
+  }).map(e => ({
+    t: (eventTs(e) - refMs) / 3600_000,
+    color: e.type === 'vomit' ? T.bacDanger : T.good,
+    label: (EVENT_TYPES[e.type] || EVENT_TYPES.meal).label
+  }));
+}
 function sessionCurvePoints(s, refMs) {
   return (s && s.curve || []).map(p => ({
     t: (p.ts - refMs) / 3600_000,
@@ -376,7 +388,9 @@ const SessionGroup = React.memo(function SessionGroup({
   onDirectAdd,
   onDelete,
   first,
-  index = 0
+  index = 0,
+  events = null,
+  readOnly = false
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   const reduced = useReducedMotion();
@@ -560,15 +574,14 @@ const SessionGroup = React.memo(function SessionGroup({
       marginLeft: -24,
       overflow: 'hidden'
     }
-  }, entries.map((e, i) => /*#__PURE__*/React.createElement(EntryRow, {
-    key: e.id || i,
-    entry: e,
+  }, /*#__PURE__*/React.createElement(TimelineRows, {
+    entries: entries,
+    events: events,
+    readOnly: readOnly,
     onOpenEntry: onOpenEntry,
     onDirectAdd: onDirectAdd,
-    onDelete: onDelete,
-    first: i === 0,
-    last: i === entries.length - 1
-  })))));
+    onDelete: onDelete
+  }))));
 });
 
 // ── Renommer une session ──────────────────────────────────────────
@@ -925,7 +938,8 @@ function LastSessionRecap({
     weight,
     gender
   } = widmarkParams(settings);
-  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender), [drinks, weight, gender]);
+  const bacOpts = useBacOpts();
+  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender, bacOpts), [drinks, weight, gender, bacOpts]);
   useMinuteTick(true); // retour au premier plan : réévalue « terminée »
   const now = useSessionEndTick(allSessions);
   const s = pendingRecapSession(allSessions, parseRecapSeen(settings[RECAP_SEEN_KEY]), now);
@@ -1119,10 +1133,14 @@ function SessionBacSection({
   const legalTs = React.useMemo(() => curveLastDropBelow(s.curve, BAC_LEGAL_LIMIT), [s]);
   const clock = ts => localTime(new Date(ts));
   const peakT = (s.peakTs - refMs) / 3600_000;
+  const {
+    events
+  } = useEvents();
+  const markers = React.useMemo(() => sessionEventMarkers(s, events, refMs), [s, events, refMs]);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "bac",
     title: "Alcool\xE9mie",
-    sub: "Courbe de la session (mod\xE8le Widmark)",
+    sub: "Courbe de la session (mod\xE8le v4, prudent)",
     collapsed: collapsed,
     toggleSection: toggleSection
   }, /*#__PURE__*/React.createElement(Card, null, ongoing && /*#__PURE__*/React.createElement("div", {
@@ -1156,6 +1174,7 @@ function SessionBacSection({
     nowMs: refMs,
     showNow: ongoing,
     focusDefaultT: ongoing ? 0 : peakT,
+    markers: markers,
     ariaLabel: "Alcool\xE9mie au cours de la session"
   })), !s.light && /*#__PURE__*/React.createElement("div", {
     style: {
@@ -1360,7 +1379,8 @@ function SessionStatsView({
     weight,
     gender
   } = widmarkParams(settings);
-  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender), [drinks, weight, gender]);
+  const bacOpts = useBacOpts();
+  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender, bacOpts), [drinks, weight, gender, bacOpts]);
   // Suivi de la session à travers les recalculs (id puis boissons connues).
   const knownRef = React.useRef([]);
   const session = React.useMemo(() => findSessionForView(allSessions, sessionId, knownRef.current), [allSessions, sessionId]);
@@ -1588,6 +1608,7 @@ Object.assign(window, {
   SESSION_BASELINE_KEYS,
   pctVsBaseline,
   sessionCurvePoints,
+  sessionEventMarkers,
   sessionHourlyBuckets,
   sessionIndexByDrinkId,
   groupEntriesBySession,
