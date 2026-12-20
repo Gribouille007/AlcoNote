@@ -78,6 +78,16 @@ test('export : lieux exclus par défaut, masquage du montant proposé, Échap ne
   assert.ok(dialog(), 'le Wrapped reste ouvert');
 });
 
+test('dernière carte : le récap ouvre le partage des stories', async () => {
+  for (let i = 0; i < 8 && !dialog().textContent.includes('Ton récap'); i++) await key('ArrowRight');
+  assert.match(dialog().textContent, /Ton récap/);
+  assert.match(dialog().textContent, /Jupiler/);
+  await ctx.clickAria(/^Partager mes stories$/, 300);
+  assert.match(ctx.text(), /Instagram/);
+  await key('Escape');
+  await ctx.sleep(250);
+});
+
 test('Retour système : referme le Wrapped', async () => {
   await ctx.act(async () => { ctx.window.history.back(); await ctx.sleep(400); });
   assert.ok(!dialog(), 'Wrapped fermé');

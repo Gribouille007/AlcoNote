@@ -402,28 +402,33 @@ to the code.
 | Key | Value | Role |
 |---|---|---|
 | `color.bg` | `bg` | Page background (screen and image) |
-| `color.card` | `surface2` | Card blocks of the exported image |
 | `color.ink` | `ink` | Card title |
 | `color.ink2` | `ink2` | Unit next to the figure, sentences |
-| `color.muted` | `muted` | Notes, axis labels, row labels (image) |
+| `color.muted` | `ink2` | Notes, axis labels, row labels (image) |
 | `color.rule` | `rule` | Card border, row separators (image) |
 | `color.accent` | `accent` | Kicker, key figure, bars |
 | `color.track` | `surface3` | Progress segment, empty part |
-| `color.progress` | `ink` | Progress segment, filled part |
-| `size.kicker` | `10` | Uppercase kicker (tracking 1.4) |
-| `size.title` | `30` | Card title, serif italic, 2 lines max |
-| `size.figure` | `72` | Key figure, serif italic, accent |
+| `color.progress` | `accent` | Progress segment, filled part |
+| `size.kicker` | `10` | Uppercase kicker (tracking 2) |
+| `size.title` | `52` | Card title, serif italic, 2 lines max |
+| `size.figure` | `84` | Key figure, serif italic, accent |
 | `size.unit` | `16` | Unit after the figure |
 | `size.line` | `14` | Explanatory sentence |
 | `size.row` | `13` | Rows of the exported image |
 | `size.note` | `11` | Method note under the card |
 | `story.ms` | `6500` | Auto-advance per card (none in reduced motion) |
 | `story.holdMs` | `260` | Long press = pause |
-| `export.width` | `1080` | Exported image width (height follows the cards) |
+| `export.width` | `1080` | Exported image width |
+| `export.height` | `1920` | Story height, including top and bottom margins |
 | `export.scale` | `3` | Image px per CSS px |
 
 Colours are **token names**, resolved against `T` at render time (both
 themes for free, never a literal). Fonts are roles (`serif` / `sans` /
-`num`). Card chrome on screen reuses `Card`, `StatRow` and `SvgBarChart`;
+`num`). Card chrome on screen reuses `StatRow` and `SvgBarChart`;
 transitions between cards use the existing `slideLeft` / `slideRight`
 keyframes with `MOTION.base` / `MOTION.easeOut` (`WRAPPED_STYLE.motion`).
+
+Each chapter pairs a centred headline with a two-ink illustration drawn by
+`drawWrappedPrint` or the period chart. Each selected chapter gets a 9:16 story.
+Two or more chapters end with a matching recap showing one headline
+stat per chapter and the observed period below.

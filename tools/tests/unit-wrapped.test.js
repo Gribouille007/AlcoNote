@@ -246,3 +246,33 @@ test('export : découpe de texte avec accents et ellipse', () => {
   // Budget sans aucun prix : rien à masquer, pas de « Montant masqué » contradictoire.
   assert.equal(maskWrappedCard({ id: 'budget', sensitive: 'amount', figure: null, title: 'Aucun prix saisi' }, { hideAmount: true }).figure, null);
 });
+
+test('story 9:16 : chaque carte, synthèse et période vide gardent les marges', () => {
+  const drinks = [drink('2026-01-01'), drink('2026-06-08', {
+    name: 'Été'.repeat(42), price: 99, location: { latitude: 50, longitude: 4, address: 'Namur' },
+  })];
+  for (const allDrinks of [drinks, []]) {
+    const w = buildWrapped({ allDrinks, period: 'year', anchor: NOW, now: NOW });
+    const ids = w.cards.map(c => c.id);
+    for (const cardIds of [ids, ...ids.map(id => [id]), ids.slice(0, 2)]) {
+      const { width, height, ops } = layoutWrappedPoster(w, { cardIds, measure, hideAmount: true });
+      assert.deepEqual([width, height], [1080, 1920]);
+      for (const op of ops.filter(o => o.t === 'text')) {
+        const size = measure(op.text, op.font);
+        const left = op.x - (op.align === 'right' ? size : op.align === 'center' ? size / 2 : 0);
+        assert.ok(left >= 0 && left + size <= width, op.text);
+        assert.ok(op.y >= 120 && op.y <= height - 120, op.text);
+        assert.doesNotMatch(op.text, /99 €/);
+      }
+    }
+  }
+});
+
+test('série de stories : ordre du journal, récap limité à la sélection, aucun doublon', () => {
+  const w = { cards: ['intro', 'favorite', 'budget', 'places'].map(id => ({ id, kicker: id })) };
+  const series = global.wrappedStories(w, ['budget', 'intro', 'favorite']);
+  assert.deepEqual(series.map(s => s.id), ['intro', 'favorite', 'budget', 'recap']);
+  assert.deepEqual(series.map(s => s.cardIds), [['intro'], ['favorite'], ['budget'], ['intro', 'favorite', 'budget']]);
+  assert.deepEqual(global.wrappedStories(w, []), []);
+  assert.equal(global.wrappedStories(w, ['budget']).length, 1);
+});
