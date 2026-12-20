@@ -142,6 +142,13 @@ function rankLeaderboard(entries, stat) {
   const ranked = [],
     unranked = [];
   for (const e of entries || []) {
+    if (e.historyHidden) {
+      unranked.push({
+        ...e,
+        reason: 'Historique non partagé'
+      });
+      continue;
+    }
     if (stat.bac && !e.bacAvailable) {
       unranked.push({
         ...e,
@@ -583,6 +590,7 @@ function LeaderboardView({
     name: p.name,
     isMe: p.isMe,
     bacAvailable: p.bacAvailable,
+    historyHidden: p.historyHidden,
     member: p.member,
     profile: cachedCompareProfile(p.drinks, compareProfileOpts(p), period, anchor)
   })) : null, [warm, loading, people, period, anchor]);

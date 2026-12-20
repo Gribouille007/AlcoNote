@@ -45,6 +45,23 @@ test('avec une boisson aujourd’hui : sections et sélecteur de période visibl
   assert.ok(periodTablist, 'sélecteur de période de retour');
 });
 
+test('calories de l’éthanol : tuile à côté de l’alcool pur et détail par boisson', () => {
+  // 33 cL à 5 % = 13,0185 g d'éthanol × 7 = 91,13 kcal.
+  const t = ctx.text();
+  assert.match(t, /13gAlcool pur/);
+  assert.match(t, /91kcal éthanol/);
+  assert.match(t, /sucres et autres ingrédients exclus/);
+  assert.match(t, /1 fois · 0\.33L · 91 kcal/);
+});
+
+test('bilan : section rédigée, comparée à la période précédente', () => {
+  const t = ctx.text();
+  assert.match(t, /Période en cours : comparaison avec (le premier jour|les \d+ premiers jours)/);
+  assert.match(t, /Alcool pur : 13 g, contre 0 g sur la période précédente\./);
+  assert.match(t, /Dépenses : aucun prix saisi sur cette période\./);
+  assert.match(t, /Jours sobres : \d+, (contre|stable)/);
+});
+
 test('période vide : seule l’Alcoolémie reste, le message « Pas de données » en bas', async () => {
   // Semaine précédente : aucune boisson — mais on doit pouvoir revenir.
   await ctx.clickAria(/Période précédente/, 300);
@@ -124,12 +141,12 @@ test('période « Jour » : les contenus multi-jours / globaux sont masqués', a
 // ── Réorganisation des sections ─────────────────────────────────────
 
 test('mode Réorganiser : flèche clavier déplace une section, ordre persisté en DB', async () => {
-  assert.deepEqual(sectionDomOrder().slice(0, 2), ['general', 'temporal'], 'ordre par défaut au départ');
+  assert.deepEqual(sectionDomOrder().slice(0, 3), ['general', 'recap', 'temporal'], 'ordre par défaut au départ');
 
   await ctx.clickAria(/Personnaliser les sections/, 300);
   assert.ok(ctx.text().includes('Terminé'), 'mode édition actif');
   const handles = ctx.qa('button').filter((b) => /^Déplacer «/.test(b.getAttribute('aria-label') || ''));
-  assert.equal(handles.length, 10, '10 lignes compactes (toutes les sections visibles)');
+  assert.equal(handles.length, 11, '11 lignes compactes (toutes les sections visibles)');
 
   // ↓ sur la première poignée : « Statistiques générales » passe en 2e.
   await ctx.act(async () => {
@@ -138,16 +155,16 @@ test('mode Réorganiser : flèche clavier déplace une section, ordre persisté 
   });
   await ctx.clickText(/^Terminé$/, 300);
 
-  assert.deepEqual(sectionDomOrder().slice(0, 2), ['temporal', 'general'], 'ordre DOM mis à jour');
+  assert.deepEqual(sectionDomOrder().slice(0, 2), ['recap', 'general'], 'ordre DOM mis à jour');
   const raw = await ctx.window.dbManager.getSetting('stats.sectionOrder');
   const saved = JSON.parse(raw);
-  assert.deepEqual(saved.slice(0, 2), ['temporal', 'general'], 'ordre persisté en setting Dexie');
+  assert.deepEqual(saved.slice(0, 2), ['recap', 'general'], 'ordre persisté en setting Dexie');
 });
 
 test('mode Réorganiser : drag à la poignée (pointer events)', async () => {
   await ctx.clickAria(/Personnaliser les sections/, 300);
   const handles = ctx.qa('button').filter((b) => /^Déplacer «/.test(b.getAttribute('aria-label') || ''));
-  // La 1re ligne est désormais « Analyse temporelle » ; on la glisse d'une
+  // La 1re ligne est désormais « Bilan » ; on la glisse d'une
   // ligne (56 px) vers le bas → elle repasse 2e, retour à l'ordre d'origine.
   await ctx.act(async () => {
     handles[0].dispatchEvent(new ctx.window.MouseEvent('pointerdown', { bubbles: true, clientY: 120 }));
@@ -159,9 +176,9 @@ test('mode Réorganiser : drag à la poignée (pointer events)', async () => {
   });
   await ctx.clickText(/^Terminé$/, 300);
 
-  assert.deepEqual(sectionDomOrder().slice(0, 2), ['general', 'temporal'], 'drag commité au relâchement');
+  assert.deepEqual(sectionDomOrder().slice(0, 2), ['general', 'recap'], 'drag commité au relâchement');
   const saved = JSON.parse(await ctx.window.dbManager.getSetting('stats.sectionOrder'));
-  assert.deepEqual(saved.slice(0, 2), ['general', 'temporal'], 'persistance après drag');
+  assert.deepEqual(saved.slice(0, 2), ['general', 'recap'], 'persistance après drag');
 });
 
 // ── Masquer / afficher des sections ─────────────────────────────────

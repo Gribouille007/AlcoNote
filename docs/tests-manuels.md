@@ -62,6 +62,14 @@ Android) quand on touche la zone concernée. Les tests automatisés
   Vérifier l’absence des réglages de partage en clair. Importer le fichier
   chiffré avec un mauvais mot de passe puis le bon. Annuler la suppression
   puis tester l’effacement définitif et vérifier le redémarrage à vide.
+- **Résumé du lendemain** — Après une soirée terminée, rouvrir l’app : le
+  bandeau « Dernière session » apparaît sous l’en-tête, ouvre la page de la
+  session au toucher et ne revient plus (ni après un redémarrage, ni après
+  une correction). Absent pendant une session en cours.
+- **Sauvegardes locales** — Paramètres › Sauvegardes locales : la liste
+  montre date, type et nombre de boissons. Ouvrir une sauvegarde, annuler la
+  restauration (rien ne change), puis restaurer : le journal revient à cet
+  état et une copie « Avant restauration » apparaît en tête de liste.
 - **BAC — prévision de session** : juste après un verre, la courbe
   pointillée MONTE d'abord (absorption en vol) puis redescend ; toute la
   courbe (jusqu'à 0) rentre dans le graphe, sans fin coupée au bord droit.
@@ -184,6 +192,11 @@ Android) quand on touche la zone concernée. Les tests automatisés
   dans la pile à droite du titre, **sans changer la hauteur du header**
   (slot fixe 38 px) ; un seul favori à la fois ; persiste au reload ;
   disparaît au « Quitter le groupe ».
+- **Amis — données partagées** (transport mock d’abord) : couper « Notes »
+  puis rafraîchir chez un autre membre → plus d’étoiles ; couper « Historique
+  détaillé » en mode avion, revenir en ligne → les boissons disparaissent
+  chez l’autre, qui voit « Historique non partagé » (liste, fiche, Comparer,
+  classement) ; réactiver → tout revient, le choix BAC aussi.
 - **Amis — stats** : ouvrir un ami recalcule ses stats via le même
   `StatsTab` ; un ami qui ne partage pas son BAC masque Sessions / Temps
   bourré / % bourré (pas de poids → pas de chiffre inventé).

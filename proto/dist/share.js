@@ -149,12 +149,17 @@ const shareState = {
   displayName: '',
   enabled: false,
   shareBac: false,
+  // Données publiées (absent = partagé, comportement historique). Sans
+  // historique détaillé, aucune boisson n'est publiée : alcoolémie, Comparer
+  // et classement n'ont plus de données pour moi chez les autres.
+  shareRatings: true,
+  shareHistory: true,
   groupId: null,
   inviteCode: null,
   creatorId: null,
   // créateur du groupe (groups.created_by) | null = inconnu → tout membre peut retirer
   members: [],
-  // [{ userId, displayName, shareBac, bacWeight, bacGender }]
+  // [{ userId, displayName, shareBac, shareHistory, bacWeight, bacGender }]
   favoriteId: null,
   // userId de l'ami favori (pastille verte du header) | null
   recoveryKey: null,
@@ -292,6 +297,37 @@ function sharedNeedsPublish(prev, fingerprint, rating) {
   return !prev || prev.h !== fingerprint || prev.r !== rating;
 }
 
+// Tombstone (pur) : le serveur ne garde que l'identité de la ligne (uid,
+// groupe, auteur) et le drapeau `deleted` — ni nom, ni quantité, ni date, ni
+// note. Une suppression ou un retrait d'historique ne laisse donc aucun
+// contenu côté serveur.
+const TOMBSTONE_CLEARED = ['tsUtc', 'date', 'time', 'name', 'quantity', 'unit', 'quantityInCL', 'alcoholContent', 'category', 'rating'];
+function scrubTombstone(r, now = Date.now()) {
+  const out = {
+    ...r,
+    deleted: true,
+    updatedAt: now
+  };
+  for (const k of TOMBSTONE_CLEARED) out[k] = null;
+  return out;
+}
+function scrubTombstoneRow(now) {
+  return {
+    deleted: true,
+    updated_at: now,
+    ts_utc: null,
+    date: null,
+    time: null,
+    name: null,
+    quantity: null,
+    unit: null,
+    quantity_in_cl: null,
+    alcohol_content: null,
+    category: null,
+    rating: null
+  };
+}
+
 // ── Pagination du pull ────────────────────────────────────────────────────
 // Clé de tri d'une ligne partagée : (updated_at, uid). Paginer sur
 // `updated_at > curseur` seul PERDAIT des lignes : une republication pose le
@@ -419,7 +455,18 @@ function MockShareTransport() {
         userId: id
       };
     },
-    async setProfile() {/* no-op en mock (profil local) */},
+    async setProfile(p) {
+      // Miroir de shared_profiles : ce que le groupe voit de moi.
+      const srv = read();
+      if (!srv) return;
+      srv.myProfile = {
+        shareBac: !!p.shareBac,
+        shareHistory: p.shareHistory !== false,
+        bacWeight: p.shareBac ? p.bacWeight : null,
+        bacGender: p.shareBac ? p.bacGender : null
+      };
+      write(srv);
+    },
     async createGroup() {
       const groupId = 'grp-' + _uid().slice(0, 8);
       const srv = seed(groupId);
@@ -493,11 +540,7 @@ function MockShareTransport() {
       const srv = read();
       if (!srv) return;
       const set = new Set(uids);
-      srv.mine = srv.mine.map(r => set.has(r.uid) ? {
-        ...r,
-        deleted: true,
-        updatedAt: Date.now()
-      } : r);
+      srv.mine = srv.mine.map(r => set.has(r.uid) ? scrubTombstone(r) : r);
       write(srv);
     },
     async pullSince(cursor, {
@@ -527,9 +570,11 @@ function MockShareTransport() {
       const selfRow = srv.kickedSelf ? [] : [{
         userId: shareState.userId,
         displayName: shareState.displayName || '',
-        shareBac: !!shareState.shareBac,
+        shareBac: effectiveShareBac(),
+        shareHistory: shareState.shareHistory,
         bacWeight: null,
-        bacGender: null
+        bacGender: null,
+        ...(srv.myProfile || {})
       }];
       const members = [...srv.members, ...selfRow];
       return {
@@ -702,9 +747,7 @@ function SupabaseShareTransport(cfg) {
     },
     async setProfile(p) {
       const sb = await ensureClient();
-      const {
-        error
-      } = await sb.from('shared_profiles').upsert({
+      const row = {
         user_id: p.userId,
         group_id: p.groupId,
         display_name: p.displayName,
@@ -712,10 +755,24 @@ function SupabaseShareTransport(cfg) {
         share_bac: p.shareBac,
         bac_weight: p.shareBac ? p.bacWeight : null,
         bac_gender: p.shareBac ? p.bacGender : null,
+        share_history: p.shareHistory !== false,
         updated_at: Date.now()
-      }, {
+      };
+      let {
+        error
+      } = await sb.from('shared_profiles').upsert(row, {
         onConflict: 'user_id,group_id'
       });
+      // Backend pas encore migré (colonne share_history absente, PGRST204) :
+      // on publie le reste du profil plutôt que rien.
+      if (error && /share_history/.test(error.message || '')) {
+        delete row.share_history;
+        ({
+          error
+        } = await sb.from('shared_profiles').upsert(row, {
+          onConflict: 'user_id,group_id'
+        }));
+      }
       if (error) throw error;
     },
     async createGroup() {
@@ -816,10 +873,7 @@ function SupabaseShareTransport(cfg) {
       const sb = await ensureClient();
       const {
         error
-      } = await sb.from('shared_drinks').update({
-        deleted: true,
-        updated_at: Date.now()
-      }).in('uid', uids);
+      } = await sb.from('shared_drinks').update(scrubTombstoneRow(Date.now())).in('uid', uids);
       if (error) throw error;
     },
     async pullSince(cursor, {
@@ -831,7 +885,9 @@ function SupabaseShareTransport(cfg) {
       // Méta (profils + membres + créateur) une seule fois par pull : la
       // boucle de drainage multi-pages repasse ici avec withMeta=false et
       // n'interroge alors QUE les boissons (sobriété données mobiles).
-      const metaQueries = withMeta ? [sb.from('shared_profiles').select('user_id, display_name, share_bac, bac_weight, bac_gender').eq('group_id', gid), sb.from('group_members').select('user_id, display_name').eq('group_id', gid), sb.from('groups').select('created_by').eq('id', gid).maybeSingle()] : [];
+      const metaQueries = withMeta ? [
+      // `*` : share_history n'existe pas sur un backend pas encore migré.
+      sb.from('shared_profiles').select('*').eq('group_id', gid), sb.from('group_members').select('user_id, display_name').eq('group_id', gid), sb.from('groups').select('created_by').eq('id', gid).maybeSingle()] : [];
       const [d, p, m, g] = await Promise.all([_drinksPage(sb.from('shared_drinks').select('*').eq('group_id', gid), cursor, afterUid).order('updated_at', {
         ascending: true
       }).order('uid', {
@@ -875,6 +931,7 @@ function SupabaseShareTransport(cfg) {
           userId: mm.user_id,
           displayName: pr.display_name || mm.display_name || '',
           shareBac: !!pr.share_bac,
+          shareHistory: pr.share_history !== false,
           bacWeight: pr.bac_weight,
           bacGender: pr.bac_gender
         };
@@ -1075,8 +1132,11 @@ async function reconcile() {
       if (!d.uid) continue;
       const ts = tsFromDateTime(d.date, d.time);
       if (ts <= Date.now() && ts > lastTs) lastTs = ts;
+      // Historique retiré : rien n'est « vu », tout ce qui a été publié part
+      // en tombstone (vidée de son contenu côté serveur, cf. pushTombstones).
+      if (!shareState.shareHistory) continue;
       seen.add(d.uid);
-      const rating = ratings[ratingKey(d.name)] || 0;
+      const rating = shareState.shareRatings ? ratings[ratingKey(d.name)] || 0 : 0;
       const u = +new Date(d.updatedAt || d.createdAt || 0) || 0;
       const h = sharedFingerprint(d);
       const prev = idx[d.uid];
@@ -1660,6 +1720,9 @@ async function ensureInviteCode({
 }
 
 // ── Profil (mon profil partagé : pseudo + paramètres BAC opt-in) ──────────
+function effectiveShareBac() {
+  return !!(shareState.shareBac && shareState.shareHistory);
+}
 async function publishMyProfile() {
   if (!shareState.enabled || !shareState.groupId) return;
   try {
@@ -1670,9 +1733,12 @@ async function publishMyProfile() {
       groupId: shareState.groupId,
       displayName: shareState.displayName,
       shareEnabled: shareState.enabled,
-      shareBac: shareState.shareBac,
-      bacWeight: shareState.shareBac ? Number(settings.userWeight) || null : null,
-      bacGender: shareState.shareBac ? settings.userGender || null : null
+      // Sans historique, mon taux est incalculable chez les autres : poids et
+      // sexe ne sont pas publiés non plus.
+      shareBac: effectiveShareBac(),
+      shareHistory: shareState.shareHistory,
+      bacWeight: effectiveShareBac() ? Number(settings.userWeight) || null : null,
+      bacGender: effectiveShareBac() ? settings.userGender || null : null
     });
   } catch (e) {
     // best-effort, mais on trace : un échec ici = pseudo/BAC non publiés
@@ -1688,6 +1754,7 @@ async function publishMyProfile() {
 function profileNeedsRepublish(serverRow, expected) {
   if (!serverRow || !expected) return false;
   if (!!serverRow.shareBac !== !!expected.shareBac) return true;
+  if (serverRow.shareHistory !== false !== (expected.shareHistory !== false)) return true;
   if ((serverRow.displayName || '') !== (expected.displayName || '')) return true;
   if (!expected.shareBac) return false;
   const w = v => Number(v) > 0 ? Number(v) : null;
@@ -1701,7 +1768,8 @@ async function _healMyProfile(serverRow) {
     const db = await waitForDb();
     const settings = db ? await db.getAllSettings() : {};
     const expected = {
-      shareBac: shareState.shareBac,
+      shareBac: effectiveShareBac(),
+      shareHistory: shareState.shareHistory,
       displayName: shareState.displayName,
       bacWeight: Number(settings.userWeight) || null,
       bacGender: settings.userGender || null
@@ -1791,6 +1859,22 @@ const shareEngine = {
     await _sset('share.shareBac', shareState.shareBac);
     _emit();
     publishMyProfile();
+  },
+  // Notes / historique détaillé : `false` stocké, `true` = clé supprimée (défaut).
+  // Le retrait passe par reconcile → file d'envoi persistante : appliqué au
+  // retour du réseau même si l'appareil est hors ligne au moment du choix.
+  async setShareRatings(on) {
+    shareState.shareRatings = !!on;
+    await _sset('share.shareRatings', on ? null : false);
+    _emit();
+    await reconcile();
+  },
+  async setShareHistory(on) {
+    shareState.shareHistory = !!on;
+    await _sset('share.shareHistory', on ? null : false);
+    _emit();
+    publishMyProfile();
+    await reconcile();
   },
   // Favori = préférence PUREMENT LOCALE (rien n'est publié au groupe). Bascule
   // l'ami `userId` en favori (ou le retire si déjà favori). Stocké en setting
@@ -1973,6 +2057,8 @@ async function initShare() {
     shareState.displayName = (await db.getSetting('share.displayName')) || '';
     shareState.enabled = !!(await db.getSetting('share.enabled'));
     shareState.shareBac = !!(await db.getSetting('share.shareBac'));
+    shareState.shareRatings = (await db.getSetting('share.shareRatings')) !== false;
+    shareState.shareHistory = (await db.getSetting('share.shareHistory')) !== false;
     shareState.groupId = await db.getSetting('share.groupId');
     shareState.inviteCode = await db.getSetting('share.inviteCode');
     shareState.favoriteId = (await db.getSetting('share.favoriteId')) || null;
@@ -2265,6 +2351,8 @@ Object.assign(window, {
   useFriendsBac,
   groupSharedPool,
   sharedRatingsMap,
+  scrubTombstone,
+  scrubTombstoneRow,
   friendsBacMap,
   sortGroupMembers,
   peekPoolByAuthor,

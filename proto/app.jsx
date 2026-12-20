@@ -158,6 +158,8 @@ function AppShell() {
   // Classement du groupe (page plein écran). Monté SOUS la fiche ami : taper
   // un ami du classement ouvre sa fiche par-dessus, Retour y revient.
   const [openLeaderboard, setOpenLeaderboard] = React.useState(false);
+  // Résumé du lendemain : page de la session ouverte depuis le bandeau.
+  const [recapSession, setRecapSession] = React.useState(null);
   const statsReorderRef = React.useRef();
   // Demande de focus d'une section Stats (tap sur la pastille BAC). Un objet
   // neuf à chaque demande → l'effet de StatsTab re-court même pour la même
@@ -348,6 +350,7 @@ function AppShell() {
     }}>
       <AppHeader tab={tab} onMenu={() => setSettings(true)}
         onOpenBac={openBacStats} onOpenFriend={setOpenFriend} />
+      <LastSessionRecap onOpen={setRecapSession} />
       <main style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         {activated.has('categories') && (
           <div ref={el => { tabRefs.current.categories = el; }} style={tabContainer('categories')}>
@@ -396,6 +399,9 @@ function AppShell() {
       )}
       {editFamily && (
         <EditFamilySheet key={editFamily.id} family={editFamily} onClose={() => setEditFamily(null)} />
+      )}
+      {recapSession && (
+        <SessionStatsPortal sessionId={recapSession} canEdit onClose={() => setRecapSession(null)} />
       )}
       {openLeaderboard && (
         <LeaderboardView onClose={() => setOpenLeaderboard(false)} onOpenFriend={setOpenFriend} />

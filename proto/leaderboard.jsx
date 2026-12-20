@@ -79,6 +79,7 @@ function resolveLeaderboardStat(statId, period) {
 function rankLeaderboard(entries, stat) {
   const ranked = [], unranked = [];
   for (const e of (entries || [])) {
+    if (e.historyHidden) { unranked.push({ ...e, reason: 'Historique non partagé' }); continue; }
     if (stat.bac && !e.bacAvailable) { unranked.push({ ...e, reason: 'BAC non partagé' }); continue; }
     const raw = e.profile ? stat.get(e.profile) : null;
     const v = raw == null ? NaN : Number(raw);
@@ -338,7 +339,7 @@ function LeaderboardView({ onClose, onOpenFriend }) {
   // le classement (profils en général déjà préchauffés) à la suivante.
   const warm = useProgressiveStages(1) >= 1;
   const entries = React.useMemo(() => (warm && !loading ? people.map(p => ({
-    id: p.id, name: p.name, isMe: p.isMe, bacAvailable: p.bacAvailable, member: p.member,
+    id: p.id, name: p.name, isMe: p.isMe, bacAvailable: p.bacAvailable, historyHidden: p.historyHidden, member: p.member,
     profile: cachedCompareProfile(p.drinks, compareProfileOpts(p), period, anchor),
   })) : null), [warm, loading, people, period, anchor]);
   const board = React.useMemo(() => (entries ? rankLeaderboard(entries, stat) : null), [entries, stat]);

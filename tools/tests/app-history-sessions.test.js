@@ -157,6 +157,16 @@ test('session EN COURS : badge, temps écoulé, courbe en direct', async () => {
   assert.ok(t.includes('Écoulé'), 'durée écoulée au lieu de la durée finale');
   assert.match(t, /→ en cours/i, 'en-tête « → en cours »');
   assert.ok(t.includes('(prévu)'), 'retour à 0 projeté');
+  const live = new Date(Date.now() - 20 * 60_000);
+  assert.match(t, new RegExp(`Dernière boisson alcoolisée${ctx.window.localTime(live)} · il y a (19|20|21) min`));
+  assert.doesNotMatch(t, /prochain|suivant/i, 'aucune incitation');
+  // Retour de veille : l'horloge avance, le compteur suit sans attendre le tick.
+  const realNow = ctx.window.Date.now;
+  try {
+    ctx.window.Date.now = () => realNow() + 45 * 60_000;
+    await ctx.act(async () => { ctx.document.dispatchEvent(new ctx.window.Event('visibilitychange')); await ctx.sleep(50); });
+    assert.match(page.textContent, /il y a 1h0[4-6]/);
+  } finally { ctx.window.Date.now = realNow; }
   await ctx.act(async () => {
     ctx.click([...page.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Retour'));
     await ctx.sleep(400);

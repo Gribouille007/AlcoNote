@@ -876,7 +876,8 @@ test('computeBacForecast — pas de session en cours → vide', () => {
 test('STATS_PERIOD_MATRIX — couverture, validité et décisions clés', () => {
   const { STATS_PERIOD_MATRIX, ALL_PERIODS } = global;
   const ids = Object.keys(STATS_PERIOD_MATRIX);
-  assert.equal(ids.length, 10, 'les 10 sections déclarées');
+  assert.equal(ids.length, 11, 'les 11 sections déclarées');
+  assert.ok(!STATS_PERIOD_MATRIX.recap.periods.includes('all'), 'bilan : pas de période précédente sur « Tout »');
   const valid = new Set(['today', 'week', 'month', 'year', 'school', 'all']);
   for (const [id, m] of Object.entries(STATS_PERIOD_MATRIX)) {
     assert.ok(m.periods.length > 0, `${id} : au moins une période`);
@@ -965,4 +966,55 @@ test('bacCurvePeak — pic atteint (passé) ou prévu (absorption en cours), nul
   // Égalité : le PREMIER instant où le pic est atteint.
   const tie = bacCurvePeak([{ t: -1, bac: 300 }, { t: -0.5, bac: 300 }], now);
   assert.equal(tie.t, -1);
+});
+
+test('buildPeriodRecap — trois règles, chiffres arrondis comme à l’écran', () => {
+  const { buildPeriodRecap, computeSpendingSummary } = global;
+  const spend = (...prices) => computeSpendingSummary(prices.map(price => ({ price, category: 'Bière' })));
+  // Période en cours, prix manquants : 3 boissons dont 1 sans prix.
+  const lines = buildPeriodRecap({
+    cur: { grams: 39.4, count: 3, spend: spend(5, 4.5), sober: 7 },
+    prev: { grams: 52.6, count: 4, spend: spend(6, 6, 6, 0), sober: 7 },
+    partialDays: 10,
+  });
+  assert.deepEqual(lines, [
+    'Période en cours : comparaison avec les 10 premiers jours de la période précédente.',
+    'Alcool pur : 39 g, contre 53 g sur la période précédente (−25 %).',
+    'Dépenses : 9,5 €, contre 18 € sur la période précédente (−47 %). 1 boisson sans prix n’est pas comptée.',
+    'Jours sobres : 7, stable par rapport à la période précédente (7).',
+  ]);
+  // Période précédente à zéro : pas de pourcentage, et aucun prix avant.
+  assert.deepEqual(buildPeriodRecap({
+    cur: { grams: 13, count: 1, spend: spend(4), sober: 6 },
+    prev: { grams: 0, count: 0, spend: spend(), sober: 0 },
+  }), [
+    'Alcool pur : 13 g, contre 0 g sur la période précédente.',
+    'Dépenses : 4 € ; aucun prix saisi sur la période précédente.',
+    'Jours sobres : 6, contre 0 sur la période précédente.',
+  ]);
+  // Aucun prix sur la période ; prix masqués (vue ami) ; premier jour en cours.
+  assert.equal(buildPeriodRecap({
+    cur: { grams: 0, count: 2, spend: spend(), sober: 1 },
+    prev: { grams: 0, count: 0, spend: spend(), sober: 1 },
+  })[1], 'Dépenses : aucun prix saisi sur cette période.');
+  const friend = buildPeriodRecap({
+    cur: { grams: 20, count: 2, spend: spend(), sober: 0 },
+    prev: { grams: 10, count: 1, spend: spend(), sober: 1 },
+    partialDays: 1, showSpend: false,
+  });
+  assert.equal(friend[0], 'Période en cours : comparaison avec le premier jour de la période précédente.');
+  assert.equal(friend[1], 'Alcool pur : 20 g, contre 10 g sur la période précédente (+100 %).');
+  assert.ok(!friend.some(l => l.startsWith('Dépenses')));
+  assert.deepEqual(buildPeriodRecap({ cur: { grams: 1 }, prev: null }), [], '« Tout » : aucun bilan');
+});
+
+test('priceCoverage — prix manquant ≠ boisson gratuite', () => {
+  const { priceCoverage, priceCoverageLabel, computeSpendingSummary } = global;
+  const drinks = [{ price: 5 }, { price: 0 }, { price: null }, {}, { price: 'abc' }, { price: '2.5' }];
+  assert.deepEqual(priceCoverage(drinks), { missing: 3, free: 1 });
+  assert.equal(computeSpendingSummary(drinks).count, drinks.length - 3, 'mêmes règles que Dépenses');
+  assert.equal(priceCoverageLabel(priceCoverage(drinks)), '3 boissons sans prix · 1 gratuite');
+  assert.equal(priceCoverageLabel({ missing: 1, free: 0 }), '1 boisson sans prix');
+  assert.equal(priceCoverageLabel({ missing: 0, free: 2 }), '2 gratuites');
+  assert.equal(priceCoverageLabel(priceCoverage([{ price: 3 }])), '');
 });

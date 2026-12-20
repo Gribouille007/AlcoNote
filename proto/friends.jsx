@@ -54,7 +54,8 @@ function FriendRow({ member, bac, onOpen, favorite, onToggleFav, index = 0 }) {
           <div style={{
             fontSize: 9.5, color: T.muted, letterSpacing: 0.3,
             textTransform: 'uppercase', marginTop: 2, fontWeight: 500,
-          }}>{member.shareBac ? 'Alcoolémie en direct' : 'BAC non partagé'}</div>
+          }}>{member.shareHistory === false ? 'Historique non partagé'
+            : member.shareBac ? 'Alcoolémie en direct' : 'BAC non partagé'}</div>
         </div>
         <BacPill bac={bac} ariaLabel={`Alcoolémie de ${name}`} />
         <span style={{ display: 'flex', color: T.muted, marginLeft: 2 }}>
@@ -765,6 +766,12 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
         </div>
       </div>
 
+      {friend.shareHistory === false && (
+        <div role="note" style={{
+          margin: '10px 16px 0', color: T.muted, fontSize: 12, lineHeight: 1.5,
+          fontStyle: 'italic', fontFamily: fontSerif, textAlign: 'center',
+        }}>{name} ne partage pas son historique détaillé : ni statistiques, ni historique, ni Comparer, ni classement pour ce membre.</div>
+      )}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <DrinksContext.Provider value={drinksValue}>
           <SettingsContext.Provider value={settingsValue}>

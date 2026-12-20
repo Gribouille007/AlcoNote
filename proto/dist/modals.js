@@ -2435,6 +2435,20 @@ function EditFamilySheet({
   }, busy ? 'Enregistrement…' : 'Enregistrer'))));
 }
 // ── Settings drawer ────────────────────────────────────────────────
+const BACKUP_KINDS = {
+  auto: 'Quotidienne',
+  'pre-import': 'Avant import',
+  'pre-restore': 'Avant restauration',
+  'pre-clear': 'Avant réinitialisation',
+  'pre-v5': 'Avant mise à jour',
+  'pre-normalize-categories': 'Avant fusion des catégories'
+};
+function backupKind(label) {
+  return BACKUP_KINDS[label] || 'Sauvegarde';
+}
+function fmtBackupDate(d) {
+  return `${fmtDateMedium(localDate(d))} ${d.getFullYear()} · ${localTime(d)}`;
+}
 function DataSettings({
   close
 }) {
@@ -2445,9 +2459,12 @@ function DataSettings({
   const [repeat, setRepeat] = React.useState('');
   const [problem, setProblem] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [backups, setBackups] = React.useState([]);
+  const [picked, setPicked] = React.useState(null);
   const supported = !!window.crypto?.subtle;
   const change = (next = '', content = '') => {
     setMode(next);
+    setPicked(null);
     setFile(content);
     setSecret('');
     setRepeat('');
@@ -2538,6 +2555,25 @@ function DataSettings({
       close();
     }
   }, 'Effacement incomplet. Ferme les autres onglets AlcoNote et recharge l’application.');
+  const openBackups = () => run(async () => {
+    const list = await window.dbManager.listBackups();
+    change('backups');
+    setBackups(list);
+  }, 'Sauvegardes illisibles. Recharge l’application.');
+  const restoreLocal = backup => run(async () => {
+    const ok = await Confirm.ask({
+      title: 'Restaurer cette sauvegarde ?',
+      message: `Ton journal et tes réglages seront remplacés par ceux du ${fmtBackupDate(backup.createdAt)}. L’état actuel est d’abord sauvegardé sur cet appareil. Les réglages de partage restent inchangés.`,
+      confirmText: 'Restaurer',
+      danger: true
+    });
+    if (!ok) return;
+    await window.dbManager.restoreBackup(backup.id);
+    await window.shareEngine?.reload();
+    window.dataBus.bump();
+    change();
+    Toast.show('Sauvegarde restaurée');
+  }, 'Restauration impossible. Tes données n’ont pas été modifiées.');
   const exporting = mode === 'export';
   const hint = {
     color: T.ink2,
@@ -2574,6 +2610,10 @@ function DataSettings({
     label: "Importer",
     icon: Ic.upload,
     onClick: () => fileInput.current.click()
+  }), /*#__PURE__*/React.createElement(SettingRow, {
+    label: "Sauvegardes locales",
+    icon: Ic.clockArrow,
+    onClick: openBackups
   }), /*#__PURE__*/React.createElement(SettingRow, {
     label: "Tout effacer",
     danger: true,
@@ -2622,6 +2662,39 @@ function DataSettings({
   }, "Chiffrement indisponible. Ouvre AlcoNote en HTTPS dans un navigateur r\xE9cent.")), exporting && /*#__PURE__*/React.createElement(SettingRow, {
     label: "JSON en clair sans partage",
     onClick: () => download(false)
+  })), mode === 'backups' && !picked && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      ...hint,
+      padding: 14
+    }
+  }, "AlcoNote garde sur cet appareil une copie par jour (les 5 derni\xE8res) et une copie avant chaque import, restauration ou r\xE9initialisation."), backups.length === 0 && /*#__PURE__*/React.createElement("div", {
+    style: {
+      ...hint,
+      color: T.muted,
+      padding: '0 14px 14px'
+    }
+  }, "Aucune sauvegarde pour l\u2019instant."), backups.map(b => /*#__PURE__*/React.createElement(SettingRow, {
+    key: b.id,
+    label: fmtBackupDate(b.createdAt),
+    value: `${backupKind(b.label)} · ${b.valid ? `${b.drinks} boisson${b.drinks > 1 ? 's' : ''}` : 'illisible'}`,
+    onClick: b.valid ? () => setPicked(b) : undefined
+  }))), mode === 'backups' && picked && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: 14,
+      display: 'grid',
+      gap: 6
+    }
+  }, /*#__PURE__*/React.createElement("strong", {
+    style: hint
+  }, backupKind(picked.label), " \xB7 ", fmtBackupDate(picked.createdAt)), /*#__PURE__*/React.createElement("div", {
+    style: hint
+  }, picked.drinks, " boisson", picked.drinks > 1 ? 's' : '', ", ", picked.categories, " cat\xE9gorie", picked.categories > 1 ? 's' : '', ", ", picked.ratings, " note", picked.ratings > 1 ? 's' : '', ".", picked.firstDate && ` Du ${fmtDateMedium(picked.firstDate)} ${picked.firstDate.slice(0, 4)} au ${fmtDateMedium(picked.lastDate)} ${picked.lastDate.slice(0, 4)}.`)), /*#__PURE__*/React.createElement(SettingRow, {
+    label: "Restaurer cette sauvegarde",
+    danger: true,
+    onClick: () => restoreLocal(picked)
+  }), /*#__PURE__*/React.createElement(SettingRow, {
+    label: "Retour \xE0 la liste",
+    onClick: () => setPicked(null)
   })), mode === 'erase' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     style: {
       ...hint,
@@ -3098,6 +3171,18 @@ function SharingSection() {
     }
     await shareEngine.setShareBac(!s.shareBac);
   };
+  const onToggleHistory = async () => {
+    if (s.shareHistory) {
+      const ok = await Confirm.ask({
+        title: 'Ne plus partager ton historique ?',
+        message: 'Tes boissons seront retirées du serveur du groupe et de l’appareil de tes amis à la prochaine synchronisation, même si tu es hors ligne maintenant. Ton alcoolémie, Comparer et le classement n’auront plus de données pour toi.',
+        confirmText: 'Retirer',
+        danger: true
+      });
+      if (!ok) return;
+    }
+    await shareEngine.setShareHistory(!s.shareHistory);
+  };
   const onCreate = async () => {
     try {
       await shareEngine.createGroup();
@@ -3176,7 +3261,7 @@ function SharingSection() {
     label: "Partage entre amis"
   }, /*#__PURE__*/React.createElement(ToggleRow, {
     label: "Activer le partage",
-    sub: "Boissons (sans lieu) + notes",
+    sub: "Boissons (sans lieu ni prix) + notes, au choix ci-dessous",
     on: s.enabled,
     onToggle: onToggleEnabled,
     last: !s.enabled
@@ -3185,11 +3270,21 @@ function SharingSection() {
     value: s.displayName || '',
     onSave: v => shareEngine.setDisplayName(v)
   }), /*#__PURE__*/React.createElement(ToggleRow, {
+    label: "Historique d\xE9taill\xE9",
+    sub: "Chaque boisson : nom, quantit\xE9, degr\xE9, date. Jamais le prix ni le lieu",
+    on: s.shareHistory,
+    onToggle: onToggleHistory
+  }), s.shareHistory && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ToggleRow, {
+    label: "Notes",
+    sub: "Tes \xE9toiles sur chaque boisson",
+    on: s.shareRatings,
+    onToggle: () => shareEngine.setShareRatings(!s.shareRatings)
+  }), /*#__PURE__*/React.createElement(ToggleRow, {
     label: "Partager mon alcool\xE9mie",
     sub: "Partage poids + sexe (mod\xE8le Widmark)",
     on: s.shareBac,
     onToggle: onToggleBac
-  }), !s.groupId ? /*#__PURE__*/React.createElement(SettingRow, {
+  })), !s.groupId ? /*#__PURE__*/React.createElement(SettingRow, {
     label: "Cr\xE9er un groupe",
     icon: Ic.users,
     onClick: onCreate
@@ -3235,5 +3330,7 @@ Object.assign(window, {
   SettingsGroup,
   SettingRow,
   ToggleRow,
-  SharingSection
+  SharingSection,
+  backupKind,
+  fmtBackupDate
 });

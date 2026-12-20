@@ -232,6 +232,32 @@ async function readBackup(json, password) {
 }
 
 // Database operations class
+// Structure minimale d'un export / snapshot restaurable (validée avant écriture).
+function isBackupData(data) {
+    const rows = (items, key) => Array.isArray(items) && items.every(row =>
+        row && typeof row[key] === 'string' && row[key].trim());
+    return !!data?.version && rows(data.categories, 'name') && rows(data.drinks, 'name') &&
+        (data.settings == null || rows(data.settings, 'key')) &&
+        (data.drinkRatings == null || rows(data.drinkRatings, 'drinkName'));
+}
+
+function parseBackupJson(json) {
+    try { return JSON.parse(json); } catch (e) { return null; }
+}
+
+function summarizeBackup(row) {
+    const data = parseBackupJson(row.json);
+    const valid = isBackupData(data);
+    const dates = valid ? data.drinks.map(d => d.date).filter(d => typeof d === 'string').sort() : [];
+    return {
+        id: row.id, label: row.label || '', createdAt: new Date(row.createdAt), valid,
+        drinks: valid ? data.drinks.length : 0,
+        categories: valid ? data.categories.length : 0,
+        ratings: valid ? (data.drinkRatings || []).length : 0,
+        firstDate: dates[0] || null, lastDate: dates[dates.length - 1] || null,
+    };
+}
+
 class DatabaseManager {
     constructor() {
         this.db = db;
@@ -1000,27 +1026,46 @@ class DatabaseManager {
     }
 
     async importData(jsonData, password) {
-        const data = await readBackup(jsonData, password);
-        const rows = (items, key) => Array.isArray(items) && items.every(row =>
-            row && typeof row[key] === 'string' && row[key].trim());
-        if (!data?.version || !rows(data.categories, 'name') || !rows(data.drinks, 'name') ||
-            (data.settings != null && !rows(data.settings, 'key')) ||
-            (data.drinkRatings != null && !rows(data.drinkRatings, 'drinkName'))) {
-            throw new Error('Format de données invalide');
-        }
+        return this._writeBackupData(await readBackup(jsonData, password), 'pre-import');
+    }
+
+    // Valide AVANT toute écriture, puis remplace sous snapshot (abandon si le
+    // snapshot échoue). Une table absente du fichier (snapshot de normalisation)
+    // garde l’état courant au lieu d’être vidée.
+    async _writeBackupData(data, label) {
+        if (!isBackupData(data)) throw new Error('Format de données invalide');
         // Les exports antérieurs à v5 n'ont pas encore d'identité de partage.
         const drinks = data.drinks.map(d => d.uid ? d : { ...d, uid: genUid() });
-        return this._replacePersonalTables('pre-import', async previous => {
-            // Le journal en clair conserve l’identité locale, lue sous le même verrou.
+        return this._replacePersonalTables(label, async previous => {
+            const incoming = data.settings ?? previous.settings;
+            // Le journal en clair conserve l’identité locale et l’horloge des
+            // snapshots de l’appareil, lues sous le même verrou.
+            const local = row => row.key.startsWith('share.') || row.key.startsWith('backup.');
             const settings = data.personalOnly
-                ? (data.settings || []).filter(row => !row.key.startsWith('share.'))
-                    .concat(previous.settings.filter(row => row.key.startsWith('share.')))
-                : data.settings;
+                ? incoming.filter(row => !local(row)).concat(previous.settings.filter(local))
+                : incoming;
             await this.db.categories.bulkAdd(data.categories);
             await this.db.drinks.bulkAdd(drinks);
-            if (settings) await this.db.settings.bulkAdd(settings);
-            if (data.drinkRatings) await this.db.drinkRatings.bulkAdd(data.drinkRatings);
+            await this.db.settings.bulkAdd(settings);
+            await this.db.drinkRatings.bulkAdd(data.drinkRatings ?? previous.drinkRatings);
         });
+    }
+
+    // ── Sauvegardes locales (table `backups`) ─────────────────────────────
+    // Résumé de chaque snapshot, plus récent d'abord. Un snapshot illisible
+    // reste listé (`valid: false`) pour être signalé, jamais restauré.
+    async listBackups() {
+        const rows = await this.db.backups.toArray();
+        return rows.sort((a, b) => b.id - a.id).map(summarizeBackup);
+    }
+
+    // Restaure un snapshot local. Comme un journal en clair, il ne touche pas à
+    // l'identité de partage de l'appareil (réglages `share.*` conservés).
+    async restoreBackup(id) {
+        const row = await this.db.backups.get(id);
+        const data = parseBackupJson(row?.json);
+        if (!isBackupData(data)) throw new Error('Sauvegarde illisible');
+        return this._writeBackupData({ ...data, personalOnly: true }, 'pre-restore');
     }
 
     async clearAllData() {

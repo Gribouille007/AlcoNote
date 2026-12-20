@@ -399,6 +399,7 @@ test('gel — déclarations littérales des constantes de formules', () => {
     [statsSrc, 'proto/stats.jsx', /const FORECAST_MAX_RATE_GPH = 60;/],
     [statsSrc, 'proto/stats.jsx', /const FORECAST_HORIZON_H = 12;/],
     [sharedSrc, 'proto/shared.jsx', /const ETHANOL_DENSITY_G_PER_ML = 0\.789;/],
+    [sharedSrc, 'proto/shared.jsx', /const ETHANOL_KCAL_PER_G = 7;/],
   ];
   for (const [src, file, re] of frozen) {
     assert.match(src, re,

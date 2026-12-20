@@ -897,6 +897,7 @@ function StatsTab({
     weight,
     gender,
     bacAvailable,
+    hidePrice,
     onOpenSession
   };
 
@@ -1369,6 +1370,13 @@ const STATS_SECTIONS = [{
   id: 'general',
   title: 'Statistiques générales',
   Comp: GeneralSection
+},
+// Bilan rédigé : compare à la période précédente, donc sans objet sur « Tout ».
+{
+  id: 'recap',
+  title: 'Bilan',
+  Comp: RecapSection,
+  periods: ['today', 'week', 'month', 'year', 'school']
 }, {
   id: 'temporal',
   title: 'Analyse temporelle',
@@ -2264,6 +2272,98 @@ function SessionsSection({
     ariaLabel: "Distribution des dur\xE9es de session"
   })))));
 }
+// ── Bilan de la période (helper pur) ─────────────────────────────
+// Trois règles, rien d'autre : alcool pur, dépenses, jours sobres, chacun
+// comparé à la plage de comparaison des badges Δ% (même durée, « à date »
+// pour une période en cours). Chaque phrase reprend les chiffres affichés
+// avec le même arrondi (g entiers, fmtPrice) et le même % que DeltaBadge
+// (écart relatif sur les valeurs brutes). Aucune interprétation ni cause.
+//   cur / prev : { grams, count, spend: computeSpendingSummary(), sober }
+//   partialDays : jours écoulés d'une période en cours (null sinon)
+//   showSpend   : false quand les prix ne sont pas visibles (vue ami)
+function recapTrend(cur, prev, fmt) {
+  if (prev === 0) return cur === 0 ? `${fmt(0)}, comme sur la période précédente` : `${fmt(cur)}, contre ${fmt(0)} sur la période précédente`;
+  const pct = (cur - prev) / prev * 100;
+  if (Math.abs(pct) < 0.5) return `${fmt(cur)}, stable par rapport à la période précédente (${fmt(prev)})`;
+  return `${fmt(cur)}, contre ${fmt(prev)} sur la période précédente (${pct > 0 ? '+' : '−'}${Math.abs(pct).toFixed(0)} %)`;
+}
+function buildPeriodRecap({
+  cur,
+  prev,
+  partialDays = null,
+  showSpend = true
+}) {
+  if (!cur || !prev) return [];
+  const lines = [];
+  if (partialDays != null) {
+    lines.push(partialDays === 1 ? 'Période en cours : comparaison avec le premier jour de la période précédente.' : `Période en cours : comparaison avec les ${partialDays} premiers jours de la période précédente.`);
+  }
+  lines.push(`Alcool pur : ${recapTrend(cur.grams, prev.grams, g => `${Math.round(g)} g`)}.`);
+  if (showSpend) {
+    const missing = cur.count - cur.spend.count;
+    const note = missing > 0 ? ` ${missing} boisson${missing > 1 ? 's' : ''} sans prix ${missing > 1 ? 'ne sont pas comptées' : 'n’est pas comptée'}.` : '';
+    if (cur.spend.count === 0) lines.push('Dépenses : aucun prix saisi sur cette période.');else if (prev.spend.count === 0) lines.push(`Dépenses : ${fmtPrice(cur.spend.total)} ; aucun prix saisi sur la période précédente.${note}`);else lines.push(`Dépenses : ${recapTrend(cur.spend.total, prev.spend.total, fmtPrice)}.${note}`);
+  }
+  lines.push(`Jours sobres : ${recapTrend(cur.sober, prev.sober, n => String(n))}.`);
+  return lines;
+}
+function RecapSection({
+  drinks,
+  prevDrinks,
+  range,
+  prevRange,
+  period,
+  agg,
+  prevAgg,
+  hidePrice,
+  collapsed,
+  toggleSection
+}) {
+  const lines = React.useMemo(() => {
+    if (!prevDrinks || !prevRange || !prevAgg) return [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const running = period !== 'today' && today >= range.start && today <= range.end;
+    return buildPeriodRecap({
+      cur: {
+        grams: agg.grams,
+        count: agg.count,
+        spend: computeSpendingSummary(drinks),
+        sober: soberDaysInRange(drinks, range, today)
+      },
+      prev: {
+        grams: prevAgg.grams,
+        count: prevAgg.count,
+        spend: computeSpendingSummary(prevDrinks),
+        sober: soberDaysInRange(prevDrinks, prevRange)
+      },
+      partialDays: running ? elapsedDays(range) : null,
+      showSpend: !hidePrice
+    });
+  }, [drinks, prevDrinks, range, prevRange, period, agg, prevAgg, hidePrice]);
+  if (lines.length === 0) return null;
+  return /*#__PURE__*/React.createElement(StatSection, {
+    id: "recap",
+    title: "Bilan",
+    sub: "Calcul\xE9 sur l\u2019appareil \xE0 partir des chiffres de cet onglet",
+    collapsed: collapsed,
+    toggleSection: toggleSection
+  }, /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'grid',
+      gap: 8
+    }
+  }, lines.map(line => /*#__PURE__*/React.createElement("div", {
+    key: line,
+    style: {
+      color: T.ink2,
+      fontSize: 13,
+      lineHeight: 1.5,
+      letterSpacing: -0.1
+    }
+  }, line)))));
+}
+
 // ── 1. Général ────────────────────────────────────────────────────
 function GeneralSection({
   drinks,
@@ -2330,6 +2430,10 @@ function GeneralSection({
     }, {
       v: `${Math.round(agg.grams)}g`,
       l: 'Alcool pur',
+      delta: pctChange(agg.grams, prevAgg ? prevAgg.grams : null)
+    }, {
+      v: Math.round(agg.grams * ETHANOL_KCAL_PER_G),
+      l: 'kcal éthanol',
       delta: pctChange(agg.grams, prevAgg ? prevAgg.grams : null)
     }, {
       v: agg.uniqueCount,
@@ -2415,7 +2519,15 @@ function GeneralSection({
     delta: c.delta,
     period: period,
     index: i
-  }))), drinks.length === 0 && /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
+  }))), drinks.length > 0 && /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      fontSize: 10.5,
+      letterSpacing: 0.1,
+      lineHeight: 1.4,
+      marginTop: 8
+    }
+  }, "Calories : estimation de l\u2019\xE9thanol seul (\u2248 ", ETHANOL_KCAL_PER_G, " kcal/g), sucres et autres ingr\xE9dients exclus."), drinks.length === 0 && /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 12,
@@ -3075,11 +3187,13 @@ function TopDrinksSection({
           name: (d.name || '').trim(),
           count: 0,
           volumeCl: 0,
+          kcal: 0,
           lastDate: null
         };
       }
       const e = map[key];
       e.count++;
+      e.kcal += drinkAlcoholGrams(d) * ETHANOL_KCAL_PER_G;
       e.volumeCl += toCl(d.quantity, d.unit);
       if (!e.lastDate || (d.date || '') > e.lastDate) e.lastDate = d.date;
     }
@@ -3169,7 +3283,7 @@ function TopDrinksSection({
       letterSpacing: 0.1,
       fontFamily: fontNum
     }
-  }, d.count, " fois \xB7 ", (d.volumeCl / 100).toFixed(2), "L \xB7 ", fmtDateMedium(d.lastDate))), /*#__PURE__*/React.createElement("div", {
+  }, d.count, " fois \xB7 ", (d.volumeCl / 100).toFixed(2), "L \xB7 ", Math.round(d.kcal), " kcal \xB7 ", fmtDateMedium(d.lastDate))), /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: fontNum,
       color: T.accent,
@@ -5694,6 +5808,31 @@ function isPricedDrink(d) {
   return d != null && d.price != null && Number.isFinite(Number(d.price));
 }
 
+// Couverture des prix (helper pur) : `missing` = entrées sans prix saisi
+// (exclues des totaux), `free` = entrées tarifées à 0 € (comptées, gratuites).
+function priceCoverage(drinks) {
+  let missing = 0,
+    free = 0;
+  for (const d of drinks || []) {
+    if (!isPricedDrink(d)) missing++;else if (Number(d.price) === 0) free++;
+  }
+  return {
+    missing,
+    free
+  };
+}
+
+// « 2 boissons sans prix · 1 gratuite » ; '' quand tout est tarifé et payant.
+function priceCoverageLabel({
+  missing,
+  free
+}) {
+  const parts = [];
+  if (missing) parts.push(`${missing} boisson${missing > 1 ? 's' : ''} sans prix`);
+  if (free) parts.push(`${free} gratuite${free > 1 ? 's' : ''}`);
+  return parts.join(' · ');
+}
+
 // Résumé Dépenses (helper pur, testable) : n'agrège QUE les entrées tarifées.
 // → { total, avg (null si aucune), count, byCat: [{ name, total, count }] }
 // trié par total décroissant. Le composant ne fait plus que du rendu.
@@ -5841,6 +5980,7 @@ function SpendingSection({
     avg,
     byCat
   } = summary;
+  const coverage = React.useMemo(() => priceCoverage(drinks), [drinks]);
   const prevSummary = React.useMemo(() => prevDrinks ? computeSpendingSummary(prevDrinks) : null, [prevDrinks]);
   const prevTotal = prevSummary && prevSummary.count ? prevSummary.total : null;
   const prevAvg = prevSummary ? prevSummary.avg : null;
@@ -5897,7 +6037,15 @@ function SpendingSection({
     delta: avg != null ? pctChange(avg, prevAvg) : null,
     period: period,
     index: 1
-  })), byCat.length > 0 && /*#__PURE__*/React.createElement(Card, {
+  })), coverage.missing > 0 && /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: T.muted,
+      fontSize: 10.5,
+      letterSpacing: 0.1,
+      lineHeight: 1.4,
+      margin: '-2px 0 10px'
+    }
+  }, coverage.missing, " boisson", coverage.missing > 1 ? 's' : '', " sans prix ", coverage.missing > 1 ? 'ne sont pas comptées' : 'n’est pas comptée', " dans le total."), byCat.length > 0 && /*#__PURE__*/React.createElement(Card, {
     style: {
       marginBottom: 10
     }
@@ -6061,6 +6209,10 @@ Object.assign(window, {
   ForecastMiniStats,
   STATS_SECTIONS,
   STATS_PERIOD_MATRIX,
+  buildPeriodRecap,
+  priceCoverage,
+  priceCoverageLabel,
+  RecapSection,
   ALL_PERIODS,
   GLOBAL_CHART_PERIODS,
   loadCollapsedSections,

@@ -120,6 +120,26 @@ function curveLastDropBelow(curve, thr) {
   return null;
 }
 
+// Instant (ms) de la dernière boisson ALCOOLISÉE déjà bue : les 0 % et les
+// saisies postérieures à `nowMs` sont ignorées. null s'il n'y en a aucune.
+function lastAlcoholTs(drinks, nowMs = Date.now()) {
+  let last = null;
+  for (const d of drinks || []) {
+    if (!(Number(d.alcoholContent) > 0)) continue;
+    const ts = d._ts != null ? d._ts : new Date(`${d.date}T${d.time}`).getTime();
+    if (Number.isFinite(ts) && ts <= nowMs && (last == null || ts > last)) last = ts;
+  }
+  return last;
+}
+
+// « à l'instant », « 42 min », « 1h05 » : durée écoulée, sans jugement.
+function fmtElapsedSince(ms) {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  if (min < 1) return 'à l’instant';
+  if (min < 60) return `il y a ${min} min`;
+  return `il y a ${fmtDurationHM(min / 60)}`;
+}
+
 // Chiffres d'une session (mêmes helpers que Stats : aggregateGeneral,
 // computeSpendingSummary). `spend` null = aucun prix saisi.
 function sessionMetrics(s, nowMs = Date.now()) {
@@ -139,7 +159,10 @@ function sessionMetrics(s, nowMs = Date.now()) {
     uniqueCount: agg.uniqueCount,
     aboveLegalMs: curveTimeAbove(s.curve, BAC_LEGAL_LIMIT),
     spend: spending.count ? spending.total : null,
-    ongoing
+    ongoing,
+    prices: priceCoverage(drinks),
+    lastAlcoholTs: lastAlcoholTs(drinks, nowMs),
+    nowMs
   };
 }
 
@@ -320,13 +343,22 @@ function useSessionEndTick(sessions) {
   return now;
 }
 
-// Tick minute (courbe « en direct » d'une session en cours uniquement).
+// Tick minute (courbe « en direct » d'une session en cours uniquement), plus
+// un re-rendu au retour au premier plan : après une veille, les durées sont
+// recalculées depuis l'horloge réelle sans attendre le prochain tick.
 function useMinuteTick(active) {
   const [, bump] = React.useReducer(x => x + 1, 0);
   React.useEffect(() => {
     if (!active) return undefined;
     const h = setInterval(bump, 60_000);
-    return () => clearInterval(h);
+    const wake = () => {
+      if (document.visibilityState !== 'hidden') bump();
+    };
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      clearInterval(h);
+      document.removeEventListener('visibilitychange', wake);
+    };
   }, [active]);
 }
 
@@ -853,6 +885,121 @@ function SessionListRow({
   })));
 }
 
+// ── Résumé du lendemain ──────────────────────────────────────────
+// Dernière session TERMINÉE (taux revenu à 0) de moins de 48 h, proposée une
+// seule fois : « vue » est mémorisé par les uid de ses boissons (setting
+// `session.recapSeen`), donc une correction (édition, ajout, id de session
+// qui bouge) ne la fait pas revenir. Rien tant qu'une session est en cours ;
+// les sessions « légères » (taux resté à 0) ne sont pas résumées.
+const RECAP_SEEN_KEY = 'session.recapSeen';
+const RECAP_MAX_AGE_MS = 48 * 3600_000;
+function pendingRecapSession(allSessions, seenKeys, nowMs = Date.now()) {
+  let last = null;
+  for (const s of allSessions || []) {
+    if (isSessionOngoing(s, nowMs)) return null;
+    if (!s.light && s.endTs <= nowMs && (!last || s.endTs > last.endTs)) last = s;
+  }
+  if (!last || nowMs - last.endTs > RECAP_MAX_AGE_MS) return null;
+  const seen = new Set(seenKeys || []);
+  return (last.drinks || []).some(d => seen.has(sessionDrinkKey(d))) ? null : last;
+}
+function parseRecapSeen(raw) {
+  try {
+    const v = JSON.parse(raw || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+// Bandeau discret sous l'en-tête : un toucher ouvre la page de la session.
+function LastSessionRecap({
+  onOpen
+}) {
+  const {
+    drinks
+  } = useDrinks();
+  const settings = useSettings();
+  const names = useSessionNames();
+  const {
+    weight,
+    gender
+  } = widmarkParams(settings);
+  const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender), [drinks, weight, gender]);
+  useMinuteTick(true); // retour au premier plan : réévalue « terminée »
+  const now = useSessionEndTick(allSessions);
+  const s = pendingRecapSession(allSessions, parseRecapSeen(settings[RECAP_SEEN_KEY]), now);
+  const reduced = useReducedMotion();
+  if (!s) return null;
+  const seen = () => saveSetting(RECAP_SEEN_KEY, JSON.stringify((s.drinks || []).map(sessionDrinkKey).filter(Boolean)));
+  const m = sessionMetrics(s, now);
+  const name = resolveSessionName(s, names);
+  const facts = [`${m.count} conso${m.count > 1 ? 's' : ''}`, `${Math.round(m.grams)} g d’alcool pur`];
+  if (m.spend != null) facts.push(fmtPrice(m.spend));
+  return /*#__PURE__*/React.createElement("div", {
+    role: "region",
+    "aria-label": "R\xE9sum\xE9 de la derni\xE8re session",
+    style: {
+      margin: '0 18px 10px',
+      display: 'flex',
+      alignItems: 'center',
+      gap: 4,
+      background: T.surface2,
+      border: `1px solid ${T.rule}`,
+      borderRadius: 14,
+      animation: reduced ? undefined : `fade ${MOTION.base}ms ${MOTION.easeOut}`
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => {
+      seen();
+      onOpen(s.id);
+    },
+    "aria-label": `Ouvrir la session ${sessionTitle(s, name)}`,
+    style: {
+      ...ghostButton,
+      flex: 1,
+      minWidth: 0,
+      textAlign: 'left',
+      padding: '10px 4px 10px 14px',
+      minHeight: 44
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      letterSpacing: 0.3,
+      textTransform: 'uppercase',
+      color: T.muted,
+      fontWeight: 500
+    }
+  }, "Derni\xE8re session \xB7 ", sessionTitle(s, name)), [sessionTimeRange(s), facts.join(' · ')].map(line => /*#__PURE__*/React.createElement("div", {
+    key: line,
+    style: {
+      fontFamily: fontNum,
+      fontSize: 11.5,
+      color: T.ink2,
+      marginTop: 3
+    }
+  }, line))), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: seen,
+    "aria-label": "Fermer le r\xE9sum\xE9",
+    style: {
+      ...ghostButton,
+      width: 40,
+      height: 40,
+      flexShrink: 0,
+      display: 'grid',
+      placeItems: 'center',
+      color: T.muted,
+      marginRight: 4
+    }
+  }, /*#__PURE__*/React.createElement(SvgIcon, {
+    icon: Ic.close,
+    size: 14
+  })));
+}
+
 // ── Page d'une session : sections propres ─────────────────────────
 
 // Résumé (remplace « Statistiques générales ») : chiffres de la session et
@@ -911,6 +1058,7 @@ function SessionSummarySection({
     l: 'Dépense',
     delta: d('spend')
   });
+  const pricesNote = priceCoverageLabel(m.prices);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "general",
     title: "R\xE9sum\xE9 de la session",
@@ -932,7 +1080,19 @@ function SessionSummarySection({
     deltaVs: "la session moyenne",
     period: "session",
     index: i
-  }))), /*#__PURE__*/React.createElement("div", {
+  }))), (m.ongoing || !hidePrice && pricesNote) && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 10,
+      display: 'grid',
+      gap: 6
+    }
+  }, !hidePrice && pricesNote && /*#__PURE__*/React.createElement(StatRow, {
+    label: m.spend == null ? 'Dépense' : 'Prix',
+    value: m.spend == null ? `aucun prix · ${pricesNote}` : pricesNote
+  }), m.ongoing && /*#__PURE__*/React.createElement(StatRow, {
+    label: "Derni\xE8re boisson alcoolis\xE9e",
+    value: m.lastAlcoholTs == null ? 'Aucune' : `${localTime(new Date(m.lastAlcoholTs))} · ${fmtElapsedSince(m.nowMs - m.lastAlcoholTs)}`
+  })), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 10.5,
@@ -1159,7 +1319,8 @@ const SESSION_PAGE_SECTIONS = [{
 const SESSION_EXCLUDED_SECTIONS = {
   heatmap: 'Calendrier : une seule soirée = une case',
   sessions: 'Liste de sessions : la page EST une session',
-  trends: 'Tendances : des mois de données'
+  trends: 'Tendances : des mois de données',
+  recap: 'Bilan : compare deux périodes de même durée'
 };
 
 // Ordre des sections de la page : têtes fixes, puis l'ordre de Stats.
@@ -1421,6 +1582,8 @@ Object.assign(window, {
   curveTimeAbove,
   curveLastDropBelow,
   sessionMetrics,
+  lastAlcoholTs,
+  fmtElapsedSince,
   sessionBaseline,
   SESSION_BASELINE_KEYS,
   pctVsBaseline,
@@ -1442,5 +1605,9 @@ Object.assign(window, {
   SESSION_EXCLUDED_SECTIONS,
   sessionPageSectionOrder,
   SessionStatsView,
-  SessionStatsPortal
+  SessionStatsPortal,
+  pendingRecapSession,
+  parseRecapSeen,
+  LastSessionRecap,
+  RECAP_SEEN_KEY
 });

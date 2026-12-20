@@ -31,6 +31,15 @@ utilisateur.**
   Rétention : les 5 snapshots `'auto'` les plus récents ; les snapshots
   de migration (`pre-v5`, `pre-normalize-categories`, `pre-import`,
   `pre-clear`…) ne sont JAMAIS purgés par cette rotation.
+- **Restauration d’un snapshot.** Paramètres › Sauvegardes locales liste
+  `listBackups()` (résumé : date, label, comptes, période ; un JSON illisible
+  reste listé `valid: false` et n’est pas restaurable). `restoreBackup(id)`
+  valide le snapshot (`isBackupData`, même règle que l’import) puis passe par
+  `_writeBackupData` comme `importData` : snapshot `'pre-restore'` dans la
+  même transaction (échec ⇒ abandon), remplacement des tables perso. Les
+  réglages `share.*` et `backup.*` de l’appareil sont conservés, et une table
+  absente du snapshot (`pre-normalize-categories` n’a ni réglages ni notes)
+  garde l’état courant au lieu d’être vidée.
 - **Lectures rapides** : lire une table par clé primaire (`toArray()` →
   getAll natif) puis trier/filtrer en JS — JAMAIS un parcours curseur
   (`orderBy(index).reverse().toArray()`, `.filter().count()`) sur `drinks`,

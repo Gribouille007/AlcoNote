@@ -202,7 +202,13 @@ sur un sous-ensemble de boissons.
   `pageIn`/`pageOut` + `useBackButton`) : registre
   **`SESSION_PAGE_SECTIONS`** — têtes fixes `SessionSummarySection`
   (résumé, Δ% vs **la session moyenne** = moyenne des AUTRES sessions
-  terminées, `sessionBaseline`), `SessionBacSection` (courbe de la session
+  terminées, `sessionBaseline` ; session en cours : ligne « Dernière boisson
+  alcoolisée » = heure + temps écoulé, `lastAlcoholTs` ignore les 0 % et les
+  saisies futures, recalculée au tick minute ET au retour au premier plan
+  par `useMinuteTick` — formulation neutre, jamais d’invitation à boire ;
+  ligne « Prix » : `priceCoverageLabel(priceCoverage(drinks))`, boissons
+  sans prix (exclues des totaux, `isPricedDrink`) distinguées des gratuites
+  à 0 € — la section Dépenses rappelle le même nombre sous ses totaux), `SessionBacSection` (courbe de la session
   via `SvgBACProjection showNow={false}` en rejeu, ou en direct si en
   cours), `SessionDrinksSection` (boissons ; tap = `EditEntrySheet` pour mes
   sessions) ; puis les sections de Stats RÉUTILISÉES telles quelles avec un
@@ -212,6 +218,13 @@ sur un sous-ensemble de boissons.
   session ; Dépenses : pas de barres temporelles ; Carte : pas de bascule
   « Tout »). **Toute section de `STATS_SECTIONS` doit être déclarée dans
   `SESSION_PAGE_SECTIONS` OU `SESSION_EXCLUDED_SECTIONS`** (testé).
+- **Résumé du lendemain** (`LastSessionRecap`, sous l’en-tête d’`AppShell`) :
+  `pendingRecapSession` (pur) propose la dernière session TERMINÉE de moins
+  de 48 h (ni légère, ni pendant une session en cours) : horaires, consos,
+  alcool pur, dépense. Toucher = page de la session ; toucher ou × la marque
+  vue dans le setting `session.recapSeen` (uid de ses boissons, pas l’id de
+  session) : une correction ultérieure ne la fait pas revenir, mais les
+  chiffres affichés suivent les corrections tant qu’elle est visible.
 - Tests : `unit-sessions.test.js` (nom qui suit les boissons, libellés,
   courbe, moyenne, regroupement, recherche, registre),
   `app-history-sessions.test.js` (bascule, renommage, recherche, page depuis
@@ -224,6 +237,24 @@ Les jours avec alcool, les séries et les jours sobres sont fondés sur
 `alcoholDates`. Seuls les degrés strictement positifs comptent. Les boissons
 à 0 % restent dans les volumes, les dépenses et le journal. Un jour sobre
 signifie ici qu’aucune consommation alcoolisée n’a été enregistrée.
+
+**Calories** : `ethanolKcal(drinks)` (shared.jsx) = Σ grammes d’éthanol ×
+`ETHANOL_KCAL_PER_G` (7, gelé), sans arrondi intermédiaire ; seul
+l’affichage arrondit. Éthanol seul : sucres et autres ingrédients exclus
+(note sous la grille de Statistiques générales). Tuile « kcal éthanol »
+juste après « Alcool pur » (même Δ%), détail par boisson dans Top boissons.
+
+**Bilan** (section `recap`, absente sur « Tout » et la page d’une session) :
+`buildPeriodRecap` (pur) rédige au plus quatre phrases à partir des mêmes
+entrées que les sections, comparées à `prevRange` (plage « à date » des Δ%) :
+1. alcool pur (g arrondis comme la tuile) ; 2. dépenses des seules entrées
+tarifées (`computeSpendingSummary`, `fmtPrice`), avec le nombre de boissons
+sans prix non comptées — phrase omise si `hidePrice` (vue ami) ;
+3. jours sobres (`soberDaysInRange`). Le pourcentage est celui de
+`DeltaBadge` (écart relatif sur les valeurs brutes, « stable » sous 0,5 %) ;
+pas de % quand la précédente vaut 0. Une période en cours l’annonce
+(« comparaison avec les N premiers jours… »). Aucune interprétation : ni
+diagnostic, ni cause, ni « changement durable ».
 
 
 Chaque section reçoit le bag `sp` depuis `StatsTab` :

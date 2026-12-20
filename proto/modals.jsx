@@ -1528,6 +1528,16 @@ function EditFamilySheet({ family, onClose }) {
   );
 }
 // ── Settings drawer ────────────────────────────────────────────────
+const BACKUP_KINDS = {
+  auto: 'Quotidienne', 'pre-import': 'Avant import', 'pre-restore': 'Avant restauration',
+  'pre-clear': 'Avant réinitialisation', 'pre-v5': 'Avant mise à jour',
+  'pre-normalize-categories': 'Avant fusion des catégories',
+};
+function backupKind(label) { return BACKUP_KINDS[label] || 'Sauvegarde'; }
+function fmtBackupDate(d) {
+  return `${fmtDateMedium(localDate(d))} ${d.getFullYear()} · ${localTime(d)}`;
+}
+
 function DataSettings({ close }) {
   const fileInput = React.useRef(null);
   const [mode, setMode] = React.useState('');
@@ -1536,9 +1546,12 @@ function DataSettings({ close }) {
   const [repeat, setRepeat] = React.useState('');
   const [problem, setProblem] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [backups, setBackups] = React.useState([]);
+  const [picked, setPicked] = React.useState(null);
   const supported = !!window.crypto?.subtle;
   const change = (next = '', content = '') => {
     setMode(next);
+    setPicked(null);
     setFile(content);
     setSecret('');
     setRepeat('');
@@ -1623,6 +1636,25 @@ function DataSettings({ close }) {
     }
   }, 'Effacement incomplet. Ferme les autres onglets AlcoNote et recharge l’application.');
 
+  const openBackups = () => run(async () => {
+    const list = await window.dbManager.listBackups();
+    change('backups');
+    setBackups(list);
+  }, 'Sauvegardes illisibles. Recharge l’application.');
+  const restoreLocal = (backup) => run(async () => {
+    const ok = await Confirm.ask({
+      title: 'Restaurer cette sauvegarde ?',
+      message: `Ton journal et tes réglages seront remplacés par ceux du ${fmtBackupDate(backup.createdAt)}. L’état actuel est d’abord sauvegardé sur cet appareil. Les réglages de partage restent inchangés.`,
+      confirmText: 'Restaurer', danger: true,
+    });
+    if (!ok) return;
+    await window.dbManager.restoreBackup(backup.id);
+    await window.shareEngine?.reload();
+    window.dataBus.bump();
+    change();
+    Toast.show('Sauvegarde restaurée');
+  }, 'Restauration impossible. Tes données n’ont pas été modifiées.');
+
   const exporting = mode === 'export';
   const hint = { color: T.ink2, fontSize: 13, lineHeight: 1.5 };
   const action = {
@@ -1635,6 +1667,7 @@ function DataSettings({ close }) {
         {!mode && <>
           <SettingRow label="Exporter" icon={Ic.download} onClick={() => change('export')} />
           <SettingRow label="Importer" icon={Ic.upload} onClick={() => fileInput.current.click()} />
+          <SettingRow label="Sauvegardes locales" icon={Ic.clockArrow} onClick={openBackups} />
           <SettingRow label="Tout effacer" danger onClick={() => change('erase')} last />
         </>}
         {(exporting || mode === 'import') && <>
@@ -1658,6 +1691,28 @@ function DataSettings({ close }) {
             </> : <div role="alert" style={hint}>Chiffrement indisponible. Ouvre AlcoNote en HTTPS dans un navigateur récent.</div>}
           </div>
           {exporting && <SettingRow label="JSON en clair sans partage" onClick={() => download(false)} />}
+        </>}
+        {mode === 'backups' && !picked && <>
+          <div style={{ ...hint, padding: 14 }}>
+            AlcoNote garde sur cet appareil une copie par jour (les 5 dernières) et une copie avant chaque import, restauration ou réinitialisation.
+          </div>
+          {backups.length === 0 && <div style={{ ...hint, color: T.muted, padding: '0 14px 14px' }}>Aucune sauvegarde pour l’instant.</div>}
+          {backups.map(b => (
+            <SettingRow key={b.id} label={fmtBackupDate(b.createdAt)}
+              value={`${backupKind(b.label)} · ${b.valid ? `${b.drinks} boisson${b.drinks > 1 ? 's' : ''}` : 'illisible'}`}
+              onClick={b.valid ? () => setPicked(b) : undefined} />
+          ))}
+        </>}
+        {mode === 'backups' && picked && <>
+          <div style={{ padding: 14, display: 'grid', gap: 6 }}>
+            <strong style={hint}>{backupKind(picked.label)} · {fmtBackupDate(picked.createdAt)}</strong>
+            <div style={hint}>
+              {picked.drinks} boisson{picked.drinks > 1 ? 's' : ''}, {picked.categories} catégorie{picked.categories > 1 ? 's' : ''}, {picked.ratings} note{picked.ratings > 1 ? 's' : ''}.
+              {picked.firstDate && ` Du ${fmtDateMedium(picked.firstDate)} ${picked.firstDate.slice(0, 4)} au ${fmtDateMedium(picked.lastDate)} ${picked.lastDate.slice(0, 4)}.`}
+            </div>
+          </div>
+          <SettingRow label="Restaurer cette sauvegarde" danger onClick={() => restoreLocal(picked)} />
+          <SettingRow label="Retour à la liste" onClick={() => setPicked(null)} />
         </>}
         {mode === 'erase' && <>
           <div style={{ ...hint, padding: 14 }}>
@@ -1925,6 +1980,17 @@ function SharingSection() {
     }
     await shareEngine.setShareBac(!s.shareBac);
   };
+  const onToggleHistory = async () => {
+    if (s.shareHistory) {
+      const ok = await Confirm.ask({
+        title: 'Ne plus partager ton historique ?',
+        message: 'Tes boissons seront retirées du serveur du groupe et de l’appareil de tes amis à la prochaine synchronisation, même si tu es hors ligne maintenant. Ton alcoolémie, Comparer et le classement n’auront plus de données pour toi.',
+        confirmText: 'Retirer', danger: true,
+      });
+      if (!ok) return;
+    }
+    await shareEngine.setShareHistory(!s.shareHistory);
+  };
   const onCreate = async () => {
     try { await shareEngine.createGroup(); Toast.show('Groupe créé'); }
     catch (e) { Toast.show(shareErrorMessage(e)); }
@@ -1969,13 +2035,19 @@ function SharingSection() {
 
   return (
     <SettingsGroup label="Partage entre amis">
-      <ToggleRow label="Activer le partage" sub="Boissons (sans lieu) + notes"
+      <ToggleRow label="Activer le partage" sub="Boissons (sans lieu ni prix) + notes, au choix ci-dessous"
         on={s.enabled} onToggle={onToggleEnabled} last={!s.enabled} />
       {s.enabled && (
         <>
           <ProfileRow label="Pseudo" value={s.displayName || ''} onSave={(v) => shareEngine.setDisplayName(v)} />
-          <ToggleRow label="Partager mon alcoolémie" sub="Partage poids + sexe (modèle Widmark)"
-            on={s.shareBac} onToggle={onToggleBac} />
+          <ToggleRow label="Historique détaillé" sub="Chaque boisson : nom, quantité, degré, date. Jamais le prix ni le lieu"
+            on={s.shareHistory} onToggle={onToggleHistory} />
+          {s.shareHistory && <>
+            <ToggleRow label="Notes" sub="Tes étoiles sur chaque boisson"
+              on={s.shareRatings} onToggle={() => shareEngine.setShareRatings(!s.shareRatings)} />
+            <ToggleRow label="Partager mon alcoolémie" sub="Partage poids + sexe (modèle Widmark)"
+              on={s.shareBac} onToggle={onToggleBac} />
+          </>}
           {!s.groupId ? (
             <SettingRow label="Créer un groupe" icon={Ic.users} onClick={onCreate} />
           ) : (
@@ -2001,5 +2073,5 @@ Object.assign(window, {
   AddDrinkSheet, ScannerSheet, DrinkDetailSheet, EditFamilySheet, EditEntrySheet,
   SettingsDrawer, ImpactStat, FactCell,
   ThemePicker, ProfileRow, GenderPicker, SettingsGroup, SettingRow,
-  ToggleRow, SharingSection,
+  ToggleRow, SharingSection, backupKind, fmtBackupDate,
 });

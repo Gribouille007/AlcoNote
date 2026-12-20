@@ -191,6 +191,35 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
 - **Liste d'amis** : ordre stable `sortGroupMembers` (favori, puis
   alphabétique fr). La fiche ami lit le profil VIVANT du membre (pseudo,
   partage BAC republiés) et se referme si l'ami n'est plus dans le groupe.
+- **Données partagées au choix** (Paramètres › Partage) : `share.shareHistory`
+  et `share.shareRatings` (`false` stocké, absent = partagé, comportement
+  historique ; jamais remis à zéro par `leaveGroup`). Prix, lieu et code-barres
+  ne sont JAMAIS publiés (`localDrinkToShared`), quel que soit le réglage.
+  - *Notes coupées* : `reconcile` publie `rating: 0` (empreinte `r` changée ⇒
+    republication de chaque boisson) ; `sharedRatingsMap` ignore les 0, donc
+    plus aucune note chez les autres après leur pull.
+  - *Historique coupé* : `reconcile` ne « voit » plus aucune boisson ⇒ une
+    tombstone par uid publié, et plus rien de nouveau ne part. Le profil publie
+    `share_history: false` et `share_bac: false` sans poids ni sexe
+    (`effectiveShareBac`) : sans boissons, le taux est incalculable. Le réglage
+    BAC est conservé et revient avec l’historique. Réactiver = index vide ⇒
+    tout le catalogue repart.
+  - *Hors ligne* : le retrait est une entrée de `shareOutbox` (persistante),
+    vidée par le prochain `flushOutbox` (pull au premier plan, retry) ; le
+    profil non publié est réparé au pull suivant (`profileNeedsRepublish`
+    compare aussi `shareHistory`).
+  - *Côté serveur* : une tombstone ne garde que uid, groupe, auteur,
+    `deleted` et `updated_at` (`scrubTombstone` / `scrubTombstoneRow`) — vrai
+    aussi pour une simple suppression de boisson. *Chez les autres* : le pull
+    supprime ces uid du `sharedPool`.
+  - *Dépendances* : sans historique, la fiche ami, Comparer et le classement
+    n’ont aucune donnée pour ce membre ; ils l’indiquent (« Historique non
+    partagé » dans la liste et le classement — non classé —, note dans la
+    fiche ami et Comparer) au lieu d’afficher des zéros. Pas d’agrégats
+    envoyés à la place.
+  - *Compatibilité* : colonne `shared_profiles.share_history` (schema.sql).
+    Le pull lit `select('*')` et `setProfile` réessaie sans la colonne si le
+    backend ne la connaît pas encore : rien ne casse avant la migration.
 - **Mode « Comparer »** (`proto/compare.jsx`, `CompareView`) : deux
   personnes côte à côte — par défaut MOI (gauche, ambre `T.accent`) face à un
   ami (droite, vert `T.good`, = couleurs des pastilles BAC). Entrées : carte

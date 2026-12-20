@@ -58,6 +58,11 @@ Le SDK Supabase est chargé automatiquement à la demande (rien à ajouter).
    ajoute la fonction `ensure_invite`).
 4. (Optionnel) Active **Partager mon alcoolémie** pour que tes amis voient ton
    BAC en direct (partage poids + sexe).
+5. **Historique détaillé** et **Notes** (activés par défaut) se coupent
+   séparément. Pour que les autres voient « Historique non partagé », la
+   colonne `shared_profiles.share_history` doit exister : ré-exécute
+   `supabase/schema.sql` (l’app reste compatible sans elle, mais l’indication
+   n’apparaît alors pas chez les autres).
 
 ## Réinstallation : garder son groupe et son rôle
 L'identité de chacun est un compte **anonyme** lié au stockage du téléphone :
