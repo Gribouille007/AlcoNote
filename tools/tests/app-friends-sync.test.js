@@ -202,36 +202,94 @@ test('RÉGRESSION : corriger une boisson (EcoCup → cL) la republie au groupe',
   assert.equal(pub.quantityInCL, 20, 'quantité recalculée publiée');
 });
 
-test('RÉGRESSION : un lot refusé par la RLS ne bloque plus la file (auteur périmé, uid étranger)', async () => {
-  const gid = engine().state.groupId;
-  const me = engine().state.userId;
-  // Lot enfilé sous une ANCIENNE identité, dont un uid appartient à un autre auteur.
-  await dbm().addOutbox({ op: 'upsert', records: [
-    { uid: 'rls-ok', groupId: gid, authorId: 'ancienne-identite' },
-    { uid: 'rls-pris', groupId: gid, authorId: 'ancienne-identite' },
-  ] });
+// Serveur simulé : RLS = auteur courant ET uid non pris par un autre auteur.
+function rlsServer(taken) {
   const tr = ctx.window.getTransport();
   const real = tr.pushUpserts.bind(tr);
   const sent = [];
   tr.pushUpserts = async (records) => {
-    // Serveur simulé : RLS = auteur courant ET uid libre.
-    if (records.some((r) => r.authorId !== me || r.uid === 'rls-pris')) {
+    if (records.some((r) => r.authorId !== engine().state.userId || taken.has(r.uid))) {
       throw { code: '42501', message: 'new row violates row-level security policy for table "shared_drinks"' };
     }
-    sent.push(...records.map((r) => r.uid));
+    sent.push(...records);
     return real(records);
   };
-  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(300); });
-  tr.pushUpserts = real;
-  assert.ok(sent.includes('rls-ok'), 'la ligne valide part, sous l’auteur courant');
-  assert.ok(!sent.includes('rls-pris'), 'la ligne refusée est abandonnée');
+  return { sent, restore: () => { tr.pushUpserts = real; } };
+}
+
+test('RÉGRESSION : un lot refusé par la RLS ne bloque plus la file et ne perd rien (auteur périmé, uid pris)', async () => {
+  const gid = engine().state.groupId;
+  const base = { category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 5, date: '2026-12-01' };
+  const a = await dbm().addDrink({ ...base, name: 'Collision A', time: '20:00' });
+  const b = await dbm().addDrink({ ...base, name: 'Collision B', time: '21:00' });
+  // Lot enfilé sous une ANCIENNE identité ; l'uid de b est déjà pris côté serveur.
+  await dbm().addOutbox({ op: 'upsert', records: [
+    { uid: a.uid, groupId: gid, authorId: 'ancienne-identite', name: a.name },
+    { uid: b.uid, groupId: gid, authorId: 'ancienne-identite', name: b.name },
+  ] });
+  const srv = rlsServer(new Set([b.uid]));
+  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(900); });
+  srv.restore();
+  const sentUids = srv.sent.map((r) => r.uid);
+  assert.ok(sentUids.includes(a.uid), 'la ligne valide part');
+  assert.ok(srv.sent.every((r) => r.authorId === engine().state.userId), 'toujours sous l’auteur courant');
+  const b2 = (await dbm().getAllDrinks()).find((d) => d.id === b.id);
+  assert.equal(b2.uid, b.uid, 'le journal n’est pas touché (uid local inchangé)');
+  const map = JSON.parse(await dbm().getSetting('share.uidmap'));
+  assert.ok(map[b.uid] && map[b.uid] !== b.uid, 'uid de partage de remplacement');
+  assert.ok(sentUids.includes(map[b.uid]), 'partagée sous ce nouvel uid (rien d’abandonné)');
   assert.equal((await dbm().getOutbox()).length, 0, 'file débloquée');
   assert.ok(!engine().state.errorDetail, 'plus d’erreur d’envoi');
 });
 
+test('un VRAI refus de droits (même sous un uid neuf) garde le lot en file au lieu de le perdre', async () => {
+  const gid = engine().state.groupId;
+  const tr = ctx.window.getTransport();
+  const real = tr.pushUpserts.bind(tr);
+  tr.pushUpserts = async () => { throw { code: '42501', message: 'new row violates row-level security policy' }; };
+  await dbm().addOutbox({ op: 'upsert', records: [{ uid: 'perm-1', groupId: gid, authorId: 'x' }] });
+  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(100); });
+  tr.pushUpserts = real;
+  assert.equal((await dbm().getOutbox()).length, 1, 'lot conservé (rien de perdu)');
+  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(100); });
+  assert.equal((await dbm().getOutbox()).length, 0, 'parti une fois les droits revenus');
+});
+
+test('collision visible dans le pool (uid d’un autre membre) : uid de remplacement AVANT envoi', async () => {
+  const d = (await dbm().getAllDrinks()).find((x) => x.uid);
+  // Un ami (membre seedé du mock) a publié une boisson portant le MÊME uid.
+  const mock = JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server'));
+  mock.drinks.push({ ...mock.drinks[0], uid: d.uid, updatedAt: Date.now() });
+  ctx.window.localStorage.setItem('alconote.mock.server', JSON.stringify(mock));
+  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(100); });   // le pull l'amène dans le pool
+  const srv = rlsServer(new Set([d.uid]));
+  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(900); });
+  srv.restore();
+  const map = JSON.parse(await dbm().getSetting('share.uidmap'));
+  assert.ok(map[d.uid] && map[d.uid] !== d.uid, 'uid de partage de remplacement');
+  assert.ok(srv.sent.some((r) => r.uid === map[d.uid]), 'publiée sous le nouvel uid');
+  assert.equal((await dbm().getAllDrinks()).find((x) => x.id === d.id).uid, d.uid, 'journal intact');
+  assert.ok(!engine().state.errorDetail);
+});
+
+test('auto-vérification : une boisson « publiée » absente du serveur est republiée', async () => {
+  const idx = JSON.parse((await dbm().getSetting('share.pubindex')) || '{}');
+  const remapped = JSON.parse((await dbm().getSetting('share.uidmap')) || '{}');
+  const uid = Object.keys(idx).find((k) => !remapped[k]);
+  // Le serveur l'a perdue (lot jadis abandonné) ; la vérification n'a pas encore tourné.
+  const srv = JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server'));
+  srv.mine = srv.mine.filter((r) => r.uid !== uid);
+  ctx.window.localStorage.setItem('alconote.mock.server', JSON.stringify(srv));
+  await dbm().setSetting(`share.verified.${engine().state.groupId}.${engine().state.userId}`, '');
+  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(200); });
+  const back = JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server')).mine;
+  assert.ok(back.some((r) => r.uid === uid && !r.deleted), 'republiée');
+});
+
 test('auto-réparation : une entrée de pubindex sans empreinte (ancien format) est republiée', async () => {
   const idx = JSON.parse((await dbm().getSetting('share.pubindex')) || '{}');
-  const uid = Object.keys(idx)[0];
+  const remapped = JSON.parse((await dbm().getSetting('share.uidmap')) || '{}');
+  const uid = Object.keys(idx).find((k) => !remapped[k]);
   assert.ok(uid, 'au moins une boisson publiée');
   // Ancien format { u, r } : la version publiée a pu rater une correction.
   idx[uid] = { u: idx[uid].u, r: idx[uid].r };

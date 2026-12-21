@@ -12,6 +12,18 @@ locale (Dexie intact). `proto/share.jsx` :
   dans `drinks/categories/ratings/settings` — uniquement `sharedPool` et
   `shareOutbox` (file d'envoi).
 
+**File d'envoi jamais bloquée, rien de perdu** (`_pushUpsertsResilient`,
+3.56.2–3.56.3) : un lot part toujours sous l'auteur COURANT (l'authorId figé
+à l'enfilage peut être une ancienne identité). Si la RLS le refuse, envoi
+ligne à ligne ; une ligne qui passe sous un uid NEUF avait un uid déjà pris
+par un autre auteur (import de l'export d'un ami) : elle est désormais
+partagée sous cet uid de remplacement (`share.uidmap`, uid local → uid
+partagé — la boisson locale, son journal et sa sauvegarde en ligne gardent
+leur uid). Une collision visible dans le pool est remappée AVANT l'envoi.
+Refusée même sous un uid neuf ⇒ vrai problème de droits : le lot reste en
+file. Auto-vérification une fois par (groupe, identité) : tout uid du
+pubindex absent du serveur sous MON auteur est republié (`listMyUids`).
+
 **Fiche d'un ami = son app en lecture seule** : onglets « Statistiques » /
 « Historique » (`FRIEND_VIEWS`, un onglet visité reste monté). L'historique
 est le MÊME `HistoryTab` que le mien (`readOnly`, `storageScope`
