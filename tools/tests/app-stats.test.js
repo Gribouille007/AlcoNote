@@ -146,7 +146,7 @@ test('mode Réorganiser : flèche clavier déplace une section, ordre persisté 
   await ctx.clickAria(/Personnaliser les sections/, 300);
   assert.ok(ctx.text().includes('Terminé'), 'mode édition actif');
   const handles = ctx.qa('button').filter((b) => /^Déplacer «/.test(b.getAttribute('aria-label') || ''));
-  assert.equal(handles.length, 11, '11 lignes compactes (toutes les sections visibles)');
+  assert.equal(handles.length, 12, '12 lignes compactes (toutes les sections visibles)');
 
   // ↓ sur la première poignée : « Statistiques générales » passe en 2e.
   await ctx.act(async () => {

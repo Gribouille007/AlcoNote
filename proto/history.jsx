@@ -5,8 +5,8 @@ const HIST_COLLAPSED_KEY = 'alconote.hist.collapsed';
 // Mode d'affichage mémorisé : 'day' (par jour, défaut) | 'session'.
 const HIST_MODE_KEY = 'alconote.hist.mode';
 const HIST_MODES = [
-  { id: 'day', label: 'Par jour', icon: 'cal' },
-  { id: 'session', label: 'Par session', icon: 'hourglass' },
+  { id: 'day', get label() { return t('parJour'); }, icon: 'cal' },
+  { id: 'session', get label() { return t('parSession'); }, icon: 'hourglass' },
 ];
 
 // Clés localStorage « scopées » : l'historique d'un ami (storageScope
@@ -15,7 +15,7 @@ const HIST_MODES = [
 function _histKey(base, scope) { return scope ? `${base}.${scope}` : base; }
 
 function loadHistMode(scope = '') {
-  try { return localStorage.getItem(_histKey(HIST_MODE_KEY, scope)) === 'session' ? 'session' : 'day'; }
+  try { return localStorage.getItem(_histKey(HIST_MODE_KEY, scope)) === 'session' ? t('session') : 'day'; }
   catch { return 'day'; }
 }
 
@@ -103,20 +103,20 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
   const onDeleteEntry = React.useCallback(async (entry) => {
     try {
       const row = await deleteDrinkWithSnapshot(entry.id);
-      Toast.show('Boisson supprimée', {
+      Toast.show(t('boissonSupprimee'), {
         undo: async () => {
           try {
             await restoreDrinks([row]);
-            Toast.show('Suppression annulée');
+            Toast.show(t('suppressionAnnulee'));
           } catch (err) {
             console.warn('AlcoNote: restoreDrinks failed', err);
-            Toast.show('Erreur lors de l\'annulation');
+            Toast.show(t('erreurLorsDeLAnnulation'));
           }
         },
       });
     } catch (err) {
       console.warn('AlcoNote: deleteDrinkWithSnapshot failed', err);
-      Toast.show('Erreur lors de la suppression');
+      Toast.show(t('erreurLorsDeLaSuppression'));
     }
   }, []);
 
@@ -249,11 +249,11 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div style={{ padding: '4px 18px 10px' }}>
         <SearchInput value={query} onChange={setQuery}
-          placeholder={bySession ? 'Boisson, lieu ou nom de session…' : "Rechercher dans l'historique…"} />
+          placeholder={bySession ? t('boissonLieuOuNomDe') : t('rechercherDansLHistorique')} />
       </div>
 
       {allowSessions && <div style={{ padding: '0 18px 10px' }}>
-        <div role="tablist" aria-label="Affichage de l'historique" style={{
+        <div role="tablist" aria-label={t('affichageDeLHistorique')} style={{
           display: 'flex', gap: 2, padding: 3, background: T.surface2,
           borderRadius: 12, border: `1px solid ${T.rule}`,
         }}>
@@ -281,7 +281,7 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
         display: 'flex', gap: 8, padding: '2px 18px 14px',
         overflowX: 'auto', scrollbarWidth: 'none',
       }}>
-        <Pill active={filter === 'all'} onClick={() => setFilter('all')}>Tous</Pill>
+        <Pill active={filter === 'all'} onClick={() => setFilter('all')}>{t('tous')}</Pill>
         {categories.map(c => (
           <Pill key={c.id} active={filter === c.name} onClick={() => setFilter(c.name)}
                 color={catColor(c.name, 70)}>{c.name}</Pill>
@@ -294,12 +294,12 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
             color: T.muted, fontSize: 12, fontFamily: fontSerif, fontStyle: 'italic',
             padding: '0 2px 6px',
           }}>
-            Aucune correspondance exacte — résultats approchants pour « {deferredQuery.trim()} »
+            {t('aucuneCorrespondanceExacteResultatsA', { q: deferredQuery.trim() })}
           </div>
         )}
         {groupCount === 0 && (
           <div style={{ color: T.muted, fontSize: 13, padding: '60px 0', textAlign: 'center' }}>
-            {deferredQuery.trim() ? `Aucun résultat pour « ${deferredQuery.trim()} »` : 'Aucune entrée trouvée'}
+            {deferredQuery.trim() ? t('aucunResultatPour2', { v: deferredQuery.trim() }) : t('aucuneEntreeTrouvee')}
           </div>
         )}
         {bySession ? sessionGroups.slice(0, visibleCount).map((g, i) => (
@@ -340,14 +340,15 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
 
 const DayGroup = React.memo(function DayGroup({ day, entries, events = null, readOnly = false, totalCl = 0, isCollapsed, onToggle, onOpenEntry, onDirectAdd, onDelete, first, index = 0 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang();     // idem pour la langue (I18N muté en place)
   const reduced = useReducedMotion();
   const d = new Date(day + 'T00:00');
   const today = new Date(); today.setHours(0,0,0,0);
   const diff = Math.round((today - d) / 86400000);
   let rel = null;
-  if (diff === 0) rel = "Aujourd'hui";
-  else if (diff === 1) rel = 'Hier';
-  else if (diff >= 2 && diff < 7) rel = `il y a ${diff} jours`;
+  if (diff === 0) rel = t('aujourdHui');
+  else if (diff === 1) rel = t('hier');
+  else if (diff >= 2 && diff < 7) rel = t('ilYAJours', { diff: diff });
 
   return (
     <div style={{ marginTop: first ? 4 : 14, marginBottom: 4, position: 'relative',
@@ -358,7 +359,7 @@ const DayGroup = React.memo(function DayGroup({ day, entries, events = null, rea
       ...staggerStyle(index, { reduced }) }}>
       <button type="button" onClick={() => onToggle(day)}
         aria-expanded={!isCollapsed}
-        aria-label={`${isCollapsed ? 'Déplier' : 'Replier'} ${fmtDayHeader(d)} — ${entries.length} boisson${entries.length > 1 ? 's' : ''}, ${totalCl.toFixed(0)} cL${rel ? `, ${rel}` : ''}`}
+        aria-label={t('boissonCl', { v: isCollapsed ? t('deplier') : t('replier'), dayHeader: fmtDayHeader(d), boissons: tn('nBoissons', entries.length), v3: totalCl.toFixed(0), v4: rel ? `, ${rel}` : '' })}
         style={{
         width: '100%', textAlign: 'left',
         display: 'flex', alignItems: 'center', gap: 10,
@@ -389,7 +390,7 @@ const DayGroup = React.memo(function DayGroup({ day, entries, events = null, rea
           <div style={{
             fontSize: 10, color: T.muted, letterSpacing: 0.6, marginTop: 3, fontFamily: fontNum,
           }}>
-            {entries.length} boisson{entries.length > 1 ? 's' : ''} · {totalCl.toFixed(0)} cL
+            {tn('nBoissons', entries.length)} · {totalCl.toFixed(0)} cL
             {rel && <span> · {rel}</span>}
           </div>
         </div>
@@ -421,6 +422,7 @@ const DayGroup = React.memo(function DayGroup({ day, entries, events = null, rea
 });
 const EntryRow = React.memo(function EntryRow({ entry: e, onOpenEntry, onDirectAdd, onDelete, first, last }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang();     // idem pour la langue (I18N muté en place)
   // Abonnement palette : repaint sur changement de teinte de catégorie
   // malgré React.memo (cf. useCatPalette dans shared.jsx).
   useCatPalette();
@@ -439,7 +441,7 @@ const EntryRow = React.memo(function EntryRow({ entry: e, onOpenEntry, onDirectA
         color: T.muted, fontSize: 11.5, marginTop: 2, letterSpacing: 0.1,
       }}>
         {e.family.quantity} {e.family.unit} · {e.family.alcohol}°
-        {e.raw && e.raw.endedAt === null && <span> · en cours</span>}
+        {e.raw && e.raw.endedAt === null && <span>{' '}{I18N.t('enCours4')}</span>}
         {e.place && <span> · {e.place}</span>}
       </div>
     </>
@@ -457,7 +459,7 @@ const EntryRow = React.memo(function EntryRow({ entry: e, onOpenEntry, onDirectA
       }}
         onClick={() => onDelete && onDelete(e)}>
         <SvgIcon icon={Ic.trash} size={15} />
-        <span>Supprimer</span>
+        <span>{I18N.t('supprimer')}</span>
       </div>}
       <div {...(canDelete ? swipe.handlers : null)} style={{
         display: 'flex', alignItems: 'center', gap: 12,
@@ -480,7 +482,7 @@ const EntryRow = React.memo(function EntryRow({ entry: e, onOpenEntry, onDirectA
           zIndex: 1,
         }}/>
         {onOpenEntry ? (
-          <button type="button" onClick={() => onOpenEntry(e)} aria-label={`Modifier ${e.family.name}, ${e.family.quantity} ${e.family.unit}, ${e.family.alcohol}°${e.place ? `, ${e.place}` : ''}`}
+          <button type="button" onClick={() => onOpenEntry(e)} aria-label={I18N.t('modifier4', { name: e.family.name, quantity: e.family.quantity, unit: e.family.unit, alcohol: e.family.alcohol, v: e.place ? `, ${e.place}` : '' })}
             style={{
               ...ghostButton,
               flex: 1, minWidth: 0, cursor: 'pointer',
@@ -496,7 +498,7 @@ const EntryRow = React.memo(function EntryRow({ entry: e, onOpenEntry, onDirectA
           <QuickAddButton
             size={30}
             onAdd={() => onDirectAdd(e.family)}
-            label={`Ajouter ${e.family.name} à nouveau`}
+            label={I18N.t('ajouterANouveau2', { name: e.family.name })}
           />
         )}
       </div>
@@ -548,6 +550,7 @@ function TimelineRows({ entries, events, readOnly, onOpenEntry, onDirectAdd, onD
 // balayage = supprimer (annulable), comme une boisson.
 const EventRow = React.memo(function EventRow({ event: ev, readOnly = false, last }) {
   useTheme();
+  useLang();     // idem pour la langue (I18N muté en place)
   const calib = useCalibration();
   const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.meal;
   const t = new Date(eventTs(ev));
@@ -556,8 +559,8 @@ const EventRow = React.memo(function EventRow({ event: ev, readOnly = false, las
   const remove = async () => {
     try {
       const row = await deleteEvent(ev.id);
-      Toast.show(`${meta.label} supprimé`, row ? { undo: () => addEvent(row) } : undefined);
-    } catch (e) { Toast.show('Erreur lors de la suppression'); }
+      Toast.show(I18N.t('supprime2', { label: meta.label }), row ? { undo: () => addEvent(row) } : undefined);
+    } catch (e) { Toast.show(I18N.t('erreurLorsDeLaSuppression')); }
   };
   const swipe = useSwipeToDelete(remove);
   const body = (
@@ -578,7 +581,7 @@ const EventRow = React.memo(function EventRow({ event: ev, readOnly = false, las
         position: 'absolute', inset: 0, background: T.dangerBg,
         display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
         paddingRight: 18, color: T.dangerBtnInk, fontSize: 12, fontWeight: 500, gap: 8, cursor: 'pointer',
-      }}><SvgIcon icon={Ic.trash} size={15} /><span>Supprimer</span></div>}
+      }}><SvgIcon icon={Ic.trash} size={15} /><span>{I18N.t('supprimer')}</span></div>}
       <div {...(readOnly ? null : swipe.handlers)} style={{
         position: 'relative', background: T.surface, touchAction: 'pan-y',
       }}>
@@ -586,7 +589,7 @@ const EventRow = React.memo(function EventRow({ event: ev, readOnly = false, las
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 10px 10px 18px', minHeight: 40 }}>{body}</div>
         ) : (
           <button type="button" onClick={() => EventEditor.open(ev)}
-            aria-label={`Modifier ${meta.label.toLowerCase()} de ${localTime(t)}`}
+            aria-label={I18N.t('modifierDe', { v: meta.label.toLowerCase(), localTime: localTime(t) })}
             style={{ ...ghostButton, width: '100%', display: 'flex', alignItems: 'center', gap: 12,
               padding: '10px 10px 10px 18px', minHeight: 40, textAlign: 'left' }}>{body}</button>
         )}
@@ -598,7 +601,7 @@ const EventRow = React.memo(function EventRow({ event: ev, readOnly = false, las
 // Libellé d'une mesure dans l'Historique : { value, note } (helper pur).
 function breathRowNote(ev, calib) {
   const p = ((calib && calib.points) || []).find(x => x.event.id === ev.id);
-  const note = !p ? null : p.ok ? 'retenue pour la calibration' : `non retenue : ${p.reason}`;
+  const note = !p ? null : p.ok ? t('retenuePourLaCalibration') : t('nonRetenue', { reason: p.reason });
   return { value: fmtBreath(ev.value, ev.unit), note };
 }
 

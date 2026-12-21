@@ -31,21 +31,21 @@ function saveCollapsedSections(set, scope) {
 try { localStorage.removeItem('alconote.stats.hiddenBacRecords'); } catch {}
 
 const PERIODS = [
-  { id: 'today', label: 'Jour'    },
-  { id: 'week',  label: 'Semaine' },
-  { id: 'month', label: 'Mois'    },
-  { id: 'school', label: 'A. scol.' },
-  { id: 'year',  label: 'Année'   },
-  { id: 'all',   label: 'Tout'    },
+  { id: 'today', get label() { return t('jour'); }    },
+  { id: 'week',  get label() { return t('semaine'); } },
+  { id: 'month', get label() { return t('mois'); }    },
+  { id: 'school', get label() { return t('aScol'); } },
+  { id: 'year',  get label() { return t('annee'); }   },
+  { id: 'all',   get label() { return t('tout'); }    },
 ];
 
 // BAC level classification — mirrors the legacy app --> never change the messages under no circumstances
 const BAC_LEVELS = [
-  { max: 500,      cls: 'caution', text: 'OK GARMIN, trouve mes clés de voiture',   color: 'oklch(75% 0.14 95)' },
-  { max: 1000,     cls: 'warning', text: 'On nage dans le lac du BDC ?',            color: 'oklch(68% 0.14 50)' },
-  { max: 1999,     cls: 'warning', text: '1 millions de bières svp',                color: 'oklch(65% 0.15 35)' },
-  { max: 2999,     cls: 'danger',  text: 'Brieuc t\'abuses',                        color: 'oklch(60% 0.18 25)' },
-  { max: Infinity, cls: 'danger',  text: 'Y a qu\'une personne pour arriver ici',   color: 'oklch(55% 0.20 20)' },
+  { max: 500,      cls: 'caution', get text() { return t('bacLevel.1'); },   color: 'oklch(75% 0.14 95)' },
+  { max: 1000,     cls: 'warning', get text() { return t('bacLevel.2'); },            color: 'oklch(68% 0.14 50)' },
+  { max: 1999,     cls: 'warning', get text() { return t('bacLevel.3'); },                color: 'oklch(65% 0.15 35)' },
+  { max: 2999,     cls: 'danger',  get text() { return t('bacLevel.4'); },                        color: 'oklch(60% 0.18 25)' },
+  { max: Infinity, cls: 'danger',  get text() { return t('bacLevel.5'); },   color: 'oklch(55% 0.20 20)' },
 ];
 
 function bacLevel(bac) {
@@ -160,9 +160,9 @@ function periodLabel(period, anchor) {
     return `${start.getFullYear()}`;
   }
   if (period === 'school') {
-    return `Année ${start.getFullYear()}-${end.getFullYear()}`;
+    return t('annee2', { v: start.getFullYear(), v2: end.getFullYear() });
   }
-  return 'Depuis le début';
+  return t('depuisLeDebut');
 }
 
 // ── Aggregation helpers (used by sections) ────────────────────────
@@ -602,11 +602,11 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
   // Sections disponibles, dans l'ordre personnalisé (les flags de la vue
   // ami continuent de filtrer APRÈS l'ordre — l'ordre reste global).
   const availableSections = React.useMemo(() => {
-    const flags = { hideBac, hideMap, hidePrice };
+    const flags = { hideBac, hideMap, hidePrice, hideCompanions: storageScope !== '' };
     return sectionOrder
       .map(id => STATS_SECTIONS.find(s => s.id === id))
       .filter(s => s && !(s.hide && s.hide(flags)));
-  }, [sectionOrder, hideBac, hideMap, hidePrice]);
+  }, [sectionOrder, hideBac, hideMap, hidePrice, storageScope]);
   // … moins celles que l'utilisateur a masquées (sauf `forcedId`).
   const visibleSections = React.useMemo(
     () => visibleStatsSections(availableSections, hiddenSections, forcedId),
@@ -647,16 +647,16 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
             <div style={{
               fontFamily: fontSerif, fontSize: 18, color: T.ink,
               fontStyle: 'italic', letterSpacing: -0.3,
-            }}>Personnaliser les sections</div>
+            }}>{t('personnaliserLesSections')}</div>
             <button type="button" onClick={() => setReorderMode(false)} style={{
               border: 'none', fontFamily: 'inherit', cursor: 'pointer',
               background: T.accent, color: T.accentInk, fontWeight: 600,
               fontSize: 12, padding: '8px 14px', borderRadius: 10, flexShrink: 0,
-            }}>Terminé</button>
+            }}>{t('termine')}</button>
           </div>
           <div style={{
             color: T.muted, fontSize: 10.5, padding: '0 4px 14px', lineHeight: 1.5,
-          }}>Glisse une section par sa poignée pour changer l'ordre ; touche l'œil pour la masquer ou l'afficher. Tes choix sont conservés.</div>
+          }}>{t('glisseUneSectionParSa')}</div>
           <SectionReorderList
             sections={availableSections}
             onChange={saveSectionOrder}
@@ -723,14 +723,14 @@ function StatsEmptyState({ scope }) {
         fontFamily: fontSerif, fontStyle: 'italic', fontSize: 18,
         color: T.ink, letterSpacing: -0.3, marginBottom: 8,
       }}>
-        {scope === 'hidden' ? 'Sections masquées' : 'Pas de données disponibles'}
+        {scope === 'hidden' ? t('sectionsMasquees') : t('pasDeDonneesDisponibles')}
       </div>
       <div style={{ fontSize: 12, color: T.muted, lineHeight: 1.6, maxWidth: 260, margin: '0 auto' }}>
         {scope === 'global'
-          ? 'Ajoute ta première boisson avec le bouton + pour voir tes statistiques ici.'
+          ? t('ajouteTaPremiereBoissonAvec')
           : scope === 'hidden'
-            ? 'Toutes les sections de cette période sont masquées.'
-            : 'Aucune boisson enregistrée sur cette période.'}
+            ? t('toutesLesSectionsDeCette')
+            : t('aucuneBoissonEnregistreeSurCette')}
       </div>
     </div>
   );
@@ -740,7 +740,7 @@ function StatsEmptyState({ scope }) {
 // « disparaissent » sans explication). Lien vers le mode Personnaliser sur
 // ma vue ; simple mention dans la vue ami (qui suit mes préférences).
 function HiddenSectionsNote({ count, onCustomize }) {
-  const label = `${count} section${count > 1 ? 's' : ''} masquée${count > 1 ? 's' : ''}`;
+  const label = tn('sectionMasquee', count);
   const style = {
     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
     margin: '4px auto 0', color: T.muted, fontSize: 10, letterSpacing: 0.3,
@@ -751,9 +751,9 @@ function HiddenSectionsNote({ count, onCustomize }) {
   }
   return (
     <button type="button" onClick={onCustomize}
-      aria-label={`${label} — personnaliser les sections`}
+      aria-label={t('personnaliserLesSections2', { label: label })}
       style={{ ...ghostButton, ...style, padding: '6px 10px' }}>
-      <SvgIcon icon={Ic.eyeOff} size={12} /> {label} · Personnaliser
+      <SvgIcon icon={Ic.eyeOff} size={12} /> {label}{' '}{t('personnaliser2')}
     </button>
   );
 }
@@ -764,7 +764,7 @@ function PeriodSwitcher({ period, onChange }) {
       display: 'flex', padding: '4px 16px 14px',
       overflowX: 'auto', scrollbarWidth: 'none',
     }}>
-      <div role="tablist" aria-label="Période" style={{
+      <div role="tablist" aria-label={t('periode')} style={{
         display: 'flex', gap: 2, padding: 3, background: T.surface2,
         borderRadius: 12, border: `1px solid ${T.rule}`, flexShrink: 0,
       }}>
@@ -807,7 +807,7 @@ function PeriodNav({ period, anchor, onShift, onReset }) {
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       padding: '0 4px 18px', gap: 8,
     }}>
-      {arrowBtn(Ic.chevL, -1, 'Période précédente', canBack)}
+      {arrowBtn(Ic.chevL, -1, t('periodePrecedente'), canBack)}
       <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
         <div style={{
           fontFamily: fontSerif, fontSize: 18, color: T.ink,
@@ -822,11 +822,11 @@ function PeriodNav({ period, anchor, onShift, onReset }) {
             letterSpacing: 0.3, textTransform: 'uppercase', fontWeight: 500,
             display: 'inline-flex', alignItems: 'center', gap: 4,
           }}>
-            <SvgIcon icon={Ic.refresh} size={10} /> Revenir à aujourd'hui
+            <SvgIcon icon={Ic.refresh} size={10} />{' '}{t('revenirAAujourdHui')}
           </button>
         )}
       </div>
-      {arrowBtn(Ic.chevR, 1, 'Période suivante', canFwd)}
+      {arrowBtn(Ic.chevR, 1, t('periodeSuivante'), canFwd)}
     </div>
   );
 }
@@ -897,24 +897,26 @@ function StatSection({ id, title, action, children, sub, collapsed, toggleSectio
 const ALL_PERIODS = ['today', 'week', 'month', 'year', 'school', 'all'];
 const GLOBAL_CHART_PERIODS = ['month', 'year', 'school', 'all'];
 const STATS_SECTIONS = [
-  { id: 'general',  title: 'Statistiques générales',  Comp: GeneralSection },
+  { id: 'general',  get title() { return t('statistiquesGenerales'); },  Comp: GeneralSection },
   // Bilan rédigé : compare à la période précédente, donc sans objet sur « Tout ».
-  { id: 'recap',    title: 'Bilan',                   Comp: RecapSection,
+  { id: 'recap',    get title() { return t('bilan'); },                   Comp: RecapSection,
     periods: ['today', 'week', 'month', 'year', 'school'] },
-  { id: 'temporal', title: 'Analyse temporelle',      Comp: TemporalSection },
-  { id: 'heatmap',  title: 'Calendrier',              Comp: HeatmapSection },
-  { id: 'category', title: 'Analyse par catégorie',   Comp: CategorySection },
-  { id: 'top',      title: 'Top boissons',            Comp: TopDrinksSection },
-  { id: 'bac',      title: 'Alcoolémie',              Comp: BACSection,      hide: (f) => f.hideBac,
+  { id: 'temporal', get title() { return t('analyseTemporelle'); },      Comp: TemporalSection },
+  { id: 'heatmap',  get title() { return t('calendrier'); },              Comp: HeatmapSection },
+  { id: 'category', get title() { return t('analyseParCategorie'); },   Comp: CategorySection },
+  { id: 'top',      get title() { return t('topBoissons'); },            Comp: TopDrinksSection },
+  { id: 'bac',      get title() { return t('alcoolemie'); },              Comp: BACSection,      hide: (f) => f.hideBac,
     keepWhenEmpty: ALL_PERIODS },
-  { id: 'sessions', title: 'Sessions',                Comp: SessionsSection, hide: (f) => f.hideBac },
+  { id: 'sessions', get title() { return t('sessions'); },                Comp: SessionsSection, hide: (f) => f.hideBac },
   // Chart mensuel, moyenne mobile et cumul : sans objet sur « Jour » (un
   // seul jour de données, déjà couvert par les sections du dessus).
-  { id: 'trends',   title: 'Tendances',     Comp: TrendsSection,
+  { id: 'trends',   get title() { return t('tendances'); },     Comp: TrendsSection,
     periods: ['week', 'month', 'year', 'school', 'all'] },
-  { id: 'spending', title: 'Dépenses',                Comp: SpendingSection, hide: (f) => f.hidePrice },
+  { id: 'spending', get title() { return t('depenses'); },                Comp: SpendingSection, hide: (f) => f.hidePrice },
+  // Compagnons : locaux, jamais publiés → sans objet dans la vue d'un ami.
+  { id: 'companions', get title() { return t('compagnons'); },            Comp: CompanionsSection, hide: (f) => f.hideCompanions },
   // La carte ferme la page : c'est la seule figure qui capte des gestes.
-  { id: 'map',      title: 'Carte des consommations', Comp: MapSection,      hide: (f) => f.hideMap },
+  { id: 'map',      get title() { return t('carteDesConsommations'); }, Comp: MapSection,      hide: (f) => f.hideMap },
 ];
 // Matrice exportée pour les tests : id → { periods, keepWhenEmpty }.
 const STATS_PERIOD_MATRIX = Object.fromEntries(STATS_SECTIONS.map(s => [
@@ -1071,12 +1073,12 @@ function SectionReorderList({ sections, onChange, hidden = NO_HIDDEN_SECTIONS, o
               <span style={{
                 color: T.muted, fontSize: 9.5, letterSpacing: 0.3,
                 textTransform: 'uppercase', flexShrink: 0,
-              }}>Masquée</span>
+              }}>{t('masquee')}</span>
             )}
             {onToggleHidden && (
               <button type="button" onClick={() => onToggleHidden(s.id)}
                 aria-pressed={isHidden}
-                aria-label={isHidden ? `Afficher « ${s.title} »` : `Masquer « ${s.title} »`}
+                aria-label={isHidden ? t('afficher', { title: s.title }) : t('masquer', { title: s.title })}
                 style={{
                   ...ghostButton, width: 38, height: 38, flexShrink: 0,
                   display: 'grid', placeItems: 'center', borderRadius: 10,
@@ -1086,7 +1088,7 @@ function SectionReorderList({ sections, onChange, hidden = NO_HIDDEN_SECTIONS, o
               </button>
             )}
             <button type="button"
-              aria-label={`Déplacer « ${s.title} » — glisser, ou flèches haut/bas`}
+              aria-label={t('deplacerGlisserOuFlechesHaut', { title: s.title })}
               onPointerDown={(e) => {
                 e.preventDefault();
                 try {
@@ -1399,8 +1401,8 @@ function HeatmapSection({ drinks, allDrinks, period, range, anchor, collapsed, t
   // une grille courte (« Tout » avec peu d'années).
   const reserveH = Math.floor(calendarGeometry(model, 280).height);
   return (
-    <StatSection id="heatmap" title="Calendrier" collapsed={collapsed} toggleSection={toggleSection}
-      sub={model.layout === 'months' || model.layout === 'years' ? "Grammes d'alcool pur par mois" : "Grammes d'alcool pur par jour"}>
+    <StatSection id="heatmap" title={t('calendrier')} collapsed={collapsed} toggleSection={toggleSection}
+      sub={model.layout === 'months' || model.layout === 'years' ? t('grammesDAlcoolPurPar') : t('grammesDAlcoolPurPar2')}>
       <Card>
         {model.scopeLabel && (
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
@@ -1426,11 +1428,11 @@ function HeatmapSection({ drinks, allDrinks, period, range, anchor, collapsed, t
                   textTransform: 'uppercase', fontWeight: 600,
                   display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0,
                 }}>
-                  Voir {calendarCellTitle(active)} <SvgIcon icon={Ic.chevR} size={10} />
+                  {t('voir')}{' '}{calendarCellTitle(active)} <SvgIcon icon={Ic.chevR} size={10} />
                 </button>
               ) : (
                 <span style={{ color: T.muted, fontSize: 10, fontStyle: 'italic', fontFamily: fontSerif }}>
-                  {model.layout === 'years' || model.layout === 'months' ? 'Touchez un mois pour le détail' : 'Touchez un jour pour le détail'}
+                  {model.layout === 'years' || model.layout === 'months' ? t('touchezUnMoisPourLe') : t('touchezUnJourPourLe')}
                 </span>
               )}
               <HeatmapLegend />
@@ -1440,7 +1442,7 @@ function HeatmapSection({ drinks, allDrinks, period, range, anchor, collapsed, t
           <div style={{
             color: T.muted, fontSize: 12, padding: '8px 0', textAlign: 'center',
             fontStyle: 'italic', fontFamily: fontSerif,
-          }}>Aucune donnée pour cette période</div>
+          }}>{t('aucuneDonneePourCettePeriode')}</div>
         )}
       </Card>
     </StatSection>
@@ -1467,13 +1469,13 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
   const breath = React.useMemo(() => breathStats(events, sessions), [events, sessions]);
 
   return (
-    <StatSection id="sessions" title="Sessions" collapsed={collapsed} toggleSection={toggleSection}
-      sub={total > 0 ? `${total} session${total > 1 ? 's' : ''} · touchez-en une pour son détail` : 'Vos sessions · pics · durées'}>
+    <StatSection id="sessions" title={t('sessions')} collapsed={collapsed} toggleSection={toggleSection}
+      sub={total > 0 ? t('sessionTouchezEnUnePour', { sessions: tn('nSessions', total) }) : t('vosSessionsPicsDurees')}>
       {total === 0 ? (
         <Card><div style={{
           color: T.muted, fontSize: 12, padding: '8px 0', textAlign: 'center',
           fontStyle: 'italic', fontFamily: fontSerif,
-        }}>Aucune session sur cette période</div></Card>
+        }}>{t('aucuneSessionSurCettePeriode')}</div></Card>
       ) : (
         <>
           <Card style={{ padding: '4px 4px', marginBottom: total >= 2 ? 10 : 0 }}>
@@ -1491,7 +1493,7 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                 borderTop: `1px solid ${T.rule}`,
               }}>
-                {showAll ? 'Réduire' : `Voir tout (${total})`}
+                {showAll ? t('reduire') : t('voirTout', { total: total })}
                 <span style={{ display: 'flex', transform: showAll ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }}>
                   <SvgIcon icon={Ic.chev} size={10} />
                 </span>
@@ -1505,13 +1507,13 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
             <Card style={{ marginBottom: 10 }}>
               <div style={{
                 color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 3, letterSpacing: -0.1,
-              }}>Distribution des pics</div>
+              }}>{t('distributionDesPics')}</div>
               <div style={{
                 color: T.muted, fontSize: 10, marginBottom: 12, fontStyle: 'italic', fontFamily: fontSerif,
-              }}>Pic d'alcoolémie par session (mg/L)</div>
+              }}>{t('picDAlcoolemieParSession')}</div>
               <ChartAutoWidth minHeight={150}>
                 {(w) => <SvgHistogram buckets={hist} width={w} height={150} color={T.accent}
-                  ariaLabel="Distribution des pics d'alcoolémie par session" />}
+                  ariaLabel={t('distributionDesPicsDAlcoolemie')} />}
               </ChartAutoWidth>
             </Card>
           )}
@@ -1519,13 +1521,13 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
             <Card>
               <div style={{
                 color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 3, letterSpacing: -0.1,
-              }}>Distribution des durées</div>
+              }}>{t('distributionDesDurees')}</div>
               <div style={{
                 color: T.muted, fontSize: 10, marginBottom: 12, fontStyle: 'italic', fontFamily: fontSerif,
-              }}>Durée par session (de la 1ʳᵉ boisson au retour à 0)</div>
+              }}>{t('dureeParSessionDeLa')}</div>
               <ChartAutoWidth minHeight={150}>
                 {(w) => <SvgHistogram buckets={durations} width={w} height={150} color={T.accent}
-                  ariaLabel="Distribution des durées de session" />}
+                  ariaLabel={t('distributionDesDureesDeSession')} />}
               </ChartAutoWidth>
             </Card>
           )}
@@ -1533,11 +1535,11 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
             <Card style={{ marginTop: 10 }}>
               <div style={{
                 color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 10, letterSpacing: -0.1,
-              }}>Vomis</div>
+              }}>{t('vomis')}</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px 14px' }}>
-                <StatRow label="Sessions concernées" value={`${vomit.sessionsWithVomit} (${Math.round(vomit.pctSessions)} %)`} />
-                <StatRow label="Taux moyen au vomi" value={`${Math.round(vomit.meanBac)} mg/L`} />
-                <StatRow label="Délai depuis la dernière boisson"
+                <StatRow label={t('sessionsConcernees')} value={`${vomit.sessionsWithVomit} (${Math.round(vomit.pctSessions)} %)`} />
+                <StatRow label={t('tauxMoyenAuVomi')} value={t('mgL4', { v: Math.round(vomit.meanBac) })} />
+                <StatRow label={t('delaiDepuisLaDerniereBoisson')}
                   value={vomit.meanDelayH == null ? '—' : fmtDurationHM(vomit.meanDelayH)} />
               </div>
             </Card>
@@ -1546,12 +1548,12 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
             <Card style={{ marginTop: 10 }}>
               <div style={{
                 color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 10, letterSpacing: -0.1,
-              }}>Éthylotest</div>
+              }}>{t('ethylotest')}</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px 14px' }}>
-                <StatRow label="Mesures" value={String(breath.count)} />
-                <StatRow label="Record mesuré" value={`${Math.round(breath.record)} mg/L`} />
-                <StatRow label="Écart app − mesure"
-                  value={breath.meanGap == null ? '—' : `${breath.meanGap >= 0 ? '+' : '−'}${Math.abs(Math.round(breath.meanGap))} mg/L`} />
+                <StatRow label={t('mesures')} value={String(breath.count)} />
+                <StatRow label={t('recordMesure')} value={t('mgL4', { v: Math.round(breath.record) })} />
+                <StatRow label={t('ecartAppMesure')}
+                  value={breath.meanGap == null ? '—' : t('mgL5', { v: breath.meanGap >= 0 ? '+' : '−', v2: Math.abs(Math.round(breath.meanGap)) })} />
               </div>
             </Card>
           )}
@@ -1571,11 +1573,11 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
 //   showSpend   : false quand les prix ne sont pas visibles (vue ami)
 function recapTrend(cur, prev, fmt) {
   if (prev === 0) return cur === 0
-    ? `${fmt(0)}, comme sur la période précédente`
-    : `${fmt(cur)}, contre ${fmt(0)} sur la période précédente`;
+    ? t('commeSurLaPeriodePrecedente', { v: fmt(0) })
+    : t('contreSurLaPeriodePrecedente', { v: fmt(cur), v2: fmt(0) });
   const pct = ((cur - prev) / prev) * 100;
-  if (Math.abs(pct) < 0.5) return `${fmt(cur)}, stable par rapport à la période précédente (${fmt(prev)})`;
-  return `${fmt(cur)}, contre ${fmt(prev)} sur la période précédente (${pct > 0 ? '+' : '−'}${Math.abs(pct).toFixed(0)} %)`;
+  if (Math.abs(pct) < 0.5) return t('stableParRapportALa', { v: fmt(cur), v2: fmt(prev) });
+  return t('contreSurLaPeriodePrecedente2', { v: fmt(cur), v2: fmt(prev), v3: pct > 0 ? '+' : '−', v4: Math.abs(pct).toFixed(0) });
 }
 
 function buildPeriodRecap({ cur, prev, partialDays = null, showSpend = true }) {
@@ -1583,18 +1585,18 @@ function buildPeriodRecap({ cur, prev, partialDays = null, showSpend = true }) {
   const lines = [];
   if (partialDays != null) {
     lines.push(partialDays === 1
-      ? 'Période en cours : comparaison avec le premier jour de la période précédente.'
-      : `Période en cours : comparaison avec les ${partialDays} premiers jours de la période précédente.`);
+      ? t('periodeEnCoursComparaisonAvec')
+      : t('periodeEnCoursComparaisonAvec2', { partialDays: partialDays }));
   }
-  lines.push(`Alcool pur : ${recapTrend(cur.grams, prev.grams, g => `${Math.round(g)} g`)}.`);
+  lines.push(t('alcoolPur3', { recapTrend: recapTrend(cur.grams, prev.grams, g => `${Math.round(g)} g`) }));
   if (showSpend) {
     const missing = cur.count - cur.spend.count;
-    const note = missing > 0 ? ` ${missing} boisson${missing > 1 ? 's' : ''} sans prix ${missing > 1 ? 'ne sont pas comptées' : 'n’est pas comptée'}.` : '';
-    if (cur.spend.count === 0) lines.push('Dépenses : aucun prix saisi sur cette période.');
-    else if (prev.spend.count === 0) lines.push(`Dépenses : ${fmtPrice(cur.spend.total)} ; aucun prix saisi sur la période précédente.${note}`);
-    else lines.push(`Dépenses : ${recapTrend(cur.spend.total, prev.spend.total, fmtPrice)}.${note}`);
+    const note = missing > 0 ? t('boissonSansPrix', { boissons: tn('nBoissons', missing), v2: missing > 1 ? t('neSontPasComptees') : t('nEstPasComptee') }) : '';
+    if (cur.spend.count === 0) lines.push(t('depensesAucunPrixSaisiSur'));
+    else if (prev.spend.count === 0) lines.push(t('depensesAucunPrixSaisiSur2', { price: fmtPrice(cur.spend.total), note: note }));
+    else lines.push(t('depenses2', { recapTrend: recapTrend(cur.spend.total, prev.spend.total, fmtPrice), note: note }));
   }
-  lines.push(`Jours sobres : ${recapTrend(cur.sober, prev.sober, n => String(n))}.`);
+  lines.push(t('joursSobres2', { recapTrend: recapTrend(cur.sober, prev.sober, n => String(n)) }));
   return lines;
 }
 
@@ -1612,7 +1614,7 @@ function RecapSection({ drinks, prevDrinks, range, prevRange, period, agg, prevA
   }, [drinks, prevDrinks, range, prevRange, period, agg, prevAgg, hidePrice]);
   if (lines.length === 0) return null;
   return (
-    <StatSection id="recap" title="Bilan" sub="Calculé sur l’appareil à partir des chiffres de cet onglet" collapsed={collapsed} toggleSection={toggleSection}>
+    <StatSection id="recap" title={t('bilan')} sub={t('calculeSurLAppareilA')} collapsed={collapsed} toggleSection={toggleSection}>
       <Card>
         <div style={{ display: 'grid', gap: 8 }}>
           {lines.map(line => (
@@ -1743,19 +1745,19 @@ function GeneralSection({
     // masquées quand `bacAvailable` est faux (ami qui ne partage pas son BAC),
     // sinon elles seraient calculées avec un poids par défaut donc trompeuses.
     const out = [
-      { v: agg.count, l: 'Boissons',
+      { v: agg.count, l: t('boissons'),
         delta: pctChange(agg.count, prevAgg ? prevAgg.count : null) },
-      ...(bacAvailable ? [{ v: sessions.length, l: 'Sessions',
+      ...(bacAvailable ? [{ v: sessions.length, l: t('sessions'),
         delta: pctChange(sessions.length, prevSessions ? prevSessions.length : null) }] : []),
-      { v: `${(agg.volumeCl / 100).toFixed(1)}L`, l: 'Volume',
+      { v: `${(agg.volumeCl / 100).toFixed(1)}L`, l: t('volume'),
         delta: pctChange(agg.volumeCl, prevAgg ? prevAgg.volumeCl : null) },
-      { v: `${Math.round(agg.grams)}g`, l: 'Alcool pur',
+      { v: `${Math.round(agg.grams)}g`, l: t('alcoolPur'),
         delta: pctChange(agg.grams, prevAgg ? prevAgg.grams : null) },
-      { v: Math.round(agg.grams * ETHANOL_KCAL_PER_G), l: 'kcal éthanol',
+      { v: Math.round(agg.grams * ETHANOL_KCAL_PER_G), l: t('kcalEthanol'),
         delta: pctChange(agg.grams, prevAgg ? prevAgg.grams : null) },
-      { v: agg.uniqueCount, l: 'Boissons diff.',
+      { v: agg.uniqueCount, l: t('boissonsDiff'),
         delta: pctChange(agg.uniqueCount, prevAgg ? prevAgg.uniqueCount : null) },
-      ...(bacAvailable ? [{ v: fmtBourreTime(bourreMs), l: 'Temps bourré',
+      ...(bacAvailable ? [{ v: fmtBourreTime(bourreMs), l: t('tempsBourre'),
         delta: pctChange(bourreMs, prevBourreMs),
         icon: Ic.hourglass }] : []),
     ];
@@ -1772,40 +1774,40 @@ function GeneralSection({
         return (min == null || t < min) ? t : min;
       }, null);
       const pct = pctBourreAllTime(sessions, firstTs, now);
-      out.push({ v: `${pct.toFixed(1)}%`, l: '% bourré', icon: Ic.hourglass });
+      out.push({ v: `${pct.toFixed(1)}%`, l: t('bourre'), icon: Ic.hourglass });
     }
     // 'all' joins week/month/year/school: the day/week denominators come
     // from `range` (first drink → today), so these rates are meaningful.
     if (period !== 'today') {
-      out.push({ v: sober, l: 'Jours sobres',
+      out.push({ v: sober, l: t('joursSobres'),
         delta: pctChange(sober, prevSober) });
-      out.push({ v: (agg.count / days).toFixed(1), l: 'Boissons/jour',
+      out.push({ v: (agg.count / days).toFixed(1), l: t('boissonsJour'),
         delta: pctChange(agg.count / days, prevDays && prevAgg ? prevAgg.count / prevDays : null) });
     }
     // Vomis : seulement s'il y en a eu (sur la période ou la précédente).
     if (vomits > 0 || prevVomits > 0) {
-      out.push({ v: vomits, l: 'Vomis', delta: pctChange(vomits, prevVomits), icon: Ic.vomit });
+      out.push({ v: vomits, l: t('vomis'), delta: pctChange(vomits, prevVomits), icon: Ic.vomit });
     }
     if (period === 'month' || period === 'year' || period === 'school' || period === 'all') {
       const weeks = Math.max(1, days / 7);
       const prevWeeks = prevDays ? Math.max(1, prevDays / 7) : 0;
-      out.push({ v: (agg.count / weeks).toFixed(1), l: 'Boissons/sem.',
+      out.push({ v: (agg.count / weeks).toFixed(1), l: t('boissonsSem'),
         delta: pctChange(agg.count / weeks, prevWeeks && prevAgg ? prevAgg.count / prevWeeks : null) });
     }
     return out;
   }, [agg, prevAgg, sessions, prevSessions, sober, prevSober, bourreMs, prevBourreMs, days, prevDays, period, drinks, bacAvailable, vomits, prevVomits]);
 
   return (
-    <StatSection id="general" title="Statistiques générales" sub="Vue d'ensemble de votre consommation" collapsed={collapsed} toggleSection={toggleSection}>
+    <StatSection id="general" title={t('statistiquesGenerales')} sub={t('vueDEnsembleDeVotre')} collapsed={collapsed} toggleSection={toggleSection}>
       {streak > 0 && periodIncludesToday && (
-        <HeroStatCard icon={Ic.flame} label="Streak"
+        <HeroStatCard icon={Ic.flame} label={t('streak')}
           value={streak}
-          suffix={`jour${streak > 1 ? 's' : ''} d'affilée`} />
+          suffix={tn('jourDAffilee', streak)} />
       )}
       {period === 'all' && streakRecord > 0 && !(streak > 0 && streakRecord === streak) && (
-        <HeroStatCard icon={Ic.flame} label="Record"
+        <HeroStatCard icon={Ic.flame} label={t('record')}
           value={streakRecord}
-          suffix={`jour${streakRecord > 1 ? 's' : ''} d'affilée`} />
+          suffix={tn('jourDAffilee', streakRecord)} />
       )}
 
       {drinks.length > 0 && (
@@ -1820,7 +1822,7 @@ function GeneralSection({
       )}
       {drinks.length > 0 && (
         <div style={{ color: T.muted, fontSize: 10.5, letterSpacing: 0.1, lineHeight: 1.4, marginTop: 8 }}>
-          Calories : estimation de l’éthanol seul (≈ {ETHANOL_KCAL_PER_G} kcal/g), sucres et autres ingrédients exclus.
+          {t('caloriesEstimationDeLEthanol')}{' '}{ETHANOL_KCAL_PER_G}{' '}{t('kcalGSucresEtAutres')}
         </div>
       )}
 
@@ -1829,7 +1831,7 @@ function GeneralSection({
           <div style={{
             color: T.muted, fontSize: 12, padding: '12px 0', textAlign: 'center',
             fontStyle: 'italic', fontFamily: fontSerif,
-          }}>Aucune donnée pour cette période</div>
+          }}>{t('aucuneDonneePourCettePeriode')}</div>
         </Card>
       )}
     </StatSection>
@@ -1923,7 +1925,7 @@ const HeroStatCard = React.memo(function HeroStatCard({ icon, label, value, suff
 // rest — declared at module level so the reference stays stable
 // across renders (React.memo on SvgBarChart relies on it).
 const hourlyFormatX = (d, i) => i % 4 === 0 ? d.label : '';
-const weekdayTooltip = (d) => [d.fullLabel, `${d.v} boisson${d.v > 1 ? 's' : ''}`];
+const weekdayTooltip = (d) => [d.fullLabel, tn('nBoissons', d.v)];
 const sessionHourTooltip = weekdayTooltip;
 
 // ── 2. Analyse temporelle ─────────────────────────────────────────
@@ -1960,10 +1962,9 @@ function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessio
   // Barres lun→dim (l'ancien radar 7 branches se lisait mal : aires
   // trompeuses, comparaisons de longueurs radiales difficiles).
   const dailyData = React.useMemo(() => {
-    const full = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
-    return ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map((label, i) => {
-      const dow = (i + 1) % 7;
-      return { label, fullLabel: full[i], v: agg.byDow[dow] };
+    return [1, 2, 3, 4, 5, 6, 0].map((dow) => {
+      const short = FR_DAYS_SHORT[dow];
+      return { label: short.charAt(0).toUpperCase() + short.slice(1), fullLabel: FR_DAYS_LONG[dow], v: agg.byDow[dow] };
     });
   }, [agg.byDow]);
 
@@ -1984,34 +1985,34 @@ function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessio
 
   if (drinks.length === 0) {
     return (
-      <StatSection id="temporal" title="Analyse temporelle" collapsed={collapsed} toggleSection={toggleSection} sub="Répartition par heures et jours">
+      <StatSection id="temporal" title={t('analyseTemporelle')} collapsed={collapsed} toggleSection={toggleSection} sub={t('repartitionParHeuresEtJours')}>
         <Card><div style={{
           color: T.muted, fontSize: 12, padding: '8px 0', textAlign: 'center',
           fontStyle: 'italic', fontFamily: fontSerif,
-        }}>Aucune donnée pour cette période</div></Card>
+        }}>{t('aucuneDonneePourCettePeriode')}</div></Card>
       </StatSection>
     );
   }
 
   return (
-    <StatSection id="temporal" title="Analyse temporelle" collapsed={collapsed} toggleSection={toggleSection}
-      sub={inSession ? 'Rythme de la session, heure par heure' : 'Répartition par heures et jours'}>
+    <StatSection id="temporal" title={t('analyseTemporelle')} collapsed={collapsed} toggleSection={toggleSection}
+      sub={inSession ? t('rythmeDeLaSessionHeure') : t('repartitionParHeuresEtJours')}>
       <div style={{
         display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginBottom: 10,
       }}>
-        <MiniStat big={inSession ? sessionPeakLabel : (peakHour != null ? `${peakHour}h` : '—')} label="Heure de pointe" />
-        {multiDay && <MiniStat big={peakDow != null ? dayNames[peakDow] : '—'} label="Jour de pointe" />}
+        <MiniStat big={inSession ? sessionPeakLabel : (peakHour != null ? `${peakHour}h` : '—')} label={t('heureDePointe')} />
+        {multiDay && <MiniStat big={peakDow != null ? dayNames[peakDow] : '—'} label={t('jourDePointe')} />}
         {/* Durées de session = modèle BAC (poids/sexe) : masquées pour un ami
             qui ne partage pas son BAC (sinon poids par défaut → valeurs fausses). */}
-        {bacAvailable && !inSession && <MiniStat big={fmtH(avgDuration)} label="Durée moy. session" />}
-        {inSession && <MiniStat big={fmtH((session.lastDrinkTs - session.startTs) / 3600_000)} label="1re → dernière" />}
-        {bacAvailable && multiDay && <MiniStat big={between > 0 ? `${between.toFixed(1)}j` : '—'} label="Entre sessions" />}
+        {bacAvailable && !inSession && <MiniStat big={fmtH(avgDuration)} label={t('dureeMoySession')} />}
+        {inSession && <MiniStat big={fmtH((session.lastDrinkTs - session.startTs) / 3600_000)} label={t('n1reDerniere')} />}
+        {bacAvailable && multiDay && <MiniStat big={between > 0 ? `${between.toFixed(1)}j` : '—'} label={t('entreSessions')} />}
       </div>
 
       <Card style={{ marginBottom: 10 }}>
         <div style={{
           color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 10, letterSpacing: -0.1,
-        }}>{inSession ? 'Par heure de la session' : 'Par heure'}</div>
+        }}>{inSession ? t('parHeureDeLaSession') : t('parHeure')}</div>
         <ChartAutoWidth minHeight={150}>
           {(w) => (
             <SvgBarChart
@@ -2019,8 +2020,8 @@ function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessio
               width={w} height={150} color={T.accent}
               formatX={inSession ? null : hourlyFormatX}
               formatTooltip={inSession ? sessionHourTooltip : undefined}
-              valueLabel="boisson(s)"
-              ariaLabel={inSession ? 'Boissons par heure de la session' : 'Boissons par heure de la journée'}
+              valueLabel={t('boissonS')}
+              ariaLabel={inSession ? t('boissonsParHeureDeLa') : t('boissonsParHeureDeLa2')}
             />
           )}
         </ChartAutoWidth>
@@ -2030,14 +2031,14 @@ function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessio
         <Card>
           <div style={{
             color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 10, letterSpacing: -0.1,
-          }}>Par jour de la semaine</div>
+          }}>{t('parJourDeLaSemaine')}</div>
           <ChartAutoWidth minHeight={150}>
             {(w) => (
               <SvgBarChart
                 data={dailyData}
                 width={w} height={150} color={T.accent}
                 formatTooltip={weekdayTooltip}
-                ariaLabel="Boissons par jour de la semaine"
+                ariaLabel={t('boissonsParJourDeLa')}
               />
             )}
           </ChartAutoWidth>
@@ -2048,10 +2049,10 @@ function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessio
         <Card style={{ marginTop: 10 }}>
           <div style={{
             color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 10, letterSpacing: -0.1,
-          }}>Durée de consommation</div>
+          }}>{t('dureeDeConsommation')}</div>
           {durationsByCat.map(c => (
             <StatRow key={c.category} label={c.category}
-              value={`${Math.round(c.meanMin)} min · ${c.clPerMin.toFixed(1).replace('.', ',')} cL/min`} />
+              value={t('minClMin', { v: Math.round(c.meanMin), v2: fmtDecimal(c.clPerMin, 1, 1) })} />
           ))}
         </Card>
       )}
@@ -2065,7 +2066,7 @@ function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessio
 // réserver sa place, pour qu'elle ne recouvre jamais la valeur qu'elle qualifie.
 // `vs` nomme la référence pour les lecteurs d'écran (« la session moyenne »
 // sur la page d'une session).
-function DeltaBadge({ delta, vs = 'période précédente' }) {
+function DeltaBadge({ delta, vs = t('periodePrecedente2') }) {
   if (delta == null || !isFinite(delta)) return null;
   const rising = delta > 0;
   const flat = Math.abs(delta) < 0.5;
@@ -2085,7 +2086,7 @@ function DeltaBadge({ delta, vs = 'période précédente' }) {
       background: bg, padding: '2px 6px', borderRadius: 99,
       border: `1px solid ${withAlpha(fg, 0.18)}`,
       letterSpacing: 0, lineHeight: 1,
-    }} aria-label={`${ariaDir} de ${value} vs ${vs}`}>
+    }} aria-label={t('deVs', { ariaDir: ariaDir, value: value, vs: vs })}>
       <SvgIcon icon={arrowIcon} size={9} />{value}
     </div>
   );
@@ -2143,21 +2144,21 @@ function CategorySection({ drinks, collapsed, toggleSection }) {
 
   if (byCat.length === 0) {
     return (
-      <StatSection id="category" title="Analyse par catégorie" collapsed={collapsed} toggleSection={toggleSection} sub="Statistiques par type de boisson">
+      <StatSection id="category" title={t('analyseParCategorie')} collapsed={collapsed} toggleSection={toggleSection} sub={t('statistiquesParTypeDeBoisson')}>
         <Card><div style={{
           color: T.muted, fontSize: 12, padding: '8px 0', textAlign: 'center',
           fontStyle: 'italic', fontFamily: fontSerif,
-        }}>Aucune donnée</div></Card>
+        }}>{t('aucuneDonnee')}</div></Card>
       </StatSection>
     );
   }
 
   return (
-    <StatSection id="category" title="Analyse par catégorie" collapsed={collapsed} toggleSection={toggleSection} sub="Statistiques par type de boisson">
+    <StatSection id="category" title={t('analyseParCategorie')} collapsed={collapsed} toggleSection={toggleSection} sub={t('statistiquesParTypeDeBoisson')}>
       <Card style={{ marginBottom: 8 }}>
         <div style={{
           color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 12, letterSpacing: -0.1,
-        }}>Répartition</div>
+        }}>{t('repartition')}</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
           <div style={{ flexShrink: 0 }}>
             <SvgDonut data={catDist} size={CHART.donut.size} thickness={CHART.donut.thickness} />
@@ -2204,10 +2205,10 @@ function CategorySection({ drinks, collapsed, toggleSection }) {
               <div style={{
                 display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '5px 14px',
               }}>
-                <StatRow label="Volume" value={`${(c.volumeCl / 100).toFixed(1)}L`} />
-                <StatRow label="Volume moyen" value={`${avgVol.toFixed(2)}L`} />
-                <StatRow label="Degré moyen" value={`${avgAbv.toFixed(1)}%`} />
-                <StatRow label="Favorite" value={fav ? fav.name : '—'} truncate />
+                <StatRow label={t('volume')} value={`${(c.volumeCl / 100).toFixed(1)}L`} />
+                <StatRow label={t('volumeMoyen')} value={`${avgVol.toFixed(2)}L`} />
+                <StatRow label={t('degreMoyen')} value={`${avgAbv.toFixed(1)}%`} />
+                <StatRow label={t('favorite')} value={fav ? fav.name : '—'} truncate />
               </div>
             </Card>
           );
@@ -2268,17 +2269,17 @@ function TopDrinksSection({ drinks, collapsed, toggleSection }) {
 
   if (top.length === 0) {
     return (
-      <StatSection id="top" title="Top 10 des boissons" collapsed={collapsed} toggleSection={toggleSection} sub="Vos boissons les plus consommées">
+      <StatSection id="top" title={t('top10DesBoissons')} collapsed={collapsed} toggleSection={toggleSection} sub={t('vosBoissonsLesPlusConsommees')}>
         <Card><div style={{
           color: T.muted, fontSize: 12, padding: '8px 0', textAlign: 'center',
           fontStyle: 'italic', fontFamily: fontSerif,
-        }}>Aucune donnée</div></Card>
+        }}>{t('aucuneDonnee')}</div></Card>
       </StatSection>
     );
   }
 
   return (
-    <StatSection id="top" title="Top 10 des boissons" collapsed={collapsed} toggleSection={toggleSection} sub="Vos boissons les plus consommées">
+    <StatSection id="top" title={t('top10DesBoissons')} collapsed={collapsed} toggleSection={toggleSection} sub={t('vosBoissonsLesPlusConsommees')}>
       <Card style={{ padding: '4px 4px' }}>
         {top.map((d, i) => (
           <div key={d.name} style={{
@@ -2307,7 +2308,7 @@ function TopDrinksSection({ drinks, collapsed, toggleSection }) {
               <div style={{
                 color: T.muted, fontSize: 10.5, letterSpacing: 0.1, fontFamily: fontNum,
               }}>
-                {d.count} fois · {(d.volumeCl / 100).toFixed(2)}L · {Math.round(d.kcal)} kcal · {fmtDateMedium(d.lastDate)}
+                {d.count}{' '}{t('fois')}{' '}{(d.volumeCl / 100).toFixed(2)}L · {Math.round(d.kcal)}{' '}{t('kcal')}{' '}{fmtDateMedium(d.lastDate)}
               </div>
             </div>
             <div style={{
@@ -2403,10 +2404,10 @@ function BacPeakBadge({ peak, live }) {
   if (!peak) return null;
   const clock = localTime(new Date(peak.ms));
   const lvl = bacLevel(Math.round(peak.bac));
-  const title = live || peak.future ? 'Pic de la session' : 'Pic de la dernière session';
-  const when = peak.future ? `prévu à ${clock}` : `atteint à ${clock}`;
+  const title = live || peak.future ? t('picDeLaSession') : t('picDeLaDerniereSession');
+  const when = peak.future ? t('prevuA', { clock: clock }) : t('atteintA', { clock: clock });
   return (
-    <div role="group" aria-label={`${title} : ${Math.round(peak.bac)} mg/L, ${when}`}
+    <div role="group" aria-label={t('mgL6', { title: title, v: Math.round(peak.bac), when: when })}
       style={{ textAlign: 'right', flexShrink: 0, minWidth: 0 }}>
       <div style={{
         color: T.muted, fontSize: 9.5, letterSpacing: 0.3, textTransform: 'uppercase',
@@ -2479,12 +2480,12 @@ function ForecastToggle({ enabled, onChange }) {
     }}>{label}</button>
   );
   return (
-    <div role="group" aria-label="Affichage de la prévision" style={{
+    <div role="group" aria-label={t('affichageDeLaPrevision')} style={{
       display: 'flex', gap: 2, padding: 2, background: T.surface3,
       borderRadius: 9, border: `1px solid ${T.rule}`, flexShrink: 0,
     }}>
-      {pill(enabled, 'Affichée', () => onChange(true))}
-      {pill(!enabled, 'Masquée', () => onChange(false))}
+      {pill(enabled, t('affichee'), () => onChange(true))}
+      {pill(!enabled, t('masquee'), () => onChange(false))}
     </div>
   );
 }
@@ -2504,7 +2505,7 @@ function ForecastMiniStats({ forecast, fmtTime }) {
     ? `${Math.round(forecast.meanPeakBac)}`
     : '—';
   const eta = forecast.etaPeakHours === 0
-    ? 'maintenant'
+    ? I18N.t('maintenant')
     : forecast.etaPeakHours != null
     ? fmtTime(forecast.etaPeakHours)
     : (forecast.meanPeakBac != null && forecast.hasCurrentSession ? '∞' : '—');
@@ -2530,10 +2531,10 @@ function ForecastMiniStats({ forecast, fmtTime }) {
     <div style={{
       display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginBottom: 10,
     }}>
-      {item(Ic.flame,     'Rythme',    rate,     null)}
-      {item(Ic.hourglass, 'Durée moy', duration, null)}
-      {item(Ic.star,      'Peak moy',  peak,     'mg/L')}
-      {item(Ic.clock,     'ETA peak',  eta,      null)}
+      {item(Ic.flame,     t('rythme'), rate,     null)}
+      {item(Ic.hourglass, t('dureeMoy'), duration, null)}
+      {item(Ic.star,      t('peakMoy'), peak,     'mg/L')}
+      {item(Ic.clock,     t('etaPeak'), eta,      null)}
     </div>
   );
 }
@@ -2637,13 +2638,13 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
   const others = sortedRecords.slice(1);
 
   return (
-    <StatSection id="bac" title="Alcoolémie" collapsed={collapsed} toggleSection={toggleSection} sub="Estimation BAC · Formule de Widmark">
+    <StatSection id="bac" title={t('alcoolemie')} collapsed={collapsed} toggleSection={toggleSection} sub={t('estimationBacFormuleDeWidmark')}>
       <Card style={{ padding: 16, marginBottom: 10 }}>
         {/* La jauge est du TEMPS RÉEL : elle ignore la période sélectionnée,
             et le dit explicitement plutôt que de laisser croire à un taux
             « de la période ». */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 4 }}>
-          <ScopeChip label="En direct" />
+          <ScopeChip label={t('enDirect')} />
         </div>
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -2667,7 +2668,7 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, justifyContent: 'center' }}>
               <SvgIcon icon={Ic.clock} size={12} color={T.muted}/>
-              <div style={{ color: T.muted, fontSize: 9.5, letterSpacing: 0.5, textTransform: 'uppercase' }}>Sobriété</div>
+              <div style={{ color: T.muted, fontSize: 9.5, letterSpacing: 0.5, textTransform: 'uppercase' }}>{t('sobriete')}</div>
             </div>
             <div style={{
               fontFamily: fontSerif, fontSize: 20, color: T.ink, letterSpacing: -0.3,
@@ -2684,7 +2685,7 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, justifyContent: 'center' }}>
               <SvgIcon icon={Ic.car} size={12} color={T.muted}/>
-              <div style={{ color: T.muted, fontSize: 9.5, letterSpacing: 0.5, textTransform: 'uppercase' }}>Conduite (&lt;500)</div>
+              <div style={{ color: T.muted, fontSize: 9.5, letterSpacing: 0.5, textTransform: 'uppercase' }}>{t('conduite500')}</div>
             </div>
             <div style={{
               fontFamily: fontSerif, fontSize: 20, color: T.ink, letterSpacing: -0.3,
@@ -2705,9 +2706,9 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
               <div style={{
                 color: T.muted, fontSize: 9.5, letterSpacing: 0.5, textTransform: 'uppercase',
                 marginBottom: 4,
-              }}>Taux moyen par session</div>
+              }}>{t('tauxMoyenParSession')}</div>
               <div style={{ color: T.ink2, fontSize: 11, lineHeight: 1.4 }}>
-                Moyenne intra-session, puis moyenne sur la période
+                {t('moyenneIntraSessionPuisMoyenne')}
               </div>
               {/* Badge dans le flux, sous l'explication : à droite en
                   absolu, il recouvrait la valeur « 423 mg/L ». */}
@@ -2734,13 +2735,13 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
           }}>
             <div style={{
               color: T.ink, fontSize: 12.5, fontWeight: 500, letterSpacing: -0.1, minWidth: 0,
-            }}>Projection d'alcoolémie</div>
+            }}>{t('projectionDAlcoolemie')}</div>
             <BacPeakBadge peak={curvePeak} live={currentBAC > 0} />
           </div>
           <BACProjectionResponsive points={bacInfo.points} peak={curvePeak} />
           <div style={{
             color: T.muted, fontSize: 10, marginTop: 6, fontStyle: 'italic', fontFamily: fontSerif,
-          }}>Glissez le doigt sur le graphe pour voir le taux à un moment précis</div>
+          }}>{t('glissezLeDoigtSurLe')}</div>
         </Card>
       )}
 
@@ -2752,7 +2753,7 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
           }}>
             <div style={{
               color: T.ink, fontSize: 12.5, fontWeight: 500, letterSpacing: -0.1,
-            }}>Prévision de session</div>
+            }}>{t('previsionDeSession')}</div>
             <ForecastToggle enabled={forecastEnabled} onChange={setForecastEnabled} />
           </div>
           {forecastEnabled && (
@@ -2768,8 +2769,8 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
               <div style={{
                 color: T.muted, fontSize: 10, marginTop: 6, fontStyle: 'italic', fontFamily: fontSerif,
               }}>{forecast.hasHistory
-                ? 'Extrapolation au rythme actuel jusqu\'à la durée moyenne de vos sessions passées'
-                : 'Rythme actuel · pas encore de session passée pour estimer la durée'}</div>
+                ? t('extrapolationAuRythmeActuelJusqu')
+                : t('rythmeActuelPasEncoreDe')}</div>
             </>
           )}
         </Card>
@@ -2779,9 +2780,9 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
         <Card style={{ marginBottom: 10 }}>
           <div style={{
             color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 10, letterSpacing: -0.1,
-          }}>Consommations prises en compte ({bacInfo.drinks.length})
+          }}>{t('consommationsPrisesEnCompte')}{bacInfo.drinks.length})
             {bacInfo.drinks.length > relevantDrinks.length
-              ? ` · ${relevantDrinks.length} plus récentes` : ''}</div>
+              ? t('plusRecentes', { length: relevantDrinks.length }) : ''}</div>
           {relevantDrinks.map((d, i) => (
             <div key={i} style={{
               display: 'flex', alignItems: 'center', gap: 10,
@@ -2797,7 +2798,7 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
               }}>{d.qty} · {d.abv}%</div>
               <div style={{
                 color: T.muted, fontSize: 10, fontFamily: fontNum, minWidth: 52, textAlign: 'right',
-              }}>il y a {d.hoursAgo}h</div>
+              }}>{t('ilYA')}{' '}{d.hoursAgo}h</div>
             </div>
           ))}
         </Card>
@@ -2811,7 +2812,7 @@ function BACSection({ collapsed, toggleSection, allSessions, sessions, prevSessi
           }}>
             <div style={{
               color: T.ink, fontSize: 13, fontWeight: 500, letterSpacing: -0.1,
-            }}>{period === 'all' ? "Records d'alcoolémie" : "Records de la période"}</div>
+            }}>{period === 'all' ? t('recordsDAlcoolemie') : t('recordsDeLaPeriode')}</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <div style={{
                 color: T.muted, fontSize: 10.5, fontFamily: fontNum,
@@ -2843,7 +2844,7 @@ function BACGauge({ bac, level }) {
   return (
     <div style={{ position: 'relative', width: size, height: size }}>
       <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size}
-        role="img" aria-label={`Alcoolémie estimée : ${bac} milligrammes par litre`}>
+        role="img" aria-label={t('alcoolemieEstimeeMilligrammesParLitr', { bac: bac })}>
         <circle cx={cx} cy={cy} r={r} fill="none" stroke={T.rule} strokeWidth={thickness} />
         <circle cx={cx} cy={cy} r={r} fill="none" stroke={level.color}
           strokeWidth={thickness} strokeLinecap="round"
@@ -2858,7 +2859,7 @@ function BACGauge({ bac, level }) {
           fontFamily: fontSerif, fontSize: 36, color: T.ink,
           letterSpacing: -1, lineHeight: 1,
         }}>{bac}</div>
-        <div style={{ color: T.muted, fontSize: 10, letterSpacing: 1, marginTop: 2 }}>MG/L</div>
+        <div style={{ color: T.muted, fontSize: 10, letterSpacing: 1, marginTop: 2 }}>{t('mgL7')}</div>
       </div>
     </div>
   );
@@ -2876,9 +2877,9 @@ function BACRecordRow({ record, isHighest, onOpen }) {
   const dMid = new Date(d); dMid.setHours(0, 0, 0, 0);
   const todayMid = new Date(); todayMid.setHours(0, 0, 0, 0);
   const daysAgo = Math.round((todayMid - dMid) / 86400_000);
-  const dateLabel = daysAgo === 0 ? `Aujourd'hui à ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`
-                  : daysAgo === 1 ? `Hier à ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`
-                  : daysAgo < 7   ? `${daysAgo} jours · ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`
+  const dateLabel = daysAgo === 0 ? t('aujourdHuiAH', { v: d.getHours(), v2: String(d.getMinutes()).padStart(2, '0') })
+                  : daysAgo === 1 ? t('hierAH', { v: d.getHours(), v2: String(d.getMinutes()).padStart(2, '0') })
+                  : daysAgo < 7   ? t('joursH', { daysAgo: daysAgo, v: d.getHours(), v2: String(d.getMinutes()).padStart(2, '0') })
                                   : `${d.getDate()} ${FR_MONTHS_DOTTED[d.getMonth()]} · ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`;
 
   const press = usePressScale();
@@ -2887,7 +2888,7 @@ function BACRecordRow({ record, isHighest, onOpen }) {
   const btnProps = canOpen ? {
     type: 'button',
     onClick: () => onOpen(record.session),
-    'aria-label': `Record ${record.bacValue} mg/L, ${dateLabel} — ouvrir la session`,
+    'aria-label': t('recordMgLOuvrirLa', { bacValue: record.bacValue, dateLabel: dateLabel }),
     ...press.handlers,
   } : {};
   return (
@@ -2919,12 +2920,12 @@ function BACRecordRow({ record, isHighest, onOpen }) {
               fontSize: 8.5, color: T.accent, background: T.accentSoft,
               padding: '2px 6px', borderRadius: 99, border: `1px solid ${T.accentSoftBorder}`,
               letterSpacing: 0.8, textTransform: 'uppercase', fontWeight: 600,
-            }}>Record</span>
+            }}>{t('record')}</span>
           )}
         </div>
         <div style={{
           color: T.muted, fontSize: 10.5, letterSpacing: 0.1, fontFamily: fontNum,
-        }}>{dateLabel} · {record.drinkCount || 0} conso{(record.drinkCount || 0) > 1 ? 's' : ''}</div>
+        }}>{dateLabel} · {tn('nConsos', record.drinkCount || 0)}</div>
       </div>
       {canOpen && (
         <span aria-hidden="true" style={{ display: 'flex', color: T.muted, flexShrink: 0 }}>
@@ -3048,17 +3049,17 @@ function TrendsSection({ allDrinks, drinks, prevFullDrinks, range, prevFullRange
     // que les périodes où le chart mensuel est proposé).
     if (!monthlyRelevant) return null;
     return (
-      <StatSection id="trends" title="Tendances" collapsed={collapsed} toggleSection={toggleSection} sub="Par mois · moyenne mobile · cumul">
+      <StatSection id="trends" title={t('tendances')} collapsed={collapsed} toggleSection={toggleSection} sub={t('parMoisMoyenneMobileCumul')}>
         <Card><div style={{
           color: T.muted, fontSize: 12, padding: '8px 0', textAlign: 'center',
           fontStyle: 'italic', fontFamily: fontSerif,
-        }}>Pas assez d'historique (au moins 2 mois requis)</div></Card>
+        }}>{t('pasAssezDHistoriqueAu')}</div></Card>
       </StatSection>
     );
   }
 
   return (
-    <StatSection id="trends" title="Tendances" collapsed={collapsed} toggleSection={toggleSection} sub="Par mois · moyenne mobile · cumul">
+    <StatSection id="trends" title={t('tendances')} collapsed={collapsed} toggleSection={toggleSection} sub={t('parMoisMoyenneMobileCumul')}>
       {showMonthly && (
         <Card style={(cumHasData || rollingHasData) ? { marginBottom: 10 } : undefined}>
           <div style={{
@@ -3067,8 +3068,8 @@ function TrendsSection({ allDrinks, drinks, prevFullDrinks, range, prevFullRange
           }}>
             <div style={{
               color: T.ink, fontSize: 12.5, fontWeight: 500, letterSpacing: -0.1,
-            }}>Par mois</div>
-            <ScopeChip label="6 derniers mois" />
+            }}>{t('parMois')}</div>
+            <ScopeChip label={t('n6DerniersMois')} />
           </div>
           {/* UNE série tracée (grammes — la mesure d'intensité, cohérente
               avec heatmap/cumul/moyennes mobiles) ; les verres vivent dans
@@ -3080,9 +3081,9 @@ function TrendsSection({ allDrinks, drinks, prevFullDrinks, range, prevFullRange
               <SvgLineChart
                 labels={trends.labels}
                 series={[{ data: trends.alcoholG.map(v => Math.round(v)) }]}
-                tooltipUnits={["g d'alcool"]}
-                extraLines={(i) => [`${trends.drinks[i]} verre${trends.drinks[i] > 1 ? 's' : ''}`]}
-                ariaLabel="Alcool pur par mois, six derniers mois"
+                tooltipUnits={[t('gDAlcool2')]}
+                extraLines={(i) => [tn('nVerres', trends.drinks[i])]}
+                ariaLabel={t('alcoolPurParMoisSix')}
                 width={w} height={170}
               />
             )}
@@ -3098,17 +3099,17 @@ function TrendsSection({ allDrinks, drinks, prevFullDrinks, range, prevFullRange
           }}>
             <div style={{
               color: T.ink, fontSize: 12.5, fontWeight: 500, letterSpacing: -0.1,
-            }}>Moyenne mobile</div>
-            <ScopeChip label="30 derniers jours" />
+            }}>{t('moyenneMobile')}</div>
+            <ScopeChip label={t('n30DerniersJours')} />
           </div>
           <div style={{
             color: T.muted, fontSize: 10, marginBottom: 10, fontStyle: 'italic', fontFamily: fontSerif,
-          }}>Alcool quotidien lissé sur 7 et 30 jours</div>
+          }}>{t('alcoolQuotidienLisseSur7')}</div>
           <ChartAutoWidth minHeight={160}>
             {(w) => <RollingChart data={rolling} width={w} />}
           </ChartAutoWidth>
           <ChartLegend items={[
-            { label: 'Brut', color: withAlpha(T.accent, 0.25) },
+            { label: t('brut'), color: withAlpha(T.accent, 0.25) },
             { label: '7j', color: T.accent },
             { label: '30j', color: T.ink2, dashed: true },
           ]} />
@@ -3119,24 +3120,24 @@ function TrendsSection({ allDrinks, drinks, prevFullDrinks, range, prevFullRange
         <Card>
           <div style={{
             color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 3, letterSpacing: -0.1,
-          }}>Cumul vs période précédente</div>
+          }}>{t('cumulVsPeriodePrecedente')}</div>
           <div style={{
             color: T.muted, fontSize: 10, marginBottom: 10, fontStyle: 'italic', fontFamily: fontSerif,
-          }}>Grammes d'alcool cumulés, jour par jour</div>
+          }}>{t('grammesDAlcoolCumulesJour')}</div>
           <ChartAutoWidth minHeight={170}>
             {(w) => (
               <SvgLineChart
                 labels={cum.labels}
                 series={[{ data: cum.cur }, { data: cum.prev }]}
                 width={w} height={170}
-                tooltipUnits={['g · actuel', 'g · précédent']}
-                ariaLabel="Grammes d'alcool cumulés, période courante et précédente"
+                tooltipUnits={[t('gActuel'), t('gPrecedent')]}
+                ariaLabel={t('grammesDAlcoolCumulesPeriode')}
               />
             )}
           </ChartAutoWidth>
           <ChartLegend items={[
-            { label: 'Actuelle', color: T.accent },
-            { label: 'Précédente', color: T.accent2, dashed: true },
+            { label: t('actuelle'), color: T.accent },
+            { label: t('precedente'), color: T.accent2, dashed: true },
           ]} />
         </Card>
       )}
@@ -3226,7 +3227,7 @@ function RollingChart({ data, width = 320 }) {
 
   return (
     <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} width="100%" height={height}
-      role="img" aria-label="Moyenne mobile de l'alcool quotidien"
+      role="img" aria-label={t('moyenneMobileDeLAlcool')}
       className={CHART.anim.className}
       style={{ display: 'block', touchAction: CHART.touchAction }} {...scr.handlers}>
       <rect x="0" y="0" width={width} height={height} fill="transparent" />
@@ -3269,8 +3270,8 @@ function RollingChart({ data, width = 320 }) {
             <circle cx={tx} cy={cy7} r={3} fill={T.accent} stroke={T.bg} strokeWidth={1} />
             <circle cx={tx} cy={ys(r.r30)} r={3} fill={T.ink2} stroke={T.bg} strokeWidth={1} />
             <ChartTooltip x={tx} y={cy7} width={width} height={height}
-              lines={[`${r.date}`, `${Math.round(r.daily)} g brut`,
-                      `${r.r7.toFixed(1)} g · 7j`, `${r.r30.toFixed(1)} g · 30j`]} />
+              lines={[`${r.date}`, t('gBrut', { v: Math.round(r.daily) }),
+                      t('gSurJours', { v: fmtDecimal(r.r7), d: 7 }), t('gSurJours', { v: fmtDecimal(r.r30), d: 30 })]} />
           </>
         );
       })()}
@@ -3299,8 +3300,8 @@ function priceCoverage(drinks) {
 // « 2 boissons sans prix · 1 gratuite » ; '' quand tout est tarifé et payant.
 function priceCoverageLabel({ missing, free }) {
   const parts = [];
-  if (missing) parts.push(`${missing} boisson${missing > 1 ? 's' : ''} sans prix`);
-  if (free) parts.push(`${free} gratuite${free > 1 ? 's' : ''}`);
+  if (missing) parts.push(t('boissonSansPrix2', { boissons: tn('nBoissons', missing) }));
+  if (free) parts.push(tn('nGratuites', free));
   return parts.join(' · ');
 }
 
@@ -3343,7 +3344,7 @@ function bucketSpend(priced, period, range) {
     }
     const data = [];
     for (let h = 0; h < 24; h++) data.push({ label: `${h}h`, fullLabel: `${h}h`, v: round2(sum[String(h)] || 0) });
-    return { data, unitLabel: 'par heure', formatX: (d, i) => (i % 3 === 0 ? d.label : '') };
+    return { data, unitLabel: t('parHeure2'), formatX: (d, i) => (i % 3 === 0 ? d.label : '') };
   }
 
   const granularity = (period === 'year' || period === 'school') ? 'month'
@@ -3360,7 +3361,7 @@ function bucketSpend(priced, period, range) {
       const k = _fmtIso(dt);
       data.push({ label: `${dt.getDate()}/${dt.getMonth() + 1}`, fullLabel: `${dt.getDate()} ${FR_MONTHS_SHORT[dt.getMonth()]}`, v: round2(sum[k] || 0) });
     }
-    return { data, unitLabel: 'par jour', formatX: null };
+    return { data, unitLabel: t('parJour2'), formatX: null };
   }
 
   if (granularity === 'month') {
@@ -3375,7 +3376,7 @@ function bucketSpend(priced, period, range) {
       const base = FR_MONTHS_SHORT[m].replace(/^[a-zà]/, c => c.toUpperCase());
       data.push({ label: multiYear ? `${base} ${String(y).slice(2)}` : base, fullLabel: `${base} ${y}`, v: round2(sum[k] || 0) });
     }
-    return { data, unitLabel: 'par mois', formatX: (d, i) => (i % 2 === 0 ? d.label : '') };
+    return { data, unitLabel: t('parMois2'), formatX: (d, i) => (i % 2 === 0 ? d.label : '') };
   }
 
   // année (Tout)
@@ -3385,7 +3386,7 @@ function bucketSpend(priced, period, range) {
   for (let y = years.length ? years[0] : 0; years.length && y <= years[years.length - 1]; y++) {
     data.push({ label: `'${String(y).slice(2)}`, fullLabel: String(y), v: round2(sum[String(y)] || 0) });
   }
-  return { data, unitLabel: 'par année', formatX: null };
+  return { data, unitLabel: t('parAnnee'), formatX: null };
 }
 
 // Section Dépenses. N'agrège QUE les entrées portant un prix saisi
@@ -3417,26 +3418,26 @@ function SpendingSection({ drinks, prevDrinks, period, range, collapsed, toggleS
 
   if (priced.length === 0) {
     return (
-      <StatSection id="spending" title="Dépenses" collapsed={collapsed} toggleSection={toggleSection} sub="Coût de la consommation (prix saisis)">
+      <StatSection id="spending" title={t('depenses')} collapsed={collapsed} toggleSection={toggleSection} sub={t('coutDeLaConsommationPrix')}>
         <Card><div style={{
           color: T.muted, fontSize: 12, padding: '8px 0', textAlign: 'center',
           fontStyle: 'italic', fontFamily: fontSerif,
-        }}>Aucun prix saisi sur cette {period === 'session' ? 'session' : 'période'}</div></Card>
+        }}>{t('aucunPrixSaisiSurCette')}{' '}{period === 'session' ? t('session') : t('periode2')}</div></Card>
       </StatSection>
     );
   }
 
   return (
-    <StatSection id="spending" title="Dépenses" collapsed={collapsed} toggleSection={toggleSection} sub="Coût de la consommation (prix saisis)">
+    <StatSection id="spending" title={t('depenses')} collapsed={collapsed} toggleSection={toggleSection} sub={t('coutDeLaConsommationPrix')}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginBottom: 10 }}>
-        <StatCell value={fmtPrice(total)} label="Total dépensé"
+        <StatCell value={fmtPrice(total)} label={t('totalDepense')}
           delta={pctChange(total, prevTotal)} period={period} index={0} />
-        <StatCell value={fmtPrice(avg)} label="Prix moyen / boisson"
+        <StatCell value={fmtPrice(avg)} label={t('prixMoyenBoisson')}
           delta={avg != null ? pctChange(avg, prevAvg) : null} period={period} index={1} />
       </div>
       {coverage.missing > 0 && (
         <div style={{ color: T.muted, fontSize: 10.5, letterSpacing: 0.1, lineHeight: 1.4, margin: '-2px 0 10px' }}>
-          {coverage.missing} boisson{coverage.missing > 1 ? 's' : ''} sans prix {coverage.missing > 1 ? 'ne sont pas comptées' : 'n’est pas comptée'} dans le total.
+          {tn('nBoissons', coverage.missing)}{' '}{t('sansPrix')}{' '}{coverage.missing > 1 ? t('neSontPasComptees') : t('nEstPasComptee')}{' '}{t('dansLeTotal')}
         </div>
       )}
 
@@ -3444,7 +3445,7 @@ function SpendingSection({ drinks, prevDrinks, period, range, collapsed, toggleS
         <Card style={{ marginBottom: 10 }}>
           <div style={{
             color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 12, letterSpacing: -0.1,
-          }}>Par catégorie</div>
+          }}>{t('parCategorie')}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
             <div style={{ flexShrink: 0 }}>
               <SvgDonut data={catDonut} size={120} thickness={18} />
@@ -3469,7 +3470,7 @@ function SpendingSection({ drinks, prevDrinks, period, range, collapsed, toggleS
         <Card>
           <div style={{
             color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 10, letterSpacing: -0.1,
-          }}>Dépenses {spend.unitLabel}</div>
+          }}>{t('depenses')}{' '}{spend.unitLabel}</div>
           <ChartAutoWidth minHeight={160}>
             {(w) => (
               <SvgBarChart

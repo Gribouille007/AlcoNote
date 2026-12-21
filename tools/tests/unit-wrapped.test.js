@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { installStubs, loadDist } = require('./helpers/stub-globals');
 
 installStubs();
-loadDist('shared', 'data', 'stats-charts', 'bac-engine', 'stats-map', 'stats', 'wrapped');
+loadDist('shared', 'data', 'stats-charts', 'bac-engine', 'stats-map', 'companions', 'stats', 'wrapped');
 
 const {
   buildWrapped, wrappedRange, buildFavoriteCard, buildDiscoveriesCard, buildBudgetCard,

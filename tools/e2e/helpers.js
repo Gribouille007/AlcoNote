@@ -34,10 +34,10 @@ function startServer() {
 const MATRIX = [];
 for (const width of [320, 430]) for (const theme of ['dark', 'light']) MATRIX.push({ width, theme });
 
-async function openApp(browser, baseUrl, { width, theme, tab = 'categories', share = 'mock' } = {}) {
+async function openApp(browser, baseUrl, { width, theme, tab = 'categories', share = 'mock', locale = 'fr-FR' } = {}) {
   const context = await browser.newContext({
     viewport: { width, height: 760 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true,
-    serviceWorkers: 'block', acceptDownloads: true, locale: 'fr-FR',
+    serviceWorkers: 'block', acceptDownloads: true, locale,
   });
   await context.addInitScript(({ theme, tab }) => {
     localStorage.setItem('alconote.theme', theme);

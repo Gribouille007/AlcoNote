@@ -43,6 +43,9 @@ function installStubs() {
     useState: (i) => [typeof i === 'function' ? i() : i, noop], useEffect: noop, useMemo: (f) => f(),
     useContext: (c) => (c && c._d), useRef: (i) => ({ current: i }), useCallback: (f) => f,
   };
+  // Langue (t()) : chargée comme dans index.html avant tout le reste. Sans
+  // navigator.languages, 'auto' se résout en français.
+  require(path.join(ROOT, 'proto', 'dist', 'i18n.js'));
   return global;
 }
 

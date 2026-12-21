@@ -179,6 +179,14 @@ class AlcoNoteDB extends Dexie {
             backupSent: 'key, kind'
         });
 
+        // Version 8 — compagnons de soirée (cahier v4 § 8). PUREMENT ADDITIVE :
+        // table `people` (contact libre ou ami du partage, `friendAuthorId`) ;
+        // `drinks.with` (tableau d'uid de `people`, non indexé) n'a pas besoin
+        // de schéma. Aucune donnée existante touchée : pas de snapshot.
+        this.version(8).stores({
+            people: '++id, uid, name, friendAuthorId, updatedAt'
+        });
+
         // Add hooks for automatic timestamps.
         // Hooks 'updating' : Dexie 3 IGNORE toute mutation de l'argument
         // `modifications` — il faut RENVOYER les modifications additionnelles.
@@ -220,6 +228,14 @@ class AlcoNoteDB extends Dexie {
             return { updatedAt: new Date() };
         });
 
+        this.people.hook('creating', function (primKey, obj, trans) {
+            obj.updatedAt = new Date();
+        });
+
+        this.people.hook('updating', function (modifications, primKey, obj, trans) {
+            return { updatedAt: new Date() };
+        });
+
         this.drinkRatings.hook('creating', function (primKey, obj, trans) {
             obj.updatedAt = new Date();
         });
@@ -249,10 +265,10 @@ async function backupKey(password, salt) {
 async function readBackup(json, password) {
     const data = JSON.parse(json);
     if (!data.format) return data; // JSON historique ou export personnel
-    if (data.format !== BACKUP_FORMAT || !password) throw new Error('Sauvegarde chiffrée invalide');
+    if (data.format !== BACKUP_FORMAT || !password) throw new Error(t('sauvegardeChiffreeInvalide'));
     const decode = value => Uint8Array.from(atob(value), c => c.charCodeAt(0));
     const salt = decode(data.salt), iv = decode(data.iv);
-    if (salt.length !== 16 || iv.length !== 12) throw new Error('Sauvegarde chiffrée invalide');
+    if (salt.length !== 16 || iv.length !== 12) throw new Error(t('sauvegardeChiffreeInvalide'));
     const key = await backupKey(password, salt);
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, decode(data.ciphertext));
     return JSON.parse(new TextDecoder().decode(plain));
@@ -266,7 +282,8 @@ function isBackupData(data) {
     return !!data?.version && rows(data.categories, 'name') && rows(data.drinks, 'name') &&
         (data.settings == null || rows(data.settings, 'key')) &&
         (data.drinkRatings == null || rows(data.drinkRatings, 'drinkName')) &&
-        (data.events == null || rows(data.events, 'type'));
+        (data.events == null || rows(data.events, 'type')) &&
+        (data.people == null || rows(data.people, 'name'));
 }
 
 function parseBackupJson(json) {
@@ -433,11 +450,11 @@ class DatabaseManager {
             // treated as distinct rows (renameCategory already trims).
             const name = (categoryData.name || '').trim();
             if (!name) {
-                throw new Error('Le nom de catégorie est invalide');
+                throw new Error(t('leNomDeCategorieEst'));
             }
             const existingCategory = await this.getCategoryByName(name);
             if (existingCategory) {
-                throw new Error('Une catégorie avec ce nom existe déjà');
+                throw new Error(t('uneCategorieAvecCeNom'));
             }
 
             const categoryToAdd = {
@@ -468,14 +485,14 @@ class DatabaseManager {
             // Get category name first
             const category = await this.getCategoryById(id);
             if (!category) {
-                throw new Error('Catégorie non trouvée');
+                throw new Error(t('categorieNonTrouvee'));
             }
 
             // Check if category has drinks (canonical match on the name)
             const key = canonicalName(category.name);
             const drinksInCategory = (await this._drinksInCanonicalCategory(key)).length;
             if (drinksInCategory > 0) {
-                throw new Error('Impossible de supprimer une catégorie qui contient des boissons');
+                throw new Error(t('impossibleDeSupprimerUneCategorie'));
             }
 
             await this.db.categories.delete(id);
@@ -506,21 +523,21 @@ class DatabaseManager {
             const trimmedOld = (oldName || '').trim();
             const trimmedNew = (newName || '').trim();
             if (!trimmedNew) {
-                throw new Error('Le nouveau nom de catégorie est invalide');
+                throw new Error(t('leNouveauNomDeCategorie'));
             }
             if (trimmedOld === trimmedNew) {
                 return true;
             }
             const category = await this.getCategoryByName(trimmedOld);
             if (!category) {
-                throw new Error('Catégorie non trouvée');
+                throw new Error(t('categorieNonTrouvee'));
             }
             // Renommer « Bière  » en « Bière » (même ligne, à la casse ou la
             // normalisation près) est légitime — seul un VRAI doublon (une
             // AUTRE ligne portant déjà ce nom) bloque le renommage.
             const existing = await this.getCategoryByName(trimmedNew);
             if (existing && existing.id !== category.id) {
-                throw new Error('Une catégorie avec ce nom existe déjà');
+                throw new Error(t('uneCategorieAvecCeNom'));
             }
 
             // Transaction : renomme la ligne et cascade sur les boissons par
@@ -656,6 +673,8 @@ class DatabaseManager {
             // Fin de consommation (v6) : null = en cours, ISO = finie. Absent =
             // bolus au début (anciennes entrées, imports).
             if (drinkData.endedAt !== undefined) drinkToAdd.endedAt = drinkData.endedAt;
+            // Compagnons (v8) : uid de `people`. Absent = seul·e.
+            if (Array.isArray(drinkData.with) && drinkData.with.length) drinkToAdd.with = drinkData.with.slice();
 
             const id = await this.db.drinks.add(drinkToAdd);
 
@@ -674,7 +693,7 @@ class DatabaseManager {
         try {
             const oldDrink = await this.getDrinkById(id);
             if (!oldDrink) {
-                throw new Error('Boisson non trouvée');
+                throw new Error(t('boissonNonTrouvee'));
             }
 
             // Convert quantity based on unit if quantity or unit is being updated
@@ -738,7 +757,7 @@ class DatabaseManager {
         try {
             const drink = await this.getDrinkById(id);
             if (!drink) {
-                throw new Error('Boisson non trouvée');
+                throw new Error(t('boissonNonTrouvee'));
             }
 
             await this.db.drinks.delete(id);
@@ -783,6 +802,50 @@ class DatabaseManager {
         const row = await this.db.events.get(id);
         await this.db.events.delete(id);
         return row || null;
+    }
+
+    // ── Compagnons (`people`) ─────────────────────────────────────────────
+    async getAllPeople() {
+        try {
+            const rows = await this.db.people.toArray();
+            return rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
+        } catch (error) {
+            console.error('Error getting people:', error);
+            return [];
+        }
+    }
+
+    async addPerson(data) {
+        const row = { uid: data.uid || genUid(), name: String(data.name || '').trim(),
+            friendAuthorId: data.friendAuthorId || null };
+        if (!row.name) throw new Error(t('nomRequis'));
+        const id = await this.db.people.add(row);
+        return this.db.people.get(id);
+    }
+
+    async updatePerson(id, updates) {
+        await this.db.people.update(id, updates);
+        return this.db.people.get(id);
+    }
+
+    // Supprime la personne ET la retire de toutes les boissons (aucun uid orphelin).
+    async deletePerson(id) {
+        return this.db.transaction('rw', this.db.people, this.db.drinks, async () => {
+            const row = await this.db.people.get(id);
+            if (!row) return null;
+            await this.db.people.delete(id);
+            await this.db.drinks.filter(d => Array.isArray(d.with) && d.with.includes(row.uid))
+                .modify(d => { d.with = d.with.filter(u => u !== row.uid); });
+            return row;
+        });
+    }
+
+    // Même liste de compagnons sur plusieurs boissons (page de session).
+    async setDrinksCompanions(ids, uids) {
+        const list = Array.isArray(uids) ? [...new Set(uids)] : [];
+        await this.db.transaction('rw', this.db.drinks, async () => {
+            for (const id of ids) await this.db.drinks.update(id, { with: list });
+        });
     }
 
     // ── Sauvegarde différentielle (outbox + empreinte envoyée) ────────────
@@ -1079,15 +1142,15 @@ class DatabaseManager {
 
     // Data export/import
     _personalTables() {
-        const { categories, drinks, settings, drinkRatings, events } = this.db;
-        return [categories, drinks, settings, drinkRatings, events];
+        const { categories, drinks, settings, drinkRatings, events, people } = this.db;
+        return [categories, drinks, settings, drinkRatings, events, people];
     }
 
     async _readPersonalTables() {
-        const [categories, drinks, settings, drinkRatings, events] = await Promise.all(
+        const [categories, drinks, settings, drinkRatings, events, people] = await Promise.all(
             this._personalTables().map(table => table.toArray())
         );
-        return { version: '1.0', exportDate: new Date().toISOString(), categories, drinks, settings, drinkRatings, events };
+        return { version: '1.0', exportDate: new Date().toISOString(), categories, drinks, settings, drinkRatings, events, people };
     }
 
     // JSON en clair. Les réglages `share.*` (état de partage de CET appareil)
@@ -1146,7 +1209,7 @@ class DatabaseManager {
     // snapshot échoue). Une table absente du fichier (snapshot de normalisation)
     // garde l’état courant au lieu d’être vidée.
     async _writeBackupData(data, label) {
-        if (!isBackupData(data)) throw new Error('Format de données invalide');
+        if (!isBackupData(data)) throw new Error(t('formatDeDonneesInvalide'));
         // Les exports antérieurs à v5 n'ont pas encore d'identité de partage.
         const drinks = data.drinks.map(d => d.uid ? d : { ...d, uid: genUid() });
         return this._replacePersonalTables(label, async previous => {
@@ -1163,6 +1226,8 @@ class DatabaseManager {
             await this.db.drinkRatings.bulkAdd(data.drinkRatings ?? previous.drinkRatings);
             // Fichier antérieur à v6 (sans `events`) : accepté, table vide.
             await this.db.events.bulkAdd((data.events || []).map(e => e.uid ? e : { ...e, uid: genUid() }));
+            // Fichier antérieur à v8 (sans `people`) : accepté, table vide.
+            await this.db.people.bulkAdd((data.people || []).map(p => p.uid ? p : { ...p, uid: genUid() }));
         });
     }
 
@@ -1179,7 +1244,7 @@ class DatabaseManager {
     async restoreBackup(id) {
         const row = await this.db.backups.get(id);
         const data = parseBackupJson(row?.json);
-        if (!isBackupData(data)) throw new Error('Sauvegarde illisible');
+        if (!isBackupData(data)) throw new Error(t('sauvegardeIllisible'));
         return this._writeBackupData({ ...data, personalOnly: true }, 'pre-restore');
     }
 

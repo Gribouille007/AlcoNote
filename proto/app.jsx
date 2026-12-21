@@ -25,15 +25,15 @@ class AppErrorBoundary extends React.Component {
           <div style={{
             fontFamily: '"Instrument Serif", serif', fontStyle: 'italic',
             fontSize: 28, marginBottom: 12,
-          }}>Une erreur est survenue</div>
+          }}>{t('uneErreurEstSurvenue')}</div>
           <div style={{ fontSize: 13, opacity: 0.7, marginBottom: 18, lineHeight: 1.5 }}>
-            L'application a rencontré un problème. Vos données restent intactes.
+            {t('lApplicationARencontreUn')}
           </div>
           <button type="button" onClick={() => location.reload()} style={{
             padding: '12px 22px', borderRadius: 12, fontSize: 13, fontWeight: 600,
             background: T.accent, color: T.accentInk,
             border: 'none', cursor: 'pointer', fontFamily: 'inherit',
-          }}>Recharger</button>
+          }}>{t('recharger')}</button>
         </div>
       </div>
     );
@@ -180,6 +180,15 @@ function AppShell() {
   // NB: `settings` (boolean) est déjà l'état d'ouverture du tiroir Paramètres
   // plus haut — d'où `userSettings` pour la map de réglages (prix de réf.).
   const userSettings = useSettings();
+  // Langue : le réglage `lang` (base, export/import) prime sur le cache
+  // localStorage lu au chargement — seulement une fois chargé (sinon le
+  // premier rendu, réglages encore vides, basculerait sur « auto »). Une
+  // bascule re-monte l'en-tête et les onglets (texte des composants
+  // mémoïsés) ; le tiroir ouvert reste.
+  const lang = useLang();
+  const langPref = userSettings[LANG_SETTING_KEY];
+  React.useEffect(() => { if (langPref && langPref !== I18N.pref) setLang(langPref); }, [langPref]);
+  React.useEffect(() => { initLangSetting(); }, []);
   // BAC (header pill + Stats gauge) is owned by <BacProvider> above, so its
   // 60s decay tick no longer re-renders this shell or the tabs.
   // Category-icon overrides are owned by <CategoryIconsProvider> which
@@ -255,17 +264,17 @@ function AppShell() {
       });
       // Ajout en UN tap (« + », favori, « Ajouter » de la fiche) : un tap
       // accidentel doit rester réversible → toast avec « Annuler ».
-      Toast.show(`« ${family.name} » en cours`, created && created.id != null ? {
+      Toast.show(t('enCours2', { name: family.name }), created && created.id != null ? {
         undo: async () => {
-          try { await deleteDrink(created.id); Toast.show('Ajout annulé'); }
-          catch (err) { Toast.show('Erreur lors de l\'annulation'); }
+          try { await deleteDrink(created.id); Toast.show(t('ajoutAnnule')); }
+          catch (err) { Toast.show(t('erreurLorsDeLAnnulation')); }
         },
       } : undefined);
       // Capture de lieu fiable et non bloquante (centralisée dans data.jsx :
       // survit à la fermeture, reverse-geocode borné + retry).
       if (created && created.id != null) attachLocationToDrink(created.id, created.uid);
     } catch (e) {
-      Toast.show('Erreur lors de l\'ajout');
+      Toast.show(t('erreurLorsDeLAjout'));
     }
   }, []);
 
@@ -358,11 +367,13 @@ function AppShell() {
       background: T.bg, color: T.ink, position: 'relative',
       overflow: 'hidden',
     }}>
+      <React.Fragment key={lang}>
       <AppHeader tab={tab} onMenu={() => setSettings(true)}
         onOpenBac={openBacStats} onOpenFriend={setOpenFriend} />
       <BirthdayBanner />
       <InProgressBanner />
       <LastSessionRecap onOpen={setRecapSession} />
+      <MemoryBanner onOpen={setRecapSession} />
       <main style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         {activated.has('categories') && (
           <div ref={el => { tabRefs.current.categories = el; }} style={tabContainer('categories')}>
@@ -385,6 +396,7 @@ function AppShell() {
           </div>
         )}
       </main>
+      </React.Fragment>
 
       <Fab open={fabMenu} onClick={() => setFabMenu(v => !v)} />
       {fabMenu && (
@@ -480,7 +492,7 @@ function AppShell() {
                 border: 'none', fontSize: 12, fontWeight: 600,
                 fontFamily: 'inherit', cursor: 'pointer', flexShrink: 0,
                 letterSpacing: 0.1,
-              }}>Annuler</button>
+              }}>{t('annuler')}</button>
           )}
         </div>
       )}
@@ -498,11 +510,13 @@ function App() {
         <RatingsProvider>
           <DrinksProvider>
             <EventsProvider>
-              <CategoryIconsProvider>
-                <BacProvider>
-                  <AppShell />
-                </BacProvider>
-              </CategoryIconsProvider>
+              <PeopleProvider>
+                <CategoryIconsProvider>
+                  <BacProvider>
+                    <AppShell />
+                  </BacProvider>
+                </CategoryIconsProvider>
+              </PeopleProvider>
             </EventsProvider>
           </DrinksProvider>
         </RatingsProvider>
@@ -525,10 +539,10 @@ function scrollTabToTop(container, reduced) {
 
 function AppHeader({ tab, onMenu, onOpenBac, onOpenFriend }) {
   const titles = {
-    categories: 'Catégories',
-    history: 'Historique',
-    stats: 'Statistiques',
-    friends: 'Amis',
+    categories: t('categories'),
+    history: t('historique'),
+    stats: t('statistiques'),
+    friends: t('amis'),
   };
   const today = new Date();
   const dateStr = `${FR_DAYS_LONG[today.getDay()]} ${today.getDate()} ${FR_MONTHS_LONG[today.getMonth()]}`;
@@ -540,7 +554,7 @@ function AppHeader({ tab, onMenu, onOpenBac, onOpenFriend }) {
       justifyContent: 'space-between', gap: 12,
       flexShrink: 0,
     }}>
-      <button type="button" onClick={onMenu} aria-label="Ouvrir les paramètres" style={{
+      <button type="button" onClick={onMenu} aria-label={t('ouvrirLesParametres')} style={{
         width: 38, height: 38, borderRadius: 12, background: T.surface2,
         display: 'grid', placeItems: 'center', color: T.ink, cursor: 'pointer',
         border: `1px solid ${T.rule}`, padding: 0, fontFamily: 'inherit',
@@ -596,10 +610,10 @@ function NavButton({ item, active, onChange }) {
 function BottomNav({ tab, onChange, onReorder }) {
   const reduced = useReducedMotion();
   const items = [
-    { id: 'categories', label: 'Catégories', icon: Ic.grid },
-    { id: 'history',    label: 'Historique', icon: Ic.clockArrow },
-    { id: 'stats',      label: 'Stats',      icon: Ic.bars },
-    { id: 'friends',    label: 'Amis',       icon: Ic.users },
+    { id: 'categories', label: t('categories'), icon: Ic.grid },
+    { id: 'history',    label: t('historique'), icon: Ic.clockArrow },
+    { id: 'stats',      label: t('stats'),      icon: Ic.bars },
+    { id: 'friends',    label: t('amis'),       icon: Ic.users },
   ];
   const activeIdx = Math.max(0, items.findIndex(it => it.id === tab));
   return (
@@ -612,17 +626,17 @@ function BottomNav({ tab, onChange, onReorder }) {
       {tab === 'stats' && onReorder && (
         <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 4 }}>
           <button type="button" onClick={onReorder}
-            aria-label="Personnaliser les sections (ordre, masquage)"
+            aria-label={t('personnaliserLesSectionsOrdreMasquag')}
             style={{
               ...ghostButton, display: 'flex', alignItems: 'center', gap: 5,
               color: T.muted, fontSize: 10, letterSpacing: 0.3,
               textTransform: 'uppercase', fontWeight: 500, padding: '2px 8px',
             }}>
-            <SvgIcon icon={Ic.grip} size={12} /> Personnaliser
+            <SvgIcon icon={Ic.grip} size={12} />{' '}{t('personnaliser')}
           </button>
         </div>
       )}
-      <div role="tablist" aria-label="Navigation principale"
+      <div role="tablist" aria-label={t('navigationPrincipale')}
         style={{ display: 'flex', justifyContent: 'space-around', paddingBottom: 2, position: 'relative' }}>
         {/* Indicateur actif unique : glisse d'un onglet à l'autre au lieu
             d'apparaître. Hors flux (absolute) pour ne pas pousser les boutons. */}
@@ -650,7 +664,7 @@ function Fab({ onClick, open = false }) {
   const reduced = useReducedMotion();
   const press = usePressScale();
   return (
-    <button type="button" onClick={onClick} aria-label="Ajouter"
+    <button type="button" onClick={onClick} aria-label={t('ajouter')}
       aria-haspopup="menu" aria-expanded={open}
       {...press.handlers} style={{
       position: 'absolute',
@@ -689,17 +703,17 @@ function FabMenu({ onDrink, onEvent, onClose }) {
         position: 'absolute', inset: 0, zIndex: 29, background: withAlpha(T.bg, 0.6),
         animation: reduced ? undefined : `fade ${MOTION.base}ms ${MOTION.easeOut}`,
       }}/>
-      <div role="menu" aria-label="Ajouter" style={{
+      <div role="menu" aria-label={t('ajouter')} style={{
         position: 'absolute', right: 14, zIndex: 31,
         bottom: 'calc(146px + env(safe-area-inset-bottom))',
         display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8,
         transformOrigin: 'bottom right',
         animation: reduced ? undefined : `scaleIn ${MOTION.base}ms ${MOTION.easeOut}`,
       }}>
-        {item('Éthylotest', 'Noter une mesure d’éthylotest', Ic.breath, () => onEvent('breath'))}
-        {item('Vomi', 'Noter un vomi', Ic.vomit, () => onEvent('vomit'))}
-        {item('Repas', 'Noter un repas', Ic.meal, () => onEvent('meal'))}
-        {item('Boisson', 'Ajouter une boisson', Ic.plus, onDrink, true)}
+        {item(t('ethylotest'), t('noterUneMesureDEthylotest'), Ic.breath, () => onEvent('breath'))}
+        {item(t('vomi'), t('noterUnVomi'), Ic.vomit, () => onEvent('vomit'))}
+        {item(t('repas'), t('noterUnRepas'), Ic.meal, () => onEvent('meal'))}
+        {item(t('boisson2'), t('ajouterUneBoisson'), Ic.plus, onDrink, true)}
       </div>
     </>
   );
@@ -761,7 +775,7 @@ function InProgressBanner() {
       if (now - start <= DRINK_MAX_OPEN_H * 3600_000 || _liveAutoKept.has(drink.id)) continue;
       _liveAutoKept.add(drink.id);
       finishDrink(drink, start + DRINK_MAX_OPEN_H * 3600_000).then(() => {
-        Toast.show(`« ${drink.name} » close à ${localTime(new Date(start + DRINK_MAX_OPEN_H * 3600_000))}`, {
+        Toast.show(t('closeA', { name: drink.name, localTime: localTime(new Date(start + DRINK_MAX_OPEN_H * 3600_000)) }), {
           undo: () => updateDrink(drink.id, { endedAt: null }),
         });
       }).catch(() => {});
@@ -781,17 +795,17 @@ function InProgressBanner() {
     setPicking(null);
     try {
       await finishDrink(drink, endMs);
-      Toast.show(`« ${drink.name} » finie à ${localTime(new Date(Math.max(endMs, 0)))}`, {
+      Toast.show(t('finieA', { name: drink.name, localTime: localTime(new Date(Math.max(endMs, 0))) }), {
         undo: () => updateDrink(drink.id, { endedAt: null }),
       });
-    } catch (e) { Toast.show('Erreur lors de l\'enregistrement'); }
+    } catch (e) { Toast.show(t('erreurLorsDeLEnregistrement')); }
   };
   const finishAll = async () => {
     const t = Date.now();
     try {
       for (const { drink } of live) await finishDrink(drink, t);
-      Toast.show(`${live.length} boissons finies`);
-    } catch (e) { Toast.show('Erreur lors de l\'enregistrement'); }
+      Toast.show(I18N.t('boissonsFinies', { length: live.length }));
+    } catch (e) { Toast.show(I18N.t('erreurLorsDeLEnregistrement')); }
   };
   const small = {
     ...ghostButton, minHeight: 40, padding: '0 12px', borderRadius: 10, fontSize: 12.5,
@@ -800,13 +814,13 @@ function InProgressBanner() {
   const primary = { ...small, background: T.accent, color: T.accentInk, border: 'none', fontWeight: 600 };
 
   return (
-    <div role="region" aria-label="Boissons en cours" style={{
+    <div role="region" aria-label={t('boissonsEnCours')} style={{
       margin: '0 18px 10px', padding: '8px 10px 8px 14px',
       background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 14,
       animation: reduced ? undefined : `fade ${MOTION.base}ms ${MOTION.easeOut}`,
     }}>
       <div style={{ fontSize: 10, letterSpacing: 0.3, textTransform: 'uppercase', color: T.muted, fontWeight: 500, paddingTop: 2 }}>
-        En cours
+        {t('enCours3')}
       </div>
       {live.map(({ drink, start }) => {
         const ask = now - start > LIVE_PROMPT_AFTER_MS && !_liveDismissed.has(drink.id);
@@ -817,27 +831,27 @@ function InProgressBanner() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ color: T.ink, fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {ask ? `Tu as fini ta ${drink.name} ?` : drink.name}
+                  {ask ? t('tuAsFiniTa', { name: drink.name }) : drink.name}
                 </div>
                 <div style={{ fontFamily: fontNum, fontSize: 11.5, color: T.ink2, marginTop: 2 }}>
-                  depuis {drink.time} · {fmtDurationHM(Math.max(0, now - start) / 3600_000)}
+                  {t('depuis')}{' '}{drink.time} · {fmtDurationHM(Math.max(0, now - start) / 3600_000)}
                 </div>
               </div>
               {!ask && !isPicking && (
                 <button type="button" onClick={() => finish(drink, Date.now())}
-                  aria-label={`${drink.name} : fini`} style={primary}>Fini</button>
+                  aria-label={t('fini', { name: drink.name })} style={primary}>{t('fini2')}</button>
               )}
             </div>
             {ask && !isPicking && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                 <button type="button" onClick={() => finish(drink, proposal)} style={primary}>
-                  Oui, à {localTime(new Date(proposal))}
+                  {t('ouiA')}{' '}{localTime(new Date(proposal))}
                 </button>
                 <button type="button" onClick={() => { _liveDismissed.add(drink.id); rerender(); }} style={small}>
-                  Encore en cours
+                  {t('encoreEnCours')}
                 </button>
                 <button type="button" onClick={() => setPicking({ id: drink.id, time: localTime(new Date(proposal)) })} style={small}>
-                  Choisir l'heure
+                  {t('choisirLHeure')}
                 </button>
               </div>
             )}
@@ -845,12 +859,12 @@ function InProgressBanner() {
               <div style={{ display: 'flex', gap: 6, marginTop: 8, alignItems: 'center' }}>
                 <div style={{ flex: 1 }}>
                   <TimeField value={picking.time} onChange={(t) => setPicking({ id: drink.id, time: t })}
-                    ariaLabel={`Heure de fin de ${drink.name}`} />
+                    ariaLabel={t('heureDeFinDe', { name: drink.name })} />
                 </div>
                 <button type="button" style={primary} onClick={() => {
                   const iso = drinkEndedAtFor(drink.date, drink.time, picking.time || drink.time);
                   finish(drink, Date.parse(iso));
-                }}>Valider</button>
+                }}>{t('valider')}</button>
               </div>
             )}
           </div>
@@ -858,16 +872,16 @@ function InProgressBanner() {
       })}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
         <button type="button" onClick={() => EventEditor.open({ type: 'meal' })} style={small}>
-          <SvgIcon icon={Ic.meal} size={13} /> J'ai mangé
+          <SvgIcon icon={Ic.meal} size={13} />{' '}{t('jAiMange')}
         </button>
         <button type="button" onClick={() => EventEditor.open({ type: 'vomit' })} style={small}>
-          <SvgIcon icon={Ic.vomit} size={13} /> Vomi
+          <SvgIcon icon={Ic.vomit} size={13} />{' '}{t('vomi')}
         </button>
         <button type="button" onClick={() => EventEditor.open({ type: 'breath' })} style={small}>
-          <SvgIcon icon={Ic.breath} size={13} /> Éthylotest
+          <SvgIcon icon={Ic.breath} size={13} />{' '}{t('ethylotest')}
         </button>
         {live.length > 1 && (
-          <button type="button" onClick={finishAll} style={{ ...primary, marginLeft: 'auto' }}>Tout fini</button>
+          <button type="button" onClick={finishAll} style={{ ...primary, marginLeft: 'auto' }}>{t('toutFini')}</button>
         )}
       </div>
     </div>
@@ -898,9 +912,9 @@ function BirthdayBanner() {
       animation: reduced ? undefined : `alcoRise ${MOTION.base}ms ${MOTION.easeOut}`,
     }}>
       <div style={{ flex: 1, padding: '12px 4px 12px 14px', fontFamily: fontSerif, fontStyle: 'italic', fontSize: 18, color: T.ink }}>
-        Joyeux anniversaire, {age} ans ! 🎂
+        {t('joyeuxAnniversaire')}{' '}{age}{' '}{t('ans')}
       </div>
-      <button type="button" onClick={() => setAge(false)} aria-label="Fermer le message d'anniversaire" style={{
+      <button type="button" onClick={() => setAge(false)} aria-label={t('fermerLeMessageDAnniversaire')} style={{
         ...ghostButton, width: 40, height: 40, flexShrink: 0, display: 'grid', placeItems: 'center',
         color: T.muted, marginRight: 4,
       }}><SvgIcon icon={Ic.close} size={14} /></button>

@@ -47,19 +47,19 @@ function urlHasAuthCallback(loc) {
 // Erreur d'authentification → message court et actionnable (pur).
 function accountErrorMessage(e) {
   const msg = String((e && (e.message || e.error_description || e.msg)) || e || '').toLowerCase();
-  if (/invalid login credentials/.test(msg)) return 'E-mail ou mot de passe incorrect';
+  if (/invalid login credentials/.test(msg)) return t('eMailOuMotDe');
   if (/already registered|already been registered|user already exists/.test(msg))
-    return 'Un compte existe déjà avec cet e-mail : connecte-toi';
-  if (/email not confirmed/.test(msg)) return 'Confirme ton e-mail (lien reçu) puis connecte-toi';
+    return t('unCompteExisteDejaAvec');
+  if (/email not confirmed/.test(msg)) return t('confirmeTonEMailLien');
   if (/password should be|password is too short|weak password/.test(msg))
-    return 'Mot de passe trop court (6 caractères minimum)';
-  if (/unable to validate email|invalid email|email address .* is invalid/.test(msg)) return 'Adresse e-mail invalide';
+    return t('motDePasseTropCourt');
+  if (/unable to validate email|invalid email|email address .* is invalid/.test(msg)) return t('adresseEMailInvalide');
   if (/provider is not enabled|unsupported provider/.test(msg))
-    return 'Cette connexion n’est pas encore activée sur le serveur';
-  if (/rate limit|too many/.test(msg)) return 'Trop d’essais : réessaie dans quelques minutes';
+    return t('cetteConnexionNEstPas');
+  if (/rate limit|too many/.test(msg)) return t('tropDEssaisReessaieDans');
   if (/failed to fetch|network|load failed|offline|sdk supabase|chargement sdk/.test(msg))
-    return 'Pas de connexion Internet : réessaie en ligne';
-  return 'Connexion impossible : réessaie';
+    return t('pasDeConnexionInternetReessaie');
+  return t('connexionImpossibleReessaie');
 }
 
 // 256 bits aléatoires en hexadécimal (ticket de liaison, usage unique).
@@ -151,6 +151,7 @@ function backupRecordsFromExport(data) {
     add('setting', st.key, st);
   }
   for (const e of data.events || []) add('event', e.uid, e);
+  for (const p of data.people || []) add('person', p.uid, p);
   return out;
 }
 
@@ -197,8 +198,8 @@ function backupSummaryMismatch(local, remote) {
 // Enregistrements du serveur → export JSON restaurable (importData).
 function backupExportFromRecords(rows) {
   const data = { version: '1.0', exportDate: new Date().toISOString(), personalOnly: true,
-    categories: [], drinks: [], settings: [], drinkRatings: [], events: [] };
-  const table = { category: 'categories', drink: 'drinks', rating: 'drinkRatings', setting: 'settings', event: 'events' };
+    categories: [], drinks: [], settings: [], drinkRatings: [], events: [], people: [] };
+  const table = { category: 'categories', drink: 'drinks', rating: 'drinkRatings', setting: 'settings', event: 'events', person: 'people' };
   for (const r of rows || []) {
     if (r.deleted || !r.payload || !table[r.kind]) continue;
     if (r.kind === 'setting' && String(r.uid).startsWith('__')) continue;
@@ -261,10 +262,10 @@ async function _syncRecords(data, { confirmed = false } = {}) {
   // même si des ajouts ont fait passer le ratio sous le seuil.
   if (!confirmed && (_keepRemoteDeletes || needsDeleteConfirm(deletes.length, remote))) {
     const ok = !_keepRemoteDeletes && await Confirm.ask({
-      title: 'Supprimer de la sauvegarde en ligne ?',
-      message: `${deletes.length} des ${remote} éléments de ta sauvegarde en ligne vont être supprimés, `
-        + 'comme sur ce téléphone.',
-      confirmText: 'Supprimer', cancelText: 'Garder en ligne', danger: true,
+      title: I18N.t('supprimerDeLaSauvegardeEn'),
+      message: I18N.t('desElementsDeTaSauvegarde', { length: deletes.length, remote: remote })
+        + I18N.t('commeSurCeTelephone'),
+      confirmText: I18N.t('supprimer'), cancelText: I18N.t('garderEnLigne'), danger: true,
     });
     if (!ok) { _keepRemoteDeletes = true; outbox = outbox.filter(o => !deletes.includes(o)); }
   }
@@ -388,24 +389,24 @@ async function _reconcileBackup(u) {
   const local = (await db.getAllDrinks()).length;
   const mine = _lsGet(ACCOUNT_KEYS.owner) === u.userId;
   if (meta && meta.drinks > 0 && (local === 0 || !mine)) {
-    const n = (k) => `${k} boisson${k > 1 ? 's' : ''}`;
+    const n = (k) => tn('nBoissons', k);
     const ok = local === 0 || await Confirm.ask({
-      title: 'Restaurer ta sauvegarde ?',
-      message: `Ton compte a une sauvegarde du ${fmtBackupDate(new Date(meta.updatedAt))} (${n(meta.drinks)}). `
-        + `La restaurer remplace le journal de ce téléphone (${n(local)}), qui reste copié dans les sauvegardes locales.`,
-      confirmText: 'Restaurer', cancelText: 'Garder ce téléphone',
+      title: t('restaurerTaSauvegarde'),
+      message: t('tonCompteAUneSauvegarde', { backupDate: fmtBackupDate(new Date(meta.updatedAt)), n: n(meta.drinks) })
+        + t('laRestaurerRemplaceLeJournal', { n: n(local) }),
+      confirmText: t('restaurer'), cancelText: t('garderCeTelephone'),
     });
     if (ok && await restoreFromAccount()) {
-      Toast.show('Sauvegarde du compte restaurée');
+      Toast.show(t('sauvegardeDuCompteRestauree'));
       return;
     }
     // Le serveur ne garde qu'UNE version : l'écraser se confirme explicitement.
     // Refus ou fenêtre fermée → rien n'est envoyé, la question revient au
     // prochain lancement (ce téléphone ne devient pas la copie du compte).
     if (!ok && !await Confirm.ask({
-      title: 'Remplacer la sauvegarde en ligne ?',
-      message: `La sauvegarde du compte (${n(meta.drinks)}) sera définitivement remplacée par le journal de ce téléphone (${n(local)}).`,
-      confirmText: 'Remplacer', cancelText: 'Annuler', danger: true,
+      title: t('remplacerLaSauvegardeEnLigne'),
+      message: t('laSauvegardeDuCompteSera', { n: n(meta.drinks), n2: n(local) }),
+      confirmText: t('remplacer'), cancelText: t('annuler'), danger: true,
     })) return;
     replaced = !ok;
   }
@@ -530,7 +531,7 @@ async function initAccount() {
     // Lien « mot de passe oublié » : lu AVANT que le SDK ne vide l'URL.
     if (callback && /type=recovery/.test(window.location.hash + window.location.search)) {
       accountState.recovering = true;
-      Toast.show('Choisis ton nouveau mot de passe dans Paramètres › Compte');
+      Toast.show(I18N.t('choisisTonNouveauMotDe'));
     }
     accountState.user = (t.kind === 'supabase' && !callback) ? storedAuthUser(cfg, window.localStorage) : await t.session();
     _accountEmit();
@@ -588,64 +589,64 @@ function AccountPanel({ intro }) {
   };
   const submit = (ev) => {
     ev.preventDefault();
-    if (!email.trim()) { setNote('Indique ton e-mail'); return; }
+    if (!email.trim()) { setNote(t('indiqueTonEMail')); return; }
     if (mode === 'reset') {
-      run(async () => { await accountEngine.resetPassword(email); setNote('Si un compte existe, un lien de réinitialisation t’a été envoyé.'); });
+      run(async () => { await accountEngine.resetPassword(email); setNote(t('siUnCompteExisteUn')); });
       return;
     }
-    if (!password) { setNote('Indique ton mot de passe'); return; }
+    if (!password) { setNote(t('indiqueTonMotDePasse')); return; }
     run(async () => {
-      if (mode === 'signin') { await accountEngine.signIn(email, password); Toast.show('Connecté·e'); return; }
+      if (mode === 'signin') { await accountEngine.signIn(email, password); Toast.show(t('connecteE')); return; }
       const r = await accountEngine.signUp(email, password);
-      if (r.needsConfirm) setNote('Compte créé : ouvre le lien reçu par e-mail pour le confirmer, puis connecte-toi.');
-      else Toast.show('Compte créé');
+      if (r.needsConfirm) setNote(t('compteCreeOuvreLeLien'));
+      else Toast.show(t('compteCree'));
     });
   };
 
   if (!a.available) {
-    return <div style={{ color: T.muted, fontSize: 13, lineHeight: 1.5 }}>Les comptes ne sont pas configurés sur cette installation.</div>;
+    return <div style={{ color: T.muted, fontSize: 13, lineHeight: 1.5 }}>{t('lesComptesNeSontPas')}</div>;
   }
   const hint = { color: T.ink2, fontSize: 13, lineHeight: 1.5 };
   const link = { ...ghostButton, color: T.accent, fontSize: 13, fontWeight: 600, padding: '10px 4px', minHeight: 40 };
   return (
     <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'minmax(0, 1fr)' }}>
       {intro && <div style={hint}>{intro}</div>}
-      {!online && <div role="status" style={{ ...hint, color: T.muted }}>Hors ligne : la connexion demande Internet. Le journal reste utilisable.</div>}
+      {!online && <div role="status" style={{ ...hint, color: T.muted }}>{t('horsLigneLaConnexionDemande')}</div>}
       {mode !== 'reset' && providers.map(p => (
         <button key={p} type="button" disabled={busy || !online} style={{ ...accountButton(false), opacity: online ? 1 : 0.5 }}
           onClick={() => run(() => accountEngine.signInWith(p))}>
-          Continuer avec {AUTH_PROVIDER_LABELS[p]}
+          {t('continuerAvec')}{' '}{AUTH_PROVIDER_LABELS[p]}
         </button>
       ))}
       {mode !== 'reset' && providers.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: T.muted, fontSize: 11 }}>
           <div style={{ flex: 1, height: 1, background: T.rule }} />
-          OU AVEC TON E-MAIL
+          {t('ouAvecTonEMail')}
           <div style={{ flex: 1, height: 1, background: T.rule }} />
         </div>
       )}
       <form onSubmit={submit} style={{ display: 'grid', gap: 10, gridTemplateColumns: 'minmax(0, 1fr)' }}>
-        <input type="email" value={email} onChange={e => setEmail(e.target.value)} aria-label="E-mail"
-          placeholder="E-mail" autoComplete="email" autoCapitalize="off" spellCheck={false}
+        <input type="email" value={email} onChange={e => setEmail(e.target.value)} aria-label={t('eMail')}
+          placeholder={t('eMail')} autoComplete="email" autoCapitalize="off" spellCheck={false}
           style={{ ...inputBaseStyle(), fontSize: 16 }} />
         {mode !== 'reset' && (
-          <input type="password" value={password} onChange={e => setPassword(e.target.value)} aria-label="Mot de passe"
-            placeholder={mode === 'signup' ? 'Mot de passe (6 caractères minimum)' : 'Mot de passe'}
+          <input type="password" value={password} onChange={e => setPassword(e.target.value)} aria-label={t('motDePasse')}
+            placeholder={mode === 'signup' ? t('motDePasse6Caracteres') : t('motDePasse')}
             autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             style={{ ...inputBaseStyle(), fontSize: 16 }} />
         )}
         <button type="submit" disabled={busy || !online} style={{ ...accountButton(true), opacity: busy || !online ? 0.6 : 1 }}>
-          {busy ? 'En cours…' : mode === 'signin' ? 'Se connecter' : mode === 'signup' ? 'Créer mon compte' : 'Recevoir un lien'}
+          {busy ? t('enCours') : mode === 'signin' ? t('seConnecter') : mode === 'signup' ? t('creerMonCompte') : t('recevoirUnLien')}
         </button>
       </form>
       {note && <div role="alert" style={{ ...hint, color: T.accent2 }}>{note}</div>}
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
         <button type="button" style={link} onClick={() => { setNote(''); setMode(mode === 'signin' ? 'signup' : 'signin'); }}>
-          {mode === 'signin' ? 'Créer un compte' : 'J’ai déjà un compte'}
+          {mode === 'signin' ? t('creerUnCompte') : t('jAiDejaUnCompte')}
         </button>
         {mode === 'signin' && (
           <button type="button" style={{ ...link, color: T.ink2, fontWeight: 500 }} onClick={() => { setNote(''); setMode('reset'); }}>
-            Mot de passe oublié ?
+            {t('motDePasseOublie')}
           </button>
         )}
       </div>
@@ -659,14 +660,14 @@ function NewPasswordForm() {
   const [note, setNote] = React.useState('');
   const save = async (ev) => {
     ev.preventDefault();
-    try { await accountEngine.updatePassword(password); Toast.show('Mot de passe modifié'); }
+    try { await accountEngine.updatePassword(password); Toast.show(t('motDePasseModifie')); }
     catch (e) { setNote(accountErrorMessage(e)); }
   };
   return (
     <form onSubmit={save} style={{ padding: 14, display: 'grid', gap: 10, gridTemplateColumns: 'minmax(0, 1fr)' }}>
-      <input type="password" value={password} onChange={e => setPassword(e.target.value)} aria-label="Nouveau mot de passe"
-        placeholder="Nouveau mot de passe" autoComplete="new-password" style={{ ...inputBaseStyle(), fontSize: 16 }} />
-      <button type="submit" style={accountButton(true)}>Enregistrer le mot de passe</button>
+      <input type="password" value={password} onChange={e => setPassword(e.target.value)} aria-label={t('nouveauMotDePasse')}
+        placeholder={t('nouveauMotDePasse')} autoComplete="new-password" style={{ ...inputBaseStyle(), fontSize: 16 }} />
+      <button type="submit" style={accountButton(true)}>{t('enregistrerLeMotDePasse')}</button>
       {note && <div role="alert" style={{ color: T.accent2, fontSize: 13 }}>{note}</div>}
     </form>
   );
@@ -675,7 +676,7 @@ function NewPasswordForm() {
 function accountLabel(u) {
   if (!u) return '';
   if (u.email) return u.email;
-  return AUTH_PROVIDER_LABELS[u.provider] ? `Compte ${AUTH_PROVIDER_LABELS[u.provider]}` : 'Compte';
+  return AUTH_PROVIDER_LABELS[u.provider] ? t('compte', { v: AUTH_PROVIDER_LABELS[u.provider] }) : t('compte2');
 }
 
 // Groupe « Compte » du tiroir Paramètres.
@@ -686,60 +687,60 @@ function AccountSettings() {
   const connected = hasAccount();
 
   const onBackup = async () => {
-    try { Toast.show(await accountEngine.backupNow() ? 'Sauvegarde envoyée' : 'Rien à sauvegarder pour l’instant'); }
+    try { Toast.show(await accountEngine.backupNow() ? t('sauvegardeEnvoyee') : t('rienASauvegarderPourL')); }
     catch (e) { Toast.show(accountErrorMessage(e)); }
   };
   const onRestore = async () => {
     const ok = await Confirm.ask({
-      title: 'Restaurer la sauvegarde du compte ?',
-      message: 'Le journal de ce téléphone sera remplacé par la sauvegarde en ligne. Il reste copié dans les sauvegardes locales.',
-      confirmText: 'Restaurer', danger: true,
+      title: t('restaurerLaSauvegardeDuCompte'),
+      message: t('leJournalDeCeTelephone'),
+      confirmText: t('restaurer'), danger: true,
     });
     if (!ok) return;
-    try { Toast.show(await accountEngine.restoreFromAccount() ? 'Sauvegarde du compte restaurée' : 'Aucune sauvegarde sur ce compte'); }
+    try { Toast.show(await accountEngine.restoreFromAccount() ? t('sauvegardeDuCompteRestauree') : t('aucuneSauvegardeSurCeCompte')); }
     catch (e) { Toast.show(accountErrorMessage(e)); }
   };
   const onSignOut = async () => {
     const ok = await Confirm.ask({
-      title: 'Se déconnecter ?',
-      message: 'Ton journal reste sur ce téléphone. Le partage avec ton groupe s’arrête ici jusqu’à ta prochaine connexion.',
-      confirmText: 'Se déconnecter',
+      title: t('seDeconnecter'),
+      message: t('tonJournalResteSurCe'),
+      confirmText: t('seDeconnecter2'),
     });
-    if (ok) { await accountEngine.signOut(); Toast.show('Déconnecté·e'); }
+    if (ok) { await accountEngine.signOut(); Toast.show(t('deconnecteE')); }
   };
   const onDelete = async () => {
     const ok = await Confirm.ask({
-      title: 'Supprimer ton compte ?',
-      message: 'Ton compte, sa sauvegarde en ligne et tes données partagées seront supprimés du serveur. Ton journal reste sur ce téléphone.',
-      confirmText: 'Supprimer le compte', danger: true,
+      title: t('supprimerTonCompte'),
+      message: t('tonCompteSaSauvegardeEn'),
+      confirmText: t('supprimerLeCompte'), danger: true,
     });
     if (!ok) return;
-    try { await accountEngine.deleteAccount(); Toast.show('Compte supprimé'); }
+    try { await accountEngine.deleteAccount(); Toast.show(t('compteSupprime')); }
     catch (e) { Toast.show(accountErrorMessage(e)); }
   };
 
   if (!connected) {
     return (
-      <SettingsGroup label="Compte">
-        <SettingRow label="Se connecter ou créer un compte" icon={Ic.users}
+      <SettingsGroup label={t('compte2')}>
+        <SettingRow label={t('seConnecterOuCreerUn')} icon={Ic.users}
           onClick={() => setOpen(o => !o)} last={!open} />
         {open && (
           <div style={{ padding: 14 }}>
-            <AccountPanel intro="Ton journal est sauvegardé en ligne et tu le retrouves sur un nouveau téléphone. Le compte sert aussi au partage entre amis." />
+            <AccountPanel intro={t('tonJournalEstSauvegardeEn')} />
           </div>
         )}
       </SettingsGroup>
     );
   }
-  const status = a.backingUp ? 'Envoi…' : a.backupError ? 'Échec, réessaie' : a.backupAt ? fmtBackupDate(new Date(a.backupAt)) : '—';
+  const status = a.backingUp ? 'Envoi…' : a.backupError ? t('echecReessaie') : a.backupAt ? fmtBackupDate(new Date(a.backupAt)) : '—';
   return (
-    <SettingsGroup label="Compte">
-      <SettingRow label="Connecté·e" value={accountLabel(a.user)} />
+    <SettingsGroup label={t('compte2')}>
+      <SettingRow label={t('connecteE')} value={accountLabel(a.user)} />
       {a.recovering && <NewPasswordForm />}
-      <SettingRow label="Dernière sauvegarde" value={status} icon={Ic.upload} onClick={onBackup} />
-      <SettingRow label="Restaurer depuis le compte" icon={Ic.download} onClick={onRestore} />
-      <SettingRow label="Se déconnecter" onClick={onSignOut} />
-      <SettingRow label="Supprimer mon compte" danger onClick={onDelete} last />
+      <SettingRow label={t('derniereSauvegarde')} value={status} icon={Ic.upload} onClick={onBackup} />
+      <SettingRow label={t('restaurerDepuisLeCompte')} icon={Ic.download} onClick={onRestore} />
+      <SettingRow label={t('seDeconnecter2')} onClick={onSignOut} />
+      <SettingRow label={t('supprimerMonCompte')} danger onClick={onDelete} last />
     </SettingsGroup>
   );
 }

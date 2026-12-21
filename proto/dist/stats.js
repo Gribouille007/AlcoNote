@@ -40,49 +40,71 @@ try {
 } catch {}
 const PERIODS = [{
   id: 'today',
-  label: 'Jour'
+  get label() {
+    return t('jour');
+  }
 }, {
   id: 'week',
-  label: 'Semaine'
+  get label() {
+    return t('semaine');
+  }
 }, {
   id: 'month',
-  label: 'Mois'
+  get label() {
+    return t('mois');
+  }
 }, {
   id: 'school',
-  label: 'A. scol.'
+  get label() {
+    return t('aScol');
+  }
 }, {
   id: 'year',
-  label: 'Année'
+  get label() {
+    return t('annee');
+  }
 }, {
   id: 'all',
-  label: 'Tout'
+  get label() {
+    return t('tout');
+  }
 }];
 
 // BAC level classification — mirrors the legacy app --> never change the messages under no circumstances
 const BAC_LEVELS = [{
   max: 500,
   cls: 'caution',
-  text: 'OK GARMIN, trouve mes clés de voiture',
+  get text() {
+    return t('bacLevel.1');
+  },
   color: 'oklch(75% 0.14 95)'
 }, {
   max: 1000,
   cls: 'warning',
-  text: 'On nage dans le lac du BDC ?',
+  get text() {
+    return t('bacLevel.2');
+  },
   color: 'oklch(68% 0.14 50)'
 }, {
   max: 1999,
   cls: 'warning',
-  text: '1 millions de bières svp',
+  get text() {
+    return t('bacLevel.3');
+  },
   color: 'oklch(65% 0.15 35)'
 }, {
   max: 2999,
   cls: 'danger',
-  text: 'Brieuc t\'abuses',
+  get text() {
+    return t('bacLevel.4');
+  },
   color: 'oklch(60% 0.18 25)'
 }, {
   max: Infinity,
   cls: 'danger',
-  text: 'Y a qu\'une personne pour arriver ici',
+  get text() {
+    return t('bacLevel.5');
+  },
   color: 'oklch(55% 0.20 20)'
 }];
 function bacLevel(bac) {
@@ -216,9 +238,12 @@ function periodLabel(period, anchor) {
     return `${start.getFullYear()}`;
   }
   if (period === 'school') {
-    return `Année ${start.getFullYear()}-${end.getFullYear()}`;
+    return t('annee2', {
+      v: start.getFullYear(),
+      v2: end.getFullYear()
+    });
   }
-  return 'Depuis le début';
+  return t('depuisLeDebut');
 }
 
 // ── Aggregation helpers (used by sections) ────────────────────────
@@ -706,10 +731,11 @@ function StatsTab({
     const flags = {
       hideBac,
       hideMap,
-      hidePrice
+      hidePrice,
+      hideCompanions: storageScope !== ''
     };
     return sectionOrder.map(id => STATS_SECTIONS.find(s => s.id === id)).filter(s => s && !(s.hide && s.hide(flags)));
-  }, [sectionOrder, hideBac, hideMap, hidePrice]);
+  }, [sectionOrder, hideBac, hideMap, hidePrice, storageScope]);
   // … moins celles que l'utilisateur a masquées (sauf `forcedId`).
   const visibleSections = React.useMemo(() => visibleStatsSections(availableSections, hiddenSections, forcedId), [availableSections, hiddenSections, forcedId]);
   const hiddenCount = availableSections.length - visibleSections.length;
@@ -774,7 +800,7 @@ function StatsTab({
         fontStyle: 'italic',
         letterSpacing: -0.3
       }
-    }, "Personnaliser les sections"), /*#__PURE__*/React.createElement("button", {
+    }, t('personnaliserLesSections')), /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: () => setReorderMode(false),
       style: {
@@ -789,14 +815,14 @@ function StatsTab({
         borderRadius: 10,
         flexShrink: 0
       }
-    }, "Termin\xE9")), /*#__PURE__*/React.createElement("div", {
+    }, t('termine'))), /*#__PURE__*/React.createElement("div", {
       style: {
         color: T.muted,
         fontSize: 10.5,
         padding: '0 4px 14px',
         lineHeight: 1.5
       }
-    }, "Glisse une section par sa poign\xE9e pour changer l'ordre ; touche l'\u0153il pour la masquer ou l'afficher. Tes choix sont conserv\xE9s."), /*#__PURE__*/React.createElement(SectionReorderList, {
+    }, t('glisseUneSectionParSa')), /*#__PURE__*/React.createElement(SectionReorderList, {
       sections: availableSections,
       onChange: saveSectionOrder,
       hidden: hiddenSections,
@@ -896,7 +922,7 @@ function StatsEmptyState({
       letterSpacing: -0.3,
       marginBottom: 8
     }
-  }, scope === 'hidden' ? 'Sections masquées' : 'Pas de données disponibles'), /*#__PURE__*/React.createElement("div", {
+  }, scope === 'hidden' ? t('sectionsMasquees') : t('pasDeDonneesDisponibles')), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 12,
       color: T.muted,
@@ -904,7 +930,7 @@ function StatsEmptyState({
       maxWidth: 260,
       margin: '0 auto'
     }
-  }, scope === 'global' ? 'Ajoute ta première boisson avec le bouton + pour voir tes statistiques ici.' : scope === 'hidden' ? 'Toutes les sections de cette période sont masquées.' : 'Aucune boisson enregistrée sur cette période.'));
+  }, scope === 'global' ? t('ajouteTaPremiereBoissonAvec') : scope === 'hidden' ? t('toutesLesSectionsDeCette') : t('aucuneBoissonEnregistreeSurCette')));
 }
 
 // Rappel discret en bas de page : des sections sont masquées (sinon elles
@@ -914,7 +940,7 @@ function HiddenSectionsNote({
   count,
   onCustomize
 }) {
-  const label = `${count} section${count > 1 ? 's' : ''} masquée${count > 1 ? 's' : ''}`;
+  const label = tn('sectionMasquee', count);
   const style = {
     display: 'flex',
     alignItems: 'center',
@@ -938,7 +964,9 @@ function HiddenSectionsNote({
   return /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: onCustomize,
-    "aria-label": `${label} — personnaliser les sections`,
+    "aria-label": t('personnaliserLesSections2', {
+      label: label
+    }),
     style: {
       ...ghostButton,
       ...style,
@@ -947,7 +975,7 @@ function HiddenSectionsNote({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.eyeOff,
     size: 12
-  }), " ", label, " \xB7 Personnaliser");
+  }), " ", label, ' ', t('personnaliser2'));
 }
 function PeriodSwitcher({
   period,
@@ -962,7 +990,7 @@ function PeriodSwitcher({
     }
   }, /*#__PURE__*/React.createElement("div", {
     role: "tablist",
-    "aria-label": "P\xE9riode",
+    "aria-label": t('periode'),
     style: {
       display: 'flex',
       gap: 2,
@@ -1036,7 +1064,7 @@ function PeriodNav({
       padding: '0 4px 18px',
       gap: 8
     }
-  }, arrowBtn(Ic.chevL, -1, 'Période précédente', canBack), /*#__PURE__*/React.createElement("div", {
+  }, arrowBtn(Ic.chevL, -1, t('periodePrecedente'), canBack), /*#__PURE__*/React.createElement("div", {
     style: {
       flex: 1,
       minWidth: 0,
@@ -1071,7 +1099,7 @@ function PeriodNav({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.refresh,
     size: 10
-  }), " Revenir \xE0 aujourd'hui")), arrowBtn(Ic.chevR, 1, 'Période suivante', canFwd));
+  }), ' ', t('revenirAAujourdHui'))), arrowBtn(Ic.chevR, 1, t('periodeSuivante'), canFwd));
 }
 function StatSection({
   id,
@@ -1174,40 +1202,56 @@ const ALL_PERIODS = ['today', 'week', 'month', 'year', 'school', 'all'];
 const GLOBAL_CHART_PERIODS = ['month', 'year', 'school', 'all'];
 const STATS_SECTIONS = [{
   id: 'general',
-  title: 'Statistiques générales',
+  get title() {
+    return t('statistiquesGenerales');
+  },
   Comp: GeneralSection
 },
 // Bilan rédigé : compare à la période précédente, donc sans objet sur « Tout ».
 {
   id: 'recap',
-  title: 'Bilan',
+  get title() {
+    return t('bilan');
+  },
   Comp: RecapSection,
   periods: ['today', 'week', 'month', 'year', 'school']
 }, {
   id: 'temporal',
-  title: 'Analyse temporelle',
+  get title() {
+    return t('analyseTemporelle');
+  },
   Comp: TemporalSection
 }, {
   id: 'heatmap',
-  title: 'Calendrier',
+  get title() {
+    return t('calendrier');
+  },
   Comp: HeatmapSection
 }, {
   id: 'category',
-  title: 'Analyse par catégorie',
+  get title() {
+    return t('analyseParCategorie');
+  },
   Comp: CategorySection
 }, {
   id: 'top',
-  title: 'Top boissons',
+  get title() {
+    return t('topBoissons');
+  },
   Comp: TopDrinksSection
 }, {
   id: 'bac',
-  title: 'Alcoolémie',
+  get title() {
+    return t('alcoolemie');
+  },
   Comp: BACSection,
   hide: f => f.hideBac,
   keepWhenEmpty: ALL_PERIODS
 }, {
   id: 'sessions',
-  title: 'Sessions',
+  get title() {
+    return t('sessions');
+  },
   Comp: SessionsSection,
   hide: f => f.hideBac
 },
@@ -1215,19 +1259,34 @@ const STATS_SECTIONS = [{
 // seul jour de données, déjà couvert par les sections du dessus).
 {
   id: 'trends',
-  title: 'Tendances',
+  get title() {
+    return t('tendances');
+  },
   Comp: TrendsSection,
   periods: ['week', 'month', 'year', 'school', 'all']
 }, {
   id: 'spending',
-  title: 'Dépenses',
+  get title() {
+    return t('depenses');
+  },
   Comp: SpendingSection,
   hide: f => f.hidePrice
+},
+// Compagnons : locaux, jamais publiés → sans objet dans la vue d'un ami.
+{
+  id: 'companions',
+  get title() {
+    return t('compagnons');
+  },
+  Comp: CompanionsSection,
+  hide: f => f.hideCompanions
 },
 // La carte ferme la page : c'est la seule figure qui capte des gestes.
 {
   id: 'map',
-  title: 'Carte des consommations',
+  get title() {
+    return t('carteDesConsommations');
+  },
   Comp: MapSection,
   hide: f => f.hideMap
 }];
@@ -1422,11 +1481,15 @@ function SectionReorderList({
         textTransform: 'uppercase',
         flexShrink: 0
       }
-    }, "Masqu\xE9e"), onToggleHidden && /*#__PURE__*/React.createElement("button", {
+    }, t('masquee')), onToggleHidden && /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: () => onToggleHidden(s.id),
       "aria-pressed": isHidden,
-      "aria-label": isHidden ? `Afficher « ${s.title} »` : `Masquer « ${s.title} »`,
+      "aria-label": isHidden ? t('afficher', {
+        title: s.title
+      }) : t('masquer', {
+        title: s.title
+      }),
       style: {
         ...ghostButton,
         width: 38,
@@ -1442,7 +1505,9 @@ function SectionReorderList({
       size: 16
     })), /*#__PURE__*/React.createElement("button", {
       type: "button",
-      "aria-label": `Déplacer « ${s.title} » — glisser, ou flèches haut/bas`,
+      "aria-label": t('deplacerGlisserOuFlechesHaut', {
+        title: s.title
+      }),
       onPointerDown: e => {
         e.preventDefault();
         try {
@@ -1886,10 +1951,10 @@ function HeatmapSection({
   const reserveH = Math.floor(calendarGeometry(model, 280).height);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "heatmap",
-    title: "Calendrier",
+    title: t('calendrier'),
     collapsed: collapsed,
     toggleSection: toggleSection,
-    sub: model.layout === 'months' || model.layout === 'years' ? "Grammes d'alcool pur par mois" : "Grammes d'alcool pur par jour"
+    sub: model.layout === 'months' || model.layout === 'years' ? t('grammesDAlcoolPurPar') : t('grammesDAlcoolPurPar2')
   }, /*#__PURE__*/React.createElement(Card, null, model.scopeLabel && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
@@ -1930,7 +1995,7 @@ function HeatmapSection({
       gap: 4,
       minWidth: 0
     }
-  }, "Voir ", calendarCellTitle(active), " ", /*#__PURE__*/React.createElement(SvgIcon, {
+  }, t('voir'), ' ', calendarCellTitle(active), " ", /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.chevR,
     size: 10
   })) : /*#__PURE__*/React.createElement("span", {
@@ -1940,7 +2005,7 @@ function HeatmapSection({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, model.layout === 'years' || model.layout === 'months' ? 'Touchez un mois pour le détail' : 'Touchez un jour pour le détail'), /*#__PURE__*/React.createElement(HeatmapLegend, null))) : /*#__PURE__*/React.createElement("div", {
+  }, model.layout === 'years' || model.layout === 'months' ? t('touchezUnMoisPourLe') : t('touchezUnJourPourLe')), /*#__PURE__*/React.createElement(HeatmapLegend, null))) : /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 12,
@@ -1949,7 +2014,7 @@ function HeatmapSection({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, "Aucune donn\xE9e pour cette p\xE9riode")));
+  }, t('aucuneDonneePourCettePeriode'))));
 }
 
 // ── Historique des sessions (liste + distribution des pics) ───────
@@ -1976,10 +2041,12 @@ function SessionsSection({
   const breath = React.useMemo(() => breathStats(events, sessions), [events, sessions]);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "sessions",
-    title: "Sessions",
+    title: t('sessions'),
     collapsed: collapsed,
     toggleSection: toggleSection,
-    sub: total > 0 ? `${total} session${total > 1 ? 's' : ''} · touchez-en une pour son détail` : 'Vos sessions · pics · durées'
+    sub: total > 0 ? t('sessionTouchezEnUnePour', {
+      sessions: tn('nSessions', total)
+    }) : t('vosSessionsPicsDurees')
   }, total === 0 ? /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
@@ -1989,7 +2056,7 @@ function SessionsSection({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, "Aucune session sur cette p\xE9riode")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Card, {
+  }, t('aucuneSessionSurCettePeriode'))) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Card, {
     style: {
       padding: '4px 4px',
       marginBottom: total >= 2 ? 10 : 0
@@ -2020,7 +2087,9 @@ function SessionsSection({
       gap: 6,
       borderTop: `1px solid ${T.rule}`
     }
-  }, showAll ? 'Réduire' : `Voir tout (${total})`, /*#__PURE__*/React.createElement("span", {
+  }, showAll ? t('reduire') : t('voirTout', {
+    total: total
+  }), /*#__PURE__*/React.createElement("span", {
     style: {
       display: 'flex',
       transform: showAll ? 'rotate(180deg)' : 'none',
@@ -2041,7 +2110,7 @@ function SessionsSection({
       marginBottom: 3,
       letterSpacing: -0.1
     }
-  }, "Distribution des pics"), /*#__PURE__*/React.createElement("div", {
+  }, t('distributionDesPics')), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 10,
@@ -2049,14 +2118,14 @@ function SessionsSection({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, "Pic d'alcool\xE9mie par session (mg/L)"), /*#__PURE__*/React.createElement(ChartAutoWidth, {
+  }, t('picDAlcoolemieParSession')), /*#__PURE__*/React.createElement(ChartAutoWidth, {
     minHeight: 150
   }, w => /*#__PURE__*/React.createElement(SvgHistogram, {
     buckets: hist,
     width: w,
     height: 150,
     color: T.accent,
-    ariaLabel: "Distribution des pics d'alcool\xE9mie par session"
+    ariaLabel: t('distributionDesPicsDAlcoolemie')
   }))), total >= 2 && /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.ink,
@@ -2065,7 +2134,7 @@ function SessionsSection({
       marginBottom: 3,
       letterSpacing: -0.1
     }
-  }, "Distribution des dur\xE9es"), /*#__PURE__*/React.createElement("div", {
+  }, t('distributionDesDurees')), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 10,
@@ -2073,14 +2142,14 @@ function SessionsSection({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, "Dur\xE9e par session (de la 1\u02B3\u1D49 boisson au retour \xE0 0)"), /*#__PURE__*/React.createElement(ChartAutoWidth, {
+  }, t('dureeParSessionDeLa')), /*#__PURE__*/React.createElement(ChartAutoWidth, {
     minHeight: 150
   }, w => /*#__PURE__*/React.createElement(SvgHistogram, {
     buckets: durations,
     width: w,
     height: 150,
     color: T.accent,
-    ariaLabel: "Distribution des dur\xE9es de session"
+    ariaLabel: t('distributionDesDureesDeSession')
   }))), vomit && /*#__PURE__*/React.createElement(Card, {
     style: {
       marginTop: 10
@@ -2093,20 +2162,22 @@ function SessionsSection({
       marginBottom: 10,
       letterSpacing: -0.1
     }
-  }, "Vomis"), /*#__PURE__*/React.createElement("div", {
+  }, t('vomis')), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gridTemplateColumns: 'repeat(2, 1fr)',
       gap: '6px 14px'
     }
   }, /*#__PURE__*/React.createElement(StatRow, {
-    label: "Sessions concern\xE9es",
+    label: t('sessionsConcernees'),
     value: `${vomit.sessionsWithVomit} (${Math.round(vomit.pctSessions)} %)`
   }), /*#__PURE__*/React.createElement(StatRow, {
-    label: "Taux moyen au vomi",
-    value: `${Math.round(vomit.meanBac)} mg/L`
+    label: t('tauxMoyenAuVomi'),
+    value: t('mgL4', {
+      v: Math.round(vomit.meanBac)
+    })
   }), /*#__PURE__*/React.createElement(StatRow, {
-    label: "D\xE9lai depuis la derni\xE8re boisson",
+    label: t('delaiDepuisLaDerniereBoisson'),
     value: vomit.meanDelayH == null ? '—' : fmtDurationHM(vomit.meanDelayH)
   }))), breath && /*#__PURE__*/React.createElement(Card, {
     style: {
@@ -2120,21 +2191,26 @@ function SessionsSection({
       marginBottom: 10,
       letterSpacing: -0.1
     }
-  }, "\xC9thylotest"), /*#__PURE__*/React.createElement("div", {
+  }, t('ethylotest')), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gridTemplateColumns: 'repeat(2, 1fr)',
       gap: '6px 14px'
     }
   }, /*#__PURE__*/React.createElement(StatRow, {
-    label: "Mesures",
+    label: t('mesures'),
     value: String(breath.count)
   }), /*#__PURE__*/React.createElement(StatRow, {
-    label: "Record mesur\xE9",
-    value: `${Math.round(breath.record)} mg/L`
+    label: t('recordMesure'),
+    value: t('mgL4', {
+      v: Math.round(breath.record)
+    })
   }), /*#__PURE__*/React.createElement(StatRow, {
-    label: "\xC9cart app \u2212 mesure",
-    value: breath.meanGap == null ? '—' : `${breath.meanGap >= 0 ? '+' : '−'}${Math.abs(Math.round(breath.meanGap))} mg/L`
+    label: t('ecartAppMesure'),
+    value: breath.meanGap == null ? '—' : t('mgL5', {
+      v: breath.meanGap >= 0 ? '+' : '−',
+      v2: Math.abs(Math.round(breath.meanGap))
+    })
   })))));
 }
 // ── Bilan de la période (helper pur) ─────────────────────────────
@@ -2147,10 +2223,23 @@ function SessionsSection({
 //   partialDays : jours écoulés d'une période en cours (null sinon)
 //   showSpend   : false quand les prix ne sont pas visibles (vue ami)
 function recapTrend(cur, prev, fmt) {
-  if (prev === 0) return cur === 0 ? `${fmt(0)}, comme sur la période précédente` : `${fmt(cur)}, contre ${fmt(0)} sur la période précédente`;
+  if (prev === 0) return cur === 0 ? t('commeSurLaPeriodePrecedente', {
+    v: fmt(0)
+  }) : t('contreSurLaPeriodePrecedente', {
+    v: fmt(cur),
+    v2: fmt(0)
+  });
   const pct = (cur - prev) / prev * 100;
-  if (Math.abs(pct) < 0.5) return `${fmt(cur)}, stable par rapport à la période précédente (${fmt(prev)})`;
-  return `${fmt(cur)}, contre ${fmt(prev)} sur la période précédente (${pct > 0 ? '+' : '−'}${Math.abs(pct).toFixed(0)} %)`;
+  if (Math.abs(pct) < 0.5) return t('stableParRapportALa', {
+    v: fmt(cur),
+    v2: fmt(prev)
+  });
+  return t('contreSurLaPeriodePrecedente2', {
+    v: fmt(cur),
+    v2: fmt(prev),
+    v3: pct > 0 ? '+' : '−',
+    v4: Math.abs(pct).toFixed(0)
+  });
 }
 function buildPeriodRecap({
   cur,
@@ -2161,15 +2250,30 @@ function buildPeriodRecap({
   if (!cur || !prev) return [];
   const lines = [];
   if (partialDays != null) {
-    lines.push(partialDays === 1 ? 'Période en cours : comparaison avec le premier jour de la période précédente.' : `Période en cours : comparaison avec les ${partialDays} premiers jours de la période précédente.`);
+    lines.push(partialDays === 1 ? t('periodeEnCoursComparaisonAvec') : t('periodeEnCoursComparaisonAvec2', {
+      partialDays: partialDays
+    }));
   }
-  lines.push(`Alcool pur : ${recapTrend(cur.grams, prev.grams, g => `${Math.round(g)} g`)}.`);
+  lines.push(t('alcoolPur3', {
+    recapTrend: recapTrend(cur.grams, prev.grams, g => `${Math.round(g)} g`)
+  }));
   if (showSpend) {
     const missing = cur.count - cur.spend.count;
-    const note = missing > 0 ? ` ${missing} boisson${missing > 1 ? 's' : ''} sans prix ${missing > 1 ? 'ne sont pas comptées' : 'n’est pas comptée'}.` : '';
-    if (cur.spend.count === 0) lines.push('Dépenses : aucun prix saisi sur cette période.');else if (prev.spend.count === 0) lines.push(`Dépenses : ${fmtPrice(cur.spend.total)} ; aucun prix saisi sur la période précédente.${note}`);else lines.push(`Dépenses : ${recapTrend(cur.spend.total, prev.spend.total, fmtPrice)}.${note}`);
+    const note = missing > 0 ? t('boissonSansPrix', {
+      boissons: tn('nBoissons', missing),
+      v2: missing > 1 ? t('neSontPasComptees') : t('nEstPasComptee')
+    }) : '';
+    if (cur.spend.count === 0) lines.push(t('depensesAucunPrixSaisiSur'));else if (prev.spend.count === 0) lines.push(t('depensesAucunPrixSaisiSur2', {
+      price: fmtPrice(cur.spend.total),
+      note: note
+    }));else lines.push(t('depenses2', {
+      recapTrend: recapTrend(cur.spend.total, prev.spend.total, fmtPrice),
+      note: note
+    }));
   }
-  lines.push(`Jours sobres : ${recapTrend(cur.sober, prev.sober, n => String(n))}.`);
+  lines.push(t('joursSobres2', {
+    recapTrend: recapTrend(cur.sober, prev.sober, n => String(n))
+  }));
   return lines;
 }
 function RecapSection({
@@ -2209,8 +2313,8 @@ function RecapSection({
   if (lines.length === 0) return null;
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "recap",
-    title: "Bilan",
-    sub: "Calcul\xE9 sur l\u2019appareil \xE0 partir des chiffres de cet onglet",
+    title: t('bilan'),
+    sub: t('calculeSurLAppareilA'),
     collapsed: collapsed,
     toggleSection: toggleSection
   }, /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
@@ -2385,31 +2489,31 @@ function GeneralSection({
     // sinon elles seraient calculées avec un poids par défaut donc trompeuses.
     const out = [{
       v: agg.count,
-      l: 'Boissons',
+      l: t('boissons'),
       delta: pctChange(agg.count, prevAgg ? prevAgg.count : null)
     }, ...(bacAvailable ? [{
       v: sessions.length,
-      l: 'Sessions',
+      l: t('sessions'),
       delta: pctChange(sessions.length, prevSessions ? prevSessions.length : null)
     }] : []), {
       v: `${(agg.volumeCl / 100).toFixed(1)}L`,
-      l: 'Volume',
+      l: t('volume'),
       delta: pctChange(agg.volumeCl, prevAgg ? prevAgg.volumeCl : null)
     }, {
       v: `${Math.round(agg.grams)}g`,
-      l: 'Alcool pur',
+      l: t('alcoolPur'),
       delta: pctChange(agg.grams, prevAgg ? prevAgg.grams : null)
     }, {
       v: Math.round(agg.grams * ETHANOL_KCAL_PER_G),
-      l: 'kcal éthanol',
+      l: t('kcalEthanol'),
       delta: pctChange(agg.grams, prevAgg ? prevAgg.grams : null)
     }, {
       v: agg.uniqueCount,
-      l: 'Boissons diff.',
+      l: t('boissonsDiff'),
       delta: pctChange(agg.uniqueCount, prevAgg ? prevAgg.uniqueCount : null)
     }, ...(bacAvailable ? [{
       v: fmtBourreTime(bourreMs),
-      l: 'Temps bourré',
+      l: t('tempsBourre'),
       delta: pctChange(bourreMs, prevBourreMs),
       icon: Ic.hourglass
     }] : [])];
@@ -2428,7 +2532,7 @@ function GeneralSection({
       const pct = pctBourreAllTime(sessions, firstTs, now);
       out.push({
         v: `${pct.toFixed(1)}%`,
-        l: '% bourré',
+        l: t('bourre'),
         icon: Ic.hourglass
       });
     }
@@ -2437,12 +2541,12 @@ function GeneralSection({
     if (period !== 'today') {
       out.push({
         v: sober,
-        l: 'Jours sobres',
+        l: t('joursSobres'),
         delta: pctChange(sober, prevSober)
       });
       out.push({
         v: (agg.count / days).toFixed(1),
-        l: 'Boissons/jour',
+        l: t('boissonsJour'),
         delta: pctChange(agg.count / days, prevDays && prevAgg ? prevAgg.count / prevDays : null)
       });
     }
@@ -2450,7 +2554,7 @@ function GeneralSection({
     if (vomits > 0 || prevVomits > 0) {
       out.push({
         v: vomits,
-        l: 'Vomis',
+        l: t('vomis'),
         delta: pctChange(vomits, prevVomits),
         icon: Ic.vomit
       });
@@ -2460,7 +2564,7 @@ function GeneralSection({
       const prevWeeks = prevDays ? Math.max(1, prevDays / 7) : 0;
       out.push({
         v: (agg.count / weeks).toFixed(1),
-        l: 'Boissons/sem.',
+        l: t('boissonsSem'),
         delta: pctChange(agg.count / weeks, prevWeeks && prevAgg ? prevAgg.count / prevWeeks : null)
       });
     }
@@ -2468,20 +2572,20 @@ function GeneralSection({
   }, [agg, prevAgg, sessions, prevSessions, sober, prevSober, bourreMs, prevBourreMs, days, prevDays, period, drinks, bacAvailable, vomits, prevVomits]);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "general",
-    title: "Statistiques g\xE9n\xE9rales",
-    sub: "Vue d'ensemble de votre consommation",
+    title: t('statistiquesGenerales'),
+    sub: t('vueDEnsembleDeVotre'),
     collapsed: collapsed,
     toggleSection: toggleSection
   }, streak > 0 && periodIncludesToday && /*#__PURE__*/React.createElement(HeroStatCard, {
     icon: Ic.flame,
-    label: "Streak",
+    label: t('streak'),
     value: streak,
-    suffix: `jour${streak > 1 ? 's' : ''} d'affilée`
+    suffix: tn('jourDAffilee', streak)
   }), period === 'all' && streakRecord > 0 && !(streak > 0 && streakRecord === streak) && /*#__PURE__*/React.createElement(HeroStatCard, {
     icon: Ic.flame,
-    label: "Record",
+    label: t('record'),
     value: streakRecord,
-    suffix: `jour${streakRecord > 1 ? 's' : ''} d'affilée`
+    suffix: tn('jourDAffilee', streakRecord)
   }), drinks.length > 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
@@ -2504,7 +2608,7 @@ function GeneralSection({
       lineHeight: 1.4,
       marginTop: 8
     }
-  }, "Calories : estimation de l\u2019\xE9thanol seul (\u2248 ", ETHANOL_KCAL_PER_G, " kcal/g), sucres et autres ingr\xE9dients exclus."), drinks.length === 0 && /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
+  }, t('caloriesEstimationDeLEthanol'), ' ', ETHANOL_KCAL_PER_G, ' ', t('kcalGSucresEtAutres')), drinks.length === 0 && /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 12,
@@ -2513,7 +2617,7 @@ function GeneralSection({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, "Aucune donn\xE9e pour cette p\xE9riode")));
+  }, t('aucuneDonneePourCettePeriode'))));
 }
 
 // Stat tile in the headline grid. Optional `icon` prints a small glyph
@@ -2668,7 +2772,7 @@ const HeroStatCard = React.memo(function HeroStatCard({
 // rest — declared at module level so the reference stays stable
 // across renders (React.memo on SvgBarChart relies on it).
 const hourlyFormatX = (d, i) => i % 4 === 0 ? d.label : '';
-const weekdayTooltip = d => [d.fullLabel, `${d.v} boisson${d.v > 1 ? 's' : ''}`];
+const weekdayTooltip = d => [d.fullLabel, tn('nBoissons', d.v)];
 const sessionHourTooltip = weekdayTooltip;
 
 // ── 2. Analyse temporelle ─────────────────────────────────────────
@@ -2717,12 +2821,11 @@ function TemporalSection({
   // Barres lun→dim (l'ancien radar 7 branches se lisait mal : aires
   // trompeuses, comparaisons de longueurs radiales difficiles).
   const dailyData = React.useMemo(() => {
-    const full = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
-    return ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map((label, i) => {
-      const dow = (i + 1) % 7;
+    return [1, 2, 3, 4, 5, 6, 0].map(dow => {
+      const short = FR_DAYS_SHORT[dow];
       return {
-        label,
-        fullLabel: full[i],
+        label: short.charAt(0).toUpperCase() + short.slice(1),
+        fullLabel: FR_DAYS_LONG[dow],
         v: agg.byDow[dow]
       };
     });
@@ -2745,10 +2848,10 @@ function TemporalSection({
   if (drinks.length === 0) {
     return /*#__PURE__*/React.createElement(StatSection, {
       id: "temporal",
-      title: "Analyse temporelle",
+      title: t('analyseTemporelle'),
       collapsed: collapsed,
       toggleSection: toggleSection,
-      sub: "R\xE9partition par heures et jours"
+      sub: t('repartitionParHeuresEtJours')
     }, /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
       style: {
         color: T.muted,
@@ -2758,14 +2861,14 @@ function TemporalSection({
         fontStyle: 'italic',
         fontFamily: fontSerif
       }
-    }, "Aucune donn\xE9e pour cette p\xE9riode")));
+    }, t('aucuneDonneePourCettePeriode'))));
   }
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "temporal",
-    title: "Analyse temporelle",
+    title: t('analyseTemporelle'),
     collapsed: collapsed,
     toggleSection: toggleSection,
-    sub: inSession ? 'Rythme de la session, heure par heure' : 'Répartition par heures et jours'
+    sub: inSession ? t('rythmeDeLaSessionHeure') : t('repartitionParHeuresEtJours')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
@@ -2775,19 +2878,19 @@ function TemporalSection({
     }
   }, /*#__PURE__*/React.createElement(MiniStat, {
     big: inSession ? sessionPeakLabel : peakHour != null ? `${peakHour}h` : '—',
-    label: "Heure de pointe"
+    label: t('heureDePointe')
   }), multiDay && /*#__PURE__*/React.createElement(MiniStat, {
     big: peakDow != null ? dayNames[peakDow] : '—',
-    label: "Jour de pointe"
+    label: t('jourDePointe')
   }), bacAvailable && !inSession && /*#__PURE__*/React.createElement(MiniStat, {
     big: fmtH(avgDuration),
-    label: "Dur\xE9e moy. session"
+    label: t('dureeMoySession')
   }), inSession && /*#__PURE__*/React.createElement(MiniStat, {
     big: fmtH((session.lastDrinkTs - session.startTs) / 3600_000),
-    label: "1re \u2192 derni\xE8re"
+    label: t('n1reDerniere')
   }), bacAvailable && multiDay && /*#__PURE__*/React.createElement(MiniStat, {
     big: between > 0 ? `${between.toFixed(1)}j` : '—',
-    label: "Entre sessions"
+    label: t('entreSessions')
   })), /*#__PURE__*/React.createElement(Card, {
     style: {
       marginBottom: 10
@@ -2800,7 +2903,7 @@ function TemporalSection({
       marginBottom: 10,
       letterSpacing: -0.1
     }
-  }, inSession ? 'Par heure de la session' : 'Par heure'), /*#__PURE__*/React.createElement(ChartAutoWidth, {
+  }, inSession ? t('parHeureDeLaSession') : t('parHeure')), /*#__PURE__*/React.createElement(ChartAutoWidth, {
     minHeight: 150
   }, w => /*#__PURE__*/React.createElement(SvgBarChart, {
     data: hourlyData,
@@ -2809,8 +2912,8 @@ function TemporalSection({
     color: T.accent,
     formatX: inSession ? null : hourlyFormatX,
     formatTooltip: inSession ? sessionHourTooltip : undefined,
-    valueLabel: "boisson(s)",
-    ariaLabel: inSession ? 'Boissons par heure de la session' : 'Boissons par heure de la journée'
+    valueLabel: t('boissonS'),
+    ariaLabel: inSession ? t('boissonsParHeureDeLa') : t('boissonsParHeureDeLa2')
   }))), multiDay && /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.ink,
@@ -2819,7 +2922,7 @@ function TemporalSection({
       marginBottom: 10,
       letterSpacing: -0.1
     }
-  }, "Par jour de la semaine"), /*#__PURE__*/React.createElement(ChartAutoWidth, {
+  }, t('parJourDeLaSemaine')), /*#__PURE__*/React.createElement(ChartAutoWidth, {
     minHeight: 150
   }, w => /*#__PURE__*/React.createElement(SvgBarChart, {
     data: dailyData,
@@ -2827,7 +2930,7 @@ function TemporalSection({
     height: 150,
     color: T.accent,
     formatTooltip: weekdayTooltip,
-    ariaLabel: "Boissons par jour de la semaine"
+    ariaLabel: t('boissonsParJourDeLa')
   }))), durationsByCat.length > 0 && /*#__PURE__*/React.createElement(Card, {
     style: {
       marginTop: 10
@@ -2840,10 +2943,13 @@ function TemporalSection({
       marginBottom: 10,
       letterSpacing: -0.1
     }
-  }, "Dur\xE9e de consommation"), durationsByCat.map(c => /*#__PURE__*/React.createElement(StatRow, {
+  }, t('dureeDeConsommation')), durationsByCat.map(c => /*#__PURE__*/React.createElement(StatRow, {
     key: c.category,
     label: c.category,
-    value: `${Math.round(c.meanMin)} min · ${c.clPerMin.toFixed(1).replace('.', ',')} cL/min`
+    value: t('minClMin', {
+      v: Math.round(c.meanMin),
+      v2: fmtDecimal(c.clPerMin, 1, 1)
+    })
   }))));
 }
 
@@ -2855,7 +2961,7 @@ function TemporalSection({
 // sur la page d'une session).
 function DeltaBadge({
   delta,
-  vs = 'période précédente'
+  vs = t('periodePrecedente2')
 }) {
   if (delta == null || !isFinite(delta)) return null;
   const rising = delta > 0;
@@ -2884,7 +2990,11 @@ function DeltaBadge({
       letterSpacing: 0,
       lineHeight: 1
     },
-    "aria-label": `${ariaDir} de ${value} vs ${vs}`
+    "aria-label": t('deVs', {
+      ariaDir: ariaDir,
+      value: value,
+      vs: vs
+    })
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: arrowIcon,
     size: 9
@@ -2976,10 +3086,10 @@ function CategorySection({
   if (byCat.length === 0) {
     return /*#__PURE__*/React.createElement(StatSection, {
       id: "category",
-      title: "Analyse par cat\xE9gorie",
+      title: t('analyseParCategorie'),
       collapsed: collapsed,
       toggleSection: toggleSection,
-      sub: "Statistiques par type de boisson"
+      sub: t('statistiquesParTypeDeBoisson')
     }, /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
       style: {
         color: T.muted,
@@ -2989,14 +3099,14 @@ function CategorySection({
         fontStyle: 'italic',
         fontFamily: fontSerif
       }
-    }, "Aucune donn\xE9e")));
+    }, t('aucuneDonnee'))));
   }
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "category",
-    title: "Analyse par cat\xE9gorie",
+    title: t('analyseParCategorie'),
     collapsed: collapsed,
     toggleSection: toggleSection,
-    sub: "Statistiques par type de boisson"
+    sub: t('statistiquesParTypeDeBoisson')
   }, /*#__PURE__*/React.createElement(Card, {
     style: {
       marginBottom: 8
@@ -3009,7 +3119,7 @@ function CategorySection({
       marginBottom: 12,
       letterSpacing: -0.1
     }
-  }, "R\xE9partition"), /*#__PURE__*/React.createElement("div", {
+  }, t('repartition')), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -3114,16 +3224,16 @@ function CategorySection({
         gap: '5px 14px'
       }
     }, /*#__PURE__*/React.createElement(StatRow, {
-      label: "Volume",
+      label: t('volume'),
       value: `${(c.volumeCl / 100).toFixed(1)}L`
     }), /*#__PURE__*/React.createElement(StatRow, {
-      label: "Volume moyen",
+      label: t('volumeMoyen'),
       value: `${avgVol.toFixed(2)}L`
     }), /*#__PURE__*/React.createElement(StatRow, {
-      label: "Degr\xE9 moyen",
+      label: t('degreMoyen'),
       value: `${avgAbv.toFixed(1)}%`
     }), /*#__PURE__*/React.createElement(StatRow, {
-      label: "Favorite",
+      label: t('favorite'),
       value: fav ? fav.name : '—',
       truncate: true
     })));
@@ -3214,10 +3324,10 @@ function TopDrinksSection({
   if (top.length === 0) {
     return /*#__PURE__*/React.createElement(StatSection, {
       id: "top",
-      title: "Top 10 des boissons",
+      title: t('top10DesBoissons'),
       collapsed: collapsed,
       toggleSection: toggleSection,
-      sub: "Vos boissons les plus consomm\xE9es"
+      sub: t('vosBoissonsLesPlusConsommees')
     }, /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
       style: {
         color: T.muted,
@@ -3227,14 +3337,14 @@ function TopDrinksSection({
         fontStyle: 'italic',
         fontFamily: fontSerif
       }
-    }, "Aucune donn\xE9e")));
+    }, t('aucuneDonnee'))));
   }
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "top",
-    title: "Top 10 des boissons",
+    title: t('top10DesBoissons'),
     collapsed: collapsed,
     toggleSection: toggleSection,
-    sub: "Vos boissons les plus consomm\xE9es"
+    sub: t('vosBoissonsLesPlusConsommees')
   }, /*#__PURE__*/React.createElement(Card, {
     style: {
       padding: '4px 4px'
@@ -3295,7 +3405,7 @@ function TopDrinksSection({
       letterSpacing: 0.1,
       fontFamily: fontNum
     }
-  }, d.count, " fois \xB7 ", (d.volumeCl / 100).toFixed(2), "L \xB7 ", Math.round(d.kcal), " kcal \xB7 ", fmtDateMedium(d.lastDate))), /*#__PURE__*/React.createElement("div", {
+  }, d.count, ' ', t('fois'), ' ', (d.volumeCl / 100).toFixed(2), "L \xB7 ", Math.round(d.kcal), ' ', t('kcal'), ' ', fmtDateMedium(d.lastDate))), /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: fontNum,
       color: T.accent,
@@ -3413,11 +3523,19 @@ function BacPeakBadge({
   if (!peak) return null;
   const clock = localTime(new Date(peak.ms));
   const lvl = bacLevel(Math.round(peak.bac));
-  const title = live || peak.future ? 'Pic de la session' : 'Pic de la dernière session';
-  const when = peak.future ? `prévu à ${clock}` : `atteint à ${clock}`;
+  const title = live || peak.future ? t('picDeLaSession') : t('picDeLaDerniereSession');
+  const when = peak.future ? t('prevuA', {
+    clock: clock
+  }) : t('atteintA', {
+    clock: clock
+  });
   return /*#__PURE__*/React.createElement("div", {
     role: "group",
-    "aria-label": `${title} : ${Math.round(peak.bac)} mg/L, ${when}`,
+    "aria-label": t('mgL6', {
+      title: title,
+      v: Math.round(peak.bac),
+      when: when
+    }),
     style: {
       textAlign: 'right',
       flexShrink: 0,
@@ -3539,7 +3657,7 @@ function ForecastToggle({
   }, label);
   return /*#__PURE__*/React.createElement("div", {
     role: "group",
-    "aria-label": "Affichage de la pr\xE9vision",
+    "aria-label": t('affichageDeLaPrevision'),
     style: {
       display: 'flex',
       gap: 2,
@@ -3549,7 +3667,7 @@ function ForecastToggle({
       border: `1px solid ${T.rule}`,
       flexShrink: 0
     }
-  }, pill(enabled, 'Affichée', () => onChange(true)), pill(!enabled, 'Masquée', () => onChange(false)));
+  }, pill(enabled, t('affichee'), () => onChange(true)), pill(!enabled, t('masquee'), () => onChange(false)));
 }
 
 // 2×2 grid of small stats summarising the forecast: current g/h rate,
@@ -3563,7 +3681,7 @@ function ForecastMiniStats({
   const rate = forecast.hasCurrentSession ? `${forecast.currentRateGph.toFixed(1)} g/h` : '—';
   const duration = forecast.meanDrinkingMs != null ? fmtTime(forecast.meanDrinkingMs / 3600_000) : '—';
   const peak = forecast.meanPeakBac != null ? `${Math.round(forecast.meanPeakBac)}` : '—';
-  const eta = forecast.etaPeakHours === 0 ? 'maintenant' : forecast.etaPeakHours != null ? fmtTime(forecast.etaPeakHours) : forecast.meanPeakBac != null && forecast.hasCurrentSession ? '∞' : '—';
+  const eta = forecast.etaPeakHours === 0 ? I18N.t('maintenant') : forecast.etaPeakHours != null ? fmtTime(forecast.etaPeakHours) : forecast.meanPeakBac != null && forecast.hasCurrentSession ? '∞' : '—';
   const item = (icon, label, value, unit) => /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.surface3,
@@ -3617,7 +3735,7 @@ function ForecastMiniStats({
       gap: 6,
       marginBottom: 10
     }
-  }, item(Ic.flame, 'Rythme', rate, null), item(Ic.hourglass, 'Durée moy', duration, null), item(Ic.star, 'Peak moy', peak, 'mg/L'), item(Ic.clock, 'ETA peak', eta, null));
+  }, item(Ic.flame, t('rythme'), rate, null), item(Ic.hourglass, t('dureeMoy'), duration, null), item(Ic.star, t('peakMoy'), peak, 'mg/L'), item(Ic.clock, t('etaPeak'), eta, null));
 }
 function BACSection({
   collapsed,
@@ -3712,10 +3830,10 @@ function BACSection({
   const others = sortedRecords.slice(1);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "bac",
-    title: "Alcool\xE9mie",
+    title: t('alcoolemie'),
     collapsed: collapsed,
     toggleSection: toggleSection,
-    sub: "Estimation BAC \xB7 Formule de Widmark"
+    sub: t('estimationBacFormuleDeWidmark')
   }, /*#__PURE__*/React.createElement(Card, {
     style: {
       padding: 16,
@@ -3728,7 +3846,7 @@ function BACSection({
       marginBottom: 4
     }
   }, /*#__PURE__*/React.createElement(ScopeChip, {
-    label: "En direct"
+    label: t('enDirect')
   })), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
@@ -3785,7 +3903,7 @@ function BACSection({
       letterSpacing: 0.5,
       textTransform: 'uppercase'
     }
-  }, "Sobri\xE9t\xE9")), /*#__PURE__*/React.createElement("div", {
+  }, t('sobriete'))), /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: fontSerif,
       fontSize: 20,
@@ -3829,7 +3947,7 @@ function BACSection({
       letterSpacing: 0.5,
       textTransform: 'uppercase'
     }
-  }, "Conduite (<500)")), /*#__PURE__*/React.createElement("div", {
+  }, t('conduite500'))), /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: fontSerif,
       fontSize: 20,
@@ -3867,13 +3985,13 @@ function BACSection({
       textTransform: 'uppercase',
       marginBottom: 4
     }
-  }, "Taux moyen par session"), /*#__PURE__*/React.createElement("div", {
+  }, t('tauxMoyenParSession')), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.ink2,
       fontSize: 11,
       lineHeight: 1.4
     }
-  }, "Moyenne intra-session, puis moyenne sur la p\xE9riode"), periodAvgDelta != null && period !== 'all' && /*#__PURE__*/React.createElement("div", {
+  }, t('moyenneIntraSessionPuisMoyenne')), periodAvgDelta != null && period !== 'all' && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       marginTop: 6
@@ -3917,7 +4035,7 @@ function BACSection({
       letterSpacing: -0.1,
       minWidth: 0
     }
-  }, "Projection d'alcool\xE9mie"), /*#__PURE__*/React.createElement(BacPeakBadge, {
+  }, t('projectionDAlcoolemie')), /*#__PURE__*/React.createElement(BacPeakBadge, {
     peak: curvePeak,
     live: currentBAC > 0
   })), /*#__PURE__*/React.createElement(BACProjectionResponsive, {
@@ -3931,7 +4049,7 @@ function BACSection({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, "Glissez le doigt sur le graphe pour voir le taux \xE0 un moment pr\xE9cis")), forecast.hasCurrentSession && /*#__PURE__*/React.createElement(Card, {
+  }, t('glissezLeDoigtSurLe'))), forecast.hasCurrentSession && /*#__PURE__*/React.createElement(Card, {
     style: {
       marginBottom: 10
     }
@@ -3950,7 +4068,7 @@ function BACSection({
       fontWeight: 500,
       letterSpacing: -0.1
     }
-  }, "Pr\xE9vision de session"), /*#__PURE__*/React.createElement(ForecastToggle, {
+  }, t('previsionDeSession')), /*#__PURE__*/React.createElement(ForecastToggle, {
     enabled: forecastEnabled,
     onChange: setForecastEnabled
   })), forecastEnabled && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ForecastMiniStats, {
@@ -3970,7 +4088,7 @@ function BACSection({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, forecast.hasHistory ? 'Extrapolation au rythme actuel jusqu\'à la durée moyenne de vos sessions passées' : 'Rythme actuel · pas encore de session passée pour estimer la durée'))), relevantDrinks.length > 0 && /*#__PURE__*/React.createElement(Card, {
+  }, forecast.hasHistory ? t('extrapolationAuRythmeActuelJusqu') : t('rythmeActuelPasEncoreDe')))), relevantDrinks.length > 0 && /*#__PURE__*/React.createElement(Card, {
     style: {
       marginBottom: 10
     }
@@ -3982,7 +4100,9 @@ function BACSection({
       marginBottom: 10,
       letterSpacing: -0.1
     }
-  }, "Consommations prises en compte (", bacInfo.drinks.length, ")", bacInfo.drinks.length > relevantDrinks.length ? ` · ${relevantDrinks.length} plus récentes` : ''), relevantDrinks.map((d, i) => /*#__PURE__*/React.createElement("div", {
+  }, t('consommationsPrisesEnCompte'), bacInfo.drinks.length, ")", bacInfo.drinks.length > relevantDrinks.length ? t('plusRecentes', {
+    length: relevantDrinks.length
+  }) : ''), relevantDrinks.map((d, i) => /*#__PURE__*/React.createElement("div", {
     key: i,
     style: {
       display: 'flex',
@@ -4015,7 +4135,7 @@ function BACSection({
       minWidth: 52,
       textAlign: 'right'
     }
-  }, "il y a ", d.hoursAgo, "h")))), sortedRecords.length > 0 && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  }, t('ilYA'), ' ', d.hoursAgo, "h")))), sortedRecords.length > 0 && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'baseline',
@@ -4030,7 +4150,7 @@ function BACSection({
       fontWeight: 500,
       letterSpacing: -0.1
     }
-  }, period === 'all' ? "Records d'alcoolémie" : "Records de la période"), /*#__PURE__*/React.createElement("div", {
+  }, period === 'all' ? t('recordsDAlcoolemie') : t('recordsDeLaPeriode')), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -4090,7 +4210,9 @@ function BACGauge({
     width: size,
     height: size,
     role: "img",
-    "aria-label": `Alcoolémie estimée : ${bac} milligrammes par litre`
+    "aria-label": t('alcoolemieEstimeeMilligrammesParLitr', {
+      bac: bac
+    })
   }, /*#__PURE__*/React.createElement("circle", {
     cx: cx,
     cy: cy,
@@ -4132,7 +4254,7 @@ function BACGauge({
       letterSpacing: 1,
       marginTop: 2
     }
-  }, "MG/L")));
+  }, t('mgL7'))));
 }
 
 // Read-only record row. Records are derived automatically from the
@@ -4153,14 +4275,27 @@ function BACRecordRow({
   const todayMid = new Date();
   todayMid.setHours(0, 0, 0, 0);
   const daysAgo = Math.round((todayMid - dMid) / 86400_000);
-  const dateLabel = daysAgo === 0 ? `Aujourd'hui à ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}` : daysAgo === 1 ? `Hier à ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}` : daysAgo < 7 ? `${daysAgo} jours · ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}` : `${d.getDate()} ${FR_MONTHS_DOTTED[d.getMonth()]} · ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`;
+  const dateLabel = daysAgo === 0 ? t('aujourdHuiAH', {
+    v: d.getHours(),
+    v2: String(d.getMinutes()).padStart(2, '0')
+  }) : daysAgo === 1 ? t('hierAH', {
+    v: d.getHours(),
+    v2: String(d.getMinutes()).padStart(2, '0')
+  }) : daysAgo < 7 ? t('joursH', {
+    daysAgo: daysAgo,
+    v: d.getHours(),
+    v2: String(d.getMinutes()).padStart(2, '0')
+  }) : `${d.getDate()} ${FR_MONTHS_DOTTED[d.getMonth()]} · ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`;
   const press = usePressScale();
   const canOpen = !!(onOpen && record.session);
   const Tag = canOpen ? 'button' : 'div';
   const btnProps = canOpen ? {
     type: 'button',
     onClick: () => onOpen(record.session),
-    'aria-label': `Record ${record.bacValue} mg/L, ${dateLabel} — ouvrir la session`,
+    'aria-label': t('recordMgLOuvrirLa', {
+      bacValue: record.bacValue,
+      dateLabel: dateLabel
+    }),
     ...press.handlers
   } : {};
   return /*#__PURE__*/React.createElement(Tag, _extends({}, btnProps, {
@@ -4231,14 +4366,14 @@ function BACRecordRow({
       textTransform: 'uppercase',
       fontWeight: 600
     }
-  }, "Record")), /*#__PURE__*/React.createElement("div", {
+  }, t('record'))), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 10.5,
       letterSpacing: 0.1,
       fontFamily: fontNum
     }
-  }, dateLabel, " \xB7 ", record.drinkCount || 0, " conso", (record.drinkCount || 0) > 1 ? 's' : '')), canOpen && /*#__PURE__*/React.createElement("span", {
+  }, dateLabel, " \xB7 ", tn('nConsos', record.drinkCount || 0))), canOpen && /*#__PURE__*/React.createElement("span", {
     "aria-hidden": "true",
     style: {
       display: 'flex',
@@ -4383,10 +4518,10 @@ function TrendsSection({
     if (!monthlyRelevant) return null;
     return /*#__PURE__*/React.createElement(StatSection, {
       id: "trends",
-      title: "Tendances",
+      title: t('tendances'),
       collapsed: collapsed,
       toggleSection: toggleSection,
-      sub: "Par mois \xB7 moyenne mobile \xB7 cumul"
+      sub: t('parMoisMoyenneMobileCumul')
     }, /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
       style: {
         color: T.muted,
@@ -4396,14 +4531,14 @@ function TrendsSection({
         fontStyle: 'italic',
         fontFamily: fontSerif
       }
-    }, "Pas assez d'historique (au moins 2 mois requis)")));
+    }, t('pasAssezDHistoriqueAu'))));
   }
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "trends",
-    title: "Tendances",
+    title: t('tendances'),
     collapsed: collapsed,
     toggleSection: toggleSection,
-    sub: "Par mois \xB7 moyenne mobile \xB7 cumul"
+    sub: t('parMoisMoyenneMobileCumul')
   }, showMonthly && /*#__PURE__*/React.createElement(Card, {
     style: cumHasData || rollingHasData ? {
       marginBottom: 10
@@ -4423,8 +4558,8 @@ function TrendsSection({
       fontWeight: 500,
       letterSpacing: -0.1
     }
-  }, "Par mois"), /*#__PURE__*/React.createElement(ScopeChip, {
-    label: "6 derniers mois"
+  }, t('parMois')), /*#__PURE__*/React.createElement(ScopeChip, {
+    label: t('n6DerniersMois')
   })), /*#__PURE__*/React.createElement(ChartAutoWidth, {
     minHeight: 170
   }, w => /*#__PURE__*/React.createElement(SvgLineChart, {
@@ -4432,9 +4567,9 @@ function TrendsSection({
     series: [{
       data: trends.alcoholG.map(v => Math.round(v))
     }],
-    tooltipUnits: ["g d'alcool"],
-    extraLines: i => [`${trends.drinks[i]} verre${trends.drinks[i] > 1 ? 's' : ''}`],
-    ariaLabel: "Alcool pur par mois, six derniers mois",
+    tooltipUnits: [t('gDAlcool2')],
+    extraLines: i => [tn('nVerres', trends.drinks[i])],
+    ariaLabel: t('alcoolPurParMoisSix'),
     width: w,
     height: 170
   }))), rollingHasData && /*#__PURE__*/React.createElement(Card, {
@@ -4456,8 +4591,8 @@ function TrendsSection({
       fontWeight: 500,
       letterSpacing: -0.1
     }
-  }, "Moyenne mobile"), /*#__PURE__*/React.createElement(ScopeChip, {
-    label: "30 derniers jours"
+  }, t('moyenneMobile')), /*#__PURE__*/React.createElement(ScopeChip, {
+    label: t('n30DerniersJours')
   })), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
@@ -4466,14 +4601,14 @@ function TrendsSection({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, "Alcool quotidien liss\xE9 sur 7 et 30 jours"), /*#__PURE__*/React.createElement(ChartAutoWidth, {
+  }, t('alcoolQuotidienLisseSur7')), /*#__PURE__*/React.createElement(ChartAutoWidth, {
     minHeight: 160
   }, w => /*#__PURE__*/React.createElement(RollingChart, {
     data: rolling,
     width: w
   })), /*#__PURE__*/React.createElement(ChartLegend, {
     items: [{
-      label: 'Brut',
+      label: t('brut'),
       color: withAlpha(T.accent, 0.25)
     }, {
       label: '7j',
@@ -4491,7 +4626,7 @@ function TrendsSection({
       marginBottom: 3,
       letterSpacing: -0.1
     }
-  }, "Cumul vs p\xE9riode pr\xE9c\xE9dente"), /*#__PURE__*/React.createElement("div", {
+  }, t('cumulVsPeriodePrecedente')), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 10,
@@ -4499,7 +4634,7 @@ function TrendsSection({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, "Grammes d'alcool cumul\xE9s, jour par jour"), /*#__PURE__*/React.createElement(ChartAutoWidth, {
+  }, t('grammesDAlcoolCumulesJour')), /*#__PURE__*/React.createElement(ChartAutoWidth, {
     minHeight: 170
   }, w => /*#__PURE__*/React.createElement(SvgLineChart, {
     labels: cum.labels,
@@ -4510,14 +4645,14 @@ function TrendsSection({
     }],
     width: w,
     height: 170,
-    tooltipUnits: ['g · actuel', 'g · précédent'],
-    ariaLabel: "Grammes d'alcool cumul\xE9s, p\xE9riode courante et pr\xE9c\xE9dente"
+    tooltipUnits: [t('gActuel'), t('gPrecedent')],
+    ariaLabel: t('grammesDAlcoolCumulesPeriode')
   })), /*#__PURE__*/React.createElement(ChartLegend, {
     items: [{
-      label: 'Actuelle',
+      label: t('actuelle'),
       color: T.accent
     }, {
-      label: 'Précédente',
+      label: t('precedente'),
       color: T.accent2,
       dashed: true
     }]
@@ -4642,7 +4777,7 @@ function RollingChart({
     width: "100%",
     height: height,
     role: "img",
-    "aria-label": "Moyenne mobile de l'alcool quotidien",
+    "aria-label": t('moyenneMobileDeLAlcool'),
     className: CHART.anim.className,
     style: {
       display: 'block',
@@ -4745,7 +4880,15 @@ function RollingChart({
       y: cy7,
       width: width,
       height: height,
-      lines: [`${r.date}`, `${Math.round(r.daily)} g brut`, `${r.r7.toFixed(1)} g · 7j`, `${r.r30.toFixed(1)} g · 30j`]
+      lines: [`${r.date}`, t('gBrut', {
+        v: Math.round(r.daily)
+      }), t('gSurJours', {
+        v: fmtDecimal(r.r7),
+        d: 7
+      }), t('gSurJours', {
+        v: fmtDecimal(r.r30),
+        d: 30
+      })]
     }));
   })());
 }
@@ -4776,8 +4919,10 @@ function priceCoverageLabel({
   free
 }) {
   const parts = [];
-  if (missing) parts.push(`${missing} boisson${missing > 1 ? 's' : ''} sans prix`);
-  if (free) parts.push(`${free} gratuite${free > 1 ? 's' : ''}`);
+  if (missing) parts.push(t('boissonSansPrix2', {
+    boissons: tn('nBoissons', missing)
+  }));
+  if (free) parts.push(tn('nGratuites', free));
   return parts.join(' · ');
 }
 
@@ -4833,7 +4978,7 @@ function bucketSpend(priced, period, range) {
     });
     return {
       data,
-      unitLabel: 'par heure',
+      unitLabel: t('parHeure2'),
       formatX: (d, i) => i % 3 === 0 ? d.label : ''
     };
   }
@@ -4860,7 +5005,7 @@ function bucketSpend(priced, period, range) {
     }
     return {
       data,
-      unitLabel: 'par jour',
+      unitLabel: t('parJour2'),
       formatX: null
     };
   }
@@ -4885,7 +5030,7 @@ function bucketSpend(priced, period, range) {
     }
     return {
       data,
-      unitLabel: 'par mois',
+      unitLabel: t('parMois2'),
       formatX: (d, i) => i % 2 === 0 ? d.label : ''
     };
   }
@@ -4905,7 +5050,7 @@ function bucketSpend(priced, period, range) {
   }
   return {
     data,
-    unitLabel: 'par année',
+    unitLabel: t('parAnnee'),
     formatX: null
   };
 }
@@ -4945,10 +5090,10 @@ function SpendingSection({
   if (priced.length === 0) {
     return /*#__PURE__*/React.createElement(StatSection, {
       id: "spending",
-      title: "D\xE9penses",
+      title: t('depenses'),
       collapsed: collapsed,
       toggleSection: toggleSection,
-      sub: "Co\xFBt de la consommation (prix saisis)"
+      sub: t('coutDeLaConsommationPrix')
     }, /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
       style: {
         color: T.muted,
@@ -4958,14 +5103,14 @@ function SpendingSection({
         fontStyle: 'italic',
         fontFamily: fontSerif
       }
-    }, "Aucun prix saisi sur cette ", period === 'session' ? 'session' : 'période')));
+    }, t('aucunPrixSaisiSurCette'), ' ', period === 'session' ? t('session') : t('periode2'))));
   }
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "spending",
-    title: "D\xE9penses",
+    title: t('depenses'),
     collapsed: collapsed,
     toggleSection: toggleSection,
-    sub: "Co\xFBt de la consommation (prix saisis)"
+    sub: t('coutDeLaConsommationPrix')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
@@ -4975,13 +5120,13 @@ function SpendingSection({
     }
   }, /*#__PURE__*/React.createElement(StatCell, {
     value: fmtPrice(total),
-    label: "Total d\xE9pens\xE9",
+    label: t('totalDepense'),
     delta: pctChange(total, prevTotal),
     period: period,
     index: 0
   }), /*#__PURE__*/React.createElement(StatCell, {
     value: fmtPrice(avg),
-    label: "Prix moyen / boisson",
+    label: t('prixMoyenBoisson'),
     delta: avg != null ? pctChange(avg, prevAvg) : null,
     period: period,
     index: 1
@@ -4993,7 +5138,7 @@ function SpendingSection({
       lineHeight: 1.4,
       margin: '-2px 0 10px'
     }
-  }, coverage.missing, " boisson", coverage.missing > 1 ? 's' : '', " sans prix ", coverage.missing > 1 ? 'ne sont pas comptées' : 'n’est pas comptée', " dans le total."), byCat.length > 0 && /*#__PURE__*/React.createElement(Card, {
+  }, tn('nBoissons', coverage.missing), ' ', t('sansPrix'), ' ', coverage.missing > 1 ? t('neSontPasComptees') : t('nEstPasComptee'), ' ', t('dansLeTotal')), byCat.length > 0 && /*#__PURE__*/React.createElement(Card, {
     style: {
       marginBottom: 10
     }
@@ -5005,7 +5150,7 @@ function SpendingSection({
       marginBottom: 12,
       letterSpacing: -0.1
     }
-  }, "Par cat\xE9gorie"), /*#__PURE__*/React.createElement("div", {
+  }, t('parCategorie')), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -5063,7 +5208,7 @@ function SpendingSection({
       marginBottom: 10,
       letterSpacing: -0.1
     }
-  }, "D\xE9penses ", spend.unitLabel), /*#__PURE__*/React.createElement(ChartAutoWidth, {
+  }, t('depenses'), ' ', spend.unitLabel), /*#__PURE__*/React.createElement(ChartAutoWidth, {
     minHeight: 160
   }, w => /*#__PURE__*/React.createElement(SvgBarChart, {
     data: spend.data,

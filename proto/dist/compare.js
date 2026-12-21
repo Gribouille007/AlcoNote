@@ -27,7 +27,7 @@ const COMPARE_PERIOD_KEY = 'alconote.compare.period';
 const LEADERBOARD_PERIOD_KEY = 'alconote.leaderboard.period';
 const COMPARE_COLLAPSED_KEY = 'alconote.compare.collapsed';
 const COMPARE_WEEKLY_PERIODS = ['month', 'year', 'school', 'all'];
-const COMPARE_DAY_NAMES = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+const COMPARE_DAY_NAMES = FR_DAYS_LONG; // liste résolue dans la langue active (langList)
 
 // ── Helpers purs (testables sous stub-globals) ────────────────────
 
@@ -44,7 +44,7 @@ function resolveComparePerson(id, members, mySettings = {}) {
     return {
       id,
       isMe: true,
-      name: 'Toi',
+      name: t('toiNom'),
       bacAvailable: true,
       weight: Number(mySettings.userWeight) || DEFAULT_WEIGHT_KG,
       gender: mySettings.userGender || 'male'
@@ -55,7 +55,7 @@ function resolveComparePerson(id, members, mySettings = {}) {
   return {
     id,
     isMe: false,
-    name: m.displayName || 'Anonyme',
+    name: m.displayName || t('anonyme'),
     // Sans partage du BAC, pas de poids/sexe publiés : les métriques Widmark
     // seraient inventées → masquées (même règle que la fiche ami).
     bacAvailable: !!m.shareBac,
@@ -237,25 +237,25 @@ function buildCompareSections(pa, pb, period, live = null) {
   // grand, juste au-dessus) — le répéter serait du bruit.
   const volume = [{
     id: 'count',
-    label: 'Boissons',
+    label: t('boissons'),
     a: pa.count,
     b: pb.count,
     fmt: _fmtInt
   }, {
     id: 'volume',
-    label: 'Volume',
+    label: t('volume'),
     a: pa.volumeCl,
     b: pb.volumeCl,
     fmt: _fmtLitres
   }, {
     id: 'unique',
-    label: 'Boissons différentes',
+    label: t('boissonsDifferentes'),
     a: pa.unique,
     b: pb.unique,
     fmt: _fmtInt
   }, {
     id: 'gramsPerDrink',
-    label: 'Alcool pur par verre',
+    label: t('alcoolPurParVerre'),
     a: pa.gramsPerDrink,
     b: pb.gramsPerDrink,
     fmt: v => `${_fmt1(v)}g`
@@ -263,13 +263,13 @@ function buildCompareSections(pa, pb, period, live = null) {
   if (multiDay) {
     volume.push({
       id: 'perDay',
-      label: 'Boissons par jour',
+      label: t('boissonsParJour'),
       a: pa.perDay,
       b: pb.perDay,
       fmt: _fmt1
     }, {
       id: 'gramsPerDay',
-      label: 'Alcool pur par jour',
+      label: t('alcoolPurParJour'),
       a: pa.gramsPerDay,
       b: pb.gramsPerDay,
       fmt: v => `${_fmt1(v)}g`
@@ -278,7 +278,7 @@ function buildCompareSections(pa, pb, period, live = null) {
   if (COMPARE_WEEKLY_PERIODS.includes(period)) {
     volume.push({
       id: 'perWeek',
-      label: 'Boissons par semaine',
+      label: t('boissonsParSemaine'),
       a: pa.perWeek,
       b: pb.perWeek,
       fmt: _fmt1
@@ -287,13 +287,13 @@ function buildCompareSections(pa, pb, period, live = null) {
   if (multiDay) {
     volume.push({
       id: 'drinkDays',
-      label: 'Jours avec alcool',
+      label: t('joursAvecAlcool'),
       a: pa.drinkDays,
       b: pb.drinkDays,
       fmt: _fmtInt
     }, {
       id: 'soberDays',
-      label: 'Jours sobres',
+      label: t('joursSobres'),
       a: pa.soberDays,
       b: pb.soberDays,
       fmt: _fmtInt
@@ -301,41 +301,41 @@ function buildCompareSections(pa, pb, period, live = null) {
   }
   const bacRows = pa.bac && pb.bac ? [{
     id: 'sessions',
-    label: 'Sessions',
+    label: t('sessions'),
     a: pa.bac.sessions,
     b: pb.bac.sessions,
     fmt: _fmtInt
   }, {
     id: 'bourre',
-    label: 'Temps bourré',
+    label: t('tempsBourre'),
     a: pa.bac.bourreMs,
     b: pb.bac.bourreMs,
     fmt: fmtBourreTime
   }, {
     id: 'meanBac',
-    label: 'Taux moyen par session',
+    label: t('tauxMoyenParSession'),
     a: pa.bac.meanBac,
     b: pb.bac.meanBac,
     fmt: _fmtMgL
   }, {
     id: 'peakBac',
-    label: 'Pic de la période',
+    label: t('picDeLaPeriode'),
     a: pa.bac.peakBac,
     b: pb.bac.peakBac,
     fmt: _fmtMgL
   }, {
     id: 'duration',
-    label: 'Durée moyenne de session',
+    label: t('dureeMoyenneDeSession'),
     a: pa.bac.avgDurationH,
     b: pb.bac.avgDurationH,
     fmt: fmtDurationHM
   }, ...(live ? [{
     id: 'current',
-    label: 'Alcoolémie actuelle',
+    label: t('alcoolemieActuelle'),
     a: live.a,
     b: live.b,
     fmt: _fmtMgL,
-    chip: 'En direct'
+    chip: t('enDirect')
   }] : [])] : null;
   const catLabel = c => c ? {
     text: c.name,
@@ -345,12 +345,12 @@ function buildCompareSections(pa, pb, period, live = null) {
   const habits = {
     text: [{
       id: 'topCat',
-      label: 'Catégorie favorite',
+      label: t('categorieFavorite'),
       a: catLabel(pa.topCat),
       b: catLabel(pb.topCat)
     }, {
       id: 'topDrink',
-      label: 'Boisson favorite',
+      label: t('boissonFavorite'),
       a: pa.topDrink ? {
         text: pa.topDrink.name,
         sub: `${pa.topDrink.count}×`
@@ -361,7 +361,7 @@ function buildCompareSections(pa, pb, period, live = null) {
       } : null
     }, ...(multiDay ? [{
       id: 'peakDow',
-      label: 'Jour de pointe',
+      label: t('jourDePointe'),
       a: pa.peakDow != null ? {
         text: COMPARE_DAY_NAMES[pa.peakDow]
       } : null,
@@ -370,7 +370,7 @@ function buildCompareSections(pa, pb, period, live = null) {
       } : null
     }] : []), {
       id: 'peakHour',
-      label: 'Heure de pointe',
+      label: t('heureDePointe'),
       a: pa.peakHour != null ? {
         text: `${pa.peakHour}h`
       } : null,
@@ -382,7 +382,7 @@ function buildCompareSections(pa, pb, period, live = null) {
     // Déjà des pourcentages / une échelle bornée : écart en POINTS.
     {
       id: 'avgAbv',
-      label: 'Degré moyen',
+      label: t('degreMoyen'),
       a: pa.avgAbv,
       b: pb.avgAbv,
       fmt: v => `${_fmt1(v)}%`,
@@ -390,7 +390,7 @@ function buildCompareSections(pa, pb, period, live = null) {
       fmtAbs: v => `${_fmt1(v)} pt`
     }, {
       id: 'avgRating',
-      label: 'Note moyenne',
+      label: t('noteMoyenne'),
       a: pa.avgRating,
       b: pb.avgRating,
       fmt: v => `${_fmt1(v)}/5`,
@@ -528,20 +528,30 @@ function compareVerdict(pa, pb, A, B) {
   const useGrams = pa.grams > 0 || pb.grams > 0;
   const va = useGrams ? pa.grams : pa.count;
   const vb = useGrams ? pb.grams : pb.count;
-  if (!(va > 0) && !(vb > 0)) return "Aucune boisson de part et d'autre sur cette période.";
+  if (!(va > 0) && !(vb > 0)) return t('aucuneBoissonDePartEt');
   const d = compareDiff(va, vb, useGrams ? _fmtGrams : _fmtInt);
-  const what = useGrams ? "d'alcool pur" : 'de boissons';
-  if (d.equal) return `Autant ${what} de part et d'autre.`;
+  const what = useGrams ? t('dAlcoolPur') : t('deBoissons');
+  if (d.equal) return t('autantDePartEtD', {
+    what: what
+  });
   const L = d.leader === 'a' ? A : B;
   const O = d.leader === 'a' ? B : A;
   if (d.pct == null) {
-    return L.isMe ? 'Tu es la seule personne à avoir bu sur cette période.' : `${L.name} est la seule personne à avoir bu sur cette période.`;
+    return L.isMe ? t('tuEsLaSeulePersonne') : t('estLaSeulePersonneA', {
+      name: L.name
+    });
   }
-  const subj = L.isMe ? 'Tu as bu' : `${L.name} a bu`;
-  const obj = O.isMe ? 'toi' : O.name;
+  const subj = L.isMe ? t('tuAsBu') : `${L.name} a bu`;
+  const obj = O.isMe ? t('toi') : O.name;
   // Au-delà du double, le rapport se lit mieux que « +250% » seul.
   const ratio = d.pct >= 100 ? ` (×${_fmt1(1 + d.pct / 100)})` : '';
-  return `${subj} ${fmtComparePct(d.pct)}% ${what} de plus que ${obj}${ratio}.`;
+  return t('dePlusQue', {
+    subj: subj,
+    comparePct: fmtComparePct(d.pct),
+    what: what,
+    obj: obj,
+    ratio: ratio
+  });
 }
 
 // « Tout » : historiques de longueurs différentes → avertissement explicite
@@ -551,7 +561,12 @@ function compareAllPeriodNote(pa, pb, A, B, period) {
   const lo = Math.min(pa.days, pb.days),
     hi = Math.max(pa.days, pb.days);
   if (hi - lo <= Math.max(1, lo * 0.1)) return null;
-  return `Depuis la 1re boisson de chacun : ${A.name} ${pa.days} j, ${B.name} ${pb.days} j. ` + 'Les totaux avantagent l\'historique le plus long — fie-toi aux moyennes par jour.';
+  return t('depuisLa1reBoissonDe', {
+    name: A.name,
+    days: pa.days,
+    name2: B.name,
+    days2: pb.days
+  }) + t('lesTotauxAvantagentLHistorique');
 }
 
 // ── Composants ────────────────────────────────────────────────────
@@ -618,7 +633,10 @@ function CompareDiffBadge({
   const equal = text === '=';
   const c = equal ? null : compareSide(leader);
   return /*#__PURE__*/React.createElement("span", {
-    "aria-label": equal ? 'Égalité' : `${leaderName} : ${text} de plus`,
+    "aria-label": equal ? t('egalite') : t('dePlus', {
+      leaderName: leaderName,
+      text: text
+    }),
     style: {
       display: 'inline-flex',
       alignItems: 'center',
@@ -781,7 +799,11 @@ function CompareTextRow({
   }, "\u2014"));
   return /*#__PURE__*/React.createElement("div", {
     role: "group",
-    "aria-label": `${row.label} : ${row.a ? row.a.text : 'aucune'} contre ${row.b ? row.b.text : 'aucune'}`,
+    "aria-label": t('aContreB', {
+      label: row.label,
+      a: row.a ? row.a.text : t('aucune'),
+      b: row.b ? row.b.text : t('aucune')
+    }),
     style: {
       padding: '12px 2px',
       borderTop: first ? 'none' : `1px solid ${T.rule}`
@@ -986,7 +1008,7 @@ function CompareHero({
     }
   }, fmt(v));
   return /*#__PURE__*/React.createElement("section", {
-    "aria-label": "R\xE9sum\xE9 de la comparaison",
+    "aria-label": t('resumeDeLaComparaison'),
     style: {
       background: T.surface2,
       border: `1px solid ${T.rule}`,
@@ -994,7 +1016,7 @@ function CompareHero({
       padding: '16px 16px 14px',
       marginBottom: 14
     }
-  }, /*#__PURE__*/React.createElement(CompareRowLabel, null, useGrams ? 'Alcool pur' : 'Boissons'), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(CompareRowLabel, null, useGrams ? t('alcoolPur') : t('boissons')), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gridTemplateColumns: '1fr auto 1fr',
@@ -1058,7 +1080,10 @@ function ComparePersonChip({
   return /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: onClick,
-    "aria-label": `Changer la personne ${side === 'a' ? 'de gauche' : 'de droite'} (${person.name})`,
+    "aria-label": t('changerLaPersonne', {
+      v: side === 'a' ? t('deGauche') : t('deDroite'),
+      name: person.name
+    }),
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -1117,7 +1142,7 @@ function ComparePersonSheet({
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
-    label: side === 'a' ? 'Choisir la personne de gauche' : 'Choisir la personne de droite'
+    label: side === 'a' ? t('choisirLaPersonneDeGauche') : t('choisirLaPersonneDeDroite')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -1152,7 +1177,7 @@ function ComparePersonSheet({
       color: T.ink,
       letterSpacing: -0.3
     }
-  }, side === 'a' ? 'À gauche' : 'À droite'), /*#__PURE__*/React.createElement("div", {
+  }, side === 'a' ? t('aGauche') : t('aDroite')), /*#__PURE__*/React.createElement("div", {
     style: {
       overflow: 'auto',
       padding: '0 16px calc(env(safe-area-inset-bottom) + 18px)'
@@ -1210,7 +1235,7 @@ function ComparePersonSheet({
         marginTop: 2,
         fontWeight: 500
       }
-    }, opposite ? 'En face — les deux côtés seront inversés' : p.isMe ? 'Mes statistiques' : p.bacAvailable ? 'Alcoolémie partagée' : 'BAC non partagé')), selected && /*#__PURE__*/React.createElement("span", {
+    }, opposite ? t('enFaceLesDeuxCotes') : p.isMe ? t('mesStatistiques') : p.bacAvailable ? t('alcoolemiePartagee') : t('bacNonPartage'))), selected && /*#__PURE__*/React.createElement("span", {
       style: {
         display: 'flex',
         color: compareSide(side).fg
@@ -1577,12 +1602,12 @@ function CompareView({
   } : null) : null, [profA, profB, period, liveA, liveB]);
   const people = React.useMemo(() => [{
     id: COMPARE_ME,
-    name: 'Toi',
+    name: t('toiNom'),
     isMe: true,
     bacAvailable: true
   }, ...members.map(m => ({
     id: m.userId,
-    name: m.displayName || 'Anonyme',
+    name: m.displayName || t('anonyme'),
     isMe: false,
     bacAvailable: !!m.shareBac
   }))], [members]);
@@ -1621,7 +1646,7 @@ function CompareView({
   return /*#__PURE__*/React.createElement("div", {
     role: "dialog",
     "aria-modal": "true",
-    "aria-label": "Comparaison des statistiques",
+    "aria-label": t('comparaisonDesStatistiques'),
     style: {
       position: 'fixed',
       inset: 0,
@@ -1645,7 +1670,7 @@ function CompareView({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Retour",
+    "aria-label": t('retour'),
     style: {
       width: 38,
       height: 38,
@@ -1677,7 +1702,7 @@ function CompareView({
       letterSpacing: -0.3,
       lineHeight: 1.1
     }
-  }, "Comparaison"), /*#__PURE__*/React.createElement("div", {
+  }, t('comparaison')), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 9.5,
       color: T.muted,
@@ -1686,7 +1711,7 @@ function CompareView({
       marginTop: 2,
       fontWeight: 500
     }
-  }, "Statistiques c\xF4te \xE0 c\xF4te"))), A && B && /*#__PURE__*/React.createElement("div", {
+  }, t('statistiquesCoteACote')))), A && B && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gridTemplateColumns: '1fr auto 1fr',
@@ -1701,7 +1726,7 @@ function CompareView({
     onClick: () => setPicking('a')
   }), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    "aria-label": "Inverser les deux personnes",
+    "aria-label": t('inverserLesDeuxPersonnes'),
     onClick: () => setPair(p => ({
       a: p.b,
       b: p.a
@@ -1755,7 +1780,7 @@ function CompareView({
   // de saut de mise en page quand le contenu arrive.
   React.createElement("div", {
     "aria-busy": "true",
-    "aria-label": "Calcul de la comparaison",
+    "aria-label": t('calculDeLaComparaison'),
     style: {
       height: 196,
       marginBottom: 14,
@@ -1774,7 +1799,12 @@ function CompareView({
       fontFamily: fontSerif,
       lineHeight: 1.5
     }
-  }, [A, B].filter(p => p.historyHidden).length > 1 ? `${A.name} et ${B.name} ne partagent pas leur historique détaillé : leurs chiffres restent vides.` : `${[A, B].find(p => p.historyHidden).name} ne partage pas son historique détaillé : ses chiffres restent vides.`), ready && bothEmpty && /*#__PURE__*/React.createElement("div", {
+  }, [A, B].filter(p => p.historyHidden).length > 1 ? t('etNePartagentPasLeur', {
+    name: A.name,
+    name2: B.name
+  }) : t('nePartagePasSonHistorique', {
+    name: [A, B].find(p => p.historyHidden).name
+  })), ready && bothEmpty && /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 12,
@@ -1783,16 +1813,16 @@ function CompareView({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, "Pas de donn\xE9es disponibles sur cette p\xE9riode"), ready && !bothEmpty && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(StatSection, {
+  }, t('pasDeDonneesDisponiblesSur')), ready && !bothEmpty && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(StatSection, {
     id: "cmp-volume",
-    title: "Volume & fr\xE9quence",
-    sub: "Quantit\xE9s et rythme sur la p\xE9riode",
+    title: t('volumeFrequence'),
+    sub: t('quantitesEtRythmeSurLa'),
     collapsed: collapsed,
     toggleSection: toggleSection
   }, block(sections.volume, CompareRow)), stage >= 2 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(StatSection, {
     id: "cmp-bac",
-    title: "Alcool\xE9mie",
-    sub: "Sessions et taux (mod\xE8le de Widmark)",
+    title: t('alcoolemie'),
+    sub: t('sessionsEtTauxModeleDe'),
     collapsed: collapsed,
     toggleSection: toggleSection
   }, sections.bac ? block(sections.bac, CompareRow) : /*#__PURE__*/React.createElement("div", {
@@ -1805,10 +1835,14 @@ function CompareView({
       fontFamily: fontSerif,
       lineHeight: 1.5
     }
-  }, noBac.length > 1 ? `${noBac.join(' et ')} ne partagent pas leur alcoolémie` : `${noBac[0]} ne partage pas son alcoolémie`, " \u2014 sans poids ni sexe, aucun taux ne peut \xEAtre calcul\xE9 honn\xEAtement.")), /*#__PURE__*/React.createElement(StatSection, {
+  }, noBac.length > 1 ? t('nePartagentPasLeurAlcoolemie', {
+    v: noBac.join(t('et'))
+  }) : t('nePartagePasSonAlcoolemie', {
+    v: noBac[0]
+  }), ' ', t('sansPoidsNiSexeAucun'))), /*#__PURE__*/React.createElement(StatSection, {
     id: "cmp-habits",
-    title: "Habitudes",
-    sub: "Ce que chacun boit, et quand",
+    title: t('habitudes'),
+    sub: t('ceQueChacunBoitEt'),
     collapsed: collapsed,
     toggleSection: toggleSection
   }, block(sections.habits.text, CompareTextRow), sections.habits.numeric.map(r => /*#__PURE__*/React.createElement(CompareRow, {
@@ -1818,8 +1852,8 @@ function CompareView({
     first: false
   }))), /*#__PURE__*/React.createElement(StatSection, {
     id: "cmp-categories",
-    title: "R\xE9partition par cat\xE9gorie",
-    sub: "Cat\xE9gories communes, part dans les boissons de chacun",
+    title: t('repartitionParCategorie'),
+    sub: t('categoriesCommunesPartDansLes'),
     collapsed: collapsed,
     toggleSection: toggleSection
   }, sections.categories.length ? sections.categories.map((c, i) => /*#__PURE__*/React.createElement(CompareCategoryRow, {
@@ -1836,7 +1870,7 @@ function CompareView({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, "Aucune cat\xE9gorie en commun sur cette p\xE9riode"))))), picking && /*#__PURE__*/React.createElement(ComparePersonSheet, {
+  }, t('aucuneCategorieEnCommunSur')))))), picking && /*#__PURE__*/React.createElement(ComparePersonSheet, {
     side: picking,
     people: people,
     pair: pair,

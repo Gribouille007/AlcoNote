@@ -1340,6 +1340,44 @@ function _hashHue(name) {
   for (let i = 0; i < name.length; i++) h = h * 31 + name.charCodeAt(i) >>> 0;
   return h % 360;
 }
+
+// Alias anglais (et variantes) des catégories connues → clé française de
+// CAT_DEFAULT / GLYPHS (cahier v4 § 7) : une catégorie « Beer » créée en
+// anglais garde l'icône et la teinte de « Bière ». Les noms ne sont jamais
+// traduits ni fusionnés : surcharges et stats restent par nom réel.
+// i18n-ignore-start : clés de données (noms de catégories), pas du texte
+const CAT_ALIASES = {
+  beer: 'Bière',
+  beers: 'Bière',
+  biere: 'Bière',
+  wine: 'Vin',
+  wines: 'Vin',
+  spirits: 'Spiritueux',
+  spirit: 'Spiritueux',
+  liquor: 'Spiritueux',
+  cocktails: 'Cocktail',
+  other: 'Autre',
+  others: 'Autre',
+  whiskey: 'Whisky',
+  shots: 'Shot',
+  cider: 'Cidre',
+  sake: 'Saké',
+  coffee: 'Café',
+  pint: 'Pinte',
+  aperitif: 'Apéritif'
+};
+// i18n-ignore-end
+function catDefaultKey(name) {
+  const key = canonicalCat(name);
+  return CAT_ALIASES[key.toLowerCase()] || key;
+}
+
+// Nom d'une catégorie connue dans la langue active (« Bière » → « Beer »),
+// pour PROPOSER un nom (scanner) — jamais pour renommer l'existant.
+function localCatName(name) {
+  const k = `catName.${catDefaultKey(name)}`;
+  return Object.prototype.hasOwnProperty.call(STRINGS.fr, k) ? t(k) : name;
+}
 function _ensureCat(name) {
   // Clé TOUJOURS canonique (trim + NFC) : les surcharges de teinte sont posées
   // sous canonicalCat(name) par applyCatHueOverrides — un nom brut divergent
@@ -1348,6 +1386,10 @@ function _ensureCat(name) {
   // catégorie-là (bug historique : couleur/teinte ignorée pour certaines
   // catégories seulement).
   const key = canonicalCat(name);
+  const alias = catDefaultKey(key);
+  if (!CAT[key] && alias !== key && CAT_DEFAULT[alias]) CAT[key] = {
+    ...CAT_DEFAULT[alias]
+  };
   if (!CAT[key]) {
     CAT[key] = {
       hue: _hashHue(key),
@@ -1386,7 +1428,7 @@ function defaultCatHue(name) {
   // Même canonicalisation que _ensureCat : « Bière  » et « Bière » (NFC/NFD)
   // partagent le même défaut ET le même hash de repli.
   const key = canonicalCat(name);
-  const def = CAT_DEFAULT[key];
+  const def = CAT_DEFAULT[key] || CAT_DEFAULT[catDefaultKey(key)];
   return def ? def.hue : _hashHue(key);
 }
 
@@ -1454,11 +1496,13 @@ function localTime(d = new Date()) {
 }
 
 // ── Date formatting helpers (French) ──────────────────────────────
-const FR_DAYS_LONG = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
-const FR_DAYS_SHORT = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
-const FR_MONTHS_SHORT = ['jan', 'fév', 'mars', 'avr', 'mai', 'juin', 'jul', 'aoû', 'sep', 'oct', 'nov', 'déc'];
-const FR_MONTHS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-const FR_MONTHS_DOTTED = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+// Listes résolues dans la langue ACTIVE à chaque accès (langList, i18n.jsx) :
+// les noms historiques FR_* restent, leur contenu suit la langue.
+const FR_DAYS_LONG = langList('daysLong');
+const FR_DAYS_SHORT = langList('daysShort');
+const FR_MONTHS_SHORT = langList('monthsShort');
+const FR_MONTHS_LONG = langList('monthsLong');
+const FR_MONTHS_DOTTED = langList('monthsDotted');
 function fmtDateMedium(iso) {
   if (!iso) return '—';
   // `new Date('YYYY-MM-DD')` parse en UTC minuit : dans un fuseau négatif la
@@ -1514,8 +1558,7 @@ function ethanolKcal(drinks) {
 function fmtPrice(v) {
   const n = Number(v);
   if (v == null || v === '' || !Number.isFinite(n)) return '—';
-  const s = (Math.round(n * 100) / 100).toString().replace('.', ',');
-  return `${s} €`;
+  return `${fmtDecimal(n, 2)} €`;
 }
 
 // ── Search input ──────────────────────────────────────────────────
@@ -1546,7 +1589,7 @@ function SearchInput({
     value: value || '',
     onChange: e => onChange(e.target.value),
     placeholder: placeholder,
-    "aria-label": placeholder || 'Rechercher',
+    "aria-label": placeholder || t('rechercher'),
     style: {
       flex: 1,
       background: 'transparent',
@@ -1657,12 +1700,12 @@ function Stars({
       gap: 1
     },
     role: interactive ? 'radiogroup' : undefined,
-    "aria-label": interactive ? 'Note' : undefined
+    "aria-label": interactive ? t('note') : undefined
   }, cells.map(i => /*#__PURE__*/React.createElement("span", {
     key: i,
     role: interactive ? 'radio' : undefined,
     "aria-checked": interactive ? i === value : undefined,
-    "aria-label": interactive ? `${i} étoile${i > 1 ? 's' : ''}` : undefined,
+    "aria-label": interactive ? tn('nEtoiles', i) : undefined,
     onPointerDown: interactive ? handle(i) : undefined,
     onClick: interactive ? handle(i) : undefined,
     style: {
@@ -2010,7 +2053,7 @@ function CategoryGlyph({
     width: size,
     height: size
   };
-  const draw = GLYPHS[key] || GLYPHS['Autre'];
+  const draw = GLYPHS[key] || GLYPHS[catDefaultKey(key)] || GLYPHS['Autre'];
   return draw(s);
 }
 
@@ -2129,7 +2172,7 @@ function QuickAddButton({
       fontFamily: 'inherit',
       touchAction: 'manipulation'
     },
-    title: "Ajouter \xE0 nouveau",
+    title: t('ajouterANouveau3'),
     "aria-label": label
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.plus,
@@ -2973,7 +3016,7 @@ function ConfirmHost() {
       letterSpacing: -0.3,
       marginBottom: 10
     }
-  }, shown.title || 'Confirmer'), /*#__PURE__*/React.createElement("div", {
+  }, shown.title || t('confirmer')), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.ink2,
       fontSize: 13.5,
@@ -3000,7 +3043,7 @@ function ConfirmHost() {
       fontFamily: fontSans,
       cursor: 'pointer'
     }
-  }, shown.cancelText || 'Annuler'), /*#__PURE__*/React.createElement("button", {
+  }, shown.cancelText || t('annuler')), /*#__PURE__*/React.createElement("button", {
     onClick: () => close(true),
     autoFocus: !shown.danger,
     style: {
@@ -3017,7 +3060,7 @@ function ConfirmHost() {
       letterSpacing: 0.1,
       boxShadow: `0 4px 18px ${withAlpha(shown.danger ? T.dangerBtn : T.accent, shown.danger ? 0.5 : 0.4)}`
     }
-  }, shown.confirmText || 'Confirmer'))));
+  }, shown.confirmText || t('confirmer')))));
 }
 
 // ── Service-worker version probe ─────────────────────────────────
@@ -3091,6 +3134,7 @@ function useSWVersion() {
   if (document.getElementById('alco-base-anim')) return;
   const s = document.createElement('style');
   s.id = 'alco-base-anim';
+  // i18n-ignore : CSS (commentaires en français)
   s.textContent = `
     @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
     @keyframes slideUp { from { transform: translateY(16px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
@@ -3638,7 +3682,7 @@ const PICKER_MIN_H_COMPACT = 30;
 function TimeField({
   value,
   onChange,
-  ariaLabel = 'Heure'
+  ariaLabel = t('heure')
 }) {
   return /*#__PURE__*/React.createElement("input", {
     type: "time",
@@ -3674,7 +3718,7 @@ function CategoryChips({
   categories,
   value,
   onChange,
-  ariaLabel = 'Catégorie',
+  ariaLabel = t('categorie'),
   allowCreate = false
 }) {
   const list = categories || [];
@@ -3727,7 +3771,9 @@ function CategoryChips({
     type: "button",
     role: "radio",
     "aria-checked": true,
-    "aria-label": `${value} (nouvelle catégorie)`,
+    "aria-label": t('nouvelleCategorie2', {
+      value: value
+    }),
     onClick: () => {
       setDraft(value);
       setCreating(true);
@@ -3740,13 +3786,13 @@ function CategoryChips({
       textTransform: 'uppercase',
       opacity: 0.8
     }
-  }, "\xB7 nouvelle")), allowCreate && !showField && /*#__PURE__*/React.createElement("button", {
+  }, t('nouvelle'))), allowCreate && !showField && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => {
       setDraft('');
       setCreating(true);
     },
-    "aria-label": "Nouvelle cat\xE9gorie pour cette boisson",
+    "aria-label": t('nouvelleCategoriePourCetteBoisson'),
     style: {
       ...chip(false),
       border: `1px dashed ${T.rule}`,
@@ -3757,7 +3803,7 @@ function CategoryChips({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.plus,
     size: 12
-  }), " Nouvelle")), showField && /*#__PURE__*/React.createElement("div", {
+  }), ' ', t('nouvelle2'))), showField && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       gap: 8,
@@ -3787,7 +3833,7 @@ function CategoryChips({
     },
     enterKeyHint: "done",
     autoComplete: "off",
-    "aria-label": "Nom de la nouvelle cat\xE9gorie",
+    "aria-label": t('nomDeLaNouvelleCategorie'),
     style: {
       ...inputBaseStyle(),
       flex: 1,
@@ -3810,14 +3856,14 @@ function CategoryChips({
       flexShrink: 0,
       opacity: draft.trim() ? 1 : 0.5
     }
-  }, "Choisir")), allowCreate && list.length === 0 && !value && /*#__PURE__*/React.createElement("div", {
+  }, t('choisir'))), allowCreate && list.length === 0 && !value && /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 10.5,
       lineHeight: 1.5,
       marginTop: 6
     }
-  }, "Aucune cat\xE9gorie pour l'instant : cr\xE9e la premi\xE8re."));
+  }, t('aucuneCategoriePourLInstant')));
 }
 
 // Segmented unit toggle (cL / L / EcoCup …).
@@ -3828,7 +3874,7 @@ function UnitToggle({
 }) {
   return /*#__PURE__*/React.createElement("div", {
     role: "radiogroup",
-    "aria-label": "Unit\xE9",
+    "aria-label": t('unite'),
     style: {
       display: 'flex',
       gap: 4,
@@ -3894,7 +3940,7 @@ function RatingField({
       fontSize: 11,
       cursor: 'pointer'
     }
-  }, "Effacer"));
+  }, t('effacer')));
 }
 
 // Champ « Lieu » : capture / affiche / retire la position d'une boisson.
@@ -3905,7 +3951,7 @@ function RatingField({
 function LocationField({
   value,
   onChange,
-  ariaLabel = 'Lieu'
+  ariaLabel = t('lieu')
 }) {
   const [busy, setBusy] = React.useState(false);
   const label = value && (value.label || value.name || value.address);
@@ -3915,9 +3961,9 @@ function LocationField({
     setBusy(true);
     try {
       const loc = await captureLocationForDrink();
-      if (loc) onChange(loc);else Toast.show('Position indisponible');
+      if (loc) onChange(loc);else Toast.show(t('positionIndisponible'));
     } catch {
-      Toast.show('Position indisponible');
+      Toast.show(t('positionIndisponible'));
     } finally {
       setBusy(false);
     }
@@ -3956,7 +4002,7 @@ function LocationField({
       overflow: 'hidden',
       textOverflow: 'ellipsis'
     }
-  }, busy ? 'Localisation…' : label || (value ? 'Position enregistrée' : 'Non localisé')), acc != null && !busy && /*#__PURE__*/React.createElement("div", {
+  }, busy ? t('localisation') : label || (value ? t('positionEnregistree') : t('nonLocalise'))), acc != null && !busy && /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: fontNum,
       fontSize: 10.5,
@@ -3966,7 +4012,7 @@ function LocationField({
   }, "\xB1", acc, " m")), value && !busy && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => onChange(null),
-    "aria-label": "Retirer le lieu",
+    "aria-label": t('retirerLeLieu'),
     style: {
       ...ghostButton,
       color: T.muted,
@@ -3981,7 +4027,7 @@ function LocationField({
     type: "button",
     onClick: locate,
     disabled: busy,
-    "aria-label": value ? 'Mettre à jour le lieu' : 'Localiser',
+    "aria-label": value ? t('mettreAJourLeLieu') : t('localiser'),
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -4001,7 +4047,7 @@ function LocationField({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.crosshair,
     size: 14
-  }), value ? 'Réessayer' : 'Localiser'));
+  }), value ? t('reessayer') : t('localiser')));
 }
 
 // Pastille d'alcoolémie réutilisable (header de l'app + lignes de l'onglet
@@ -4024,8 +4070,10 @@ function BacPill({
   const brdSoft = isGood ? T.goodSoftBorder : T.accentSoftBorder;
   const fg = isGood ? T.good : T.accent;
   return /*#__PURE__*/React.createElement("div", {
-    "aria-label": ariaLabel || "Taux d'alcoolémie",
-    title: known ? `${bac} mg/L` : 'Non communiqué',
+    "aria-label": ariaLabel || t('tauxDAlcoolemie'),
+    title: known ? t('mgL', {
+      bac: bac
+    }) : t('nonCommunique'),
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -4127,6 +4175,9 @@ Object.assign(window, {
   CategoryGlyph,
   GLYPH_OPTIONS,
   canonicalCat,
+  CAT_ALIASES,
+  catDefaultKey,
+  localCatName,
   SheetOverlay,
   useSheetClose,
   useBackButton,

@@ -341,3 +341,31 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
   effacer le choix ; seul `leaveGroup` purge `favoriteId`. Réutiliser
   `BacPill` (props `tone`/`compact`) pour toute nouvelle pastille —
   jamais de couleur en dur.
+
+## Compagnons de soirée (cahier v4 § 8)
+
+Les compagnons (`people`, `drinks.with`) sont **locaux** : `localDrinkToShared`
+ne copie pas `with`, rien n'est publié, aucun ami n'est « tagué » chez les
+autres. La sauvegarde en ligne les inclut (kind `person`, déjà autorisé par la
+contrainte de `personal_backup_records`). Le partage sert seulement à :
+- proposer les amis du groupe dans le champ « Avec… » ;
+- **suggérer** « Tu étais avec Paul ? » sur la page de session quand une
+  session d'un ami **qui partage son historique** recouvre la mienne
+  (`companionSuggestions`, mêmes sessions que l'onglet Amis via
+  `cachedBACSessions`) ; rien n'est écrit sans « Oui », « Non » est retenu
+  (`companions.dismissed`, clé = première boisson + ami). La confirmation
+  côté ami (§ 8.2 point 2, « des deux côtés ») demanderait une publication :
+  non fait, faute de réglage de consentement dédié.
+
+
+## Langue des messages (cahier v4 § 7)
+
+Le serveur ne renvoie jamais de texte destiné à l'utilisateur : le client
+associe le message Supabase brut (anglais, codes PostgreSQL, motifs de RPC
+comme `banned`, `not_member`, `invalid_code`) à une clé, dans
+`shareErrorMessage` (`share.jsx`) et `accountErrorMessage` (`account.jsx`),
+puis l'affiche via `t()` dans la langue active. Les données publiées
+(`shared_drinks`, profils) ne contiennent aucun texte traduit : un ami
+anglophone voit les noms de boissons et de catégories tels que saisis. Le
+transport mock garde ses données fictives (noms propres) hors
+dictionnaire (`i18n-ignore`).

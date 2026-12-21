@@ -110,7 +110,9 @@ function CategoriesTab({
   }, /*#__PURE__*/React.createElement(SearchInput, {
     value: query || '',
     onChange: setQuery,
-    placeholder: openCat ? `Rechercher dans ${openCat}…` : 'Rechercher boisson ou catégorie…'
+    placeholder: openCat ? t('rechercherDans', {
+      openCat: openCat
+    }) : t('rechercherBoissonOuCategorie')
   })), /*#__PURE__*/React.createElement("div", {
     key: openCat ? 'list' : 'grid',
     onAnimationEnd: e => {
@@ -187,7 +189,7 @@ function CategoryGrid({
   }, !q && families.length > 0 && /*#__PURE__*/React.createElement(FavoritesStrip, {
     favorites: favorites,
     onAdd: onDirectAdd
-  }), !q && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SectionHead, null, "Vos cat\xE9gories"), /*#__PURE__*/React.createElement("div", {
+  }), !q && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SectionHead, null, t('vosCategories')), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gridTemplateColumns: '1fr 1fr',
@@ -208,15 +210,15 @@ function CategoryGrid({
       textAlign: 'center',
       lineHeight: 1.5
     }
-  }, "Aucune cat\xE9gorie pour le moment.", /*#__PURE__*/React.createElement("div", {
+  }, t('aucuneCategoriePourLeMoment'), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 11.5,
       marginTop: 4
     }
-  }, "Cr\xE9e les tiennes ci-dessous, ou ajoute directement une boisson avec \xAB + \xBB.")), /*#__PURE__*/React.createElement("button", {
+  }, t('creeLesTiennesCiDessous'))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: onAddCategory,
-    "aria-label": "Cr\xE9er une nouvelle cat\xE9gorie",
+    "aria-label": t('creerUneNouvelleCategorie'),
     style: {
       width: '100%',
       marginTop: 12,
@@ -237,7 +239,7 @@ function CategoryGrid({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.plus,
     size: 15
-  }), " Nouvelle cat\xE9gorie")), q && /*#__PURE__*/React.createElement(React.Fragment, null, (matchedFams.length > 0 || approxFams.length === 0) && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SectionHead, null, matchedFams.length, " r\xE9sultat", matchedFams.length > 1 ? 's' : ''), /*#__PURE__*/React.createElement("div", {
+  }), ' ', t('nouvelleCategorie'))), q && /*#__PURE__*/React.createElement(React.Fragment, null, (matchedFams.length > 0 || approxFams.length === 0) && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SectionHead, null, tn('nResultats', matchedFams.length)), /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 10
     }
@@ -254,11 +256,13 @@ function CategoryGrid({
       padding: '40px 0',
       textAlign: 'center'
     }
-  }, "Aucun r\xE9sultat pour \xAB ", query.trim(), " \xBB"))), approxFams.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, t('aucunResultatPour', {
+    q: query.trim()
+  })))), approxFams.length > 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: matchedFams.length ? 18 : 0
     }
-  }, /*#__PURE__*/React.createElement(SectionHead, null, "R\xE9sultats approchants"), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(SectionHead, null, t('resultatsApprochants')), /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 10
     }
@@ -277,6 +281,7 @@ const CategoryCard = React.memo(function CategoryCard({
   index = 0
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang(); // idem pour la langue (I18N muté en place)
   // Repaint garanti quand une teinte de catégorie change : le contexte
   // traverse React.memo (les props `cat` ne bougent pas sur un changement
   // de couleur seul). Cf. useCatPalette (shared.jsx).
@@ -285,7 +290,11 @@ const CategoryCard = React.memo(function CategoryCard({
   const bg = catBg(cat.name);
   const reduced = useReducedMotion();
   const press = usePressScale();
-  return /*#__PURE__*/React.createElement("div", _extends({}, clickable(() => onOpen && onOpen(cat.name), `Ouvrir la catégorie ${cat.name} — ${cat.entries} entrée${cat.entries !== 1 ? 's' : ''}, ${cat.families} type${cat.families !== 1 ? 's' : ''}`), press.handlers, {
+  return /*#__PURE__*/React.createElement("div", _extends({}, clickable(() => onOpen && onOpen(cat.name), t('ouvrirLaCategorieEntreeType', {
+    name: cat.name,
+    entries: tn('nEntrees', cat.entries),
+    families: tn('nTypes', cat.families)
+  })), press.handlers, {
     style: {
       background: T.surface,
       borderRadius: 18,
@@ -309,7 +318,9 @@ const CategoryCard = React.memo(function CategoryCard({
       e.stopPropagation();
       onEdit && onEdit(cat.name);
     },
-    "aria-label": `Modifier ${cat.name}`,
+    "aria-label": t('modifier', {
+      name: cat.name
+    }),
     style: {
       position: 'absolute',
       top: 10,
@@ -368,11 +379,11 @@ const CategoryCard = React.memo(function CategoryCard({
     style: {
       color
     }
-  }, "\u25CF"), cat.entries, " entr\xE9e", cat.entries !== 1 ? 's' : '', /*#__PURE__*/React.createElement("span", {
+  }, "\u25CF"), tn('nEntrees', cat.entries), /*#__PURE__*/React.createElement("span", {
     style: {
       opacity: 0.4
     }
-  }, "\xB7"), cat.families, " type", cat.families !== 1 ? 's' : '')));
+  }, "\xB7"), tn('nTypes', cat.families))));
 });
 // Bandeau « Favoris » en tête de la grille : les variantes épinglées (étoile
 // de la fiche) s'ajoutent en UN tap — le geste le plus fréquent de l'app
@@ -387,7 +398,7 @@ function FavoritesStrip({
     style: {
       marginBottom: 18
     }
-  }, /*#__PURE__*/React.createElement(SectionHead, null, "Favoris"), favorites.length === 0 ? /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(SectionHead, null, t('favoris')), favorites.length === 0 ? /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 10,
       padding: '12px 14px',
@@ -403,9 +414,9 @@ function FavoritesStrip({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.starOutline,
     size: 16
-  }), /*#__PURE__*/React.createElement("span", null, "\xC9pingle tes boissons habituelles avec l'\xE9toile de leur fiche pour les ajouter ici en un tap.")) : /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("span", null, t('epingleTesBoissonsHabituellesAvec'))) : /*#__PURE__*/React.createElement("div", {
     role: "list",
-    "aria-label": "Favoris",
+    "aria-label": t('favoris'),
     style: {
       display: 'flex',
       gap: 10,
@@ -440,7 +451,12 @@ function FavoriteChip({
     type: "button"
   }, press.handlers, {
     onClick: () => onAdd && onAdd(f),
-    "aria-label": `Ajouter ${f.name} (${f.quantity} ${f.unit}, ${f.alcohol}°)`,
+    "aria-label": t('ajouter2', {
+      name: f.name,
+      quantity: f.quantity,
+      unit: f.unit,
+      alcohol: f.alcohol
+    }),
     style: {
       ...ghostButton,
       width: 132,
@@ -599,7 +615,7 @@ function FamilyList({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: onBack,
-    "aria-label": "Retour aux cat\xE9gories",
+    "aria-label": t('retourAuxCategories'),
     style: {
       ...ghostButton,
       color: T.ink2,
@@ -612,10 +628,12 @@ function FamilyList({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.chevL,
     size: 16
-  }), /*#__PURE__*/React.createElement("span", null, "Cat\xE9gories")), /*#__PURE__*/React.createElement("button", {
+  }), /*#__PURE__*/React.createElement("span", null, t('categories'))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: onEditCat,
-    "aria-label": `Modifier la catégorie ${category}`,
+    "aria-label": t('modifierLaCategorie', {
+      category: category
+    }),
     style: {
       ...ghostButton,
       display: 'flex',
@@ -632,7 +650,7 @@ function FamilyList({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.edit,
     size: 11
-  }), /*#__PURE__*/React.createElement("span", null, "Modifier"))), /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("span", null, t('modifier2')))), /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: fontSerif,
       fontSize: 36,
@@ -648,7 +666,7 @@ function FamilyList({
       marginBottom: 18,
       letterSpacing: 0.1
     }
-  }, sortedLen, " variante", sortedLen !== 1 ? 's' : '', " \xB7", ' ', entriesTotal, " entr\xE9es au total"), approx && rows.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, tn('nVariantes', sortedLen), " \xB7", ' ', entriesTotal, ' ', t('entreesAuTotal')), approx && rows.length > 0 && /*#__PURE__*/React.createElement("div", {
     role: "status",
     style: {
       color: T.muted,
@@ -657,7 +675,9 @@ function FamilyList({
       fontStyle: 'italic',
       padding: '0 2px 6px'
     }
-  }, "Aucune correspondance exacte \u2014 r\xE9sultats approchants pour \xAB ", query.trim(), " \xBB"), rows.map(({
+  }, t('aucuneCorrespondanceExacteResultatsA', {
+    q: query.trim()
+  })), rows.map(({
     f,
     idx,
     total
@@ -676,7 +696,9 @@ function FamilyList({
       padding: '40px 0',
       textAlign: 'center'
     }
-  }, "Aucun r\xE9sultat pour \xAB ", query.trim(), " \xBB") :
+  }, t('aucunResultatPour', {
+    q: query.trim()
+  })) :
   /*#__PURE__*/
   // Catégorie vide : on dit pourquoi et on propose l'action logique
   // (ajouter directement DANS cette catégorie) au lieu d'un « Aucun
@@ -695,17 +717,21 @@ function FamilyList({
       letterSpacing: -0.3,
       marginBottom: 6
     }
-  }, "Aucune boisson ici"), /*#__PURE__*/React.createElement("div", {
+  }, t('aucuneBoissonIci')), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 12,
       lineHeight: 1.6,
       marginBottom: 16
     }
-  }, "Les boissons ajout\xE9es depuis cette page iront dans \xAB ", category, " \xBB."), onAddInCategory && /*#__PURE__*/React.createElement("button", {
+  }, t('lesBoissonsAjouteesDepuisCette', {
+    category
+  })), onAddInCategory && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => onAddInCategory(category),
-    "aria-label": `Ajouter une boisson dans ${category}`,
+    "aria-label": t('ajouterUneBoissonDans', {
+      category: category
+    }),
     style: {
       padding: '12px 18px',
       borderRadius: 12,
@@ -723,7 +749,7 @@ function FamilyList({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.plus,
     size: 14
-  }), " Ajouter une boisson"))));
+  }), ' ', t('ajouterUneBoisson')))));
 }
 const FamilyRow = React.memo(function FamilyRow({
   family: f,
@@ -734,6 +760,7 @@ const FamilyRow = React.memo(function FamilyRow({
   index = 0
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang(); // idem pour la langue (I18N muté en place)
   // Cf. CategoryCard : abonnement palette → repaint sur changement de teinte.
   useCatPalette();
   const color = catColor(f.category, 70);
@@ -743,7 +770,9 @@ const FamilyRow = React.memo(function FamilyRow({
   const topMargin = isFirstOfGroup ? 8 : 0;
   const reduced = useReducedMotion();
   const press = usePressScale();
-  return /*#__PURE__*/React.createElement("div", _extends({}, clickable(() => onOpen && onOpen(f), `Voir les détails de ${f.name}`), press.handlers, {
+  return /*#__PURE__*/React.createElement("div", _extends({}, clickable(() => onOpen && onOpen(f), t('voirLesDetailsDe', {
+    name: f.name
+  })), press.handlers, {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -816,7 +845,7 @@ const FamilyRow = React.memo(function FamilyRow({
       opacity: 0.4
     }
   }, "\xB7"), /*#__PURE__*/React.createElement("span", null, f.alcohol, "\xB0"))), /*#__PURE__*/React.createElement("div", {
-    title: `${totalEntries} entrée${totalEntries > 1 ? 's' : ''}`,
+    title: tn('nEntrees', totalEntries),
     style: {
       fontFamily: fontNum,
       fontSize: 14,
@@ -830,7 +859,12 @@ const FamilyRow = React.memo(function FamilyRow({
     }
   }, "\xD7", totalEntries), /*#__PURE__*/React.createElement(QuickAddButton, {
     onAdd: () => onDirectAdd && onDirectAdd(f),
-    label: `Ajouter ${f.name} (${f.quantity} ${f.unit}, ${f.alcohol}°) à nouveau`
+    label: t('ajouterANouveau', {
+      name: f.name,
+      quantity: f.quantity,
+      unit: f.unit,
+      alcohol: f.alcohol
+    })
   }));
 });
 function EditCategorySheet({
@@ -885,7 +919,7 @@ function EditCategorySheet({
   // What the picker should highlight. After "Réinitialiser" we fall
   // back to the same logic <CategoryGlyph> uses when there's no
   // override, so the highlighted tile matches the card.
-  const displayedGlyph = glyph && glyph !== '__reset__' ? glyph : GLYPH_OPTIONS.includes(category) ? category : 'Autre';
+  const displayedGlyph = glyph && glyph !== '__reset__' ? glyph : GLYPH_OPTIONS.includes(catDefaultKey(category)) ? catDefaultKey(category) : 'Autre';
 
   // Keep the form in sync if the sheet is reused for a different
   // category (rare in current routing, but cheap to guard against).
@@ -921,7 +955,7 @@ function EditCategorySheet({
     setErr('');
     const trimmed = (name || '').trim();
     if (!trimmed) {
-      setErr('Le nom ne peut pas être vide');
+      setErr(t('leNomNePeutPas'));
       return;
     }
 
@@ -929,7 +963,7 @@ function EditCategorySheet({
     if (isCreate) {
       const dup = categories.some(c => canonicalCat(c.name).toLowerCase() === canonicalCat(trimmed).toLowerCase());
       if (dup) {
-        setErr('Une catégorie avec ce nom existe déjà');
+        setErr(t('uneCategorieAvecCeNom'));
         return;
       }
       savingRef.current = true;
@@ -942,10 +976,12 @@ function EditCategorySheet({
         if (row && row.id != null && userTouchedColorRef.current && hue != null) {
           await setCategoryColor(row.id, hue);
         }
-        Toast.show(`Catégorie « ${trimmed} » créée`);
+        Toast.show(t('categorieCreee', {
+          trimmed: trimmed
+        }));
         onClose && onClose();
       } catch (e) {
-        setErr(e && e.message ? e.message : 'Erreur lors de la création');
+        setErr(e && e.message ? e.message : t('erreurLorsDeLaCreation'));
       } finally {
         setBusy(false);
         savingRef.current = false;
@@ -974,7 +1010,7 @@ function EditCategorySheet({
     if (nameChanged) {
       const dup = categories.some(c => canonicalCat(c.name).toLowerCase() === canonicalCat(trimmed).toLowerCase() && canonicalCat(c.name) !== canonicalCat(category));
       if (dup) {
-        setErr('Une catégorie avec ce nom existe déjà');
+        setErr(t('uneCategorieAvecCeNom'));
         return;
       }
     }
@@ -1003,7 +1039,7 @@ function EditCategorySheet({
         // touching the icon; the sheet stays open with the error. Sans ligne
         // résolue on THROW : jamais de toast « mise à jour » sur un rename
         // silencieusement sauté (bug historique).
-        if (!row) throw new Error('Catégorie introuvable — ferme et rouvre la fiche');
+        if (!row) throw new Error(t('categorieIntrouvableFermeEtRouvre'));
         await renameCategory(row.name, trimmed);
         finalName = trimmed;
         // Let the parent re-point its name-keyed state (open drill-down,
@@ -1023,7 +1059,7 @@ function EditCategorySheet({
         // Skip the write when the user picked Reset on a category that had
         // no override to begin with — nothing to delete.
         if (next || glyph === '__reset__' && hadOverride) {
-          if (!row) throw new Error('Catégorie introuvable pour enregistrer l\'icône');
+          if (!row) throw new Error(t('categorieIntrouvablePourEnregistrerL'));
           await setCategoryIcon(row.id, next);
         }
       }
@@ -1031,14 +1067,16 @@ function EditCategorySheet({
         // `hue === null` = « Auto » → supprime la surcharge (repli défaut).
         // Skip si Auto sur une catégorie sans surcharge (rien à supprimer).
         if (hue != null || hadColorOverride) {
-          if (!row) throw new Error('Catégorie introuvable pour enregistrer la couleur');
+          if (!row) throw new Error(t('categorieIntrouvablePourEnregistrerL2'));
           await setCategoryColor(row.id, hue);
         }
       }
-      Toast.show(`Catégorie « ${finalName} » mise à jour`);
+      Toast.show(t('categorieMiseAJour', {
+        finalName: finalName
+      }));
       close();
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur lors de l\'enregistrement');
+      setErr(e && e.message ? e.message : t('erreurLorsDeLEnregistrement'));
     } finally {
       setBusy(false);
       savingRef.current = false;
@@ -1054,7 +1092,7 @@ function EditCategorySheet({
     // of silently no-op'ing.
     const fresh = categories.find(c => canonicalCat(c.name) === canonicalCat(category));
     if (!fresh) {
-      setErr('Catégorie introuvable — elle a peut-être déjà été supprimée.');
+      setErr(t('categorieIntrouvableElleAPeut'));
       return;
     }
     // `catObj.drinkCount` is a cached counter on the row and can drift
@@ -1066,11 +1104,11 @@ function EditCategorySheet({
     let realCount = 0;
     try {
       const db = await waitForDb();
-      if (!db) throw new Error('Base de données indisponible');
+      if (!db) throw new Error(t('baseDeDonneesIndisponible'));
       const drinksOfCat = await db.getDrinksByCategory(category);
       realCount = drinksOfCat.length;
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Impossible de lire les boissons.');
+      setErr(e && e.message ? e.message : t('impossibleDeLireLesBoissons'));
       return;
     }
     let reassignTo = null;
@@ -1078,22 +1116,28 @@ function EditCategorySheet({
       const others = categories.filter(c => canonicalCat(c.name) !== canonicalCat(category));
       const fallback = others.find(c => canonicalCat(c.name) === canonicalCat('Autre')) || others[0];
       if (!fallback) {
-        setErr('Impossible : créez d\'abord une autre catégorie pour y déplacer les boissons.');
+        setErr(t('impossibleCreezDAbordUne'));
         return;
       }
       const ok = await Confirm.ask({
-        title: `Supprimer « ${category} » ?`,
-        message: `${realCount} boisson${realCount > 1 ? 's' : ''} sera${realCount > 1 ? 'ont' : ''} déplacée${realCount > 1 ? 's' : ''} dans « ${fallback.name} ». Cette action est irréversible.`,
-        confirmText: 'Supprimer',
+        title: t('supprimer2', {
+          category: category
+        }),
+        message: tn('boissonSeraDeplaceeDansCette', realCount, {
+          name: fallback.name
+        }),
+        confirmText: t('supprimer'),
         danger: true
       });
       if (!ok) return;
       reassignTo = fallback.name;
     } else {
       const ok = await Confirm.ask({
-        title: `Supprimer « ${category} » ?`,
-        message: 'Cette action est irréversible.',
-        confirmText: 'Supprimer',
+        title: t('supprimer2', {
+          category: category
+        }),
+        message: t('cetteActionEstIrreversible'),
+        confirmText: t('supprimer'),
         danger: true
       });
       if (!ok) return;
@@ -1105,10 +1149,10 @@ function EditCategorySheet({
         reassignTo,
         name: category
       });
-      Toast.show(`Catégorie supprimée`);
+      Toast.show(t('categorieSupprimee'));
       close();
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur lors de la suppression');
+      setErr(e && e.message ? e.message : t('erreurLorsDeLaSuppression'));
     } finally {
       setBusy(false);
       removingRef.current = false;
@@ -1152,7 +1196,7 @@ function EditCategorySheet({
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
-    label: isCreate ? 'Nouvelle catégorie' : 'Modifier la catégorie'
+    label: isCreate ? t('nouvelleCategorie') : t('modifierLaCategorie2')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -1188,7 +1232,7 @@ function EditCategorySheet({
       marginBottom: 18,
       textAlign: 'center'
     }
-  }, isCreate ? 'Nouvelle catégorie' : 'Modifier la catégorie'), /*#__PURE__*/React.createElement("div", {
+  }, isCreate ? t('nouvelleCategorie') : t('modifierLaCategorie2')), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 10,
@@ -1196,10 +1240,10 @@ function EditCategorySheet({
       textTransform: 'uppercase',
       marginBottom: 8
     }
-  }, "Nom"), /*#__PURE__*/React.createElement("input", {
+  }, t('nom')), /*#__PURE__*/React.createElement("input", {
     value: name,
     onChange: e => setName(e.target.value),
-    "aria-label": "Nom de la cat\xE9gorie",
+    "aria-label": t('nomDeLaCategorie'),
     style: {
       width: '100%',
       background: T.surface2,
@@ -1221,9 +1265,9 @@ function EditCategorySheet({
       textTransform: 'uppercase',
       marginBottom: 8
     }
-  }, "Ic\xF4ne"), /*#__PURE__*/React.createElement("div", {
+  }, t('icone')), /*#__PURE__*/React.createElement("div", {
     role: "radiogroup",
-    "aria-label": "Ic\xF4ne de cat\xE9gorie",
+    "aria-label": t('iconeDeCategorie'),
     style: {
       display: 'flex',
       gap: 10,
@@ -1237,7 +1281,9 @@ function EditCategorySheet({
       type: "button",
       role: "radio",
       "aria-checked": selected,
-      "aria-label": `Icône ${g}`,
+      "aria-label": t('icone2', {
+        g: g
+      }),
       onClick: () => setGlyph(g),
       style: {
         width: 52,
@@ -1262,9 +1308,9 @@ function EditCategorySheet({
     type: "button",
     role: "radio",
     "aria-checked": glyph === '__reset__',
-    "aria-label": "R\xE9initialiser l'ic\xF4ne",
+    "aria-label": t('reinitialiserLIcone'),
     onClick: () => setGlyph('__reset__'),
-    title: "Revenir \xE0 l'ic\xF4ne par d\xE9faut",
+    title: t('revenirALIconePar'),
     style: {
       width: 52,
       height: 52,
@@ -1296,12 +1342,12 @@ function EditCategorySheet({
       letterSpacing: 1.2,
       textTransform: 'uppercase'
     }
-  }, "Couleur"), /*#__PURE__*/React.createElement("button", {
+  }, t('couleur')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setHue(null),
-    "aria-label": "Couleur automatique",
+    "aria-label": t('couleurAutomatique'),
     "aria-pressed": isAuto,
-    title: "Revenir \xE0 la couleur par d\xE9faut",
+    title: t('revenirALaCouleurPar'),
     style: {
       ...ghostButton,
       display: 'inline-flex',
@@ -1320,7 +1366,7 @@ function EditCategorySheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.refresh,
     size: 11
-  }), " Auto")), /*#__PURE__*/React.createElement("div", {
+  }), ' ', t('auto'))), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -1351,7 +1397,7 @@ function EditCategorySheet({
     ref: trackRef,
     role: "slider",
     tabIndex: 0,
-    "aria-label": "Teinte de la cat\xE9gorie",
+    "aria-label": t('teinteDeLaCategorie'),
     "aria-valuemin": 0,
     "aria-valuemax": 359,
     "aria-valuenow": effHue,
@@ -1404,7 +1450,11 @@ function EditCategorySheet({
       fontFamily: fontNum,
       letterSpacing: 0.2
     }
-  }, isAuto ? `Auto · teinte ${effHue}°` : `Teinte ${effHue}°`))), err && /*#__PURE__*/React.createElement("div", {
+  }, isAuto ? t('autoTeinte', {
+    effHue: effHue
+  }) : t('teinte', {
+    effHue: effHue
+  })))), err && /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.accent2,
       background: T.dangerSoftBg,
@@ -1433,7 +1483,7 @@ function EditCategorySheet({
       fontFamily: 'inherit',
       boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`
     }
-  }, busy ? isCreate ? 'Création…' : 'Enregistrement…' : isCreate ? 'Créer la catégorie' : 'Enregistrer'), !isCreate && /*#__PURE__*/React.createElement("button", {
+  }, busy ? isCreate ? t('creation') : t('enregistrement') : isCreate ? t('creerLaCategorie') : t('enregistrer')), !isCreate && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: busy ? undefined : remove,
     disabled: busy,
@@ -1459,7 +1509,7 @@ function EditCategorySheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.trash,
     size: 13
-  }), "Supprimer la cat\xE9gorie")));
+  }), t('supprimerLaCategorie'))));
 }
 Object.assign(window, {
   CategoriesTab,

@@ -65,7 +65,7 @@ function groupDrinksForMap(drinks) {
     if (!map.has(key)) {
       map.set(key, {
         key,
-        name: d.name || 'Boisson',
+        name: d.name || t('boisson2'),
         category: canonicalCat(d.category) || 'Autre',
         quantity: d.quantity,
         unit: d.unit,
@@ -113,7 +113,7 @@ function MapDrinksSheet({
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
-    label: sharedPlace || 'Consommations ici'
+    label: sharedPlace || t('consommationsIci')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -162,7 +162,7 @@ function MapDrinksSheet({
       lineHeight: 1.15,
       wordBreak: 'break-word'
     }
-  }, sharedPlace || 'Consommations ici'), /*#__PURE__*/React.createElement("div", {
+  }, sharedPlace || t('consommationsIci')), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 9.5,
@@ -170,10 +170,10 @@ function MapDrinksSheet({
       textTransform: 'uppercase',
       marginTop: 6
     }
-  }, total, " boisson", total !== 1 ? 's' : '', " \xB7 ", groups.length, " type", groups.length !== 1 ? 's' : '')), /*#__PURE__*/React.createElement("button", {
+  }, tn('nBoissons', total), " \xB7 ", tn('nTypes', groups.length))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Fermer",
+    "aria-label": t('fermer'),
     style: {
       width: 32,
       height: 32,
@@ -342,7 +342,7 @@ function MapSection({
         function fail() {
           clearTimeout(timer);
           s.remove();
-          reject(new Error('Chargement de la carte impossible'));
+          reject(new Error(t('chargementDeLaCarteImpossible')));
         }
         s.onload = () => {
           clearTimeout(timer);
@@ -372,7 +372,7 @@ function MapSection({
         }
         if (!cancelled) setReady(true);
       } catch (e) {
-        if (!cancelled) setError('Carte indisponible');
+        if (!cancelled) setError(t('carteIndisponible'));
       }
     };
     load();
@@ -464,7 +464,7 @@ function MapSection({
         } = pos.coords;
         if (mapRef.current === m) m.setView([latitude, longitude], 15);
       } catch (e) {
-        Toast.show('Position indisponible');
+        Toast.show(t('positionIndisponible'));
       } finally {
         btn && btn.setAttribute('aria-pressed', 'false');
       }
@@ -489,8 +489,8 @@ function MapSection({
       },
       onAdd() {
         const wrap = L.DomUtil.create('div', 'alco-map-ctrls');
-        wrap.appendChild(mkBtn(MAP_ICON_RECENTER, 'Recentrer', () => recenter()));
-        wrap.appendChild(mkBtn(MAP_ICON_LOCATE, 'Ma position', b => locateMe(b)));
+        wrap.appendChild(mkBtn(MAP_ICON_RECENTER, t('recentrer'), () => recenter()));
+        wrap.appendChild(mkBtn(MAP_ICON_LOCATE, t('maPosition'), b => locateMe(b)));
         return wrap;
       }
     });
@@ -605,8 +605,10 @@ function MapSection({
   }, txt);
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(StatSection, {
     id: "map",
-    title: "Carte des consommations",
-    sub: `${geoPoints.length} consommation${geoPoints.length !== 1 ? 's' : ''} géolocalisée${geoPoints.length !== 1 ? 's' : ''}${scope === 'all' ? ' · tout l’historique' : ''}`,
+    title: t('carteDesConsommations'),
+    sub: tn('consommationGeolocalisee', geoPoints.length, {
+      scope: scope === 'all' ? t('toutLHistorique') : ''
+    }),
     collapsed: collapsed,
     toggleSection: toggleSection
   }, /*#__PURE__*/React.createElement("div", {
@@ -625,10 +627,10 @@ function MapSection({
   }, /*#__PURE__*/React.createElement(Pill, {
     active: scope === 'period',
     onClick: () => setScope('period')
-  }, "P\xE9riode"), /*#__PURE__*/React.createElement(Pill, {
+  }, t('periode')), /*#__PURE__*/React.createElement(Pill, {
     active: scope === 'all',
     onClick: () => setScope('all')
-  }, "Tout")), /*#__PURE__*/React.createElement("div", {
+  }, t('tout'))), /*#__PURE__*/React.createElement("div", {
     style: {
       flex: 1
     }
@@ -640,10 +642,10 @@ function MapSection({
   }, /*#__PURE__*/React.createElement(Pill, {
     active: mode === 'points',
     onClick: () => setMode('points')
-  }, "Points"), /*#__PURE__*/React.createElement(Pill, {
+  }, t('points')), /*#__PURE__*/React.createElement(Pill, {
     active: mode === 'heat',
     onClick: () => setMode('heat')
-  }, "Chaleur"))), /*#__PURE__*/React.createElement("div", {
+  }, t('chaleur')))), /*#__PURE__*/React.createElement("div", {
     ref: containerRef,
     style: {
       width: '100%',
@@ -658,7 +660,7 @@ function MapSection({
       // au-dessus de la carte au lieu d'être masquée par ses contrôles.
       isolation: 'isolate'
     }
-  }, !ready && !error && overlay('Chargement de la carte…', true), error && overlay(error, false), ready && geoPoints.length === 0 && overlay(scope === 'all' ? 'Aucune consommation géolocalisée' : 'Aucune consommation géolocalisée sur cette période — essayez « Tout »', true)), ready && !online && /*#__PURE__*/React.createElement("div", {
+  }, !ready && !error && overlay(t('chargementDeLaCarte'), true), error && overlay(error, false), ready && geoPoints.length === 0 && overlay(scope === 'all' ? t('aucuneConsommationGeolocalisee') : t('aucuneConsommationGeolocaliseeSurCet'), true)), ready && !online && /*#__PURE__*/React.createElement("div", {
     role: "status",
     style: {
       marginTop: 8,
@@ -666,7 +668,7 @@ function MapSection({
       color: T.muted,
       textAlign: 'center'
     }
-  }, "Hors ligne : le fond de carte demande Internet, les points restent affich\xE9s.")), listDrinks && /*#__PURE__*/React.createElement(MapDrinksSheet, {
+  }, t('horsLigneLeFondDe'))), listDrinks && /*#__PURE__*/React.createElement(MapDrinksSheet, {
     drinks: listDrinks,
     onClose: () => setListDrinks(null)
   }));

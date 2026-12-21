@@ -30,7 +30,7 @@ function FriendRow({
 }) {
   const press = usePressScale();
   const reduced = useReducedMotion();
-  const name = member.displayName || 'Anonyme';
+  const name = member.displayName || t('anonyme');
   return /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
@@ -42,7 +42,11 @@ function FriendRow({
     }
   }, member.shareBac && /*#__PURE__*/React.createElement("button", {
     type: "button",
-    "aria-label": favorite ? `Retirer ${name} des favoris` : `Mettre ${name} en favori`,
+    "aria-label": favorite ? t('retirerDesFavoris', {
+      name: name
+    }) : t('mettreEnFavori', {
+      name: name
+    }),
     "aria-pressed": !!favorite,
     onClick: () => onToggleFav && onToggleFav(),
     style: {
@@ -61,7 +65,10 @@ function FriendRow({
     type: "button"
   }, press.handlers, {
     onClick: () => onOpen(member),
-    "aria-label": `Voir les statistiques de ${name}, ${member.shareBac ? 'Alcoolémie en direct' : 'BAC non partagé'}`,
+    "aria-label": t('voirLesStatistiquesDe', {
+      name: name,
+      v: member.shareBac ? t('alcoolemieEnDirect') : t('bacNonPartage')
+    }),
     style: {
       flex: 1,
       minWidth: 0,
@@ -103,9 +110,11 @@ function FriendRow({
       marginTop: 2,
       fontWeight: 500
     }
-  }, member.shareHistory === false ? 'Historique non partagé' : member.shareBac ? 'Alcoolémie en direct' : 'BAC non partagé')), /*#__PURE__*/React.createElement(BacPill, {
+  }, member.shareHistory === false ? t('historiqueNonPartage') : member.shareBac ? t('alcoolemieEnDirect') : t('bacNonPartage'))), /*#__PURE__*/React.createElement(BacPill, {
     bac: bac,
-    ariaLabel: `Alcoolémie de ${name}`
+    ariaLabel: t('alcoolemieDe', {
+      name: name
+    })
   }), /*#__PURE__*/React.createElement("span", {
     style: {
       display: 'flex',
@@ -130,17 +139,21 @@ function FriendRow({
 // fiche ami : un seul texte, une seule gestion d'erreur. Renvoie true si
 // l'expulsion a eu lieu.
 async function confirmAndExpel(member) {
-  const name = member.displayName || 'Anonyme';
+  const name = member.displayName || t('anonyme');
   const ok = await Confirm.ask({
-    title: `Expulser ${name} du groupe ?`,
-    message: "Son profil et ses boissons partagées seront supprimés du groupe pour tout le monde. Ses données personnelles sur son appareil ne sont pas touchées. Cette personne pourra revenir avec le code d'invitation.",
-    confirmText: 'Expulser',
+    title: t('expulserDuGroupe', {
+      name: name
+    }),
+    message: t('sonProfilEtSesBoissons'),
+    confirmText: t('expulser'),
     danger: true
   });
   if (!ok) return false;
   try {
     await shareEngine.removeMember(member.userId);
-    Toast.show(`${name} expulsé du groupe`);
+    Toast.show(t('expulseDuGroupe', {
+      name: name
+    }));
     return true;
   } catch (e) {
     Toast.show(shareErrorMessage(e));
@@ -166,33 +179,41 @@ function GroupAdminPanel({
   }, [isCreator, s.groupId, reloadBans]);
   if (!isCreator || sorted.length === 0 && bans.length === 0) return null;
   const ban = async m => {
-    const name = m.displayName || 'Anonyme';
+    const name = m.displayName || t('anonyme');
     const ok = await Confirm.ask({
-      title: `Bannir ${name} ?`,
-      message: "Cette personne sera expulsée et ne pourra plus revenir, même avec le code d'invitation. Le code du groupe change : les membres actuels reçoivent le nouveau automatiquement, mais un code déjà envoyé à quelqu'un d'autre ne marchera plus.",
-      confirmText: 'Bannir',
+      title: t('bannir', {
+        name: name
+      }),
+      message: t('cettePersonneSeraExpulseeEt'),
+      confirmText: t('bannir2'),
       danger: true
     });
     if (!ok) return;
     try {
       await shareEngine.banMember(m.userId);
-      Toast.show(`${name} banni du groupe`);
+      Toast.show(t('banniDuGroupe', {
+        name: name
+      }));
     } catch (e) {
       Toast.show(shareErrorMessage(e));
     }
     reloadBans();
   };
   const unban = async b => {
-    const name = b.displayName || 'Anonyme';
+    const name = b.displayName || t('anonyme');
     const ok = await Confirm.ask({
-      title: `Débannir ${name} ?`,
-      message: "Cette personne pourra de nouveau rejoindre le groupe avec le code d'invitation actuel.",
-      confirmText: 'Débannir'
+      title: t('debannir', {
+        name: name
+      }),
+      message: t('cettePersonnePourraDeNouveau'),
+      confirmText: t('debannir2')
     });
     if (!ok) return;
     try {
       await shareEngine.unbanMember(b.userId);
-      Toast.show(`${name} débanni`);
+      Toast.show(t('debanni', {
+        name: name
+      }));
     } catch (e) {
       Toast.show(shareErrorMessage(e));
     }
@@ -240,10 +261,10 @@ function GroupAdminPanel({
     style: {
       marginTop: 18
     }
-  }, /*#__PURE__*/React.createElement(SectionHead, null, "Administration du groupe"), sorted.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(SectionHead, null, t('administrationDuGroupe')), sorted.length > 0 && /*#__PURE__*/React.createElement("div", {
     style: listStyle
   }, sorted.map((m, i) => {
-    const name = m.displayName || 'Anonyme';
+    const name = m.displayName || t('anonyme');
     return /*#__PURE__*/React.createElement("div", {
       key: m.userId,
       style: rowStyle(i === sorted.length - 1)
@@ -252,20 +273,24 @@ function GroupAdminPanel({
     }, name), /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: () => confirmAndExpel(m),
-      "aria-label": `Expulser ${name} du groupe`,
+      "aria-label": t('expulserDuGroupe2', {
+        name: name
+      }),
       style: btnStyle(false)
     }, /*#__PURE__*/React.createElement(SvgIcon, {
       icon: Ic.userMinus,
       size: 13
-    }), " Expulser"), /*#__PURE__*/React.createElement("button", {
+    }), ' ', t('expulser')), /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: () => ban(m),
-      "aria-label": `Bannir ${name} du groupe`,
+      "aria-label": t('bannirDuGroupe', {
+        name: name
+      }),
       style: btnStyle(true)
     }, /*#__PURE__*/React.createElement(SvgIcon, {
       icon: Ic.ban,
       size: 13
-    }), " Bannir"));
+    }), ' ', t('bannir2')));
   })), bans.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 14,
@@ -275,10 +300,10 @@ function GroupAdminPanel({
       textTransform: 'uppercase',
       fontWeight: 500
     }
-  }, "Bannis"), /*#__PURE__*/React.createElement("div", {
+  }, t('bannis')), /*#__PURE__*/React.createElement("div", {
     style: listStyle
   }, bans.map((b, i) => {
-    const name = b.displayName || 'Anonyme';
+    const name = b.displayName || t('anonyme');
     return /*#__PURE__*/React.createElement("div", {
       key: b.userId,
       style: rowStyle(i === bans.length - 1)
@@ -290,9 +315,11 @@ function GroupAdminPanel({
     }, name), /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: () => unban(b),
-      "aria-label": `Débannir ${name}`,
+      "aria-label": t('debannir3', {
+        name: name
+      }),
       style: btnStyle(false)
-    }, "D\xE9bannir"));
+    }, t('debannir2')));
   }))), /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 8,
@@ -301,7 +328,7 @@ function GroupAdminPanel({
       lineHeight: 1.5,
       letterSpacing: 0.1
     }
-  }, "Visible uniquement par la personne qui a cr\xE9\xE9 le groupe \u2014 le serveur re-v\xE9rifie ce droit \xE0 chaque action."));
+  }, t('visibleUniquementParLaPersonne')));
 }
 
 // Saisie d'un code d'invitation — chemin UNIQUE pour rejoindre un groupe,
@@ -381,18 +408,18 @@ function CodeForm({
   }, busy ? busyLabel : label));
 }
 function JoinGroupForm({
-  label = 'Rejoindre'
+  label = t('rejoindre')
 }) {
   return /*#__PURE__*/React.createElement(CodeForm, {
     label: label,
-    placeholder: "ABCD-EFGH",
-    ariaLabel: "Code d'invitation",
+    placeholder: t('abcdEfgh'),
+    ariaLabel: t('codeDInvitation'),
     format: formatInviteCode,
     isReady: c => normalizeInviteCode(c).length >= 4,
     onSubmit: async code => {
       try {
         await shareEngine.joinGroup(code);
-        Toast.show('Groupe rejoint');
+        Toast.show(t('groupeRejoint'));
         return true;
       } catch (e) {
         Toast.show(shareErrorMessage(e));
@@ -421,27 +448,27 @@ function GroupFooter() {
       force: true
     }).catch(() => null));
     if (!code) {
-      Toast.show("Code d'invitation indisponible — réessaie en ligne");
+      Toast.show(t('codeDInvitationIndisponibleReessaie'));
       return;
     }
     try {
       await navigator.clipboard.writeText(code);
-      Toast.show('Code copié');
+      Toast.show(t('codeCopie'));
     } catch (e) {
       Toast.show(code);
     }
   };
   const onLeave = async () => {
     const ok = await Confirm.ask({
-      title: 'Quitter le groupe ?',
-      message: 'Tes données partagées seront retirées du groupe et tu ne verras plus celles des autres membres.',
-      confirmText: 'Quitter',
+      title: t('quitterLeGroupe'),
+      message: t('tesDonneesPartageesSerontRetirees'),
+      confirmText: t('quitter'),
       danger: true
     });
     if (!ok) return;
     try {
       await shareEngine.leaveGroup();
-      Toast.show('Groupe quitté');
+      Toast.show(t('groupeQuitte'));
     } catch (e) {
       Toast.show(shareErrorMessage(e));
     }
@@ -456,7 +483,9 @@ function GroupFooter() {
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: onCopy,
-    "aria-label": `Copier le code d'invitation ${s.inviteCode || ''}`.trim(),
+    "aria-label": t('copierLeCodeDInvitation', {
+      v: s.inviteCode || ''
+    }).trim(),
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -478,7 +507,7 @@ function GroupFooter() {
       color: T.muted,
       fontWeight: 500
     }
-  }, "Code d'invitation"), /*#__PURE__*/React.createElement("span", {
+  }, t('codeDInvitation')), /*#__PURE__*/React.createElement("span", {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -503,7 +532,7 @@ function GroupFooter() {
       fontSize: 13,
       alignSelf: 'center'
     }
-  }, "Rejoindre un autre groupe"), /*#__PURE__*/React.createElement("button", {
+  }, t('rejoindreUnAutreGroupe')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: onLeave,
     style: {
@@ -515,7 +544,7 @@ function GroupFooter() {
       fontWeight: 600,
       alignSelf: 'center'
     }
-  }, "Quitter le groupe"));
+  }, t('quitterLeGroupe2')));
 }
 
 // État vide / d'amorçage : créer ou rejoindre un groupe.
@@ -531,13 +560,13 @@ function FriendsEmpty() {
         fontSize: 13,
         lineHeight: 1.6
       }
-    }, "Le partage n'est pas configur\xE9 sur cette installation.");
+    }, t('lePartageNEstPas'));
   }
   const enable = async () => {
     const ok = await Confirm.ask({
-      title: 'Activer le partage entre amis ?',
-      message: "Tes boissons (sans localisation) et tes notes seront partagées avec les membres de ton groupe, qui pourront voir tes statistiques. Désactivable à tout moment dans les Paramètres.",
-      confirmText: 'Activer'
+      title: t('activerLePartageEntreAmis'),
+      message: t('tesBoissonsSansLocalisationEt'),
+      confirmText: t('activer')
     });
     if (!ok) return;
     setBusy(true);
@@ -581,13 +610,13 @@ function FriendsEmpty() {
         color: T.ink,
         marginBottom: 6
       }
-    }, "Partage entre amis"), /*#__PURE__*/React.createElement("div", {
+    }, t('partageEntreAmis')), /*#__PURE__*/React.createElement("div", {
       style: {
         fontSize: 13,
         color: T.muted,
         lineHeight: 1.5
       }
-    }, "Connecte-toi pour rejoindre tes amis. Ton groupe et ton journal sont li\xE9s \xE0 ton compte : tu les retrouves sur n\u2019importe quel t\xE9l\xE9phone.")), /*#__PURE__*/React.createElement(AccountPanel, null));
+    }, t('connecteToiPourRejoindreTes'))), /*#__PURE__*/React.createElement(AccountPanel, null));
   }
   if (!s.enabled) {
     return /*#__PURE__*/React.createElement("div", {
@@ -613,7 +642,7 @@ function FriendsEmpty() {
         color: T.ink,
         marginBottom: 8
       }
-    }, "Partage entre amis"), /*#__PURE__*/React.createElement("div", {
+    }, t('partageEntreAmis')), /*#__PURE__*/React.createElement("div", {
       style: {
         fontSize: 13,
         color: T.muted,
@@ -621,7 +650,7 @@ function FriendsEmpty() {
         maxWidth: 300,
         margin: '0 auto'
       }
-    }, "Vois l'alcool\xE9mie et les statistiques de tes amis ici. Tes boissons (sans lieu) et tes notes seront partag\xE9es avec ton groupe."), /*#__PURE__*/React.createElement("button", {
+    }, t('voisLAlcoolemieEtLes')), /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: enable,
       disabled: busy,
@@ -638,13 +667,13 @@ function FriendsEmpty() {
         cursor: busy ? 'wait' : 'pointer',
         opacity: busy ? 0.5 : 1
       }
-    }, "Activer le partage"));
+    }, t('activerLePartage')));
   }
   const create = async () => {
     setBusy(true);
     try {
       await shareEngine.createGroup();
-      Toast.show('Groupe créé');
+      Toast.show(t('groupeCree'));
     } catch (e) {
       Toast.show(shareErrorMessage(e));
     } finally {
@@ -680,13 +709,13 @@ function FriendsEmpty() {
       color: T.ink,
       marginBottom: 6
     }
-  }, "Rejoins tes amis"), /*#__PURE__*/React.createElement("div", {
+  }, t('rejoinsTesAmis')), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 13,
       color: T.muted,
       lineHeight: 1.5
     }
-  }, "Cr\xE9e un groupe et partage le code, ou saisis le code d'un ami.")), /*#__PURE__*/React.createElement("button", {
+  }, t('creeUnGroupeEtPartage'))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: create,
     disabled: busy,
@@ -702,7 +731,7 @@ function FriendsEmpty() {
       fontFamily: 'inherit',
       opacity: busy ? 0.6 : 1
     }
-  }, "Cr\xE9er un groupe"), /*#__PURE__*/React.createElement("div", {
+  }, t('creerUnGroupe')), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -716,7 +745,7 @@ function FriendsEmpty() {
       height: 1,
       background: T.rule
     }
-  }), "OU", /*#__PURE__*/React.createElement("div", {
+  }), t('ou'), /*#__PURE__*/React.createElement("div", {
     style: {
       flex: 1,
       height: 1,
@@ -745,7 +774,9 @@ function SyncStatusLabel({
       textTransform: 'uppercase',
       fontWeight: 500
     }
-  }, syncing ? 'Synchronisation…' : lastPullAt ? `Mis à jour ${fmtRelTime(lastPullAt)}` : 'Prêt');
+  }, syncing ? t('synchronisation') : lastPullAt ? t('misAJour', {
+    relTime: fmtRelTime(lastPullAt)
+  }) : t('pret'));
 }
 
 // Carte d'entrée d'une page du groupe (Comparer, Classement), en tête de la
@@ -837,9 +868,9 @@ function CompareEntry({
 }) {
   return /*#__PURE__*/React.createElement(FriendsEntryCard, {
     icon: Ic.compare,
-    title: "Comparer",
-    sub: "Toi face \xE0 un ami, stat par stat",
-    ariaLabel: "Comparer mes statistiques avec un ami",
+    title: t('comparer'),
+    sub: t('toiFaceAUnAmi'),
+    ariaLabel: t('comparerMesStatistiquesAvecUn'),
     onOpen: onOpen,
     last: last
   });
@@ -852,9 +883,9 @@ function LeaderboardEntry({
 }) {
   return /*#__PURE__*/React.createElement(FriendsEntryCard, {
     icon: Ic.trophy,
-    title: "Classement",
-    sub: "Le groupe, stat par stat",
-    ariaLabel: "Voir le classement du groupe",
+    title: t('classement'),
+    sub: t('leGroupeStatParStat'),
+    ariaLabel: t('voirLeClassementDuGroupe'),
     onOpen: onOpen,
     last: last
   });
@@ -881,7 +912,7 @@ function LinkAccountBanner() {
       color: T.ink,
       lineHeight: 1.5
     }
-  }, /*#__PURE__*/React.createElement("strong", null, "Cr\xE9e ton compte pour garder ton groupe."), " Ton r\xF4le et tes boissons partag\xE9es passent sur ton compte, et ton journal est sauvegard\xE9 en ligne."), open ? /*#__PURE__*/React.createElement(AccountPanel, null) : /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("strong", null, t('creeTonComptePourGarder')), ' ', t('tonRoleEtTesBoissons')), open ? /*#__PURE__*/React.createElement(AccountPanel, null) : /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setOpen(true),
     style: {
@@ -895,7 +926,7 @@ function LinkAccountBanner() {
       fontSize: 13,
       fontWeight: 600
     }
-  }, "Cr\xE9er mon compte ou me connecter"));
+  }, t('creerMonCompteOuMe')));
 }
 function FriendsTab({
   onOpenFriend,
@@ -937,7 +968,7 @@ function FriendsTab({
   }), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: onRefresh,
-    "aria-label": "Rafra\xEEchir",
+    "aria-label": t('rafraichir'),
     disabled: s.syncing,
     style: {
       ...ghostButton,
@@ -954,7 +985,7 @@ function FriendsTab({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.refresh,
     size: 15
-  }), " Rafra\xEEchir")), hasGroup && account.user && account.user.anonymous && /*#__PURE__*/React.createElement(LinkAccountBanner, null), hasGroup && !s.online && /*#__PURE__*/React.createElement("div", {
+  }), ' ', t('rafraichir'))), hasGroup && account.user && account.user.anonymous && /*#__PURE__*/React.createElement(LinkAccountBanner, null), hasGroup && !s.online && /*#__PURE__*/React.createElement("div", {
     style: {
       margin: '0 16px 8px',
       padding: '8px 12px',
@@ -966,7 +997,7 @@ function FriendsTab({
       lineHeight: 1.4,
       textAlign: 'center'
     }
-  }, "Vous n'\xEAtes pas connect\xE9\xB7e \xE0 Internet"), hasGroup && s.online && s.errorDetail && /*#__PURE__*/React.createElement("div", {
+  }, t('vousNEtesPasConnecte')), hasGroup && s.online && s.errorDetail && /*#__PURE__*/React.createElement("div", {
     style: {
       margin: '0 16px 8px',
       padding: '8px 12px',
@@ -995,13 +1026,13 @@ function FriendsTab({
       color: T.ink,
       marginBottom: 8
     }
-  }, "Aucun ami pour l'instant"), /*#__PURE__*/React.createElement("div", {
+  }, t('aucunAmiPourLInstant')), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 12.5,
       color: T.muted,
       lineHeight: 1.6
     }
-  }, "Partage ton code d'invitation ci-dessous pour que tes amis te rejoignent.")), hasGroup && members.length > 0 && onOpenCompare && /*#__PURE__*/React.createElement(CompareEntry, {
+  }, t('partageTonCodeDInvitation'))), hasGroup && members.length > 0 && onOpenCompare && /*#__PURE__*/React.createElement(CompareEntry, {
     last: !onOpenLeaderboard,
     onOpen: () => onOpenCompare({
       a: COMPARE_ME,
@@ -1033,10 +1064,16 @@ function FriendsTab({
 // Libellé relatif court ("à l'instant", "il y a 8 min", "il y a 2 h").
 function fmtRelTime(ts) {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
-  if (s < 30) return "à l'instant";
-  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
-  if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
-  return `il y a ${Math.round(s / 86400)} j`;
+  if (s < 30) return t('aLInstant');
+  if (s < 3600) return t('ilYAMin', {
+    n: Math.round(s / 60)
+  });
+  if (s < 86400) return t('ilYAH', {
+    n: Math.round(s / 3600)
+  });
+  return t('ilYAJ', {
+    n: Math.round(s / 86400)
+  });
 }
 
 // Vue plein écran : stats d'un ami via StatsTab + contextes surchargés.
@@ -1047,11 +1084,15 @@ function fmtRelTime(ts) {
 // Onglets de la fiche d'un ami : ses statistiques et son historique.
 const FRIEND_VIEWS = [{
   id: 'stats',
-  label: 'Statistiques',
+  get label() {
+    return t('statistiques');
+  },
   icon: 'bars'
 }, {
   id: 'history',
-  label: 'Historique',
+  get label() {
+    return t('historique');
+  },
   icon: 'clockArrow'
 }];
 
@@ -1103,7 +1144,7 @@ function FriendStatsView({
   // re-vérifie ces droits dans remove_member quoi qu'affiche l'UI. Bannir
   // reste dans le panneau d'administration (créateur uniquement).
   const canRemove = !!s.groupId && (s.creatorId == null || s.creatorId === s.userId);
-  const name = friend.displayName || 'Anonyme';
+  const name = friend.displayName || t('anonyme');
   const onRemove = async () => {
     if (await confirmAndExpel(friend)) close();
   };
@@ -1155,7 +1196,7 @@ function FriendStatsView({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Retour",
+    "aria-label": t('retour'),
     style: {
       width: 38,
       height: 38,
@@ -1202,9 +1243,11 @@ function FriendStatsView({
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap'
     }
-  }, view === 'history' ? 'Historique partagé' : 'Statistiques partagées')), onCompare && /*#__PURE__*/React.createElement("button", {
+  }, view === 'history' ? t('historiquePartage') : t('statistiquesPartagees'))), onCompare && /*#__PURE__*/React.createElement("button", {
     type: "button",
-    "aria-label": `Comparer mes statistiques avec ${name}`,
+    "aria-label": t('comparerMesStatistiquesAvec', {
+      name: name
+    }),
     onClick: () => onCompare({
       a: COMPARE_ME,
       b: friend.userId
@@ -1228,11 +1271,11 @@ function FriendStatsView({
     size: 18
   })), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    "aria-label": "T\xE9l\xE9charger tout l'historique",
+    "aria-label": t('telechargerToutLHistorique'),
     disabled: s.syncing,
     onClick: async () => {
       const errDetail = await shareEngine.pullFullHistory();
-      Toast.show(errDetail ? 'Échec du téléchargement' : 'Historique à jour');
+      Toast.show(errDetail ? t('echecDuTelechargement') : t('historiqueAJour'));
     },
     style: {
       width: 38,
@@ -1254,7 +1297,9 @@ function FriendStatsView({
     size: 18
   })), canRemove && /*#__PURE__*/React.createElement("button", {
     type: "button",
-    "aria-label": `Expulser ${name} du groupe`,
+    "aria-label": t('expulserDuGroupe2', {
+      name: name
+    }),
     onClick: onRemove,
     style: {
       width: 38,
@@ -1275,7 +1320,7 @@ function FriendStatsView({
     size: 18
   })), friend.shareBac && /*#__PURE__*/React.createElement("button", {
     type: "button",
-    "aria-label": isFav ? 'Retirer des favoris' : 'Mettre en favori',
+    "aria-label": isFav ? t('retirerDesFavoris2') : t('mettreEnFavori2'),
     "aria-pressed": isFav,
     onClick: () => shareEngine.toggleFavorite(friend.userId),
     style: {
@@ -1302,7 +1347,9 @@ function FriendStatsView({
     }
   }, /*#__PURE__*/React.createElement("div", {
     role: "tablist",
-    "aria-label": `Vue de ${name}`,
+    "aria-label": t('vueDe', {
+      name: name
+    }),
     style: {
       display: 'flex',
       gap: 2,
@@ -1353,7 +1400,7 @@ function FriendStatsView({
       fontFamily: fontSerif,
       textAlign: 'center'
     }
-  }, name, " ne partage pas son historique d\xE9taill\xE9 : ni statistiques, ni historique, ni Comparer, ni classement pour ce membre."), /*#__PURE__*/React.createElement("div", {
+  }, name, ' ', t('nePartagePasSonHistorique2')), /*#__PURE__*/React.createElement("div", {
     style: {
       flex: 1,
       minHeight: 0,
@@ -1424,7 +1471,7 @@ function HeaderBacStack({
   const fav = useFavoriteFriend();
   const bacMap = useFriendsBac(fav ? [fav] : []);
   const two = !!fav;
-  const favName = fav ? fav.displayName || 'mon favori' : '';
+  const favName = fav ? fav.displayName || t('monFavori') : '';
   const pillBtn = {
     ...ghostButton,
     display: 'flex',
@@ -1444,7 +1491,7 @@ function HeaderBacStack({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => onOpenMine && onOpenMine(),
-    "aria-label": "Voir le d\xE9tail de mon taux",
+    "aria-label": t('voirLeDetailDeMon'),
     style: pillBtn
   }, /*#__PURE__*/React.createElement(BacPill, {
     bac: bacInfo.current || 0,
@@ -1452,13 +1499,17 @@ function HeaderBacStack({
   })), two && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => onOpenFriend && onOpenFriend(fav),
-    "aria-label": `Voir les statistiques de ${favName}`,
+    "aria-label": t('voirLesStatistiquesDe2', {
+      favName: favName
+    }),
     style: pillBtn
   }, /*#__PURE__*/React.createElement(BacPill, {
     bac: bacMap[fav.userId] == null ? null : bacMap[fav.userId],
     tone: "good",
     compact: true,
-    ariaLabel: `Alcoolémie de ${favName}`
+    ariaLabel: t('alcoolemieDe2', {
+      favName: favName
+    })
   })));
 }
 Object.assign(window, {

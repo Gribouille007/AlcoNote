@@ -84,7 +84,7 @@ function chartTicks(v, ticks = 2) {
 // Axis-label formatting for tick values: bare integers, one decimal with a
 // French comma otherwise (steps like 0.5 happen when the data max is ≤ 1).
 function fmtTick(v) {
-  return Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10).replace('.', ',');
+  return Number.isInteger(v) ? String(v) : fmtDecimal(v, 1);
 }
 
 // ── CHART : spec unique de la famille de figures ───────────────────
@@ -723,7 +723,7 @@ function SvgBarChart({
   formatX,
   formatTooltip,
   valueLabel,
-  ariaLabel = 'Diagramme en barres'
+  ariaLabel = t('diagrammeEnBarres')
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   const pad = CHART.pad.bar;
@@ -880,9 +880,10 @@ function SvgDonut({
   data,
   size = CHART.donut.size,
   thickness = CHART.donut.thickness,
-  ariaLabel = 'Répartition par catégorie'
+  ariaLabel = t('repartitionParCategorie')
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang(); // idem pour la langue (I18N muté en place)
   useCatPalette(); // idem sur changement de teinte de catégorie (registre CAT)
   const cx = size / 2,
     cy = size / 2;
@@ -925,14 +926,14 @@ function SvgDonut({
         fontStyle: 'italic',
         fontFamily: fontSerif
       }
-    }, "Aucune donn\xE9e");
+    }, t('aucuneDonnee'));
   }
   const focused = hover != null ? segments[hover] : null;
   const focusedPct = focused ? Math.round(focused.d.v / total * 100) : null;
   // Le label central vit dans le TROU du donut : tronqué à son diamètre
   // utile pour ne jamais passer sous l'anneau (fitLabel, anti-collision).
   const centerMaxPx = 2 * (r - thickness / 2) - 6;
-  const centerLabel = fitLabel((focused ? focused.d.name : 'Total').toUpperCase(), centerMaxPx);
+  const centerLabel = fitLabel((focused ? focused.d.name : t('total')).toUpperCase(), centerMaxPx);
   return (
     /*#__PURE__*/
     // Seul chart à taille FIXE assumée : c'est un glyphe carré posé à côté
@@ -1025,7 +1026,7 @@ function SvgLineChart({
   height = 170,
   tooltipUnits = [],
   extraLines = null,
-  ariaLabel = 'Courbe d\'évolution'
+  ariaLabel = t('courbeDEvolution')
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   // Traits de série teintés via catColor → abonnement palette (React.memo
@@ -1199,11 +1200,12 @@ function SvgBACProjection({
   nowMs = Date.now(),
   showNow = true,
   focusDefaultT = 0,
-  ariaLabel = "Projection d'alcoolémie dans le temps",
+  ariaLabel = t('projectionDAlcoolemieDansLe'),
   peakT = null,
   markers = null
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang(); // idem pour la langue (I18N muté en place)
   // Hooks always run first and unconditionally so React's hook order
   // stays stable even when the component is rendered with empty input.
   const idSuffix = React.useId().replace(/:/g, '');
@@ -1249,7 +1251,7 @@ function SvgBACProjection({
         padding: '20px 0',
         textAlign: 'center'
       }
-    }, "Aucune donn\xE9e d'alcool\xE9mie");
+    }, t('aucuneDonneeDAlcoolemie'));
   }
   const h = height - pad.t - pad.b;
   const xs = t => pad.l + (t - minT) / Math.max(0.001, maxT - minT) * w;
@@ -1309,12 +1311,16 @@ function SvgBACProjection({
   // jamais, le moins prioritaire saute (sa ligne reste).
   const thresh = [{
     y: BAC_ZONE_LIGHT,
-    label: `${BAC_ZONE_LIGHT} mg/L`,
+    label: t('mgL2', {
+      BAC_ZONE_LIGHT: BAC_ZONE_LIGHT
+    }),
     color: warn,
     priority: 1
   }, {
     y: BAC_ZONE_LEGAL,
-    label: `${BAC_ZONE_LEGAL} mg/L`,
+    label: t('mgL3', {
+      BAC_ZONE_LEGAL: BAC_ZONE_LEGAL
+    }),
     color: danger,
     priority: 2
   }].filter(l => l.y <= maxB);
@@ -1367,13 +1373,17 @@ function SvgBACProjection({
   })();
   const fmtRel = t => {
     const minutes = Math.round(Math.abs(t) * 60);
-    if (minutes < 1) return 'maintenant';
+    if (minutes < 1) return I18N.t('maintenant');
     const hh = Math.floor(minutes / 60);
     const mm = minutes % 60;
     const phrase = hh === 0 ? `${mm}min` : mm === 0 ? `${hh}h` : `${hh}h${String(mm).padStart(2, '0')}`;
-    return t < 0 ? `il y a ${phrase}` : `dans ${phrase}`;
+    return t < 0 ? I18N.t('ilYAPhrase', {
+      phrase: phrase
+    }) : I18N.t('dans', {
+      phrase: phrase
+    });
   };
-  const fmtStatus = b => b > BAC_ZONE_LEGAL ? 'Au-delà' : b > BAC_ZONE_LIGHT ? 'Léger' : b > 0 ? 'Faible' : 'Zéro';
+  const fmtStatus = b => b > BAC_ZONE_LEGAL ? t('auDela') : b > BAC_ZONE_LIGHT ? t('leger') : b > 0 ? I18N.t('faible') : I18N.t('zero');
   return /*#__PURE__*/React.createElement("svg", _extends({
     ref: svgRef,
     viewBox: `0 0 ${width} ${height}`,
@@ -1524,7 +1534,7 @@ function SvgBACProjection({
     fill: T.ink2,
     textAnchor: "middle",
     fontFamily: fontNum
-  }, "maintenant"), focus && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("line", {
+  }, t('maintenant')), focus && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("line", {
     x1: xs(focus.t),
     x2: xs(focus.t),
     y1: yc(focus.bac),
@@ -1555,7 +1565,9 @@ function SvgBACProjection({
     y: yc(focus.bac),
     width: width,
     height: height,
-    lines: [`${Math.round(focus.bac)} mg/L`, fmtStatus(focus.bac), showNow ? fmtRel(focus.t) : `à ${fmtClock(focus.t)}`, ...(markers || []).filter(m => Math.abs(m.t - focus.t) < (maxT - minT) / 40).map(m => m.label)]
+    lines: [`${Math.round(focus.bac)} mg/L`, fmtStatus(focus.bac), showNow ? fmtRel(focus.t) : t('aHeure', {
+      clock: fmtClock(focus.t)
+    }), ...(markers || []).filter(m => Math.abs(m.t - focus.t) < (maxT - minT) / 40).map(m => m.label)]
   })));
 }
 // ── BAC forecast (current session projection vs. historical baseline) ──
@@ -1584,6 +1596,7 @@ function SvgBACForecast({
   nowMs = Date.now()
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang(); // idem pour la langue (I18N muté en place)
   const idSuffix = React.useId().replace(/:/g, '');
   const svgRef = React.useRef(null);
   const [scrubT, setScrubT] = React.useState(null);
@@ -1631,7 +1644,7 @@ function SvgBACForecast({
         padding: '20px 0',
         textAlign: 'center'
       }
-    }, "Aucune donn\xE9e pour la pr\xE9vision");
+    }, t('aucuneDonneePourLaPrevision'));
   }
   const h = height - pad.t - pad.b;
   const xs = t => pad.l + (t - minT) / Math.max(0.001, maxT - minT) * w;
@@ -1684,12 +1697,16 @@ function SvgBACForecast({
   // (priorités : 500 mg/L > peak moyen > 200).
   const thresh = [{
     y: BAC_ZONE_LIGHT,
-    label: `${BAC_ZONE_LIGHT} mg/L`,
+    label: t('mgL2', {
+      BAC_ZONE_LIGHT: BAC_ZONE_LIGHT
+    }),
     color: warn,
     priority: 1
   }, {
     y: BAC_ZONE_LEGAL,
-    label: `${BAC_ZONE_LEGAL} mg/L`,
+    label: t('mgL3', {
+      BAC_ZONE_LEGAL: BAC_ZONE_LEGAL
+    }),
     color: danger,
     priority: 3
   }].filter(l => l.y <= maxB);
@@ -1736,13 +1753,17 @@ function SvgBACForecast({
   })();
   const fmtRel = t => {
     const minutes = Math.round(Math.abs(t) * 60);
-    if (minutes < 1) return 'maintenant';
+    if (minutes < 1) return I18N.t('maintenant');
     const hh = Math.floor(minutes / 60);
     const mm = minutes % 60;
     const phrase = hh === 0 ? `${mm}min` : mm === 0 ? `${hh}h` : `${hh}h${String(mm).padStart(2, '0')}`;
-    return t < 0 ? `il y a ${phrase}` : `dans ${phrase}`;
+    return t < 0 ? I18N.t('ilYAPhrase', {
+      phrase: phrase
+    }) : I18N.t('dans', {
+      phrase: phrase
+    });
   };
-  const fmtStatus = b => b > BAC_ZONE_LEGAL ? 'Au-delà' : b > BAC_ZONE_LIGHT ? 'Léger' : b > 0 ? 'Faible' : 'Zéro';
+  const fmtStatus = b => b > BAC_ZONE_LEGAL ? t('auDela') : b > BAC_ZONE_LIGHT ? t('leger') : b > 0 ? I18N.t('faible') : I18N.t('zero');
 
   // ETA marker, three states (contract: shown even if never reached):
   //   • etaKnown=false (eta == null) → peak never reached → "∞", pinned right.
@@ -1754,7 +1775,7 @@ function SvgBACForecast({
   const etaX = etaWithin ? xs(etaPeakHours) : xs(maxT);
   // Round to whole minutes FIRST so values like 1.999h don't render as
   // "1h60" (floor=1, frac×60≈60 → "1h60"). Carry overflow into hours.
-  const etaLabelText = !etaKnown ? 'peak · ∞' : Math.abs(etaPeakHours) < 1e-3 ? 'peak · maintenant' : (() => {
+  const etaLabelText = !etaKnown ? 'peak · ∞' : Math.abs(etaPeakHours) < 1e-3 ? I18N.t('peakMaintenant') : (() => {
     const totalMin = Math.round(etaPeakHours * 60);
     if (totalMin < 60) return `peak · ${totalMin}min`;
     const hh = Math.floor(totalMin / 60);
@@ -1809,7 +1830,7 @@ function SvgBACForecast({
     width: "100%",
     height: height,
     role: "img",
-    "aria-label": "Pr\xE9vision d'alcool\xE9mie de la session en cours",
+    "aria-label": t('previsionDAlcoolemieDeLa'),
     className: CHART.anim.className,
     style: {
       display: 'block',
@@ -1889,7 +1910,7 @@ function SvgBACForecast({
     fill: T.ink2,
     textAnchor: "start",
     fontFamily: fontNum
-  }, "peak moyen \xB7 ", Math.round(meanPeakBac))), realR && realR.length > 1 && /*#__PURE__*/React.createElement("path", {
+  }, t('peakMoyen'), ' ', Math.round(meanPeakBac))), realR && realR.length > 1 && /*#__PURE__*/React.createElement("path", {
     d: areaOf(realR),
     fill: `url(#${gradAreaId})`
   }), realR && realR.length > 1 && /*#__PURE__*/React.createElement("path", {
@@ -1969,7 +1990,7 @@ function SvgBACForecast({
     fill: T.ink2,
     textAnchor: "middle",
     fontFamily: fontNum
-  }, "maintenant"), focus && merged.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("line", {
+  }, t('maintenant')), focus && merged.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("line", {
     x1: xs(focus.t),
     x2: xs(focus.t),
     y1: yc(focus.bac),
@@ -2015,9 +2036,10 @@ function SvgHistogram({
   height = 150,
   color,
   valueLabel,
-  ariaLabel = 'Histogramme de distribution'
+  ariaLabel = t('histogrammeDeDistribution')
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang(); // idem pour la langue (I18N muté en place)
   const pad = CHART.pad.bar;
   const w = width - pad.l - pad.r;
   const h = height - pad.t - pad.b;
@@ -2113,7 +2135,7 @@ function SvgHistogram({
       y: ty,
       width: width,
       height: height,
-      lines: [`${b.label}`, `${b.v}${valueLabel ? ' ' + valueLabel : ' session' + (b.v > 1 ? 's' : '')}`]
+      lines: [`${b.label}`, valueLabel ? `${b.v} ${valueLabel}` : tn('nSessions', b.v)]
     });
   })());
 }
@@ -2195,9 +2217,10 @@ function SvgCalendarHeatmap({
   activeKey = null,
   onActiveChange,
   onPick,
-  ariaLabel = 'Calendrier de consommation'
+  ariaLabel = t('calendrierDeConsommation')
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang(); // idem pour la langue (I18N muté en place)
   const svgRef = React.useRef(null);
   const [scrubKey, setScrubKey] = React.useState(null);
   const g = calendarGeometry(model, width);
@@ -2408,7 +2431,9 @@ function SvgCalendarHeatmap({
       y: ty,
       width: width,
       height: height,
-      lines: [fmtTipDate(shown.date), `${shown.count} boisson${shown.count > 1 ? 's' : ''}`, `${Math.round(shown.grams)} g d'alcool`]
+      lines: [fmtTipDate(shown.date), tn('nBoissons', shown.count), t('gDAlcool', {
+        v: Math.round(shown.grams)
+      })]
     });
   })());
 }
@@ -2434,7 +2459,7 @@ function HeatmapLegend() {
     style: {
       marginRight: 3
     }
-  }, "Moins"), HEATMAP_BAND_ALPHA.map((a, i) => /*#__PURE__*/React.createElement("span", {
+  }, t('moins')), HEATMAP_BAND_ALPHA.map((a, i) => /*#__PURE__*/React.createElement("span", {
     key: i,
     style: {
       width: s,
@@ -2447,7 +2472,7 @@ function HeatmapLegend() {
     style: {
       marginLeft: 3
     }
-  }, "Plus"));
+  }, t('plus')));
 }
 
 // Memoize every chart at the export boundary: their data props come

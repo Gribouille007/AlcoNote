@@ -44,9 +44,9 @@ function ImpactStat({
 
 // Le zéro doit être explicite. Un résultat de scan incomplet reste à saisir.
 function alcoholError(value) {
-  if (!String(value ?? '').trim()) return 'Indique le degré d’alcool ou saisis 0 pour une boisson sans alcool.';
+  if (!String(value ?? '').trim()) return t('indiqueLeDegreDAlcool');
   const n = parseDecimal(value);
-  return Number.isFinite(n) && n >= 0 && n <= 100 ? '' : 'Degré d’alcool invalide (0–100 %)';
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? '' : t('degreDAlcoolInvalide0');
 }
 
 // `lockedCategory` : catégorie IMPOSÉE (« + » pressé depuis l'intérieur d'une
@@ -105,6 +105,11 @@ function AddDrinkSheet({
   const [already, setAlready] = React.useState(false);
   const [endTime, setEndTime] = React.useState(() => _now().time);
   const [rating, setRating] = React.useState(0);
+  // Compagnons (uid de `people`) : repris de la boisson précédente tant que
+  // la session est ouverte (cf. companionsCarryOver).
+  const [companions, setCompanions] = React.useState([]);
+  const settingsForBac = useSettings();
+  const bacOptsForCarry = useBacOpts();
   // Prix de CETTE entrée (string, parsé au submit). `priceIsReference` coché ⇒
   // ce prix devient/maj le prix de référence de la famille (repris par le
   // « + »). Décoché ⇒ prix exceptionnel, la référence ne bouge pas.
@@ -147,6 +152,13 @@ function AddDrinkSheet({
     setBarcode(null);
     setPriceAuto(true);
     setSuggestOpen(false);
+    {
+      const {
+        weight,
+        gender
+      } = widmarkParams(settingsForBac);
+      setCompanions(companionsCarryOver(cachedBACSessions(drinks, weight, gender, bacOptsForCarry)));
+    }
     if (prefill) {
       // NumberField state stays a string — coerce prefilled numbers so the
       // controlled input never flips number↔string mid-edit.
@@ -240,19 +252,19 @@ function AddDrinkSheet({
     if (submittingRef.current) return;
     setErr('');
     if (!name.trim()) {
-      setErr('Le nom de la boisson est requis');
+      setErr(t('leNomDeLaBoisson'));
       return;
     }
     if (!cat) {
-      setErr('Choisissez une catégorie');
+      setErr(t('choisissezUneCategorie'));
       return;
     }
     if (!qtyNum || qtyNum <= 0) {
-      setErr('Quantité invalide');
+      setErr(t('quantiteInvalide'));
       return;
     }
     if (barcode && !Number.isFinite(parseDecimal(alc))) {
-      setErr('Vérifie le degré sur l’étiquette. Indique 0 pour une boisson sans alcool.');
+      setErr(t('verifieLeDegreSurL'));
       return;
     }
     const degreeError = alcoholError(alc);
@@ -289,7 +301,8 @@ function AddDrinkSheet({
         price: hasPrice ? priceNum : null,
         // « Prix habituel » coché ⇒ au prix de référence (suit les cascades) ;
         // décoché ⇒ prix personnalisé (jamais écrasé par un changement de réf.).
-        priceIsCustom: hasPrice && !priceIsReference
+        priceIsCustom: hasPrice && !priceIsReference,
+        with: companions
       });
       if (rating > 0) await saveRating(drinkName, rating);
       // « Prix habituel » coché + valide ⇒ (re)définit la référence de la
@@ -302,14 +315,18 @@ function AddDrinkSheet({
           alcohol: alcNum
         }, priceNum);
       }
-      Toast.show(endedAt === null ? `« ${drinkName} » en cours` : `« ${drinkName} » ajoutée`);
+      Toast.show(endedAt === null ? t('enCours5', {
+        drinkName: drinkName
+      }) : t('ajoutee', {
+        drinkName: drinkName
+      }));
       close();
       // Géolocalisation fiable et non bloquante (centralisée dans data.jsx :
       // survit à la fermeture, reverse-geocode borné + retry). Un lieu
       // choisi/retiré explicitement (`locTouched`) est respecté.
       if (!locTouched && created && created.id != null) attachLocationToDrink(created.id, created.uid);
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur lors de l\'ajout');
+      setErr(e && e.message ? e.message : t('erreurLorsDeLAjout'));
     } finally {
       setBusy(false);
       submittingRef.current = false;
@@ -318,7 +335,7 @@ function AddDrinkSheet({
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
-    label: "Nouvelle boisson"
+    label: t('nouvelleBoisson')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -364,10 +381,10 @@ function AddDrinkSheet({
       letterSpacing: -0.3,
       fontStyle: 'italic'
     }
-  }, "Nouvelle boisson"), /*#__PURE__*/React.createElement("button", {
+  }, t('nouvelleBoisson')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Fermer",
+    "aria-label": t('fermer'),
     style: {
       width: 30,
       height: 30,
@@ -394,7 +411,7 @@ function AddDrinkSheet({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setScan(true),
-    "aria-label": "Scanner un code-barres",
+    "aria-label": t('scannerUnCodeBarres'),
     style: {
       ...ghostButton,
       width: '100%',
@@ -436,14 +453,14 @@ function AddDrinkSheet({
       fontWeight: 500,
       letterSpacing: -0.1
     }
-  }, "Scanner un code-barres"), /*#__PURE__*/React.createElement("div", {
+  }, t('scannerUnCodeBarres')), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 11.5,
       marginTop: 3,
       letterSpacing: 0.1
     }
-  }, barcode ? 'Code associé · ' + barcode : 'Caméra ou saisie du numéro')), /*#__PURE__*/React.createElement(SvgIcon, {
+  }, barcode ? t('codeAssocie') + barcode : t('cameraOuSaisieDuNumero'))), /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.chevR,
     size: 14,
     color: T.muted
@@ -457,21 +474,21 @@ function AddDrinkSheet({
       marginBottom: 8,
       fontSize: 13
     }
-  }, "D\xE9tacher le code-barres"), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Boisson"
+  }, t('detacherLeCodeBarres')), /*#__PURE__*/React.createElement(FieldGroup, {
+    label: t('boisson2')
   }, /*#__PURE__*/React.createElement("input", {
     value: name,
     onChange: e => {
       setName(e.target.value);
       setSuggestOpen(true);
     },
-    placeholder: "Ex. Pilsner Urquell",
-    "aria-label": "Boisson",
+    placeholder: t('exPilsnerUrquell'),
+    "aria-label": t('boisson2'),
     autoComplete: "off",
     style: inputS()
   }), nameSuggestions.length > 0 && /*#__PURE__*/React.createElement("div", {
     role: "listbox",
-    "aria-label": "Boissons connues",
+    "aria-label": t('boissonsConnues'),
     style: {
       marginTop: 6,
       background: T.surface2,
@@ -485,7 +502,12 @@ function AddDrinkSheet({
     role: "option",
     "aria-selected": false,
     onClick: () => applySuggestion(f),
-    "aria-label": `Utiliser ${f.name}, ${f.quantity} ${f.unit}, ${f.alcohol}°`,
+    "aria-label": t('utiliser', {
+      name: f.name,
+      quantity: f.quantity,
+      unit: f.unit,
+      alcohol: f.alcohol
+    }),
     style: {
       ...ghostButton,
       width: '100%',
@@ -540,12 +562,14 @@ function AddDrinkSheet({
       flexShrink: 0
     }
   }, "\xD7", f.entries ? f.entries.length : 0))))), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Cat\xE9gorie"
+    label: t('categorie')
   }, lockedCategory ?
   /*#__PURE__*/
   // Catégorie imposée (ajout depuis une catégorie) : étiquette fixe.
   React.createElement("div", {
-    "aria-label": `Catégorie : ${lockedCategory}`,
+    "aria-label": t('categorie2', {
+      lockedCategory: lockedCategory
+    }),
     style: {
       display: 'inline-flex',
       alignItems: 'center',
@@ -586,31 +610,31 @@ function AddDrinkSheet({
       minWidth: 0
     }
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Quantit\xE9"
+    label: t('quantite')
   }, /*#__PURE__*/React.createElement(NumberField, {
     value: qty,
     onChange: setQty,
-    ariaLabel: "Quantit\xE9"
+    ariaLabel: t('quantite')
   }))), /*#__PURE__*/React.createElement("div", {
     style: {
       minWidth: 0
     }
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Unit\xE9"
+    label: t('unite')
   }, /*#__PURE__*/React.createElement(UnitToggle, {
     value: unit,
     onChange: setUnit
   })))), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Degr\xE9 d'alcool"
+    label: t('degreDAlcool')
   }, /*#__PURE__*/React.createElement(NumberField, {
     value: alc,
     onChange: setAlc,
     step: "0.1",
     suffix: "%",
-    placeholder: "0 si sans alcool",
-    ariaLabel: "Degr\xE9 d'alcool"
+    placeholder: t('n0SiSansAlcool'),
+    ariaLabel: t('degreDAlcool')
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Prix (optionnel)"
+    label: t('prixOptionnel')
   }, /*#__PURE__*/React.createElement(NumberField, {
     value: price,
     onChange: v => {
@@ -619,7 +643,7 @@ function AddDrinkSheet({
     },
     step: "0.1",
     suffix: "\u20AC",
-    ariaLabel: "Prix"
+    ariaLabel: t('prix')
   }), priceAuto && suggestion && price !== '' && /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 6,
@@ -634,14 +658,20 @@ function AddDrinkSheet({
     icon: Ic.check,
     size: 11,
     color: T.accent
-  }), suggestion.exact ? 'Prix habituel de cette boisson' : /*#__PURE__*/React.createElement(React.Fragment, null, "Sugg\xE9r\xE9 d'apr\xE8s ", suggestion.source.quantity, " ", suggestion.source.unit, " \xE0 ", fmtPrice(suggestion.source.referencePrice), " \xB7 ", /*#__PURE__*/React.createElement("span", {
+  }), suggestion.exact ? t('prixHabituelDeCetteBoisson') : /*#__PURE__*/React.createElement(React.Fragment, null, t('suggereDApres', {
+    quantity: suggestion.source.quantity,
+    unit: suggestion.source.unit,
+    price: fmtPrice(suggestion.source.referencePrice)
+  }), " \xB7 ", /*#__PURE__*/React.createElement("span", {
     style: {
       fontFamily: fontNum
     }
   }, fmtPrice(suggestion.perLiter), "/L"))), !priceAuto && suggestion && parseDecimal(price) !== suggestion.price && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setPriceAuto(true),
-    "aria-label": `Appliquer le prix suggéré ${fmtPrice(suggestion.price)}`,
+    "aria-label": t('appliquerLePrixSuggere', {
+      price: fmtPrice(suggestion.price)
+    }),
     style: {
       ...ghostButton,
       marginTop: 6,
@@ -655,7 +685,7 @@ function AddDrinkSheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.refresh,
     size: 11
-  }), "Suggestion : ", /*#__PURE__*/React.createElement("span", {
+  }), t('suggestion2'), ' ', /*#__PURE__*/React.createElement("span", {
     style: {
       fontFamily: fontNum
     }
@@ -664,7 +694,7 @@ function AddDrinkSheet({
       fontFamily: fontNum,
       color: T.muted
     }
-  }, "\xB7 ", fmtPrice(suggestion.perLiter), "/L"), "\u2014 appliquer"), /*#__PURE__*/React.createElement("div", {
+  }, "\xB7 ", fmtPrice(suggestion.perLiter), "/L"), t('appliquer')), /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 8,
       background: T.surface,
@@ -673,8 +703,8 @@ function AddDrinkSheet({
       overflow: 'hidden'
     }
   }, /*#__PURE__*/React.createElement(ToggleRow, {
-    label: "Prix habituel pour cette boisson",
-    sub: "Le \xAB + \xBB, les favoris et \xAB Ajouter \xBB reprendront ce prix",
+    label: t('prixHabituelPourCetteBoisson'),
+    sub: t('leLesFavorisEtAjouter'),
     on: priceIsReference,
     onToggle: () => setPriceIsReference(v => !v),
     last: true
@@ -686,12 +716,12 @@ function AddDrinkSheet({
       width: '100%'
     }
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Date"
+    label: t('date')
   }, /*#__PURE__*/React.createElement("input", {
     type: "date",
     value: date,
     onChange: e => setDate(e.target.value),
-    "aria-label": "Date",
+    "aria-label": t('date'),
     style: {
       ...inputS(),
       padding: '10px 12px',
@@ -703,17 +733,17 @@ function AddDrinkSheet({
       appearance: 'none'
     }
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: already ? 'Début' : 'Heure'
+    label: already ? t('debut') : t('heure')
   }, /*#__PURE__*/React.createElement(TimeField, {
     value: time,
     onChange: setTime,
-    ariaLabel: "Heure"
+    ariaLabel: t('heure')
   }))), already && /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Fin"
+    label: t('fin')
   }, /*#__PURE__*/React.createElement(TimeField, {
     value: endTime,
     onChange: setEndTime,
-    ariaLabel: "Heure de fin"
+    ariaLabel: t('heureDeFin')
   })), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setAlready(v => !v),
@@ -725,13 +755,18 @@ function AddDrinkSheet({
       minHeight: 40,
       marginBottom: 8
     }
-  }, already ? 'Je la bois encore' : 'Déjà finie ?'), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Note (optionnelle)"
+  }, already ? t('jeLaBoisEncore') : t('dejaFinie')), /*#__PURE__*/React.createElement(FieldGroup, {
+    label: t('noteOptionnelle')
   }, /*#__PURE__*/React.createElement(RatingField, {
     value: rating,
     onChange: setRating
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Lieu (optionnel)"
+    label: t('avec2')
+  }, /*#__PURE__*/React.createElement(CompanionsField, {
+    value: companions,
+    onChange: setCompanions
+  })), /*#__PURE__*/React.createElement(FieldGroup, {
+    label: t('lieuOptionnel')
   }, /*#__PURE__*/React.createElement(LocationField, {
     value: loc,
     onChange: v => {
@@ -749,11 +784,13 @@ function AddDrinkSheet({
       justifyContent: 'space-around'
     }
   }, /*#__PURE__*/React.createElement(ImpactStat, {
-    big: `${volCl} cL`,
-    unit: "volume"
+    big: t('cl', {
+      volCl: volCl
+    }),
+    unit: t('volume2')
   }), /*#__PURE__*/React.createElement(ImpactStat, {
     big: alcoholError(alc) ? '—' : g + 'g',
-    unit: "alcool pur",
+    unit: t('alcoolPur2'),
     accent: true
   })), err && /*#__PURE__*/React.createElement("div", {
     style: {
@@ -787,7 +824,7 @@ function AddDrinkSheet({
       border: `1px solid ${T.rule}`,
       fontFamily: 'inherit'
     }
-  }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+  }, t('annuler')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: busy ? undefined : submit,
     disabled: busy,
@@ -807,7 +844,7 @@ function AddDrinkSheet({
       fontFamily: 'inherit',
       boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`
     }
-  }, busy ? 'Enregistrement…' : already ? 'Enregistrer' : 'Je commence'))), scan && /*#__PURE__*/React.createElement(ScannerSheet, {
+  }, busy ? t('enregistrement') : already ? t('enregistrer') : t('jeCommence')))), scan && /*#__PURE__*/React.createElement(ScannerSheet, {
     onClose: () => setScan(false),
     onScanned: product => {
       setScan(false);
@@ -827,8 +864,8 @@ function AddDrinkSheet({
       }
       setName(product.name);
       if (!lockedCategory && product.category) {
-        const key = canonicalCat(product.category).toLowerCase();
-        setCat(categories.find(c => canonicalCat(c.name).toLowerCase() === key)?.name || product.category);
+        const key = catDefaultKey(product.category).toLowerCase();
+        setCat(categories.find(c => catDefaultKey(c.name).toLowerCase() === key)?.name || localCatName(product.category));
       }
       setAlc(product.alcoholContent == null ? '' : String(product.alcoholContent));
       setQty(String(product.servingQuantity));
@@ -842,19 +879,19 @@ const VIEWFINDER_BG = '#000';
 const VIEWFINDER_MASK = 'rgba(0,0,0,0.42)';
 const VIEWFINDER_INK = '#fff';
 function scannerError(error) {
-  if (!window.isSecureContext && location.protocol !== 'https:') return 'La caméra nécessite une connexion HTTPS.';
+  if (!window.isSecureContext && location.protocol !== 'https:') return t('laCameraNecessiteUneConnexion');
   switch (error?.name) {
     case 'NotAllowedError':
     case 'SecurityError':
-      return 'Accès refusé. Autorise la caméra dans les réglages du site, puis réessaie.';
+      return t('accesRefuseAutoriseLaCamera');
     case 'NotReadableError':
-      return 'Caméra interrompue ou occupée. Ferme les autres applications qui l’utilisent.';
+      return t('cameraInterrompueOuOccupeeFerme');
     case 'NotFoundError':
-      return 'Aucune caméra détectée.';
+      return t('aucuneCameraDetectee');
     case 'TimeoutError':
-      return 'La caméra ne répond pas. Vérifie son autorisation ou saisis le numéro.';
+      return t('laCameraNeRepondPas');
     default:
-      return 'Caméra indisponible sur ce navigateur. Tu peux saisir le numéro.';
+      return t('cameraIndisponibleSurCeNavigateur');
   }
 }
 function ScannerSheet({
@@ -888,12 +925,12 @@ function ScannerSheet({
       setMode('manual');
     };
     const pause = event => {
-      if (document.hidden || event?.type === 'pagehide') interrupt('Caméra en pause.');
+      if (document.hidden || event?.type === 'pagehide') interrupt(t('cameraEnPause'));
     };
     setReady(false);
     cam.onReady = () => setReady(true);
     cam.onError = e => interrupt(scannerError(e));
-    cam.onInactivity = () => interrupt('Lecture en pause après une minute.');
+    cam.onInactivity = () => interrupt(t('lectureEnPauseApresUne'));
     cam.onBarcodeConfirmed = lookup;
     document.addEventListener('visibilitychange', pause);
     window.addEventListener('pagehide', pause);
@@ -937,7 +974,7 @@ function ScannerSheet({
     const reader = window.retailBarcode;
     const value = reader.valid(code) ? code : reader.expandUpce(code);
     if (!value) {
-      setError('Numéro incorrect. Vérifie les chiffres sous les barres, y compris les zéros au début.');
+      setError(t('numeroIncorrectVerifieLesChiffres'));
       return;
     }
     lookup(value);
@@ -968,7 +1005,7 @@ function ScannerSheet({
   return ReactDOM.createPortal(/*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
-    label: "Scanner un code-barres"
+    label: t('scannerUnCodeBarres')
   }, /*#__PURE__*/React.createElement("div", {
     id: "scanner-viewport",
     "data-sheet-nodrag": "",
@@ -997,10 +1034,10 @@ function ScannerSheet({
       fontStyle: 'italic',
       fontSize: 26
     }
-  }, "Code-barres"), /*#__PURE__*/React.createElement("button", {
+  }, t('codeBarres')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Fermer le scanner",
+    "aria-label": t('fermerLeScanner'),
     style: {
       ...ghostButton,
       width: 44,
@@ -1029,7 +1066,7 @@ function ScannerSheet({
     muted: true,
     playsInline: true,
     autoPlay: true,
-    "aria-label": "Aper\xE7u de la cam\xE9ra",
+    "aria-label": t('apercuDeLaCamera'),
     style: {
       display: 'block',
       width: '100%',
@@ -1052,26 +1089,26 @@ function ScannerSheet({
   })), /*#__PURE__*/React.createElement("div", {
     role: "status",
     style: detail
-  }, ready ? 'Centre toutes les barres dans le cadre. Recule un peu si l’image est floue.' : 'Autorise l’accès à la caméra pour commencer.'), /*#__PURE__*/React.createElement("button", {
+  }, ready ? t('centreToutesLesBarresDans') : t('autoriseLAccesALa')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     style: button,
     onClick: () => setMode('manual')
-  }, "Saisir le num\xE9ro")), mode === 'manual' && /*#__PURE__*/React.createElement(React.Fragment, null, error && /*#__PURE__*/React.createElement("div", {
+  }, t('saisirLeNumero'))), mode === 'manual' && /*#__PURE__*/React.createElement(React.Fragment, null, error && /*#__PURE__*/React.createElement("div", {
     role: "alert",
     style: detail
   }, error), /*#__PURE__*/React.createElement("form", {
     onSubmit: submit
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Num\xE9ro sous les barres"
+    label: t('numeroSousLesBarres')
   }, /*#__PURE__*/React.createElement(NumberField, {
     value: code,
     allowDecimal: false,
-    ariaLabel: "Num\xE9ro du code-barres",
+    ariaLabel: t('numeroDuCodeBarres'),
     onChange: value => {
       setError('');
       setCode(value);
     },
-    placeholder: "8, 12, 13 ou 14 chiffres",
+    placeholder: t('n81213Ou14'),
     style: {
       fontFamily: fontNum,
       fontSize: 16
@@ -1079,11 +1116,11 @@ function ScannerSheet({
   })), /*#__PURE__*/React.createElement("button", {
     type: "submit",
     style: primary
-  }, "Rechercher")), /*#__PURE__*/React.createElement("button", {
+  }, t('rechercher'))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     style: button,
     onClick: retry
-  }, "R\xE9essayer la cam\xE9ra")), (mode === 'lookup' || mode === 'result') && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, t('reessayerLaCamera'))), (mode === 'lookup' || mode === 'result') && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     role: "status",
     style: {
       ...detail,
@@ -1102,7 +1139,7 @@ function ScannerSheet({
       color: T.ink,
       margin: '8px 0'
     }
-  }, mode === 'lookup' ? 'Recherche en cours…' : found ? product.name : 'Code lu'), found && /*#__PURE__*/React.createElement(React.Fragment, null, product.source === 'local' && /*#__PURE__*/React.createElement("div", null, "Dans ton historique"), product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) && /*#__PURE__*/React.createElement("div", null, product.brand), /*#__PURE__*/React.createElement("div", null, product.alcoholContent == null ? 'Degré à renseigner' : product.alcoholContent + ' %', ' · ', product.servingQuantity, " ", product.servingUnit, " propos\xE9s"), /*#__PURE__*/React.createElement("div", null, "V\xE9rifie le degr\xE9 et la quantit\xE9 consomm\xE9e.")), mode === 'result' && !found && (product.unavailable ? navigator.onLine === false ? 'Hors ligne : le catalogue de produits demande Internet. Tu peux compléter la fiche à la main.' : 'Recherche indisponible. Tu peux compléter la fiche à la main.' : 'Produit inconnu. Renseigne la boisson pour la retrouver au prochain scan.')), /*#__PURE__*/React.createElement("button", {
+  }, mode === 'lookup' ? t('rechercheEnCours') : found ? product.name : t('codeLu')), found && /*#__PURE__*/React.createElement(React.Fragment, null, product.source === 'local' && /*#__PURE__*/React.createElement("div", null, t('dansTonHistorique')), product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) && /*#__PURE__*/React.createElement("div", null, product.brand), /*#__PURE__*/React.createElement("div", null, product.alcoholContent == null ? t('degreARenseigner') : product.alcoholContent + ' %', ' · ', product.servingQuantity, " ", product.servingUnit, ' ', t('proposes')), /*#__PURE__*/React.createElement("div", null, t('verifieLeDegreEtLa'))), mode === 'result' && !found && (product.unavailable ? navigator.onLine === false ? t('horsLigneLeCatalogueDe') : t('rechercheIndisponibleTuPeuxCompleter') : t('produitInconnuRenseigneLaBoisson'))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     style: primary,
     onClick: () => {
@@ -1112,11 +1149,11 @@ function ScannerSheet({
       };
       close();
     }
-  }, found ? 'Utiliser ce produit' : 'Compléter à la main'), /*#__PURE__*/React.createElement("button", {
+  }, found ? t('utiliserCeProduit') : t('completerALaMain')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     style: button,
     onClick: retry
-  }, "Scanner \xE0 nouveau")))), document.body);
+  }, t('scannerANouveau'))))), document.body);
 }
 function FactCell({
   label,
@@ -1241,22 +1278,22 @@ function DrinkDetailSheet({
   const toggleFav = async () => {
     try {
       const on = await toggleFavoriteFamily(f);
-      Toast.show(on ? 'Ajoutée aux favoris' : 'Retirée des favoris');
+      Toast.show(on ? t('ajouteeAuxFavoris') : t('retireeDesFavoris'));
     } catch {
-      Toast.show('Erreur');
+      Toast.show(t('erreur'));
     }
   };
   const myRating = ratings[ratingKey(f.name)] ?? f.rating ?? 0;
   const rate = async n => {
     try {
       await saveRating(f.name, n);
-      Toast.show('Note enregistrée');
+      Toast.show(t('noteEnregistree'));
     } catch {}
   };
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
-    label: "D\xE9tail de la boisson"
+    label: t('detailDeLaBoisson')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -1343,7 +1380,11 @@ function DrinkDetailSheet({
     type: "button",
     onClick: toggleFav,
     "aria-pressed": isFav,
-    "aria-label": isFav ? `Retirer ${f.name} des favoris` : `Épingler ${f.name} en favori`,
+    "aria-label": isFav ? t('retirerDesFavoris', {
+      name: f.name
+    }) : t('epinglerEnFavori', {
+      name: f.name
+    }),
     style: {
       width: 32,
       height: 32,
@@ -1363,7 +1404,7 @@ function DrinkDetailSheet({
   })), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Fermer",
+    "aria-label": t('fermer'),
     style: {
       width: 32,
       height: 32,
@@ -1387,19 +1428,19 @@ function DrinkDetailSheet({
       marginTop: 18
     }
   }, /*#__PURE__*/React.createElement(FactCell, {
-    label: "Quantit\xE9",
+    label: t('quantite'),
     value: `${f.quantity} ${f.unit}`
   }), /*#__PURE__*/React.createElement(FactCell, {
-    label: "Alcool",
+    label: t('alcool'),
     value: `${f.alcohol}°`
   }), String(f.unit || '').toLowerCase() !== 'cl' && /*#__PURE__*/React.createElement(FactCell, {
     label: "cL",
     value: toCl(f.quantity, f.unit).toFixed(0)
   }), f.referencePrice != null && /*#__PURE__*/React.createElement(FactCell, {
-    label: "Prix",
+    label: t('prix'),
     value: fmtPrice(f.referencePrice)
   }), /*#__PURE__*/React.createElement(FactCell, {
-    label: "Note",
+    label: t('note'),
     value: /*#__PURE__*/React.createElement(Stars, {
       n: myRating,
       size: 11,
@@ -1422,7 +1463,7 @@ function DrinkDetailSheet({
       fontSize: 11,
       cursor: 'pointer'
     }
-  }, "Effacer la note"))), /*#__PURE__*/React.createElement("div", {
+  }, t('effacerLaNote')))), /*#__PURE__*/React.createElement("div", {
     style: {
       overflow: 'auto',
       padding: '16px 22px 20px',
@@ -1437,7 +1478,7 @@ function DrinkDetailSheet({
       fontWeight: 500,
       marginBottom: 10
     }
-  }, "Historique \xB7 ", f.entries.length, " entr\xE9e", f.entries.length !== 1 ? 's' : ''), /*#__PURE__*/React.createElement("div", {
+  }, t('historique2'), ' ', tn('nEntrees', f.entries.length)), /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.surface,
       borderRadius: 14,
@@ -1458,7 +1499,11 @@ function DrinkDetailSheet({
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: () => setEditEntry(e),
-      "aria-label": `Modifier l'entrée du ${d.getDate()} ${FR_MONTHS_SHORT[d.getMonth()]} à ${e.ts.slice(11, 16)}`,
+      "aria-label": t('modifierLEntreeDuA', {
+        v: d.getDate(),
+        v2: FR_MONTHS_SHORT[d.getMonth()],
+        v3: e.ts.slice(11, 16)
+      }),
       style: {
         ...ghostButton,
         flex: 1,
@@ -1522,28 +1567,28 @@ function DrinkDetailSheet({
         letterSpacing: 0.3,
         textTransform: 'uppercase'
       }
-    }, "perso"), fmtPrice(e.raw.price))), /*#__PURE__*/React.createElement("button", {
+    }, t('perso')), fmtPrice(e.raw.price))), /*#__PURE__*/React.createElement("button", {
       type: "button",
-      "aria-label": "Supprimer cette entr\xE9e",
+      "aria-label": t('supprimerCetteEntree'),
       onClick: async () => {
         if (deletingRef.current) return;
         deletingRef.current = true;
         try {
           const row = await deleteDrinkWithSnapshot(e.id);
-          Toast.show('Boisson supprimée', {
+          Toast.show(t('boissonSupprimee'), {
             undo: async () => {
               try {
                 await restoreDrinks([row]);
-                Toast.show('Suppression annulée');
+                Toast.show(t('suppressionAnnulee'));
               } catch (err) {
                 console.warn('AlcoNote: restoreDrinks failed', err);
-                Toast.show('Erreur lors de l\'annulation');
+                Toast.show(t('erreurLorsDeLAnnulation'));
               }
             }
           });
         } catch (err) {
           console.warn('AlcoNote: deleteDrinkWithSnapshot failed', err);
-          Toast.show('Erreur lors de la suppression');
+          Toast.show(t('erreurLorsDeLaSuppression'));
         } finally {
           deletingRef.current = false;
         }
@@ -1583,7 +1628,7 @@ function DrinkDetailSheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.grid,
     size: 13
-  }), " D\xE9placer vers une autre cat\xE9gorie"), moving && /*#__PURE__*/React.createElement("div", {
+  }), ' ', t('deplacerVersUneAutreCategorie')), moving && /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 10,
       padding: 12,
@@ -1594,7 +1639,7 @@ function DrinkDetailSheet({
   }, /*#__PURE__*/React.createElement(CategoryChips, {
     categories: categories,
     value: f.category,
-    ariaLabel: "D\xE9placer vers la cat\xE9gorie",
+    ariaLabel: t('deplacerVersLaCategorie'),
     onChange: async nextCat => {
       if (!nextCat || nextCat === f.category) {
         setMoving(false);
@@ -1604,11 +1649,13 @@ function DrinkDetailSheet({
         await updateFamily(f, {
           category: nextCat
         });
-        Toast.show(`Déplacé vers « ${nextCat} »`);
+        Toast.show(t('deplaceVers', {
+          nextCat: nextCat
+        }));
         setMoving(false);
       } catch (err) {
         console.warn('AlcoNote: move family failed', err);
-        Toast.show('Erreur lors du déplacement');
+        Toast.show(t('erreurLorsDuDeplacement'));
       }
     }
   })))), /*#__PURE__*/React.createElement("div", {
@@ -1640,10 +1687,12 @@ function DrinkDetailSheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.edit,
     size: 14
-  }), " Modifier"), /*#__PURE__*/React.createElement("button", {
+  }), ' ', t('modifier2')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => onAddNow ? onAddNow(f) : onAddAgain && onAddAgain(f),
-    "aria-label": `Ajouter ${f.name} maintenant`,
+    "aria-label": t('ajouterMaintenant', {
+      name: f.name
+    }),
     style: {
       flex: 2,
       padding: '12px',
@@ -1665,7 +1714,7 @@ function DrinkDetailSheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.plus,
     size: 14
-  }), " Ajouter")), onAddNow && onAddAgain && /*#__PURE__*/React.createElement("div", {
+  }), ' ', t('ajouter'))), onAddNow && onAddAgain && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       justifyContent: 'center',
@@ -1687,7 +1736,7 @@ function DrinkDetailSheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.edit,
     size: 11
-  }), " Personnaliser l'ajout (heure, prix\u2026)"))), editEntry && ReactDOM.createPortal(/*#__PURE__*/React.createElement(EditEntrySheet, {
+  }), ' ', t('personnaliserLAjoutHeurePrix')))), editEntry && ReactDOM.createPortal(/*#__PURE__*/React.createElement(EditEntrySheet, {
     key: editEntry.id,
     entry: editEntry,
     onClose: () => setEditEntry(null)
@@ -1734,7 +1783,7 @@ function EventSheet({
     if (type === 'breath') {
       const vals = [breath1, breath2].map(parseDecimal).filter(v => Number.isFinite(v) && v >= 0);
       if (!Number.isFinite(parseDecimal(breath1))) {
-        setError('Indique la valeur affichée par l’éthylotest');
+        setError(t('indiqueLaValeurAfficheePar'));
         return;
       }
       extra = {
@@ -1752,26 +1801,30 @@ function EventSheet({
           at: atIso(),
           ...extra
         });
-        Toast.show(`${label} modifié`);
+        Toast.show(t('modifie', {
+          label: label
+        }));
       } else {
         const row = await addEvent({
           type,
           at: atIso(),
           ...extra
         });
-        Toast.show(`${label} noté`, row && row.id != null ? {
+        Toast.show(t('note2', {
+          label: label
+        }), row && row.id != null ? {
           undo: async () => {
             try {
               await deleteEvent(row.id);
             } catch (e) {
-              Toast.show('Erreur lors de l\'annulation');
+              Toast.show(t('erreurLorsDeLAnnulation'));
             }
           }
         } : undefined);
       }
       close();
     } catch (e) {
-      Toast.show('Erreur lors de l\'enregistrement');
+      Toast.show(t('erreurLorsDeLEnregistrement'));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -1782,12 +1835,14 @@ function EventSheet({
     busyRef.current = true;
     try {
       const row = await deleteEvent(initial.id);
-      Toast.show(`${label} supprimé`, row ? {
+      Toast.show(t('supprime2', {
+        label: label
+      }), row ? {
         undo: () => addEvent(row)
       } : undefined);
       close();
     } catch (e) {
-      Toast.show('Erreur lors de la suppression');
+      Toast.show(t('erreurLorsDeLaSuppression'));
     } finally {
       busyRef.current = false;
     }
@@ -1811,7 +1866,7 @@ function EventSheet({
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
-    label: editing ? 'Modifier l\'événement' : 'Nouvel événement'
+    label: editing ? t('modifierLEvenement') : t('nouvelEvenement')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -1857,10 +1912,10 @@ function EventSheet({
       letterSpacing: -0.3,
       fontStyle: 'italic'
     }
-  }, isMealish ? 'J\'ai mangé' : type === 'breath' ? 'Éthylotest' : 'Vomi'), /*#__PURE__*/React.createElement("button", {
+  }, isMealish ? t('jAiMange') : type === 'breath' ? t('ethylotest') : t('vomi')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Fermer",
+    "aria-label": t('fermer'),
     style: {
       width: 30,
       height: 30,
@@ -1885,10 +1940,10 @@ function EventSheet({
       flex: 1
     }
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Type"
+    label: t('type2')
   }, /*#__PURE__*/React.createElement("div", {
     role: "radiogroup",
-    "aria-label": "Type d'\xE9v\xE9nement",
+    "aria-label": t('typeDEvenement'),
     style: {
       display: 'grid',
       gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
@@ -1905,7 +1960,7 @@ function EventSheet({
     icon: EVENT_TYPES[k].icon,
     size: 14
   }), " ", EVENT_TYPES[k].label)))), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Quand"
+    label: t('quand')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
@@ -1916,7 +1971,7 @@ function EventSheet({
     type: "date",
     value: date,
     onChange: e => setDate(e.target.value),
-    "aria-label": "Date",
+    "aria-label": t('date'),
     style: {
       ...inputS(),
       padding: '10px 12px',
@@ -1930,14 +1985,14 @@ function EventSheet({
   }), /*#__PURE__*/React.createElement(TimeField, {
     value: time,
     onChange: setTime,
-    ariaLabel: "Heure"
+    ariaLabel: t('heure')
   }))), isMealish ? /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 12,
       lineHeight: 1.5
     }
-  }, type === 'meal' ? 'Un repas ralentit l\'absorption pendant 3 h.' : 'Un grignotage ralentit l\'absorption pendant 1 h 30.') : type === 'breath' ? /*#__PURE__*/React.createElement(BreathFields, {
+  }, type === 'meal' ? t('unRepasRalentitLAbsorption') : t('unGrignotageRalentitLAbsorption')) : type === 'breath' ? /*#__PURE__*/React.createElement(BreathFields, {
     unit: unit,
     value: breath1,
     onChange: v => {
@@ -1969,7 +2024,7 @@ function EventSheet({
       border: `1px solid ${T.dangerSoftBorder}`,
       fontFamily: 'inherit'
     }
-  }, "Supprimer") : /*#__PURE__*/React.createElement("button", {
+  }, t('supprimer')) : /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
     style: {
@@ -1984,7 +2039,7 @@ function EventSheet({
       border: `1px solid ${T.rule}`,
       fontFamily: 'inherit'
     }
-  }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+  }, t('annuler')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: busy ? undefined : save,
     disabled: busy,
@@ -2003,12 +2058,15 @@ function EventSheet({
       fontFamily: 'inherit',
       boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`
     }
-  }, editing ? 'Enregistrer' : 'Noter'))));
+  }, editing ? t('enregistrer') : t('noter')))));
 }
 
 // Carte de sécurité du vomi : sobre, jamais bloquante, appel direct.
 // Saisie d'une mesure + conditions de mesure (cahier v4 § 5.3).
-const BREATH_TIPS = ['Pas de souffle moins de 20 min après une gorgée (l’alcool en bouche fausse la mesure).', 'Rien manger, fumer, vapoter ni bain de bouche dans les 15 min ; de l’eau jusqu’à 5 min avant.', 'Toujours le même appareil, chargé, à température ambiante, après sa chauffe.', 'L’idéal : 3 à 5 mesures espacées de 20 à 30 min, après la dernière boisson.'];
+const BREATH_TIP_KEYS = ['pasDeSouffleMoinsDe', 'rienMangerFumerVapoterNi', 'toujoursLeMemeAppareilCharge', 'lIdeal3A5'];
+function breathTips() {
+  return BREATH_TIP_KEYS.map(k => t(k));
+}
 function BreathFields({
   unit,
   value,
@@ -2017,9 +2075,10 @@ function BreathFields({
   onChange2,
   error
 }) {
-  const u = BREATH_UNITS[unit] || BREATH_UNITS[BREATH_DEFAULT_UNIT];
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: `Mesure (${u.label})`
+    label: t('mesure', {
+      label: breathUnitLabel(unit)
+    })
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
@@ -2029,13 +2088,13 @@ function BreathFields({
   }, /*#__PURE__*/React.createElement(NumberField, {
     value: value,
     onChange: onChange,
-    ariaLabel: "Valeur mesur\xE9e",
-    placeholder: "1\u1D49\u02B3 souffle"
+    ariaLabel: t('valeurMesuree'),
+    placeholder: t('n1Souffle')
   }), /*#__PURE__*/React.createElement(NumberField, {
     value: value2,
     onChange: onChange2,
-    ariaLabel: "Deuxi\xE8me souffle (facultatif)",
-    placeholder: "2\u1D49 souffle"
+    ariaLabel: t('deuxiemeSouffleFacultatif'),
+    placeholder: t('n2Souffle')
   })), error && /*#__PURE__*/React.createElement("div", {
     role: "alert",
     style: {
@@ -2045,7 +2104,7 @@ function BreathFields({
     }
   }, error)), /*#__PURE__*/React.createElement("div", {
     role: "note",
-    "aria-label": "Conditions de mesure",
+    "aria-label": t('conditionsDeMesure'),
     style: {
       padding: 14,
       borderRadius: 14,
@@ -2055,17 +2114,17 @@ function BreathFields({
       fontSize: 12,
       lineHeight: 1.5
     }
-  }, BREATH_TIPS.map((t, i) => /*#__PURE__*/React.createElement("div", {
+  }, breathTips().map((tip, i) => /*#__PURE__*/React.createElement("div", {
     key: i,
     style: {
       marginTop: i ? 6 : 0
     }
-  }, "\xB7 ", t)), /*#__PURE__*/React.createElement("div", {
+  }, "\xB7 ", tip)), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       marginTop: 8
     }
-  }, "Unit\xE9 de l\u2019appareil : Param\xE8tres \u203A Profil. Les mesures prises en descente r\xE8glent l\u2019\xE9limination retenue.")));
+  }, t('uniteDeLAppareilParametres'))));
 }
 function VomitSafetyCard() {
   const link = {
@@ -2084,7 +2143,7 @@ function VomitSafetyCard() {
   };
   return /*#__PURE__*/React.createElement("div", {
     role: "note",
-    "aria-label": "S\xE9curit\xE9",
+    "aria-label": t('securite'),
     style: {
       padding: 14,
       borderRadius: 14,
@@ -2097,7 +2156,7 @@ function VomitSafetyCard() {
       fontSize: 13,
       lineHeight: 1.5
     }
-  }, "Ne reste pas seul\xB7e \xB7 position lat\xE9rale de s\xE9curit\xE9 si quelqu'un est inconscient \xB7 15 / 112"), /*#__PURE__*/React.createElement("div", {
+  }, t('neRestePasSeulE')), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       gap: 8,
@@ -2105,14 +2164,14 @@ function VomitSafetyCard() {
     }
   }, /*#__PURE__*/React.createElement("a", {
     href: "tel:15",
-    "aria-label": "Appeler le 15",
+    "aria-label": t('appelerLe15'),
     style: link
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.phone,
     size: 14
   }), " 15"), /*#__PURE__*/React.createElement("a", {
     href: "tel:112",
-    "aria-label": "Appeler le 112",
+    "aria-label": t('appelerLe112'),
     style: link
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.phone,
@@ -2123,7 +2182,7 @@ function VomitSafetyCard() {
       fontSize: 11.5,
       marginTop: 8
     }
-  }, "Not\xE9 dans l'historique, sans effet sur l'alcool\xE9mie affich\xE9e."));
+  }, t('noteDansLHistoriqueSans')));
 }
 function EditEntrySheet({
   entry,
@@ -2168,16 +2227,16 @@ function EditEntrySheet({
     if (savingRef.current || removingRef.current) return;
     setErr('');
     if (!name.trim()) {
-      setErr('Le nom est requis');
+      setErr(t('leNomEstRequis'));
       return;
     }
     const qtyNum = parseDecimal(qty) || 0;
     if (qtyNum <= 0) {
-      setErr('Quantité invalide');
+      setErr(t('quantiteInvalide'));
       return;
     }
     if (!cat) {
-      setErr('Choisissez une catégorie');
+      setErr(t('choisissezUneCategorie'));
       return;
     }
     const degreeError = alcoholError(alc);
@@ -2218,10 +2277,10 @@ function EditEntrySheet({
       if (rating !== (ratings[ratingKey(finalName)] || 0)) {
         await saveRating(finalName, rating);
       }
-      Toast.show('Boisson modifiée');
+      Toast.show(t('boissonModifiee'));
       close();
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     } finally {
       setBusy(false);
       savingRef.current = false;
@@ -2236,21 +2295,21 @@ function EditEntrySheet({
     setBusy(true);
     try {
       const row = await deleteDrinkWithSnapshot(raw.id);
-      Toast.show('Boisson supprimée', {
+      Toast.show(t('boissonSupprimee'), {
         undo: async () => {
           try {
             await restoreDrinks([row]);
-            Toast.show('Suppression annulée');
+            Toast.show(t('suppressionAnnulee'));
           } catch (err) {
             console.warn('AlcoNote: restoreDrinks failed', err);
-            Toast.show('Erreur lors de l\'annulation');
+            Toast.show(t('erreurLorsDeLAnnulation'));
           }
         }
       });
       close();
     } catch (e) {
       console.warn('AlcoNote: deleteDrinkWithSnapshot failed', e);
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     } finally {
       setBusy(false);
       removingRef.current = false;
@@ -2259,7 +2318,7 @@ function EditEntrySheet({
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
-    label: "Modifier l'entr\xE9e"
+    label: t('modifierLEntree')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -2304,10 +2363,10 @@ function EditEntrySheet({
       letterSpacing: -0.3,
       fontStyle: 'italic'
     }
-  }, "Modifier l'entr\xE9e"), /*#__PURE__*/React.createElement("button", {
+  }, t('modifierLEntree')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Fermer",
+    "aria-label": t('fermer'),
     style: {
       width: 30,
       height: 30,
@@ -2332,14 +2391,14 @@ function EditEntrySheet({
       flex: 1
     }
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Nom"
+    label: t('nom')
   }, /*#__PURE__*/React.createElement("input", {
     value: name,
     onChange: e => setName(e.target.value),
-    "aria-label": "Nom",
+    "aria-label": t('nom'),
     style: inputS()
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Cat\xE9gorie"
+    label: t('categorie')
   }, /*#__PURE__*/React.createElement(CategoryChips, {
     categories: categories,
     value: cat,
@@ -2355,36 +2414,36 @@ function EditEntrySheet({
       minWidth: 0
     }
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Quantit\xE9"
+    label: t('quantite')
   }, /*#__PURE__*/React.createElement(NumberField, {
     value: qty,
     onChange: setQty,
-    ariaLabel: "Quantit\xE9"
+    ariaLabel: t('quantite')
   }))), /*#__PURE__*/React.createElement("div", {
     style: {
       minWidth: 0
     }
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Unit\xE9"
+    label: t('unite')
   }, /*#__PURE__*/React.createElement(UnitToggle, {
     value: unit,
     onChange: setUnit
   })))), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Degr\xE9 d'alcool (%)"
+    label: t('degreDAlcool2')
   }, /*#__PURE__*/React.createElement(NumberField, {
     value: alc,
     onChange: setAlc,
     step: "0.1",
-    placeholder: "0 si sans alcool",
-    ariaLabel: "Degr\xE9 d'alcool"
+    placeholder: t('n0SiSansAlcool'),
+    ariaLabel: t('degreDAlcool')
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Prix de cette entr\xE9e (optionnel)"
+    label: t('prixDeCetteEntreeOptionnel')
   }, /*#__PURE__*/React.createElement(NumberField, {
     value: price,
     onChange: setPrice,
     step: "0.1",
     suffix: "\u20AC",
-    ariaLabel: "Prix de l'entr\xE9e"
+    ariaLabel: t('prixDeLEntree')
   })), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
@@ -2393,12 +2452,12 @@ function EditEntrySheet({
       width: '100%'
     }
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Date"
+    label: t('date')
   }, /*#__PURE__*/React.createElement("input", {
     type: "date",
     value: date,
     onChange: e => setDate(e.target.value),
-    "aria-label": "Date",
+    "aria-label": t('date'),
     style: {
       ...inputS(),
       padding: '10px 12px',
@@ -2410,24 +2469,24 @@ function EditEntrySheet({
       appearance: 'none'
     }
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "D\xE9but"
+    label: t('debut')
   }, /*#__PURE__*/React.createElement(TimeField, {
     value: time,
     onChange: setTime,
-    ariaLabel: "Heure"
+    ariaLabel: t('heure')
   }))), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: raw.endedAt === null && !endTime ? 'Fin (en cours)' : 'Fin'
+    label: raw.endedAt === null && !endTime ? t('finEnCours') : t('fin')
   }, /*#__PURE__*/React.createElement(TimeField, {
     value: endTime,
     onChange: setEndTime,
-    ariaLabel: "Heure de fin"
+    ariaLabel: t('heureDeFin')
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Note"
+    label: t('note')
   }, /*#__PURE__*/React.createElement(RatingField, {
     value: rating,
     onChange: setRating
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Lieu"
+    label: t('lieu')
   }, /*#__PURE__*/React.createElement(LocationField, {
     value: loc,
     onChange: setLoc
@@ -2467,7 +2526,7 @@ function EditEntrySheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.trash,
     size: 13
-  }), "Supprimer cette entr\xE9e")), /*#__PURE__*/React.createElement("div", {
+  }), t('supprimerCetteEntree'))), /*#__PURE__*/React.createElement("div", {
     style: {
       padding: '12px 18px calc(22px + env(safe-area-inset-bottom))',
       borderTop: `1px solid ${T.rule}`,
@@ -2489,7 +2548,7 @@ function EditEntrySheet({
       border: `1px solid ${T.rule}`,
       fontFamily: 'inherit'
     }
-  }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+  }, t('annuler')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: busy ? undefined : save,
     disabled: busy,
@@ -2508,7 +2567,7 @@ function EditEntrySheet({
       fontFamily: 'inherit',
       boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`
     }
-  }, busy ? 'Enregistrement…' : 'Enregistrer'))));
+  }, busy ? t('enregistrement') : t('enregistrer')))));
 }
 
 // Edit drink family sheet (rename, change qty/unit/abv across all entries,
@@ -2551,16 +2610,16 @@ function EditFamilySheet({
     if (savingRef.current || removingRef.current) return;
     setErr('');
     if (!name.trim()) {
-      setErr('Le nom est requis');
+      setErr(t('leNomEstRequis'));
       return;
     }
     const qtyNum = parseDecimal(qty) || 0;
     if (qtyNum <= 0) {
-      setErr('Quantité invalide');
+      setErr(t('quantiteInvalide'));
       return;
     }
     if (!cat) {
-      setErr('Choisissez une catégorie');
+      setErr(t('choisissezUneCategorie'));
       return;
     }
     const degreeError = alcoholError(alc);
@@ -2631,10 +2690,10 @@ function EditFamilySheet({
         }
         if (!stillUsed) await saveRating(family.name, 0);
       }
-      Toast.show('Boisson mise à jour');
+      Toast.show(t('boissonMiseAJour'));
       close();
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     } finally {
       setBusy(false);
       savingRef.current = false;
@@ -2653,22 +2712,24 @@ function EditFamilySheet({
         count,
         snapshot
       } = await deleteFamily(family);
-      const label = count > 1 ? `${count} entrées supprimées` : 'Boisson supprimée';
+      const label = count > 1 ? t('entreesSupprimees', {
+        count: count
+      }) : t('boissonSupprimee');
       Toast.show(label, {
         undo: async () => {
           try {
             await restoreDrinks(snapshot);
-            Toast.show('Suppression annulée');
+            Toast.show(t('suppressionAnnulee'));
           } catch (err) {
             console.warn('AlcoNote: restoreDrinks (family) failed', err);
-            Toast.show('Erreur lors de l\'annulation');
+            Toast.show(t('erreurLorsDeLAnnulation'));
           }
         }
       });
       close();
     } catch (e) {
       console.warn('AlcoNote: deleteFamily failed', e);
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     } finally {
       setBusy(false);
       removingRef.current = false;
@@ -2679,7 +2740,6 @@ function EditFamilySheet({
   // qui sera modifié : entrées AU PRIX DE RÉFÉRENCE (mises à jour si le toggle
   // est actif) vs PERSONNALISÉES (toujours préservées). Le « dirty » compare la
   // saisie courante au prix de référence enregistré (même calcul qu'au submit).
-  const plur = n => n > 1 ? 's' : '';
   const refPricedCount = family.entries.filter(e => !(e.raw && e.raw.priceIsCustom)).length;
   const customCount = family.entries.length - refPricedCount;
   const liveRefNum = parseDecimal(refPrice);
@@ -2689,7 +2749,7 @@ function EditFamilySheet({
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
-    label: "Modifier la boisson"
+    label: t('modifierLaBoisson')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -2733,10 +2793,10 @@ function EditFamilySheet({
       letterSpacing: -0.3,
       fontStyle: 'italic'
     }
-  }, "Modifier la boisson"), /*#__PURE__*/React.createElement("button", {
+  }, t('modifierLaBoisson')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Fermer",
+    "aria-label": t('fermer'),
     style: {
       width: 30,
       height: 30,
@@ -2760,14 +2820,14 @@ function EditFamilySheet({
       flex: 1
     }
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Nom"
+    label: t('nom')
   }, /*#__PURE__*/React.createElement("input", {
     value: name,
     onChange: e => setName(e.target.value),
-    "aria-label": "Nom",
+    "aria-label": t('nom'),
     style: inputS()
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Cat\xE9gorie"
+    label: t('categorie')
   }, /*#__PURE__*/React.createElement(CategoryChips, {
     categories: categories,
     value: cat,
@@ -2779,32 +2839,32 @@ function EditFamilySheet({
       gap: 10
     }
   }, /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Quantit\xE9"
+    label: t('quantite')
   }, /*#__PURE__*/React.createElement(NumberField, {
     value: qty,
     onChange: setQty,
-    ariaLabel: "Quantit\xE9"
+    ariaLabel: t('quantite')
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Unit\xE9"
+    label: t('unite')
   }, /*#__PURE__*/React.createElement(UnitToggle, {
     value: unit,
     onChange: setUnit
   }))), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Degr\xE9 d'alcool (%)"
+    label: t('degreDAlcool2')
   }, /*#__PURE__*/React.createElement(NumberField, {
     value: alc,
     onChange: setAlc,
     step: "0.1",
-    placeholder: "0 si sans alcool",
-    ariaLabel: "Degr\xE9 d'alcool"
+    placeholder: t('n0SiSansAlcool'),
+    ariaLabel: t('degreDAlcool')
   })), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Prix de r\xE9f\xE9rence (optionnel)"
+    label: t('prixDeReferenceOptionnel')
   }, /*#__PURE__*/React.createElement(NumberField, {
     value: refPrice,
     onChange: setRefPrice,
     step: "0.1",
     suffix: "\u20AC",
-    ariaLabel: "Prix de r\xE9f\xE9rence"
+    ariaLabel: t('prixDeReference')
   }), refPricedCount > 0 ? /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 8,
@@ -2814,8 +2874,11 @@ function EditFamilySheet({
       overflow: 'hidden'
     }
   }, /*#__PURE__*/React.createElement(ToggleRow, {
-    label: "Mettre \xE0 jour les boissons existantes",
-    sub: `${refPricedCount} au prix de référence${customCount > 0 ? ` · ${customCount} personnalisée${plur(customCount)} préservée${plur(customCount)}` : ''}`,
+    label: t('mettreAJourLesBoissons'),
+    sub: t('auPrixDeReference', {
+      refPricedCount: refPricedCount,
+      v: customCount > 0 ? tn('personnaliseePreservee', customCount) : ''
+    }),
     on: applyToExisting,
     onToggle: () => setApplyToExisting(v => !v),
     last: true
@@ -2826,19 +2889,19 @@ function EditFamilySheet({
       fontSize: 11,
       letterSpacing: 0.2
     }
-  }, refPricedCount, " boisson", plur(refPricedCount), " ", /*#__PURE__*/React.createElement("span", {
+  }, tn('nBoissons', refPricedCount), " ", /*#__PURE__*/React.createElement("span", {
     style: {
       fontFamily: fontNum
     }
-  }, "\u2192 ", liveNewVal != null ? fmtPrice(liveNewVal) : 'sans prix'))) : /*#__PURE__*/React.createElement("div", {
+  }, "\u2192 ", liveNewVal != null ? fmtPrice(liveNewVal) : t('sansPrix')))) : /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 6,
       color: T.muted,
       fontSize: 11,
       lineHeight: 1.4
     }
-  }, "Toutes les entr\xE9es ont un prix personnalis\xE9 \u2014 ce prix ne sera repris que par les nouveaux ajouts.")), /*#__PURE__*/React.createElement(FieldGroup, {
-    label: "Note"
+  }, t('toutesLesEntreesOntUn'))), /*#__PURE__*/React.createElement(FieldGroup, {
+    label: t('note')
   }, /*#__PURE__*/React.createElement(RatingField, {
     value: rating,
     onChange: setRating
@@ -2878,7 +2941,7 @@ function EditFamilySheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.trash,
     size: 13
-  }), "Supprimer toutes les entr\xE9es")), /*#__PURE__*/React.createElement("div", {
+  }), t('supprimerToutesLesEntrees'))), /*#__PURE__*/React.createElement("div", {
     style: {
       padding: '12px 18px calc(22px + env(safe-area-inset-bottom))',
       borderTop: `1px solid ${T.rule}`,
@@ -2900,7 +2963,7 @@ function EditFamilySheet({
       border: `1px solid ${T.rule}`,
       fontFamily: 'inherit'
     }
-  }, "Annuler"), /*#__PURE__*/React.createElement("button", {
+  }, t('annuler')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: busy ? undefined : save,
     disabled: busy,
@@ -2919,19 +2982,31 @@ function EditFamilySheet({
       fontFamily: 'inherit',
       boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`
     }
-  }, busy ? 'Enregistrement…' : 'Enregistrer'))));
+  }, busy ? t('enregistrement') : t('enregistrer')))));
 }
 // ── Settings drawer ────────────────────────────────────────────────
 const BACKUP_KINDS = {
-  auto: 'Quotidienne',
-  'pre-import': 'Avant import',
-  'pre-restore': 'Avant restauration',
-  'pre-clear': 'Avant réinitialisation',
-  'pre-v5': 'Avant mise à jour',
-  'pre-normalize-categories': 'Avant fusion des catégories'
+  get auto() {
+    return t('quotidienne');
+  },
+  get 'pre-import'() {
+    return t('avantImport');
+  },
+  get 'pre-restore'() {
+    return t('avantRestauration');
+  },
+  get 'pre-clear'() {
+    return t('avantReinitialisation');
+  },
+  get 'pre-v5'() {
+    return t('avantMiseAJour');
+  },
+  get 'pre-normalize-categories'() {
+    return t('avantFusionDesCategories');
+  }
 };
 function backupKind(label) {
-  return BACKUP_KINDS[label] || 'Sauvegarde';
+  return BACKUP_KINDS[label] || t('sauvegarde');
 }
 function fmtBackupDate(d) {
   return `${fmtDateMedium(localDate(d))} ${d.getFullYear()} · ${localTime(d)}`;
@@ -2979,13 +3054,13 @@ function DataSettings({
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    Toast.show('Données exportées');
-  }, 'Export impossible. Réessaie sans fermer l’application.');
+    Toast.show(t('donneesExportees'));
+  }, t('exportImpossibleReessaieSansFermer'));
   const restore = async (text, password) => {
     const ok = await Confirm.ask({
-      title: 'Remplacer tes données ?',
-      message: 'L’import remplace ton journal et tes réglages. Si le partage est actif, le journal importé sera visible par ton groupe.',
-      confirmText: 'Importer',
+      title: t('remplacerTesDonnees'),
+      message: t('lImportRemplaceTonJournal'),
+      confirmText: t('importer'),
       danger: true
     });
     if (!ok) return;
@@ -2993,7 +3068,7 @@ function DataSettings({
     await window.shareEngine?.reload();
     window.dataBus.bump();
     change();
-    Toast.show('Données importées');
+    Toast.show(t('donneesImportees'));
   };
   const onFile = ev => {
     const selected = ev.target.files[0];
@@ -3003,18 +3078,18 @@ function DataSettings({
     run(async () => {
       const text = await selected.text();
       if (JSON.parse(text).format) change('import', text);else await restore(text);
-    }, 'Import impossible. Vérifie le fichier AlcoNote.');
+    }, t('importImpossibleVerifieLeFichier'));
   };
   const erase = permanent => run(async () => {
     const ok = await Confirm.ask(permanent ? {
-      title: 'Effacer les données locales ?',
-      message: 'Le journal, les sauvegardes locales et les données de partage locales seront supprimés de cet appareil. Les fichiers exportés, ton compte et sa sauvegarde en ligne restent intacts.',
-      confirmText: 'Effacer définitivement',
+      title: t('effacerLesDonneesLocales'),
+      message: t('leJournalLesSauvegardesLocales'),
+      confirmText: t('effacerDefinitivement'),
       danger: true
     } : {
-      title: 'Réinitialiser le journal ?',
-      message: 'Les boissons, catégories, notes et réglages seront effacés. Les sauvegardes et le cache de partage resteront sur cet appareil.',
-      confirmText: 'Réinitialiser',
+      title: t('reinitialiserLeJournal'),
+      message: t('lesBoissonsCategoriesNotesEt'),
+      confirmText: t('reinitialiser'),
       danger: true
     });
     if (!ok) return;
@@ -3025,20 +3100,22 @@ function DataSettings({
     } else {
       await clearAllData();
       await window.shareEngine?.reload();
-      Toast.show('Journal réinitialisé');
+      Toast.show(t('journalReinitialise'));
       close();
     }
-  }, 'Effacement incomplet. Ferme les autres onglets AlcoNote et recharge l’application.');
+  }, t('effacementIncompletFermeLesAutres'));
   const openBackups = () => run(async () => {
     const list = await window.dbManager.listBackups();
     change('backups');
     setBackups(list);
-  }, 'Sauvegardes illisibles. Recharge l’application.');
+  }, t('sauvegardesIllisiblesRechargeLApplic'));
   const restoreLocal = backup => run(async () => {
     const ok = await Confirm.ask({
-      title: 'Restaurer cette sauvegarde ?',
-      message: `Ton journal et tes réglages seront remplacés par ceux du ${fmtBackupDate(backup.createdAt)}. L’état actuel est d’abord sauvegardé sur cet appareil. Les réglages de partage restent inchangés.`,
-      confirmText: 'Restaurer',
+      title: t('restaurerCetteSauvegarde'),
+      message: t('tonJournalEtTesReglages', {
+        backupDate: fmtBackupDate(backup.createdAt)
+      }),
+      confirmText: t('restaurer'),
       danger: true
     });
     if (!ok) return;
@@ -3046,8 +3123,8 @@ function DataSettings({
     await window.shareEngine?.reload();
     window.dataBus.bump();
     change();
-    Toast.show('Sauvegarde restaurée');
-  }, 'Restauration impossible. Tes données n’ont pas été modifiées.');
+    Toast.show(t('sauvegardeRestauree'));
+  }, t('restaurationImpossibleTesDonneesN'));
   const hint = {
     color: T.ink2,
     fontSize: 13,
@@ -3066,7 +3143,7 @@ function DataSettings({
     textAlign: 'center'
   };
   return /*#__PURE__*/React.createElement(SettingsGroup, {
-    label: "Donn\xE9es"
+    label: t('donnees')
   }, /*#__PURE__*/React.createElement("fieldset", {
     disabled: busy,
     style: {
@@ -3076,19 +3153,19 @@ function DataSettings({
       minWidth: 0
     }
   }, !mode && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Exporter",
+    label: t('exporter'),
     icon: Ic.download,
     onClick: download
   }), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Importer",
+    label: t('importer'),
     icon: Ic.upload,
     onClick: () => fileInput.current.click()
   }), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Sauvegardes locales",
+    label: t('sauvegardesLocales'),
     icon: Ic.clockArrow,
     onClick: openBackups
   }), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Tout effacer",
+    label: t('toutEffacer'),
     danger: true,
     onClick: () => change('erase'),
     last: true
@@ -3101,41 +3178,41 @@ function DataSettings({
     }
   }, /*#__PURE__*/React.createElement("strong", {
     style: hint
-  }, "Fichier chiffr\xE9"), /*#__PURE__*/React.createElement("div", {
+  }, t('fichierChiffre')), /*#__PURE__*/React.createElement("div", {
     style: hint
-  }, "Ce fichier vient d\u2019un ancien export prot\xE9g\xE9. Saisis le mot de passe choisi \xE0 ce moment-l\xE0."), supported ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
+  }, t('ceFichierVientDUn')), supported ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
     type: "password",
     style: {
       ...inputS(),
       fontSize: 16
     },
-    "aria-label": "Mot de passe de sauvegarde",
+    "aria-label": t('motDePasseDeSauvegarde'),
     autoComplete: "current-password",
     value: secret,
     onChange: e => setSecret(e.target.value),
-    placeholder: "Mot de passe"
+    placeholder: t('motDePasse')
   }), /*#__PURE__*/React.createElement("button", {
     type: "button",
     style: action,
-    onClick: () => run(() => restore(file, secret), 'Mot de passe incorrect ou fichier illisible.')
-  }, busy ? 'En cours…' : 'Déchiffrer et importer')) : /*#__PURE__*/React.createElement("div", {
+    onClick: () => run(() => restore(file, secret), t('motDePasseIncorrectOu'))
+  }, busy ? t('enCours') : t('dechiffrerEtImporter'))) : /*#__PURE__*/React.createElement("div", {
     role: "alert",
     style: hint
-  }, "D\xE9chiffrement indisponible. Ouvre AlcoNote en HTTPS dans un navigateur r\xE9cent.")), mode === 'backups' && !picked && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, t('dechiffrementIndisponibleOuvreAlcono'))), mode === 'backups' && !picked && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     style: {
       ...hint,
       padding: 14
     }
-  }, "AlcoNote garde sur cet appareil une copie par jour (les 5 derni\xE8res) et une copie avant chaque import, restauration ou r\xE9initialisation."), backups.length === 0 && /*#__PURE__*/React.createElement("div", {
+  }, t('alconoteGardeSurCetAppareil')), backups.length === 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       ...hint,
       color: T.muted,
       padding: '0 14px 14px'
     }
-  }, "Aucune sauvegarde pour l\u2019instant."), backups.map(b => /*#__PURE__*/React.createElement(SettingRow, {
+  }, t('aucuneSauvegardePourLInstant')), backups.map(b => /*#__PURE__*/React.createElement(SettingRow, {
     key: b.id,
     label: fmtBackupDate(b.createdAt),
-    value: `${backupKind(b.label)} · ${b.valid ? `${b.drinks} boisson${b.drinks > 1 ? 's' : ''}` : 'illisible'}`,
+    value: `${backupKind(b.label)} · ${b.valid ? tn('nBoissons', b.drinks) : t('illisible')}`,
     onClick: b.valid ? () => setPicked(b) : undefined
   }))), mode === 'backups' && picked && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -3147,23 +3224,28 @@ function DataSettings({
     style: hint
   }, backupKind(picked.label), " \xB7 ", fmtBackupDate(picked.createdAt)), /*#__PURE__*/React.createElement("div", {
     style: hint
-  }, picked.drinks, " boisson", picked.drinks > 1 ? 's' : '', ", ", picked.categories, " cat\xE9gorie", picked.categories > 1 ? 's' : '', ", ", picked.ratings, " note", picked.ratings > 1 ? 's' : '', ".", picked.firstDate && ` Du ${fmtDateMedium(picked.firstDate)} ${picked.firstDate.slice(0, 4)} au ${fmtDateMedium(picked.lastDate)} ${picked.lastDate.slice(0, 4)}.`)), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Restaurer cette sauvegarde",
+  }, tn('nBoissons', picked.drinks), ", ", tn('nCategories', picked.categories), ", ", tn('nNotes', picked.ratings), ".", picked.firstDate && t('duAu', {
+    dateMedium: fmtDateMedium(picked.firstDate),
+    v: picked.firstDate.slice(0, 4),
+    dateMedium2: fmtDateMedium(picked.lastDate),
+    v2: picked.lastDate.slice(0, 4)
+  }))), /*#__PURE__*/React.createElement(SettingRow, {
+    label: t('restaurerCetteSauvegarde2'),
     danger: true,
     onClick: () => restoreLocal(picked)
   }), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Retour \xE0 la liste",
+    label: t('retourALaListe'),
     onClick: () => setPicked(null)
   })), mode === 'erase' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     style: {
       ...hint,
       padding: 14
     }
-  }, "Pour retirer tes donn\xE9es partag\xE9es du serveur, quitte ton groupe avant l\u2019effacement. Ton compte et sa sauvegarde en ligne restent intacts : reconnecte-toi pour tout retrouver."), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "R\xE9initialiser en gardant les sauvegardes",
+  }, t('pourRetirerTesDonneesPartagees')), /*#__PURE__*/React.createElement(SettingRow, {
+    label: t('reinitialiserEnGardantLesSauvegardes'),
     onClick: () => erase(false)
   }), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Tout effacer sur cet appareil",
+    label: t('toutEffacerSurCetAppareil'),
     danger: true,
     onClick: () => erase(true)
   })), problem && /*#__PURE__*/React.createElement("div", {
@@ -3174,7 +3256,7 @@ function DataSettings({
       padding: 14
     }
   }, problem), mode && /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Annuler",
+    label: t('annuler'),
     onClick: () => change(),
     last: true
   }), /*#__PURE__*/React.createElement("input", {
@@ -3202,12 +3284,12 @@ function SettingsDrawer({
   if (!open) return null;
   const defaults = [];
   if (!Number(settings.userWeight)) defaults.push(`${DEFAULT_WEIGHT_KG} kg`);
-  if (!['male', 'female'].includes(settings.userGender)) defaults.push('le coefficient masculin');
+  if (!['male', 'female'].includes(settings.userGender)) defaults.push(t('leCoefficientMasculin'));
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
     side: "left",
-    label: "Param\xE8tres"
+    label: t('parametres')
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.bg,
@@ -3233,10 +3315,10 @@ function SettingsDrawer({
       letterSpacing: -0.4,
       fontStyle: 'italic'
     }
-  }, "Param\xE8tres"), /*#__PURE__*/React.createElement("button", {
+  }, t('parametres')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
-    "aria-label": "Fermer les param\xE8tres",
+    "aria-label": t('fermerLesParametres'),
     style: {
       width: 32,
       height: 32,
@@ -3260,11 +3342,17 @@ function SettingsDrawer({
       padding: '14px 20px'
     }
   }, /*#__PURE__*/React.createElement(AccountSettings, null), /*#__PURE__*/React.createElement(SettingsGroup, {
-    label: "Apparence"
-  }, /*#__PURE__*/React.createElement(ThemePicker, null)), /*#__PURE__*/React.createElement(SettingsGroup, {
-    label: "Profil"
+    label: t('apparence')
+  }, /*#__PURE__*/React.createElement(ThemePicker, null), /*#__PURE__*/React.createElement(LangPicker, {
+    value: settings[LANG_SETTING_KEY] || 'auto',
+    onChange: v => {
+      setLang(v);
+      saveSetting(LANG_SETTING_KEY, v);
+    }
+  })), /*#__PURE__*/React.createElement(SettingsGroup, {
+    label: t('profil')
   }, /*#__PURE__*/React.createElement(ProfileRow, {
-    label: "Poids (kg)",
+    label: t('poidsKg'),
     numeric: true,
     min: 30,
     max: 200,
@@ -3278,7 +3366,7 @@ function SettingsDrawer({
     value: settings.userGender || '',
     onChange: v => saveSetting('userGender', v || null)
   }), /*#__PURE__*/React.createElement(ProfileRow, {
-    label: "Taille (cm)",
+    label: t('tailleCm'),
     numeric: true,
     min: 50,
     max: 250,
@@ -3302,7 +3390,7 @@ function SettingsDrawer({
       lineHeight: 1.5,
       padding: '0 14px 12px'
     }
-  }, bacModelLine(settings, calib.calibration), defaults.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " Le calcul d\u2019alcool\xE9mie utilise par d\xE9faut ", defaults.join(' et '), "."))), /*#__PURE__*/React.createElement(DataSettings, {
+  }, bacModelLine(settings, calib.calibration), defaults.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, ' ', t('leCalculDAlcoolemieUtilise'), ' ', defaults.join(t('et')), "."))), /*#__PURE__*/React.createElement(CompanionsSettings, null), /*#__PURE__*/React.createElement(DataSettings, {
     close: close
   }), /*#__PURE__*/React.createElement(SharingSection, null), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -3312,7 +3400,7 @@ function SettingsDrawer({
       padding: '24px 0',
       letterSpacing: 0.3
     }
-  }, "AlcoNote \xB7 ", swVersion || '—'))));
+  }, t('alconote'), ' ', swVersion || '—'))));
 }
 function ThemePicker() {
   useTheme();
@@ -3323,8 +3411,8 @@ function ThemePicker() {
       gap: 0
     },
     role: "radiogroup",
-    "aria-label": "Th\xE8me"
-  }, [['light', 'Clair', Ic.sun], ['dark', 'Sombre', Ic.moon]].map(([id, label, icon], i) => /*#__PURE__*/React.createElement("button", {
+    "aria-label": t('theme')
+  }, [['light', t('clair'), Ic.sun], ['dark', t('sombre'), Ic.moon]].map(([id, label, icon], i) => /*#__PURE__*/React.createElement("button", {
     key: id,
     type: "button",
     role: "radio",
@@ -3356,6 +3444,45 @@ function ThemePicker() {
   }), label)));
 }
 
+// Langue de l'app (cahier v4 § 7) : Automatique (navigateur) · Français ·
+// English — chaque langue écrite dans sa propre langue.
+function LangPicker({
+  value,
+  onChange
+}) {
+  useTheme();
+  useLang();
+  const opts = [['auto', t('langAuto')], ['fr', t('langFr')], ['en', t('langEn')]];
+  return /*#__PURE__*/React.createElement("div", {
+    role: "radiogroup",
+    "aria-label": t('langue'),
+    style: {
+      display: 'flex',
+      borderTop: `1px solid ${T.rule}`
+    }
+  }, opts.map(([id, label], i) => /*#__PURE__*/React.createElement("button", {
+    key: id,
+    type: "button",
+    role: "radio",
+    "aria-checked": value === id,
+    onClick: () => onChange(id),
+    style: {
+      flex: 1,
+      padding: '14px 0',
+      textAlign: 'center',
+      fontSize: 13,
+      cursor: 'pointer',
+      background: value === id ? T.accentSoft : 'transparent',
+      color: value === id ? T.accent : T.ink2,
+      fontWeight: value === id ? 600 : 400,
+      border: 'none',
+      borderRight: i < opts.length - 1 ? `1px solid ${T.rule}` : 'none',
+      letterSpacing: -0.1,
+      fontFamily: 'inherit'
+    }
+  }, label)));
+}
+
 // Ligne « modèle utilisé » du profil (helper pur) : Watson si date de
 // naissance et taille, sinon Widmark ; β retenu (sans calibration au lot 2).
 function bacModelLine(settings, calibration = null) {
@@ -3364,13 +3491,22 @@ function bacModelLine(settings, calibration = null) {
     birthDate: s.userBirthDate,
     height: Number(s.userHeight)
   });
-  const model = watson ? 'Modèle : Watson.' : 'Modèle : Widmark — renseigne ta date de naissance et ta taille pour plus de précision.';
-  if (!calibration) return `${model} Élimination retenue : ${BAC_BETA0} mg/L/h.`;
+  const model = watson ? t('modeleWatson') : t('modeleWidmarkRenseigneTaDate');
+  if (!calibration) return t('eliminationRetenueMgLH', {
+    model: model,
+    BAC_BETA0: BAC_BETA0
+  });
   const {
     nights,
     points
   } = calibration;
-  return `${model} Élimination retenue : ${Math.round(calibration.beta)} mg/L/h · ` + `${nights} soirée${nights > 1 ? 's' : ''}, ${points} mesure${points > 1 ? 's' : ''}.`;
+  return t('eliminationRetenueMgLH2', {
+    model: model,
+    v: Math.round(calibration.beta)
+  }) + t('soireeMesure', {
+    nights: tn('nSoirees', nights),
+    points: tn('nMesures', points)
+  });
 }
 
 // Date de naissance : sélecteur natif, sans limite d'âge ; seule une date
@@ -3386,7 +3522,7 @@ function BirthDateRow({
   const commit = next => {
     setV(next);
     if (next && next > localDate(new Date())) {
-      setErr('Date dans le futur');
+      setErr(t('dateDansLeFutur'));
       return;
     }
     setErr('');
@@ -3410,11 +3546,11 @@ function BirthDateRow({
       fontSize: 13.5,
       letterSpacing: -0.1
     }
-  }, "Date de naissance"), /*#__PURE__*/React.createElement("input", {
+  }, t('dateDeNaissance')), /*#__PURE__*/React.createElement("input", {
     type: "date",
     value: v,
     max: localDate(new Date()),
-    "aria-label": "Date de naissance",
+    "aria-label": t('dateDeNaissance'),
     onChange: e => commit(e.target.value),
     style: {
       width: 150,
@@ -3528,9 +3664,9 @@ function GenderPicker({
       fontSize: 13.5,
       letterSpacing: -0.1
     }
-  }, "Sexe"), /*#__PURE__*/React.createElement("div", {
+  }, t('sexe')), /*#__PURE__*/React.createElement("div", {
     role: "radiogroup",
-    "aria-label": "Sexe",
+    "aria-label": t('sexe'),
     style: {
       display: 'flex',
       gap: 4,
@@ -3539,7 +3675,7 @@ function GenderPicker({
       borderRadius: 10,
       border: `1px solid ${T.rule}`
     }
-  }, [['', '—'], ['male', 'Homme'], ['female', 'Femme']].map(([k, label]) => /*#__PURE__*/React.createElement("button", {
+  }, [['', '—'], ['male', t('homme')], ['female', t('femme')]].map(([k, label]) => /*#__PURE__*/React.createElement("button", {
     key: k || 'none',
     type: "button",
     role: "radio",
@@ -3564,7 +3700,9 @@ function GenderPicker({
 
 // Unité affichée par l'éthylotest (cahier v4 § 5.4), réglage `bac.breathUnit`.
 const BREATH_UNIT_SHORT = {
-  air_mgl: 'mg/L air',
+  get air_mgl() {
+    return t('mgLAir');
+  },
   blood_gl: 'g/L',
   permille: '‰',
   pct: '%'
@@ -3589,9 +3727,9 @@ function BreathUnitPicker({
       fontSize: 13.5,
       letterSpacing: -0.1
     }
-  }, "\xC9thylotest"), /*#__PURE__*/React.createElement("div", {
+  }, t('ethylotest')), /*#__PURE__*/React.createElement("div", {
     role: "radiogroup",
-    "aria-label": "Unit\xE9 de l\u2019\xE9thylotest",
+    "aria-label": t('uniteDeLEthylotest'),
     style: {
       display: 'flex',
       gap: 4,
@@ -3605,7 +3743,7 @@ function BreathUnitPicker({
     type: "button",
     role: "radio",
     "aria-checked": value === k,
-    "aria-label": BREATH_UNITS[k].label,
+    "aria-label": breathUnitLabel(k),
     onClick: () => onChange(k),
     style: {
       padding: '6px 8px',
@@ -3776,9 +3914,9 @@ function SharingSection() {
   const onToggleEnabled = async () => {
     if (!s.enabled) {
       const ok = await Confirm.ask({
-        title: 'Activer le partage entre amis ?',
-        message: "Tes boissons (sans localisation) et tes notes seront partagées avec les membres de ton groupe, qui pourront voir tes statistiques. Désactivable à tout moment.",
-        confirmText: 'Activer'
+        title: t('activerLePartageEntreAmis'),
+        message: t('tesBoissonsSansLocalisationEt2'),
+        confirmText: t('activer')
       });
       if (!ok) return;
     }
@@ -3787,9 +3925,9 @@ function SharingSection() {
   const onToggleBac = async () => {
     if (!s.shareBac) {
       const ok = await Confirm.ask({
-        title: 'Partager ton alcoolémie ?',
-        message: "Pour estimer ton taux d'alcoolémie en direct chez tes amis, ton poids et ton sexe seront partagés avec ton groupe.",
-        confirmText: 'Partager'
+        title: t('partagerTonAlcoolemie'),
+        message: t('pourEstimerTonTauxD'),
+        confirmText: t('partager')
       });
       if (!ok) return;
     }
@@ -3798,9 +3936,9 @@ function SharingSection() {
   const onToggleHistory = async () => {
     if (s.shareHistory) {
       const ok = await Confirm.ask({
-        title: 'Ne plus partager ton historique ?',
-        message: 'Tes boissons seront retirées du serveur du groupe et de l’appareil de tes amis à la prochaine synchronisation, même si tu es hors ligne maintenant. Ton alcoolémie, Comparer et le classement n’auront plus de données pour toi.',
-        confirmText: 'Retirer',
+        title: t('nePlusPartagerTonHistorique'),
+        message: t('tesBoissonsSerontRetireesDu'),
+        confirmText: t('retirer'),
         danger: true
       });
       if (!ok) return;
@@ -3810,22 +3948,22 @@ function SharingSection() {
   const onCreate = async () => {
     try {
       await shareEngine.createGroup();
-      Toast.show('Groupe créé');
+      Toast.show(t('groupeCree'));
     } catch (e) {
       Toast.show(shareErrorMessage(e));
     }
   };
   const onLeave = async () => {
     const ok = await Confirm.ask({
-      title: 'Quitter le groupe ?',
-      message: 'Tes données partagées seront retirées et tu ne verras plus celles des autres membres.',
-      confirmText: 'Quitter',
+      title: t('quitterLeGroupe'),
+      message: t('tesDonneesPartageesSerontRetirees2'),
+      confirmText: t('quitter'),
       danger: true
     });
     if (!ok) return;
     try {
       await shareEngine.leaveGroup();
-      Toast.show('Groupe quitté');
+      Toast.show(t('groupeQuitte'));
     } catch (e) {
       Toast.show(shareErrorMessage(e));
     }
@@ -3845,13 +3983,13 @@ function SharingSection() {
         code = null;
       }
       if (!code) {
-        Toast.show("Code d'invitation indisponible — réessaie en ligne");
+        Toast.show(t('codeDInvitationIndisponibleReessaie'));
         return;
       }
     }
     try {
       await navigator.clipboard.writeText(code);
-      Toast.show('Code copié');
+      Toast.show(t('codeCopie'));
     } catch (e) {
       Toast.show(code);
     }
@@ -3861,7 +3999,7 @@ function SharingSection() {
   // Le partage exige un compte, sauf pour une ancienne identité déjà en groupe.
   if (!hasAccount() && !s.groupId) {
     return /*#__PURE__*/React.createElement(SettingsGroup, {
-      label: "Partage entre amis"
+      label: t('partageEntreAmis')
     }, /*#__PURE__*/React.createElement("div", {
       style: {
         color: T.ink2,
@@ -3869,49 +4007,49 @@ function SharingSection() {
         lineHeight: 1.5,
         padding: '12px 14px'
       }
-    }, "Connecte-toi (section Compte, en haut) pour partager avec tes amis."));
+    }, t('connecteToiSectionCompteEn')));
   }
   return /*#__PURE__*/React.createElement(SettingsGroup, {
-    label: "Partage entre amis"
+    label: t('partageEntreAmis')
   }, /*#__PURE__*/React.createElement(ToggleRow, {
-    label: "Activer le partage",
-    sub: "Boissons (sans lieu ni prix) + notes, au choix ci-dessous",
+    label: t('activerLePartage'),
+    sub: t('boissonsSansLieuNiPrix'),
     on: s.enabled,
     onToggle: onToggleEnabled,
     last: !s.enabled
   }), s.enabled && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ProfileRow, {
-    label: "Pseudo",
+    label: t('pseudo'),
     value: s.displayName || '',
     onSave: v => shareEngine.setDisplayName(v)
   }), /*#__PURE__*/React.createElement(ToggleRow, {
-    label: "Historique d\xE9taill\xE9",
-    sub: "Chaque boisson : nom, quantit\xE9, degr\xE9, date. Jamais le prix ni le lieu",
+    label: t('historiqueDetaille'),
+    sub: t('chaqueBoissonNomQuantiteDegre'),
     on: s.shareHistory,
     onToggle: onToggleHistory
   }), s.shareHistory && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ToggleRow, {
-    label: "Notes",
-    sub: "Tes \xE9toiles sur chaque boisson",
+    label: t('notes'),
+    sub: t('tesEtoilesSurChaqueBoisson'),
     on: s.shareRatings,
     onToggle: () => shareEngine.setShareRatings(!s.shareRatings)
   }), /*#__PURE__*/React.createElement(ToggleRow, {
-    label: "Partager mon alcool\xE9mie",
-    sub: "Partage poids + sexe (mod\xE8le Widmark)",
+    label: t('partagerMonAlcoolemie'),
+    sub: t('partagePoidsSexeModeleWidmark'),
     on: s.shareBac,
     onToggle: onToggleBac
   })), !s.groupId ? /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Cr\xE9er un groupe",
+    label: t('creerUnGroupe'),
     icon: Ic.users,
     onClick: onCreate,
     last: true
   }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Code d'invitation",
+    label: t('codeDInvitation'),
     value: s.inviteCode || '—',
     onClick: onCopyCode
   }), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Membres",
+    label: t('membres'),
     value: String(memberCount)
   }), /*#__PURE__*/React.createElement(SettingRow, {
-    label: "Quitter le groupe",
+    label: t('quitterLeGroupe2'),
     danger: true,
     onClick: onLeave,
     last: true
@@ -3933,7 +4071,7 @@ Object.assign(window, {
   VomitSafetyCard,
   BreathFields,
   BreathUnitPicker,
-  BREATH_TIPS,
+  breathTips,
   ThemePicker,
   ProfileRow,
   GenderPicker,

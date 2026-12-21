@@ -26,9 +26,9 @@ function ImpactStat({ big, unit, accent }) {
 
 // Le zéro doit être explicite. Un résultat de scan incomplet reste à saisir.
 function alcoholError(value) {
-  if (!String(value ?? '').trim()) return 'Indique le degré d’alcool ou saisis 0 pour une boisson sans alcool.';
+  if (!String(value ?? '').trim()) return t('indiqueLeDegreDAlcool');
   const n = parseDecimal(value);
-  return Number.isFinite(n) && n >= 0 && n <= 100 ? '' : 'Degré d’alcool invalide (0–100 %)';
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? '' : t('degreDAlcoolInvalide0');
 }
 
 // `lockedCategory` : catégorie IMPOSÉE (« + » pressé depuis l'intérieur d'une
@@ -76,6 +76,11 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   const [already, setAlready] = React.useState(false);
   const [endTime, setEndTime] = React.useState(() => _now().time);
   const [rating, setRating] = React.useState(0);
+  // Compagnons (uid de `people`) : repris de la boisson précédente tant que
+  // la session est ouverte (cf. companionsCarryOver).
+  const [companions, setCompanions] = React.useState([]);
+  const settingsForBac = useSettings();
+  const bacOptsForCarry = useBacOpts();
   // Prix de CETTE entrée (string, parsé au submit). `priceIsReference` coché ⇒
   // ce prix devient/maj le prix de référence de la famille (repris par le
   // « + »). Décoché ⇒ prix exceptionnel, la référence ne bouge pas.
@@ -113,6 +118,10 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
     setBarcode(null);
     setPriceAuto(true);
     setSuggestOpen(false);
+    {
+      const { weight, gender } = widmarkParams(settingsForBac);
+      setCompanions(companionsCarryOver(cachedBACSessions(drinks, weight, gender, bacOptsForCarry)));
+    }
     if (prefill) {
       // NumberField state stays a string — coerce prefilled numbers so the
       // controlled input never flips number↔string mid-edit.
@@ -198,11 +207,11 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   const submit = async () => {
     if (submittingRef.current) return;
     setErr('');
-    if (!name.trim()) { setErr('Le nom de la boisson est requis'); return; }
-    if (!cat) { setErr('Choisissez une catégorie'); return; }
-    if (!qtyNum || qtyNum <= 0) { setErr('Quantité invalide'); return; }
+    if (!name.trim()) { setErr(t('leNomDeLaBoisson')); return; }
+    if (!cat) { setErr(t('choisissezUneCategorie')); return; }
+    if (!qtyNum || qtyNum <= 0) { setErr(t('quantiteInvalide')); return; }
     if (barcode && !Number.isFinite(parseDecimal(alc))) {
-      setErr('Vérifie le degré sur l’étiquette. Indique 0 pour une boisson sans alcool.');
+      setErr(t('verifieLeDegreSurL'));
       return;
     }
     const degreeError = alcoholError(alc);
@@ -231,6 +240,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
         // « Prix habituel » coché ⇒ au prix de référence (suit les cascades) ;
         // décoché ⇒ prix personnalisé (jamais écrasé par un changement de réf.).
         priceIsCustom: hasPrice && !priceIsReference,
+        with: companions,
       });
       if (rating > 0) await saveRating(drinkName, rating);
       // « Prix habituel » coché + valide ⇒ (re)définit la référence de la
@@ -238,14 +248,14 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
       if (priceIsReference && hasPrice) {
         await setReferencePrice({ name: drinkName, quantity: qtyNum, unit, alcohol: alcNum }, priceNum);
       }
-      Toast.show(endedAt === null ? `« ${drinkName} » en cours` : `« ${drinkName} » ajoutée`);
+      Toast.show(endedAt === null ? t('enCours5', { drinkName: drinkName }) : t('ajoutee', { drinkName: drinkName }));
       close();
       // Géolocalisation fiable et non bloquante (centralisée dans data.jsx :
       // survit à la fermeture, reverse-geocode borné + retry). Un lieu
       // choisi/retiré explicitement (`locTouched`) est respecté.
       if (!locTouched && created && created.id != null) attachLocationToDrink(created.id, created.uid);
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur lors de l\'ajout');
+      setErr(e && e.message ? e.message : t('erreurLorsDeLAjout'));
     } finally {
       setBusy(false);
       submittingRef.current = false;
@@ -253,7 +263,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   };
 
   return (
-    <SheetOverlay onClose={close} closing={closing} label="Nouvelle boisson">
+    <SheetOverlay onClose={close} closing={closing} label={t('nouvelleBoisson')}>
       <div style={{
         background: T.bg, borderRadius: '22px 22px 0 0', padding: '10px 0 0',
         maxHeight: '92dvh', display: 'flex', flexDirection: 'column',
@@ -273,8 +283,8 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
           <div style={{
             fontFamily: fontSerif, fontSize: 22, color: T.ink,
             letterSpacing: -0.3, fontStyle: 'italic',
-          }}>Nouvelle boisson</div>
-          <button type="button" onClick={close} aria-label="Fermer" style={{
+          }}>{t('nouvelleBoisson')}</div>
+          <button type="button" onClick={close} aria-label={t('fermer')} style={{
             width: 30, height: 30, borderRadius: 99, background: T.surface2,
             display: 'grid', placeItems: 'center', color: T.ink2, cursor: 'pointer',
             border: 'none', padding: 0, fontFamily: 'inherit',
@@ -284,7 +294,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
         </div>
 
         <div style={{ overflowY: 'auto', overflowX: 'hidden', padding: '0 18px 20px', flex: 1 }}>
-          <button type="button" onClick={() => setScan(true)} aria-label="Scanner un code-barres" style={{
+          <button type="button" onClick={() => setScan(true)} aria-label={t('scannerUnCodeBarres')} style={{
             ...ghostButton, width: '100%', textAlign: 'left',
             background: `linear-gradient(135deg, ${T.accentSoft}, ${T.surface})`,
             border: `1px solid ${T.rule}`, borderRadius: 16, padding: 16,
@@ -299,10 +309,10 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ color: T.ink, fontSize: 14, fontWeight: 500, letterSpacing: -0.1 }}>
-                Scanner un code-barres
+                {t('scannerUnCodeBarres')}
               </div>
               <div style={{ color: T.muted, fontSize: 11.5, marginTop: 3, letterSpacing: 0.1 }}>
-                {barcode ? 'Code associé · ' + barcode : 'Caméra ou saisie du numéro'}
+                {barcode ? t('codeAssocie') + barcode : t('cameraOuSaisieDuNumero')}
               </div>
             </div>
             <SvgIcon icon={Ic.chevR} size={14} color={T.muted} />
@@ -310,20 +320,20 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
 
           {barcode && <button type="button" onClick={() => setBarcode(null)} style={{
             ...ghostButton, color: T.ink2, minHeight: 40, marginBottom: 8, fontSize: 13,
-          }}>Détacher le code-barres</button>}
-          <FieldGroup label="Boisson">
+          }}>{t('detacherLeCodeBarres')}</button>}
+          <FieldGroup label={t('boisson2')}>
             <input value={name} onChange={e => { setName(e.target.value); setSuggestOpen(true); }}
-              placeholder="Ex. Pilsner Urquell" aria-label="Boisson"
+              placeholder={t('exPilsnerUrquell')} aria-label={t('boisson2')}
               autoComplete="off" style={inputS()} />
             {nameSuggestions.length > 0 && (
-              <div role="listbox" aria-label="Boissons connues" style={{
+              <div role="listbox" aria-label={t('boissonsConnues')} style={{
                 marginTop: 6, background: T.surface2, border: `1px solid ${T.rule}`,
                 borderRadius: 12, overflow: 'hidden',
               }}>
                 {nameSuggestions.map((f, i) => (
                   <button key={f.id} type="button" role="option" aria-selected={false}
                     onClick={() => applySuggestion(f)}
-                    aria-label={`Utiliser ${f.name}, ${f.quantity} ${f.unit}, ${f.alcohol}°`}
+                    aria-label={t('utiliser', { name: f.name, quantity: f.quantity, unit: f.unit, alcohol: f.alcohol })}
                     style={{
                       ...ghostButton, width: '100%', display: 'flex', alignItems: 'center', gap: 10,
                       padding: '10px 12px', textAlign: 'left',
@@ -351,10 +361,10 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
             )}
           </FieldGroup>
 
-          <FieldGroup label="Catégorie">
+          <FieldGroup label={t('categorie')}>
             {lockedCategory ? (
               // Catégorie imposée (ajout depuis une catégorie) : étiquette fixe.
-              <div aria-label={`Catégorie : ${lockedCategory}`} style={{
+              <div aria-label={t('categorie2', { lockedCategory: lockedCategory })} style={{
                 display: 'inline-flex', alignItems: 'center', gap: 8,
                 padding: '6px 12px 6px 6px', borderRadius: 10,
                 background: T.surface2, border: `1px solid ${T.rule}`,
@@ -373,26 +383,26 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 10 }}>
             <div style={{ minWidth: 0 }}>
-              <FieldGroup label="Quantité">
-                <NumberField value={qty} onChange={setQty} ariaLabel="Quantité" />
+              <FieldGroup label={t('quantite')}>
+                <NumberField value={qty} onChange={setQty} ariaLabel={t('quantite')} />
               </FieldGroup>
             </div>
             <div style={{ minWidth: 0 }}>
-              <FieldGroup label="Unité">
+              <FieldGroup label={t('unite')}>
                 <UnitToggle value={unit} onChange={setUnit} />
               </FieldGroup>
             </div>
           </div>
 
-          <FieldGroup label="Degré d'alcool">
+          <FieldGroup label={t('degreDAlcool')}>
             <NumberField value={alc} onChange={setAlc} step="0.1" suffix="%"
-              placeholder="0 si sans alcool" ariaLabel="Degré d'alcool" />
+              placeholder={t('n0SiSansAlcool')} ariaLabel={t('degreDAlcool')} />
           </FieldGroup>
 
-          <FieldGroup label="Prix (optionnel)">
+          <FieldGroup label={t('prixOptionnel')}>
             <NumberField value={price}
               onChange={(v) => { setPriceAuto(false); setPrice(v); }}
-              step="0.1" suffix="€" ariaLabel="Prix" />
+              step="0.1" suffix="€" ariaLabel={t('prix')} />
             {priceAuto && suggestion && price !== '' && (
               <div style={{
                 marginTop: 6, color: T.muted, fontSize: 11, lineHeight: 1.4,
@@ -400,8 +410,8 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
               }}>
                 <SvgIcon icon={Ic.check} size={11} color={T.accent} />
                 {suggestion.exact
-                  ? 'Prix habituel de cette boisson'
-                  : <>Suggéré d'après {suggestion.source.quantity} {suggestion.source.unit} à {fmtPrice(suggestion.source.referencePrice)} · <span style={{ fontFamily: fontNum }}>{fmtPrice(suggestion.perLiter)}/L</span></>}
+                  ? t('prixHabituelDeCetteBoisson')
+                  : <>{t('suggereDApres', { quantity: suggestion.source.quantity, unit: suggestion.source.unit, price: fmtPrice(suggestion.source.referencePrice) })} · <span style={{ fontFamily: fontNum }}>{fmtPrice(suggestion.perLiter)}/L</span></>}
               </div>
             )}
             {/* Après une saisie manuelle, la suggestion reste à un tap : ce
@@ -411,23 +421,23 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
             {!priceAuto && suggestion && parseDecimal(price) !== suggestion.price && (
               <button type="button"
                 onClick={() => setPriceAuto(true)}
-                aria-label={`Appliquer le prix suggéré ${fmtPrice(suggestion.price)}`}
+                aria-label={t('appliquerLePrixSuggere', { price: fmtPrice(suggestion.price) })}
                 style={{
                   ...ghostButton, marginTop: 6, display: 'flex', alignItems: 'center',
                   gap: 5, color: T.accent, fontSize: 11, lineHeight: 1.4,
                 }}>
                 <SvgIcon icon={Ic.refresh} size={11} />
-                Suggestion : <span style={{ fontFamily: fontNum }}>{fmtPrice(suggestion.price)}</span>
+                {t('suggestion2')}{' '}<span style={{ fontFamily: fontNum }}>{fmtPrice(suggestion.price)}</span>
                 {!suggestion.exact && <span style={{ fontFamily: fontNum, color: T.muted }}>· {fmtPrice(suggestion.perLiter)}/L</span>}
-                — appliquer
+                {t('appliquer')}
               </button>
             )}
             <div style={{
               marginTop: 8, background: T.surface, border: `1px solid ${T.rule}`,
               borderRadius: 12, overflow: 'hidden',
             }}>
-              <ToggleRow label="Prix habituel pour cette boisson"
-                sub="Le « + », les favoris et « Ajouter » reprendront ce prix"
+              <ToggleRow label={t('prixHabituelPourCetteBoisson')}
+                sub={t('leLesFavorisEtAjouter')}
                 on={priceIsReference} onToggle={() => setPriceIsReference(v => !v)} last />
             </div>
           </FieldGroup>
@@ -436,31 +446,35 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
             display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
             gap: 10, width: '100%',
           }}>
-            <FieldGroup label="Date">
-              <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date"
+            <FieldGroup label={t('date')}>
+              <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label={t('date')}
                 style={{
                   ...inputS(), padding: '10px 12px', minWidth: 0, maxWidth: '100%',
                   width: '100%', minHeight: PICKER_MIN_H, WebkitAppearance: 'none', appearance: 'none',
                 }}/>
             </FieldGroup>
-            <FieldGroup label={already ? 'Début' : 'Heure'}>
-              <TimeField value={time} onChange={setTime} ariaLabel="Heure" />
+            <FieldGroup label={already ? t('debut') : t('heure')}>
+              <TimeField value={time} onChange={setTime} ariaLabel={t('heure')} />
             </FieldGroup>
           </div>
           {already && (
-            <FieldGroup label="Fin">
-              <TimeField value={endTime} onChange={setEndTime} ariaLabel="Heure de fin" />
+            <FieldGroup label={t('fin')}>
+              <TimeField value={endTime} onChange={setEndTime} ariaLabel={t('heureDeFin')} />
             </FieldGroup>
           )}
           <button type="button" onClick={() => setAlready(v => !v)} aria-pressed={already} style={{
             ...ghostButton, color: T.accent, fontSize: 13, minHeight: 40, marginBottom: 8,
-          }}>{already ? 'Je la bois encore' : 'Déjà finie ?'}</button>
+          }}>{already ? t('jeLaBoisEncore') : t('dejaFinie')}</button>
 
-          <FieldGroup label="Note (optionnelle)">
+          <FieldGroup label={t('noteOptionnelle')}>
             <RatingField value={rating} onChange={setRating} />
           </FieldGroup>
 
-          <FieldGroup label="Lieu (optionnel)">
+          <FieldGroup label={t('avec2')}>
+            <CompanionsField value={companions} onChange={setCompanions} />
+          </FieldGroup>
+
+          <FieldGroup label={t('lieuOptionnel')}>
             <LocationField value={loc} onChange={(v) => { setLoc(v); setLocTouched(true); }} />
           </FieldGroup>
 
@@ -468,8 +482,8 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
             marginTop: 8, padding: 14, background: T.surface, borderRadius: 14,
             border: `1px solid ${T.rule}`, display: 'flex', justifyContent: 'space-around',
           }}>
-            <ImpactStat big={`${volCl} cL`} unit="volume" />
-            <ImpactStat big={alcoholError(alc) ? '—' : g + 'g'} unit="alcool pur" accent />
+            <ImpactStat big={t('cl', { volCl: volCl })} unit={t('volume2')} />
+            <ImpactStat big={alcoholError(alc) ? '—' : g + 'g'} unit={t('alcoolPur2')} accent />
           </div>
 
           {err && (
@@ -490,14 +504,14 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
             flex: 1, padding: '14px', textAlign: 'center', borderRadius: 12,
             background: T.surface2, color: T.ink2, fontSize: 13, cursor: 'pointer',
             border: `1px solid ${T.rule}`, fontFamily: 'inherit',
-          }}>Annuler</button>
+          }}>{t('annuler')}</button>
           <button type="button" onClick={busy ? undefined : submit} disabled={busy} style={{
             flex: 2, padding: '14px', textAlign: 'center', borderRadius: 12,
             background: T.accent, color: T.accentInk, fontSize: 13, fontWeight: 600,
             cursor: busy ? 'wait' : 'pointer', letterSpacing: 0.1, opacity: busy ? 0.5 : 1,
             border: 'none', fontFamily: 'inherit',
             boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
-          }}>{busy ? 'Enregistrement…' : already ? 'Enregistrer' : 'Je commence'}</button>
+          }}>{busy ? t('enregistrement') : already ? t('enregistrer') : t('jeCommence')}</button>
         </div>
       </div>
 
@@ -514,8 +528,8 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
         }
         setName(product.name);
         if (!lockedCategory && product.category) {
-          const key = canonicalCat(product.category).toLowerCase();
-          setCat(categories.find(c => canonicalCat(c.name).toLowerCase() === key)?.name || product.category);
+          const key = catDefaultKey(product.category).toLowerCase();
+          setCat(categories.find(c => catDefaultKey(c.name).toLowerCase() === key)?.name || localCatName(product.category));
         }
         setAlc(product.alcoholContent == null ? '' : String(product.alcoholContent));
         setQty(String(product.servingQuantity));
@@ -532,14 +546,14 @@ const VIEWFINDER_MASK = 'rgba(0,0,0,0.42)';
 const VIEWFINDER_INK = '#fff';
 
 function scannerError(error) {
-  if (!window.isSecureContext && location.protocol !== 'https:') return 'La caméra nécessite une connexion HTTPS.';
+  if (!window.isSecureContext && location.protocol !== 'https:') return t('laCameraNecessiteUneConnexion');
   switch (error?.name) {
     case 'NotAllowedError':
-    case 'SecurityError': return 'Accès refusé. Autorise la caméra dans les réglages du site, puis réessaie.';
-    case 'NotReadableError': return 'Caméra interrompue ou occupée. Ferme les autres applications qui l’utilisent.';
-    case 'NotFoundError': return 'Aucune caméra détectée.';
-    case 'TimeoutError': return 'La caméra ne répond pas. Vérifie son autorisation ou saisis le numéro.';
-    default: return 'Caméra indisponible sur ce navigateur. Tu peux saisir le numéro.';
+    case 'SecurityError': return t('accesRefuseAutoriseLaCamera');
+    case 'NotReadableError': return t('cameraInterrompueOuOccupeeFerme');
+    case 'NotFoundError': return t('aucuneCameraDetectee');
+    case 'TimeoutError': return t('laCameraNeRepondPas');
+    default: return t('cameraIndisponibleSurCeNavigateur');
   }
 }
 
@@ -571,12 +585,12 @@ function ScannerSheet({ onClose, onScanned }) {
       setMode('manual');
     };
     const pause = event => {
-      if (document.hidden || event?.type === 'pagehide') interrupt('Caméra en pause.');
+      if (document.hidden || event?.type === 'pagehide') interrupt(t('cameraEnPause'));
     };
     setReady(false);
     cam.onReady = () => setReady(true);
     cam.onError = e => interrupt(scannerError(e));
-    cam.onInactivity = () => interrupt('Lecture en pause après une minute.');
+    cam.onInactivity = () => interrupt(t('lectureEnPauseApresUne'));
     cam.onBarcodeConfirmed = lookup;
     document.addEventListener('visibilitychange', pause);
     window.addEventListener('pagehide', pause);
@@ -614,7 +628,7 @@ function ScannerSheet({ onClose, onScanned }) {
     const reader = window.retailBarcode;
     const value = reader.valid(code) ? code : reader.expandUpce(code);
     if (!value) {
-      setError('Numéro incorrect. Vérifie les chiffres sous les barres, y compris les zéros au début.');
+      setError(t('numeroIncorrectVerifieLesChiffres'));
       return;
     }
     lookup(value);
@@ -628,7 +642,7 @@ function ScannerSheet({ onClose, onScanned }) {
   const detail = { fontSize: 14, color: T.ink2, lineHeight: 1.5, textAlign: 'center' };
 
   return ReactDOM.createPortal(
-    <SheetOverlay onClose={close} closing={closing} label="Scanner un code-barres">
+    <SheetOverlay onClose={close} closing={closing} label={t('scannerUnCodeBarres')}>
       <div id="scanner-viewport" data-sheet-nodrag="" style={{
         display: 'flex', flexDirection: 'column', minHeight: 0, overflowY: 'auto',
         background: T.bg, color: T.ink, borderRadius: '22px 22px 0 0',
@@ -636,8 +650,8 @@ function ScannerSheet({ onClose, onScanned }) {
         gap: 16, fontFamily: fontSans,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: 26 }}>Code-barres</div>
-          <button type="button" onClick={close} aria-label="Fermer le scanner" style={{
+          <div style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: 26 }}>{t('codeBarres')}</div>
+          <button type="button" onClick={close} aria-label={t('fermerLeScanner')} style={{
             ...ghostButton, width: 44, height: 44, borderRadius: 99, background: T.surface2,
             color: T.ink, display: 'grid', placeItems: 'center',
           }}><SvgIcon icon={Ic.close} size={18} /></button>
@@ -648,7 +662,7 @@ function ScannerSheet({ onClose, onScanned }) {
             position: 'relative', height: 'min(42dvh, 360px)', minHeight: 180, flexShrink: 0,
             background: VIEWFINDER_BG, overflow: 'hidden', borderRadius: 16,
           }}>
-            <video ref={video} muted playsInline autoPlay aria-label="Aperçu de la caméra"
+            <video ref={video} muted playsInline autoPlay aria-label={t('apercuDeLaCamera')}
               style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}/>
             <div aria-hidden="true" style={{
               position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
@@ -657,51 +671,51 @@ function ScannerSheet({ onClose, onScanned }) {
             }}/>
           </div>
           <div role="status" style={detail}>{ready
-            ? 'Centre toutes les barres dans le cadre. Recule un peu si l’image est floue.'
-            : 'Autorise l’accès à la caméra pour commencer.'}</div>
-          <button type="button" style={button} onClick={() => setMode('manual')}>Saisir le numéro</button>
+            ? t('centreToutesLesBarresDans')
+            : t('autoriseLAccesALa')}</div>
+          <button type="button" style={button} onClick={() => setMode('manual')}>{t('saisirLeNumero')}</button>
         </>}
 
         {mode === 'manual' && <>
           {error && <div role="alert" style={detail}>{error}</div>}
           <form onSubmit={submit}>
-            <FieldGroup label="Numéro sous les barres">
-              <NumberField value={code} allowDecimal={false} ariaLabel="Numéro du code-barres"
-                onChange={value => { setError(''); setCode(value); }} placeholder="8, 12, 13 ou 14 chiffres"
+            <FieldGroup label={t('numeroSousLesBarres')}>
+              <NumberField value={code} allowDecimal={false} ariaLabel={t('numeroDuCodeBarres')}
+                onChange={value => { setError(''); setCode(value); }} placeholder={t('n81213Ou14')}
                 style={{ fontFamily: fontNum, fontSize: 16 }} />
             </FieldGroup>
-            <button type="submit" style={primary}>Rechercher</button>
+            <button type="submit" style={primary}>{t('rechercher')}</button>
           </form>
-          <button type="button" style={button} onClick={retry}>Réessayer la caméra</button>
+          <button type="button" style={button} onClick={retry}>{t('reessayerLaCamera')}</button>
         </>}
 
         {(mode === 'lookup' || mode === 'result') && <>
           <div role="status" style={{ ...detail, overflowWrap: 'anywhere' }}>
             <div style={{ color: T.muted, fontFamily: fontNum, fontSize: 13 }}>{code}</div>
             <div style={{ fontFamily: fontSerif, fontSize: 24, color: T.ink, margin: '8px 0' }}>
-              {mode === 'lookup' ? 'Recherche en cours…' : found ? product.name : 'Code lu'}
+              {mode === 'lookup' ? t('rechercheEnCours') : found ? product.name : t('codeLu')}
             </div>
             {found && <>
-              {product.source === 'local' && <div>Dans ton historique</div>}
+              {product.source === 'local' && <div>{t('dansTonHistorique')}</div>}
               {product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) &&
                 <div>{product.brand}</div>}
-              <div>{product.alcoholContent == null ? 'Degré à renseigner' : product.alcoholContent + ' %'}
-                {' · '}{product.servingQuantity} {product.servingUnit} proposés</div>
-              <div>Vérifie le degré et la quantité consommée.</div>
+              <div>{product.alcoholContent == null ? t('degreARenseigner') : product.alcoholContent + ' %'}
+                {' · '}{product.servingQuantity} {product.servingUnit}{' '}{t('proposes')}</div>
+              <div>{t('verifieLeDegreEtLa')}</div>
             </>}
             {mode === 'result' && !found && (product.unavailable
               ? (navigator.onLine === false
-                ? 'Hors ligne : le catalogue de produits demande Internet. Tu peux compléter la fiche à la main.'
-                : 'Recherche indisponible. Tu peux compléter la fiche à la main.')
-              : 'Produit inconnu. Renseigne la boisson pour la retrouver au prochain scan.')}
+                ? t('horsLigneLeCatalogueDe')
+                : t('rechercheIndisponibleTuPeuxCompleter'))
+              : t('produitInconnuRenseigneLaBoisson'))}
           </div>
           <button type="button" style={primary} onClick={() => {
             selection.current = product || { barcode: code, source: 'unknown' };
             close();
           }}>
-            {found ? 'Utiliser ce produit' : 'Compléter à la main'}
+            {found ? t('utiliserCeProduit') : t('completerALaMain')}
           </button>
-          <button type="button" style={button} onClick={retry}>Scanner à nouveau</button>
+          <button type="button" style={button} onClick={retry}>{t('scannerANouveau')}</button>
         </>}
       </div>
     </SheetOverlay>, document.body
@@ -805,17 +819,17 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
   const toggleFav = async () => {
     try {
       const on = await toggleFavoriteFamily(f);
-      Toast.show(on ? 'Ajoutée aux favoris' : 'Retirée des favoris');
-    } catch { Toast.show('Erreur'); }
+      Toast.show(on ? t('ajouteeAuxFavoris') : t('retireeDesFavoris'));
+    } catch { Toast.show(t('erreur')); }
   };
   const myRating = ratings[ratingKey(f.name)] ?? f.rating ?? 0;
 
   const rate = async (n) => {
-    try { await saveRating(f.name, n); Toast.show('Note enregistrée'); } catch {}
+    try { await saveRating(f.name, n); Toast.show(t('noteEnregistree')); } catch {}
   };
 
   return (
-    <SheetOverlay onClose={close} closing={closing} label="Détail de la boisson">
+    <SheetOverlay onClose={close} closing={closing} label={t('detailDeLaBoisson')}>
       <div style={{
         background: T.bg, borderRadius: '22px 22px 0 0',
         maxHeight: '90dvh', display: 'flex', flexDirection: 'column',
@@ -855,13 +869,13 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
             <div style={{ display: 'flex', gap: 8, alignSelf: 'flex-start', flexShrink: 0 }}>
               {/* Épingler cette VARIANTE en favori (bandeau de l'onglet Catégories). */}
               <button type="button" onClick={toggleFav} aria-pressed={isFav}
-                aria-label={isFav ? `Retirer ${f.name} des favoris` : `Épingler ${f.name} en favori`}
+                aria-label={isFav ? t('retirerDesFavoris', { name: f.name }) : t('epinglerEnFavori', { name: f.name })}
                 style={{
                   width: 32, height: 32, borderRadius: 99, background: DETAIL_HEADER_CLOSE_BG,
                   display: 'grid', placeItems: 'center', color: isFav ? T.accent : T.ink,
                   cursor: 'pointer', border: 'none', padding: 0, fontFamily: 'inherit',
                 }}><SvgIcon icon={isFav ? Ic.star : Ic.starOutline} size={15} /></button>
-              <button type="button" onClick={close} aria-label="Fermer" style={{
+              <button type="button" onClick={close} aria-label={t('fermer')} style={{
                 width: 32, height: 32, borderRadius: 99, background: DETAIL_HEADER_CLOSE_BG,
                 display: 'grid', placeItems: 'center', color: T.ink, cursor: 'pointer',
                 border: 'none', padding: 0, fontFamily: 'inherit',
@@ -870,21 +884,21 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
           </div>
 
           <div style={{ display: 'flex', gap: 0, marginTop: 18 }}>
-            <FactCell label="Quantité" value={`${f.quantity} ${f.unit}`} />
-            <FactCell label="Alcool" value={`${f.alcohol}°`} />
+            <FactCell label={t('quantite')} value={`${f.quantity} ${f.unit}`} />
+            <FactCell label={t('alcool')} value={`${f.alcohol}°`} />
             {/* Conversion en cL seulement quand l'unité n'est pas déjà le cL
                 (sinon « 25 cL » puis « 25 » : doublon sans information). */}
             {String(f.unit || '').toLowerCase() !== 'cl' && (
               <FactCell label="cL" value={toCl(f.quantity, f.unit).toFixed(0)} />
             )}
-            {f.referencePrice != null && <FactCell label="Prix" value={fmtPrice(f.referencePrice)} />}
-            <FactCell label="Note" value={<Stars n={myRating} size={11} interactive onChange={rate}/>} last />
+            {f.referencePrice != null && <FactCell label={t('prix')} value={fmtPrice(f.referencePrice)} />}
+            <FactCell label={t('note')} value={<Stars n={myRating} size={11} interactive onChange={rate}/>} last />
           </div>
           {myRating > 0 && (
             <div style={{ display: 'flex', justifyContent: 'center', marginTop: 10 }}>
               <button type="button" onClick={() => rate(0)} style={{
                 ...ghostButton, color: T.muted, fontSize: 11, cursor: 'pointer',
-              }}>Effacer la note</button>
+              }}>{t('effacerLaNote')}</button>
             </div>
           )}
         </div>
@@ -893,7 +907,7 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
           <div style={{
             color: T.muted, fontSize: 10.5, letterSpacing: 1.4,
             textTransform: 'uppercase', fontWeight: 500, marginBottom: 10,
-          }}>Historique · {f.entries.length} entrée{f.entries.length !== 1 ? 's' : ''}</div>
+          }}>{t('historique2')}{' '}{tn('nEntrees', f.entries.length)}</div>
 
           <div style={{
             background: T.surface, borderRadius: 14, border: `1px solid ${T.rule}`, overflow: 'hidden',
@@ -906,7 +920,7 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
                   borderBottom: i === f.entries.length - 1 ? 'none' : `1px solid ${T.rule}`,
                 }}>
                   <button type="button" onClick={() => setEditEntry(e)}
-                    aria-label={`Modifier l'entrée du ${d.getDate()} ${FR_MONTHS_SHORT[d.getMonth()]} à ${e.ts.slice(11, 16)}`}
+                    aria-label={t('modifierLEntreeDuA', { v: d.getDate(), v2: FR_MONTHS_SHORT[d.getMonth()], v3: e.ts.slice(11, 16) })}
                     style={{
                       ...ghostButton, flex: 1, minWidth: 0, display: 'flex',
                       alignItems: 'center', gap: 12, textAlign: 'left',
@@ -938,32 +952,32 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
                         <span style={{
                           fontFamily: fontSans, fontSize: 8.5, color: T.muted,
                           letterSpacing: 0.3, textTransform: 'uppercase',
-                        }}>perso</span>
+                        }}>{t('perso')}</span>
                       )}
                       {fmtPrice(e.raw.price)}
                     </div>
                   )}
                   </button>
-                  <button type="button" aria-label="Supprimer cette entrée"
+                  <button type="button" aria-label={t('supprimerCetteEntree')}
                     onClick={async () => {
                       if (deletingRef.current) return;
                       deletingRef.current = true;
                       try {
                         const row = await deleteDrinkWithSnapshot(e.id);
-                        Toast.show('Boisson supprimée', {
+                        Toast.show(t('boissonSupprimee'), {
                           undo: async () => {
                             try {
                               await restoreDrinks([row]);
-                              Toast.show('Suppression annulée');
+                              Toast.show(t('suppressionAnnulee'));
                             } catch (err) {
                               console.warn('AlcoNote: restoreDrinks failed', err);
-                              Toast.show('Erreur lors de l\'annulation');
+                              Toast.show(t('erreurLorsDeLAnnulation'));
                             }
                           },
                         });
                       } catch (err) {
                         console.warn('AlcoNote: deleteDrinkWithSnapshot failed', err);
-                        Toast.show('Erreur lors de la suppression');
+                        Toast.show(t('erreurLorsDeLaSuppression'));
                       } finally {
                         deletingRef.current = false;
                       }
@@ -985,7 +999,7 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
                 color: T.ink2, fontSize: 12.5, display: 'flex', alignItems: 'center',
                 justifyContent: 'center', gap: 6,
               }}>
-              <SvgIcon icon={Ic.grid} size={13} /> Déplacer vers une autre catégorie
+              <SvgIcon icon={Ic.grid} size={13} />{' '}{t('deplacerVersUneAutreCategorie')}
             </button>
             {moving && (
               <div style={{
@@ -993,16 +1007,16 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
                 border: `1px solid ${T.rule}`, borderRadius: 14,
               }}>
                 <CategoryChips categories={categories} value={f.category}
-                  ariaLabel="Déplacer vers la catégorie"
+                  ariaLabel={t('deplacerVersLaCategorie')}
                   onChange={async (nextCat) => {
                     if (!nextCat || nextCat === f.category) { setMoving(false); return; }
                     try {
                       await updateFamily(f, { category: nextCat });
-                      Toast.show(`Déplacé vers « ${nextCat} »`);
+                      Toast.show(t('deplaceVers', { nextCat: nextCat }));
                       setMoving(false);
                     } catch (err) {
                       console.warn('AlcoNote: move family failed', err);
-                      Toast.show('Erreur lors du déplacement');
+                      Toast.show(t('erreurLorsDuDeplacement'));
                     }
                   }} />
               </div>
@@ -1021,14 +1035,14 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
             border: `1px solid ${T.rule}`, display: 'flex', alignItems: 'center',
             justifyContent: 'center', gap: 6, fontFamily: 'inherit',
           }}>
-            <SvgIcon icon={Ic.edit} size={14} /> Modifier
+            <SvgIcon icon={Ic.edit} size={14} />{' '}{t('modifier2')}
           </button>
           {/* Même geste que le « + » des listes : ajout IMMÉDIAT (toast avec
               « Annuler »), la fiche reste ouverte et l'historique se met à
               jour. Le formulaire prérempli vit sous « Personnaliser ». */}
           <button type="button"
             onClick={() => (onAddNow ? onAddNow(f) : onAddAgain && onAddAgain(f))}
-            aria-label={`Ajouter ${f.name} maintenant`}
+            aria-label={t('ajouterMaintenant', { name: f.name })}
             style={{
             flex: 2, padding: '12px', textAlign: 'center', borderRadius: 12,
             background: T.accent, color: T.accentInk, fontSize: 13, fontWeight: 600,
@@ -1037,7 +1051,7 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
             border: 'none', fontFamily: 'inherit',
             boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
           }}>
-            <SvgIcon icon={Ic.plus} size={14} /> Ajouter
+            <SvgIcon icon={Ic.plus} size={14} />{' '}{t('ajouter')}
           </button>
         </div>
         {onAddNow && onAddAgain && (
@@ -1049,7 +1063,7 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
               ...ghostButton, color: T.muted, fontSize: 11.5, padding: '4px 8px',
               display: 'flex', alignItems: 'center', gap: 5,
             }}>
-              <SvgIcon icon={Ic.edit} size={11} /> Personnaliser l'ajout (heure, prix…)
+              <SvgIcon icon={Ic.edit} size={11} />{' '}{t('personnaliserLAjoutHeurePrix')}
             </button>
           </div>
         )}
@@ -1103,7 +1117,7 @@ function EventSheet({ initial, onClose }) {
     let extra = {};
     if (type === 'breath') {
       const vals = [breath1, breath2].map(parseDecimal).filter(v => Number.isFinite(v) && v >= 0);
-      if (!Number.isFinite(parseDecimal(breath1))) { setError('Indique la valeur affichée par l’éthylotest'); return; }
+      if (!Number.isFinite(parseDecimal(breath1))) { setError(t('indiqueLaValeurAfficheePar')); return; }
       extra = { value: Math.round((vals.reduce((a, v) => a + v, 0) / vals.length) * 10000) / 10000, unit };
     }
     setError('');
@@ -1111,16 +1125,16 @@ function EventSheet({ initial, onClose }) {
     try {
       if (editing) {
         await updateEvent(initial.id, { type, at: atIso(), ...extra });
-        Toast.show(`${label} modifié`);
+        Toast.show(t('modifie', { label: label }));
       } else {
         const row = await addEvent({ type, at: atIso(), ...extra });
-        Toast.show(`${label} noté`, row && row.id != null ? {
-          undo: async () => { try { await deleteEvent(row.id); } catch (e) { Toast.show('Erreur lors de l\'annulation'); } },
+        Toast.show(t('note2', { label: label }), row && row.id != null ? {
+          undo: async () => { try { await deleteEvent(row.id); } catch (e) { Toast.show(t('erreurLorsDeLAnnulation')); } },
         } : undefined);
       }
       close();
     } catch (e) {
-      Toast.show('Erreur lors de l\'enregistrement');
+      Toast.show(t('erreurLorsDeLEnregistrement'));
     } finally {
       busyRef.current = false; setBusy(false);
     }
@@ -1130,10 +1144,10 @@ function EventSheet({ initial, onClose }) {
     busyRef.current = true;
     try {
       const row = await deleteEvent(initial.id);
-      Toast.show(`${label} supprimé`, row ? { undo: () => addEvent(row) } : undefined);
+      Toast.show(t('supprime2', { label: label }), row ? { undo: () => addEvent(row) } : undefined);
       close();
     } catch (e) {
-      Toast.show('Erreur lors de la suppression');
+      Toast.show(t('erreurLorsDeLaSuppression'));
     } finally { busyRef.current = false; }
   };
 
@@ -1145,7 +1159,7 @@ function EventSheet({ initial, onClose }) {
   });
 
   return (
-    <SheetOverlay onClose={close} closing={closing} label={editing ? 'Modifier l\'événement' : 'Nouvel événement'}>
+    <SheetOverlay onClose={close} closing={closing} label={editing ? t('modifierLEvenement') : t('nouvelEvenement')}>
       <div style={{
         background: T.bg, borderRadius: '22px 22px 0 0', padding: '10px 0 0',
         maxHeight: '92dvh', display: 'flex', flexDirection: 'column',
@@ -1158,9 +1172,9 @@ function EventSheet({ initial, onClose }) {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 18px 14px' }}>
           <div style={{ width: 30 }}/>
           <div style={{ fontFamily: fontSerif, fontSize: 22, color: T.ink, letterSpacing: -0.3, fontStyle: 'italic' }}>
-            {isMealish ? 'J\'ai mangé' : type === 'breath' ? 'Éthylotest' : 'Vomi'}
+            {isMealish ? t('jAiMange') : type === 'breath' ? t('ethylotest') : t('vomi')}
           </div>
-          <button type="button" onClick={close} aria-label="Fermer" style={{
+          <button type="button" onClick={close} aria-label={t('fermer')} style={{
             width: 30, height: 30, borderRadius: 99, background: T.surface2,
             display: 'grid', placeItems: 'center', color: T.ink2, cursor: 'pointer',
             border: 'none', padding: 0, fontFamily: 'inherit',
@@ -1170,8 +1184,8 @@ function EventSheet({ initial, onClose }) {
         </div>
 
         <div style={{ overflowY: 'auto', overflowX: 'hidden', padding: '0 18px 20px', flex: 1 }}>
-          <FieldGroup label="Type">
-            <div role="radiogroup" aria-label="Type d'événement" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+          <FieldGroup label={t('type2')}>
+            <div role="radiogroup" aria-label={t('typeDEvenement')} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
               {['snack', 'meal', 'vomit', 'breath'].map(k => (
                 <button key={k} type="button" role="radio" aria-checked={type === k}
                   onClick={() => setType(k)} style={segBtn(type === k)}>
@@ -1181,20 +1195,20 @@ function EventSheet({ initial, onClose }) {
             </div>
           </FieldGroup>
 
-          <FieldGroup label="Quand">
+          <FieldGroup label={t('quand')}>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 10 }}>
-              <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date"
+              <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label={t('date')}
                 style={{ ...inputS(), padding: '10px 12px', minWidth: 0, maxWidth: '100%', width: '100%',
                   minHeight: PICKER_MIN_H, WebkitAppearance: 'none', appearance: 'none' }}/>
-              <TimeField value={time} onChange={setTime} ariaLabel="Heure" />
+              <TimeField value={time} onChange={setTime} ariaLabel={t('heure')} />
             </div>
           </FieldGroup>
 
           {isMealish ? (
             <div style={{ color: T.muted, fontSize: 12, lineHeight: 1.5 }}>
               {type === 'meal'
-                ? 'Un repas ralentit l\'absorption pendant 3 h.'
-                : 'Un grignotage ralentit l\'absorption pendant 1 h 30.'}
+                ? t('unRepasRalentitLAbsorption')
+                : t('unGrignotageRalentitLAbsorption')}
             </div>
           ) : type === 'breath' ? (
             <BreathFields unit={unit} value={breath1} onChange={(v) => { setBreath1(v); setError(''); }}
@@ -1213,13 +1227,13 @@ function EventSheet({ initial, onClose }) {
               flex: 1, padding: '14px', textAlign: 'center', borderRadius: 12,
               background: T.dangerSoftBg, color: T.accent2, fontSize: 13, cursor: 'pointer',
               border: `1px solid ${T.dangerSoftBorder}`, fontFamily: 'inherit',
-            }}>Supprimer</button>
+            }}>{t('supprimer')}</button>
           ) : (
             <button type="button" onClick={close} style={{
               flex: 1, padding: '14px', textAlign: 'center', borderRadius: 12,
               background: T.surface2, color: T.ink2, fontSize: 13, cursor: 'pointer',
               border: `1px solid ${T.rule}`, fontFamily: 'inherit',
-            }}>Annuler</button>
+            }}>{t('annuler')}</button>
           )}
           <button type="button" onClick={busy ? undefined : save} disabled={busy} style={{
             flex: 2, padding: '14px', textAlign: 'center', borderRadius: 12,
@@ -1227,7 +1241,7 @@ function EventSheet({ initial, onClose }) {
             cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.5 : 1,
             border: 'none', fontFamily: 'inherit',
             boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
-          }}>{editing ? 'Enregistrer' : 'Noter'}</button>
+          }}>{editing ? t('enregistrer') : t('noter')}</button>
         </div>
       </div>
     </SheetOverlay>
@@ -1236,30 +1250,25 @@ function EventSheet({ initial, onClose }) {
 
 // Carte de sécurité du vomi : sobre, jamais bloquante, appel direct.
 // Saisie d'une mesure + conditions de mesure (cahier v4 § 5.3).
-const BREATH_TIPS = [
-  'Pas de souffle moins de 20 min après une gorgée (l’alcool en bouche fausse la mesure).',
-  'Rien manger, fumer, vapoter ni bain de bouche dans les 15 min ; de l’eau jusqu’à 5 min avant.',
-  'Toujours le même appareil, chargé, à température ambiante, après sa chauffe.',
-  'L’idéal : 3 à 5 mesures espacées de 20 à 30 min, après la dernière boisson.',
-];
+const BREATH_TIP_KEYS = ['pasDeSouffleMoinsDe', 'rienMangerFumerVapoterNi', 'toujoursLeMemeAppareilCharge', 'lIdeal3A5'];
+function breathTips() { return BREATH_TIP_KEYS.map(k => t(k)); }
 function BreathFields({ unit, value, onChange, value2, onChange2, error }) {
-  const u = BREATH_UNITS[unit] || BREATH_UNITS[BREATH_DEFAULT_UNIT];
   return (
     <div>
-      <FieldGroup label={`Mesure (${u.label})`}>
+      <FieldGroup label={t('mesure', { label: breathUnitLabel(unit) })}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 10 }}>
-          <NumberField value={value} onChange={onChange} ariaLabel="Valeur mesurée" placeholder="1ᵉʳ souffle" />
-          <NumberField value={value2} onChange={onChange2} ariaLabel="Deuxième souffle (facultatif)" placeholder="2ᵉ souffle" />
+          <NumberField value={value} onChange={onChange} ariaLabel={t('valeurMesuree')} placeholder={t('n1Souffle')} />
+          <NumberField value={value2} onChange={onChange2} ariaLabel={t('deuxiemeSouffleFacultatif')} placeholder={t('n2Souffle')} />
         </div>
         {error && <div role="alert" style={{ color: T.accent2, fontSize: 12, marginTop: 6 }}>{error}</div>}
       </FieldGroup>
-      <div role="note" aria-label="Conditions de mesure" style={{
+      <div role="note" aria-label={t('conditionsDeMesure')} style={{
         padding: 14, borderRadius: 14, background: T.surface, border: `1px solid ${T.rule}`,
         color: T.ink2, fontSize: 12, lineHeight: 1.5,
       }}>
-        {BREATH_TIPS.map((t, i) => <div key={i} style={{ marginTop: i ? 6 : 0 }}>· {t}</div>)}
+        {breathTips().map((tip, i) => <div key={i} style={{ marginTop: i ? 6 : 0 }}>· {tip}</div>)}
         <div style={{ color: T.muted, marginTop: 8 }}>
-          Unité de l’appareil : Paramètres › Profil. Les mesures prises en descente règlent l’élimination retenue.
+          {t('uniteDeLAppareilParametres')}
         </div>
       </div>
     </div>
@@ -1273,18 +1282,18 @@ function VomitSafetyCard() {
     textDecoration: 'none', border: `1px solid ${T.rule}`,
   };
   return (
-    <div role="note" aria-label="Sécurité" style={{
+    <div role="note" aria-label={t('securite')} style={{
       padding: 14, borderRadius: 14, background: T.surface, border: `1px solid ${T.rule}`,
     }}>
       <div style={{ color: T.ink, fontSize: 13, lineHeight: 1.5 }}>
-        Ne reste pas seul·e · position latérale de sécurité si quelqu'un est inconscient · 15 / 112
+        {t('neRestePasSeulE')}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-        <a href="tel:15" aria-label="Appeler le 15" style={link}><SvgIcon icon={Ic.phone} size={14} /> 15</a>
-        <a href="tel:112" aria-label="Appeler le 112" style={link}><SvgIcon icon={Ic.phone} size={14} /> 112</a>
+        <a href="tel:15" aria-label={t('appelerLe15')} style={link}><SvgIcon icon={Ic.phone} size={14} /> 15</a>
+        <a href="tel:112" aria-label={t('appelerLe112')} style={link}><SvgIcon icon={Ic.phone} size={14} /> 112</a>
       </div>
       <div style={{ color: T.muted, fontSize: 11.5, marginTop: 8 }}>
-        Noté dans l'historique, sans effet sur l'alcoolémie affichée.
+        {t('noteDansLHistoriqueSans')}
       </div>
     </div>
   );
@@ -1330,10 +1339,10 @@ function EditEntrySheet({ entry, onClose }) {
   const save = async () => {
     if (savingRef.current || removingRef.current) return;
     setErr('');
-    if (!name.trim()) { setErr('Le nom est requis'); return; }
+    if (!name.trim()) { setErr(t('leNomEstRequis')); return; }
     const qtyNum = parseDecimal(qty) || 0;
-    if (qtyNum <= 0) { setErr('Quantité invalide'); return; }
-    if (!cat) { setErr('Choisissez une catégorie'); return; }
+    if (qtyNum <= 0) { setErr(t('quantiteInvalide')); return; }
+    if (!cat) { setErr(t('choisissezUneCategorie')); return; }
     const degreeError = alcoholError(alc);
     if (degreeError) { setErr(degreeError); return; }
     savingRef.current = true;
@@ -1367,10 +1376,10 @@ function EditEntrySheet({ entry, onClose }) {
       if (rating !== (ratings[ratingKey(finalName)] || 0)) {
         await saveRating(finalName, rating);
       }
-      Toast.show('Boisson modifiée');
+      Toast.show(t('boissonModifiee'));
       close();
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     } finally { setBusy(false); savingRef.current = false; }
   };
 
@@ -1382,26 +1391,26 @@ function EditEntrySheet({ entry, onClose }) {
     setBusy(true);
     try {
       const row = await deleteDrinkWithSnapshot(raw.id);
-      Toast.show('Boisson supprimée', {
+      Toast.show(t('boissonSupprimee'), {
         undo: async () => {
           try {
             await restoreDrinks([row]);
-            Toast.show('Suppression annulée');
+            Toast.show(t('suppressionAnnulee'));
           } catch (err) {
             console.warn('AlcoNote: restoreDrinks failed', err);
-            Toast.show('Erreur lors de l\'annulation');
+            Toast.show(t('erreurLorsDeLAnnulation'));
           }
         },
       });
       close();
     } catch (e) {
       console.warn('AlcoNote: deleteDrinkWithSnapshot failed', e);
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     } finally { setBusy(false); removingRef.current = false; }
   };
 
   return (
-    <SheetOverlay onClose={close} closing={closing} label="Modifier l'entrée">
+    <SheetOverlay onClose={close} closing={closing} label={t('modifierLEntree')}>
       <div style={{
         background: T.bg, borderRadius: '22px 22px 0 0',
         maxHeight: '92dvh', display: 'flex', flexDirection: 'column',
@@ -1421,62 +1430,62 @@ function EditEntrySheet({ entry, onClose }) {
           <div style={{
             fontFamily: fontSerif, fontSize: 22, color: T.ink,
             letterSpacing: -0.3, fontStyle: 'italic',
-          }}>Modifier l'entrée</div>
-          <button type="button" onClick={close} aria-label="Fermer" style={{
+          }}>{t('modifierLEntree')}</div>
+          <button type="button" onClick={close} aria-label={t('fermer')} style={{
             width: 30, height: 30, borderRadius: 99, background: T.surface2,
             display: 'grid', placeItems: 'center', color: T.ink2, cursor: 'pointer',
             border: 'none', padding: 0, fontFamily: 'inherit',
           }}><SvgIcon icon={Ic.close} size={14} /></button>
         </div>
         <div style={{ overflowY: 'auto', overflowX: 'hidden', padding: '0 18px 20px', flex: 1 }}>
-          <FieldGroup label="Nom"><input value={name} onChange={e => setName(e.target.value)} aria-label="Nom" style={inputS()} /></FieldGroup>
-          <FieldGroup label="Catégorie">
+          <FieldGroup label={t('nom')}><input value={name} onChange={e => setName(e.target.value)} aria-label={t('nom')} style={inputS()} /></FieldGroup>
+          <FieldGroup label={t('categorie')}>
             <CategoryChips categories={categories} value={cat} onChange={setCat} />
           </FieldGroup>
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 10 }}>
             <div style={{ minWidth: 0 }}>
-              <FieldGroup label="Quantité">
-                <NumberField value={qty} onChange={setQty} ariaLabel="Quantité" />
+              <FieldGroup label={t('quantite')}>
+                <NumberField value={qty} onChange={setQty} ariaLabel={t('quantite')} />
               </FieldGroup>
             </div>
             <div style={{ minWidth: 0 }}>
-              <FieldGroup label="Unité">
+              <FieldGroup label={t('unite')}>
                 <UnitToggle value={unit} onChange={setUnit} />
               </FieldGroup>
             </div>
           </div>
-          <FieldGroup label="Degré d'alcool (%)">
-            <NumberField value={alc} onChange={setAlc} step="0.1" placeholder="0 si sans alcool" ariaLabel="Degré d'alcool" />
+          <FieldGroup label={t('degreDAlcool2')}>
+            <NumberField value={alc} onChange={setAlc} step="0.1" placeholder={t('n0SiSansAlcool')} ariaLabel={t('degreDAlcool')} />
           </FieldGroup>
 
-          <FieldGroup label="Prix de cette entrée (optionnel)">
-            <NumberField value={price} onChange={setPrice} step="0.1" suffix="€" ariaLabel="Prix de l'entrée" />
+          <FieldGroup label={t('prixDeCetteEntreeOptionnel')}>
+            <NumberField value={price} onChange={setPrice} step="0.1" suffix="€" ariaLabel={t('prixDeLEntree')} />
           </FieldGroup>
 
           <div style={{
             display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
             gap: 10, width: '100%',
           }}>
-            <FieldGroup label="Date">
-              <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="Date"
+            <FieldGroup label={t('date')}>
+              <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label={t('date')}
                 style={{
                   ...inputS(), padding: '10px 12px', minWidth: 0, maxWidth: '100%',
                   width: '100%', minHeight: PICKER_MIN_H, WebkitAppearance: 'none', appearance: 'none',
                 }}/>
             </FieldGroup>
-            <FieldGroup label="Début">
-              <TimeField value={time} onChange={setTime} ariaLabel="Heure" />
+            <FieldGroup label={t('debut')}>
+              <TimeField value={time} onChange={setTime} ariaLabel={t('heure')} />
             </FieldGroup>
           </div>
-          <FieldGroup label={raw.endedAt === null && !endTime ? 'Fin (en cours)' : 'Fin'}>
-            <TimeField value={endTime} onChange={setEndTime} ariaLabel="Heure de fin" />
+          <FieldGroup label={raw.endedAt === null && !endTime ? t('finEnCours') : t('fin')}>
+            <TimeField value={endTime} onChange={setEndTime} ariaLabel={t('heureDeFin')} />
           </FieldGroup>
 
-          <FieldGroup label="Note">
+          <FieldGroup label={t('note')}>
             <RatingField value={rating} onChange={setRating} />
           </FieldGroup>
 
-          <FieldGroup label="Lieu">
+          <FieldGroup label={t('lieu')}>
             <LocationField value={loc} onChange={setLoc} />
           </FieldGroup>
 
@@ -1500,7 +1509,7 @@ function EditEntrySheet({ entry, onClose }) {
             fontFamily: 'inherit',
           }}>
             <SvgIcon icon={Ic.trash} size={13} />
-            Supprimer cette entrée
+            {t('supprimerCetteEntree')}
           </button>
         </div>
         <div style={{
@@ -1511,14 +1520,14 @@ function EditEntrySheet({ entry, onClose }) {
             flex: 1, padding: '14px', textAlign: 'center', borderRadius: 12,
             background: T.surface2, color: T.ink2, fontSize: 13, cursor: 'pointer',
             border: `1px solid ${T.rule}`, fontFamily: 'inherit',
-          }}>Annuler</button>
+          }}>{t('annuler')}</button>
           <button type="button" onClick={busy ? undefined : save} disabled={busy} style={{
             flex: 2, padding: '14px', textAlign: 'center', borderRadius: 12,
             background: T.accent, color: T.accentInk, fontSize: 13, fontWeight: 600,
             cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.5 : 1,
             border: 'none', fontFamily: 'inherit',
             boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
-          }}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button>
+          }}>{busy ? t('enregistrement') : t('enregistrer')}</button>
         </div>
       </div>
     </SheetOverlay>
@@ -1562,10 +1571,10 @@ function EditFamilySheet({ family, onClose }) {
   const save = async () => {
     if (savingRef.current || removingRef.current) return;
     setErr('');
-    if (!name.trim()) { setErr('Le nom est requis'); return; }
+    if (!name.trim()) { setErr(t('leNomEstRequis')); return; }
     const qtyNum = parseDecimal(qty) || 0;
-    if (qtyNum <= 0) { setErr('Quantité invalide'); return; }
-    if (!cat) { setErr('Choisissez une catégorie'); return; }
+    if (qtyNum <= 0) { setErr(t('quantiteInvalide')); return; }
+    if (!cat) { setErr(t('choisissezUneCategorie')); return; }
     const degreeError = alcoholError(alc);
     if (degreeError) { setErr(degreeError); return; }
     savingRef.current = true;
@@ -1626,10 +1635,10 @@ function EditFamilySheet({ family, onClose }) {
         }
         if (!stillUsed) await saveRating(family.name, 0);
       }
-      Toast.show('Boisson mise à jour');
+      Toast.show(t('boissonMiseAJour'));
       close();
     } catch (e) {
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     } finally { setBusy(false); savingRef.current = false; }
   };
 
@@ -1642,22 +1651,22 @@ function EditFamilySheet({ family, onClose }) {
     setBusy(true);
     try {
       const { count, snapshot } = await deleteFamily(family);
-      const label = count > 1 ? `${count} entrées supprimées` : 'Boisson supprimée';
+      const label = count > 1 ? t('entreesSupprimees', { count: count }) : t('boissonSupprimee');
       Toast.show(label, {
         undo: async () => {
           try {
             await restoreDrinks(snapshot);
-            Toast.show('Suppression annulée');
+            Toast.show(t('suppressionAnnulee'));
           } catch (err) {
             console.warn('AlcoNote: restoreDrinks (family) failed', err);
-            Toast.show('Erreur lors de l\'annulation');
+            Toast.show(t('erreurLorsDeLAnnulation'));
           }
         },
       });
       close();
     } catch (e) {
       console.warn('AlcoNote: deleteFamily failed', e);
-      setErr(e && e.message ? e.message : 'Erreur');
+      setErr(e && e.message ? e.message : t('erreur'));
     }
     finally { setBusy(false); removingRef.current = false; }
   };
@@ -1666,7 +1675,6 @@ function EditFamilySheet({ family, onClose }) {
   // qui sera modifié : entrées AU PRIX DE RÉFÉRENCE (mises à jour si le toggle
   // est actif) vs PERSONNALISÉES (toujours préservées). Le « dirty » compare la
   // saisie courante au prix de référence enregistré (même calcul qu'au submit).
-  const plur = (n) => (n > 1 ? 's' : '');
   const refPricedCount = family.entries.filter(e => !(e.raw && e.raw.priceIsCustom)).length;
   const customCount = family.entries.length - refPricedCount;
   const liveRefNum = parseDecimal(refPrice);
@@ -1675,7 +1683,7 @@ function EditFamilySheet({ family, onClose }) {
   const refDirty = liveNewVal !== liveOldVal;
 
   return (
-    <SheetOverlay onClose={close} closing={closing} label="Modifier la boisson">
+    <SheetOverlay onClose={close} closing={closing} label={t('modifierLaBoisson')}>
       <div style={{
         background: T.bg, borderRadius: '22px 22px 0 0',
         maxHeight: '92dvh', display: 'flex', flexDirection: 'column',
@@ -1694,58 +1702,58 @@ function EditFamilySheet({ family, onClose }) {
           <div style={{
             fontFamily: fontSerif, fontSize: 22, color: T.ink,
             letterSpacing: -0.3, fontStyle: 'italic',
-          }}>Modifier la boisson</div>
-          <button type="button" onClick={close} aria-label="Fermer" style={{
+          }}>{t('modifierLaBoisson')}</div>
+          <button type="button" onClick={close} aria-label={t('fermer')} style={{
             width: 30, height: 30, borderRadius: 99, background: T.surface2,
             display: 'grid', placeItems: 'center', color: T.ink2, cursor: 'pointer',
             border: 'none', padding: 0, fontFamily: 'inherit',
           }}><SvgIcon icon={Ic.close} size={14} /></button>
         </div>
         <div style={{ overflow: 'auto', padding: '0 18px 20px', flex: 1 }}>
-          <FieldGroup label="Nom"><input value={name} onChange={e => setName(e.target.value)} aria-label="Nom" style={inputS()} /></FieldGroup>
-          <FieldGroup label="Catégorie">
+          <FieldGroup label={t('nom')}><input value={name} onChange={e => setName(e.target.value)} aria-label={t('nom')} style={inputS()} /></FieldGroup>
+          <FieldGroup label={t('categorie')}>
             <CategoryChips categories={categories} value={cat} onChange={setCat} />
           </FieldGroup>
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 10 }}>
-            <FieldGroup label="Quantité">
-              <NumberField value={qty} onChange={setQty} ariaLabel="Quantité" />
+            <FieldGroup label={t('quantite')}>
+              <NumberField value={qty} onChange={setQty} ariaLabel={t('quantite')} />
             </FieldGroup>
-            <FieldGroup label="Unité">
+            <FieldGroup label={t('unite')}>
               <UnitToggle value={unit} onChange={setUnit} />
             </FieldGroup>
           </div>
-          <FieldGroup label="Degré d'alcool (%)">
-            <NumberField value={alc} onChange={setAlc} step="0.1" placeholder="0 si sans alcool" ariaLabel="Degré d'alcool" />
+          <FieldGroup label={t('degreDAlcool2')}>
+            <NumberField value={alc} onChange={setAlc} step="0.1" placeholder={t('n0SiSansAlcool')} ariaLabel={t('degreDAlcool')} />
           </FieldGroup>
 
-          <FieldGroup label="Prix de référence (optionnel)">
-            <NumberField value={refPrice} onChange={setRefPrice} step="0.1" suffix="€" ariaLabel="Prix de référence" />
+          <FieldGroup label={t('prixDeReferenceOptionnel')}>
+            <NumberField value={refPrice} onChange={setRefPrice} step="0.1" suffix="€" ariaLabel={t('prixDeReference')} />
             {refPricedCount > 0 ? (
               <div>
                 <div style={{
                   marginTop: 8, background: T.surface, border: `1px solid ${T.rule}`,
                   borderRadius: 12, overflow: 'hidden',
                 }}>
-                  <ToggleRow label="Mettre à jour les boissons existantes"
-                    sub={`${refPricedCount} au prix de référence${customCount > 0 ? ` · ${customCount} personnalisée${plur(customCount)} préservée${plur(customCount)}` : ''}`}
+                  <ToggleRow label={t('mettreAJourLesBoissons')}
+                    sub={t('auPrixDeReference', { refPricedCount: refPricedCount, v: customCount > 0 ? tn('personnaliseePreservee', customCount) : '' })}
                     on={applyToExisting} onToggle={() => setApplyToExisting(v => !v)} last />
                 </div>
                 {refDirty && applyToExisting && (
                   <div style={{
                     marginTop: 6, color: T.accent, fontSize: 11, letterSpacing: 0.2,
                   }}>
-                    {refPricedCount} boisson{plur(refPricedCount)} <span style={{ fontFamily: fontNum }}>→ {liveNewVal != null ? fmtPrice(liveNewVal) : 'sans prix'}</span>
+                    {tn('nBoissons', refPricedCount)} <span style={{ fontFamily: fontNum }}>→ {liveNewVal != null ? fmtPrice(liveNewVal) : t('sansPrix')}</span>
                   </div>
                 )}
               </div>
             ) : (
               <div style={{ marginTop: 6, color: T.muted, fontSize: 11, lineHeight: 1.4 }}>
-                Toutes les entrées ont un prix personnalisé — ce prix ne sera repris que par les nouveaux ajouts.
+                {t('toutesLesEntreesOntUn')}
               </div>
             )}
           </FieldGroup>
 
-          <FieldGroup label="Note">
+          <FieldGroup label={t('note')}>
             <RatingField value={rating} onChange={setRating} />
           </FieldGroup>
 
@@ -1769,7 +1777,7 @@ function EditFamilySheet({ family, onClose }) {
             fontFamily: 'inherit',
           }}>
             <SvgIcon icon={Ic.trash} size={13} />
-            Supprimer toutes les entrées
+            {t('supprimerToutesLesEntrees')}
           </button>
         </div>
         <div style={{
@@ -1780,14 +1788,14 @@ function EditFamilySheet({ family, onClose }) {
             flex: 1, padding: '14px', textAlign: 'center', borderRadius: 12,
             background: T.surface2, color: T.ink2, fontSize: 13, cursor: 'pointer',
             border: `1px solid ${T.rule}`, fontFamily: 'inherit',
-          }}>Annuler</button>
+          }}>{t('annuler')}</button>
           <button type="button" onClick={busy ? undefined : save} disabled={busy} style={{
             flex: 2, padding: '14px', textAlign: 'center', borderRadius: 12,
             background: T.accent, color: T.accentInk, fontSize: 13, fontWeight: 600,
             cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.5 : 1,
             border: 'none', fontFamily: 'inherit',
             boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
-          }}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button>
+          }}>{busy ? t('enregistrement') : t('enregistrer')}</button>
         </div>
       </div>
     </SheetOverlay>
@@ -1795,11 +1803,11 @@ function EditFamilySheet({ family, onClose }) {
 }
 // ── Settings drawer ────────────────────────────────────────────────
 const BACKUP_KINDS = {
-  auto: 'Quotidienne', 'pre-import': 'Avant import', 'pre-restore': 'Avant restauration',
-  'pre-clear': 'Avant réinitialisation', 'pre-v5': 'Avant mise à jour',
-  'pre-normalize-categories': 'Avant fusion des catégories',
+  get auto() { return t('quotidienne'); }, get 'pre-import'() { return t('avantImport'); }, get 'pre-restore'() { return t('avantRestauration'); },
+  get 'pre-clear'() { return t('avantReinitialisation'); }, get 'pre-v5'() { return t('avantMiseAJour'); },
+  get 'pre-normalize-categories'() { return t('avantFusionDesCategories'); },
 };
-function backupKind(label) { return BACKUP_KINDS[label] || 'Sauvegarde'; }
+function backupKind(label) { return BACKUP_KINDS[label] || t('sauvegarde'); }
 function fmtBackupDate(d) {
   return `${fmtDateMedium(localDate(d))} ${d.getFullYear()} · ${localTime(d)}`;
 }
@@ -1840,21 +1848,21 @@ function DataSettings({ close }) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    Toast.show('Données exportées');
-  }, 'Export impossible. Réessaie sans fermer l’application.');
+    Toast.show(t('donneesExportees'));
+  }, t('exportImpossibleReessaieSansFermer'));
 
   const restore = async (text, password) => {
     const ok = await Confirm.ask({
-      title: 'Remplacer tes données ?',
-      message: 'L’import remplace ton journal et tes réglages. Si le partage est actif, le journal importé sera visible par ton groupe.',
-      confirmText: 'Importer', danger: true,
+      title: t('remplacerTesDonnees'),
+      message: t('lImportRemplaceTonJournal'),
+      confirmText: t('importer'), danger: true,
     });
     if (!ok) return;
     await window.dbManager.importData(text, password);
     await window.shareEngine?.reload();
     window.dataBus.bump();
     change();
-    Toast.show('Données importées');
+    Toast.show(t('donneesImportees'));
   };
   const onFile = (ev) => {
     const selected = ev.target.files[0];
@@ -1865,18 +1873,18 @@ function DataSettings({ close }) {
       const text = await selected.text();
       if (JSON.parse(text).format) change('import', text);
       else await restore(text);
-    }, 'Import impossible. Vérifie le fichier AlcoNote.');
+    }, t('importImpossibleVerifieLeFichier'));
   };
 
   const erase = (permanent) => run(async () => {
     const ok = await Confirm.ask(permanent ? {
-      title: 'Effacer les données locales ?',
-      message: 'Le journal, les sauvegardes locales et les données de partage locales seront supprimés de cet appareil. Les fichiers exportés, ton compte et sa sauvegarde en ligne restent intacts.',
-      confirmText: 'Effacer définitivement', danger: true,
+      title: t('effacerLesDonneesLocales'),
+      message: t('leJournalLesSauvegardesLocales'),
+      confirmText: t('effacerDefinitivement'), danger: true,
     } : {
-      title: 'Réinitialiser le journal ?',
-      message: 'Les boissons, catégories, notes et réglages seront effacés. Les sauvegardes et le cache de partage resteront sur cet appareil.',
-      confirmText: 'Réinitialiser', danger: true,
+      title: t('reinitialiserLeJournal'),
+      message: t('lesBoissonsCategoriesNotesEt'),
+      confirmText: t('reinitialiser'), danger: true,
     });
     if (!ok) return;
     if (permanent) {
@@ -1886,29 +1894,29 @@ function DataSettings({ close }) {
     } else {
       await clearAllData();
       await window.shareEngine?.reload();
-      Toast.show('Journal réinitialisé');
+      Toast.show(t('journalReinitialise'));
       close();
     }
-  }, 'Effacement incomplet. Ferme les autres onglets AlcoNote et recharge l’application.');
+  }, t('effacementIncompletFermeLesAutres'));
 
   const openBackups = () => run(async () => {
     const list = await window.dbManager.listBackups();
     change('backups');
     setBackups(list);
-  }, 'Sauvegardes illisibles. Recharge l’application.');
+  }, t('sauvegardesIllisiblesRechargeLApplic'));
   const restoreLocal = (backup) => run(async () => {
     const ok = await Confirm.ask({
-      title: 'Restaurer cette sauvegarde ?',
-      message: `Ton journal et tes réglages seront remplacés par ceux du ${fmtBackupDate(backup.createdAt)}. L’état actuel est d’abord sauvegardé sur cet appareil. Les réglages de partage restent inchangés.`,
-      confirmText: 'Restaurer', danger: true,
+      title: t('restaurerCetteSauvegarde'),
+      message: t('tonJournalEtTesReglages', { backupDate: fmtBackupDate(backup.createdAt) }),
+      confirmText: t('restaurer'), danger: true,
     });
     if (!ok) return;
     await window.dbManager.restoreBackup(backup.id);
     await window.shareEngine?.reload();
     window.dataBus.bump();
     change();
-    Toast.show('Sauvegarde restaurée');
-  }, 'Restauration impossible. Tes données n’ont pas été modifiées.');
+    Toast.show(t('sauvegardeRestauree'));
+  }, t('restaurationImpossibleTesDonneesN'));
 
   const hint = { color: T.ink2, fontSize: 13, lineHeight: 1.5 };
   const action = {
@@ -1916,37 +1924,37 @@ function DataSettings({ close }) {
     width: '100%', padding: 12, borderRadius: 12, fontSize: 13, minHeight: 44, textAlign: 'center',
   };
   return (
-    <SettingsGroup label="Données">
+    <SettingsGroup label={t('donnees')}>
       <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {!mode && <>
-          <SettingRow label="Exporter" icon={Ic.download} onClick={download} />
-          <SettingRow label="Importer" icon={Ic.upload} onClick={() => fileInput.current.click()} />
-          <SettingRow label="Sauvegardes locales" icon={Ic.clockArrow} onClick={openBackups} />
-          <SettingRow label="Tout effacer" danger onClick={() => change('erase')} last />
+          <SettingRow label={t('exporter')} icon={Ic.download} onClick={download} />
+          <SettingRow label={t('importer')} icon={Ic.upload} onClick={() => fileInput.current.click()} />
+          <SettingRow label={t('sauvegardesLocales')} icon={Ic.clockArrow} onClick={openBackups} />
+          <SettingRow label={t('toutEffacer')} danger onClick={() => change('erase')} last />
         </>}
         {mode === 'import' && (
           <div style={{ padding: 14, display: 'grid', gap: 10, gridTemplateColumns: 'minmax(0, 1fr)' }}>
-            <strong style={hint}>Fichier chiffré</strong>
-            <div style={hint}>Ce fichier vient d’un ancien export protégé. Saisis le mot de passe choisi à ce moment-là.</div>
+            <strong style={hint}>{t('fichierChiffre')}</strong>
+            <div style={hint}>{t('ceFichierVientDUn')}</div>
             {supported ? <>
-              <input type="password" style={{ ...inputS(), fontSize: 16 }} aria-label="Mot de passe de sauvegarde"
+              <input type="password" style={{ ...inputS(), fontSize: 16 }} aria-label={t('motDePasseDeSauvegarde')}
                 autoComplete="current-password" value={secret} onChange={e => setSecret(e.target.value)}
-                placeholder="Mot de passe" />
+                placeholder={t('motDePasse')} />
               <button type="button" style={action}
-                onClick={() => run(() => restore(file, secret), 'Mot de passe incorrect ou fichier illisible.')}>
-                {busy ? 'En cours…' : 'Déchiffrer et importer'}
+                onClick={() => run(() => restore(file, secret), t('motDePasseIncorrectOu'))}>
+                {busy ? t('enCours') : t('dechiffrerEtImporter')}
               </button>
-            </> : <div role="alert" style={hint}>Déchiffrement indisponible. Ouvre AlcoNote en HTTPS dans un navigateur récent.</div>}
+            </> : <div role="alert" style={hint}>{t('dechiffrementIndisponibleOuvreAlcono')}</div>}
           </div>
         )}
         {mode === 'backups' && !picked && <>
           <div style={{ ...hint, padding: 14 }}>
-            AlcoNote garde sur cet appareil une copie par jour (les 5 dernières) et une copie avant chaque import, restauration ou réinitialisation.
+            {t('alconoteGardeSurCetAppareil')}
           </div>
-          {backups.length === 0 && <div style={{ ...hint, color: T.muted, padding: '0 14px 14px' }}>Aucune sauvegarde pour l’instant.</div>}
+          {backups.length === 0 && <div style={{ ...hint, color: T.muted, padding: '0 14px 14px' }}>{t('aucuneSauvegardePourLInstant')}</div>}
           {backups.map(b => (
             <SettingRow key={b.id} label={fmtBackupDate(b.createdAt)}
-              value={`${backupKind(b.label)} · ${b.valid ? `${b.drinks} boisson${b.drinks > 1 ? 's' : ''}` : 'illisible'}`}
+              value={`${backupKind(b.label)} · ${b.valid ? tn('nBoissons', b.drinks) : t('illisible')}`}
               onClick={b.valid ? () => setPicked(b) : undefined} />
           ))}
         </>}
@@ -1954,23 +1962,22 @@ function DataSettings({ close }) {
           <div style={{ padding: 14, display: 'grid', gap: 6 }}>
             <strong style={hint}>{backupKind(picked.label)} · {fmtBackupDate(picked.createdAt)}</strong>
             <div style={hint}>
-              {picked.drinks} boisson{picked.drinks > 1 ? 's' : ''}, {picked.categories} catégorie{picked.categories > 1 ? 's' : ''}, {picked.ratings} note{picked.ratings > 1 ? 's' : ''}.
-              {picked.firstDate && ` Du ${fmtDateMedium(picked.firstDate)} ${picked.firstDate.slice(0, 4)} au ${fmtDateMedium(picked.lastDate)} ${picked.lastDate.slice(0, 4)}.`}
+              {tn('nBoissons', picked.drinks)}, {tn('nCategories', picked.categories)}, {tn('nNotes', picked.ratings)}.
+              {picked.firstDate && t('duAu', { dateMedium: fmtDateMedium(picked.firstDate), v: picked.firstDate.slice(0, 4), dateMedium2: fmtDateMedium(picked.lastDate), v2: picked.lastDate.slice(0, 4) })}
             </div>
           </div>
-          <SettingRow label="Restaurer cette sauvegarde" danger onClick={() => restoreLocal(picked)} />
-          <SettingRow label="Retour à la liste" onClick={() => setPicked(null)} />
+          <SettingRow label={t('restaurerCetteSauvegarde2')} danger onClick={() => restoreLocal(picked)} />
+          <SettingRow label={t('retourALaListe')} onClick={() => setPicked(null)} />
         </>}
         {mode === 'erase' && <>
           <div style={{ ...hint, padding: 14 }}>
-            Pour retirer tes données partagées du serveur, quitte ton groupe avant l’effacement.
-            Ton compte et sa sauvegarde en ligne restent intacts : reconnecte-toi pour tout retrouver.
+            {t('pourRetirerTesDonneesPartagees')}
           </div>
-          <SettingRow label="Réinitialiser en gardant les sauvegardes" onClick={() => erase(false)} />
-          <SettingRow label="Tout effacer sur cet appareil" danger onClick={() => erase(true)} />
+          <SettingRow label={t('reinitialiserEnGardantLesSauvegardes')} onClick={() => erase(false)} />
+          <SettingRow label={t('toutEffacerSurCetAppareil')} danger onClick={() => erase(true)} />
         </>}
         {problem && <div role="alert" style={{ ...hint, color: T.accent2, padding: 14 }}>{problem}</div>}
-        {mode && <SettingRow label="Annuler" onClick={() => change()} last />}
+        {mode && <SettingRow label={t('annuler')} onClick={() => change()} last />}
         <input ref={fileInput} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={onFile} />
       </fieldset>
     </SettingsGroup>
@@ -1991,10 +1998,10 @@ function SettingsDrawer({ open, onClose }) {
 
   const defaults = [];
   if (!Number(settings.userWeight)) defaults.push(`${DEFAULT_WEIGHT_KG} kg`);
-  if (!['male', 'female'].includes(settings.userGender)) defaults.push('le coefficient masculin');
+  if (!['male', 'female'].includes(settings.userGender)) defaults.push(t('leCoefficientMasculin'));
 
   return (
-    <SheetOverlay onClose={close} closing={closing} side="left" label="Paramètres">
+    <SheetOverlay onClose={close} closing={closing} side="left" label={t('parametres')}>
       <div style={{
         background: T.bg, width: 'min(360px, 100vw)', height: '100%',
         borderRight: `1px solid ${T.rule}`,
@@ -2008,8 +2015,8 @@ function SettingsDrawer({ open, onClose }) {
           <div style={{
             fontFamily: fontSerif, fontSize: 24, color: T.ink,
             letterSpacing: -0.4, fontStyle: 'italic',
-          }}>Paramètres</div>
-          <button type="button" onClick={close} aria-label="Fermer les paramètres" style={{
+          }}>{t('parametres')}</div>
+          <button type="button" onClick={close} aria-label={t('fermerLesParametres')} style={{
             width: 32, height: 32, borderRadius: 99, background: T.surface2,
             display: 'grid', placeItems: 'center', color: T.ink2, cursor: 'pointer',
             border: 'none', padding: 0, fontFamily: 'inherit',
@@ -2019,16 +2026,18 @@ function SettingsDrawer({ open, onClose }) {
         <div style={{ flex: 1, overflow: 'auto', padding: '14px 20px' }}>
           <AccountSettings />
 
-          <SettingsGroup label="Apparence">
+          <SettingsGroup label={t('apparence')}>
             <ThemePicker />
+            <LangPicker value={settings[LANG_SETTING_KEY] || 'auto'}
+              onChange={(v) => { setLang(v); saveSetting(LANG_SETTING_KEY, v); }} />
           </SettingsGroup>
 
-          <SettingsGroup label="Profil">
-            <ProfileRow label="Poids (kg)" numeric min={30} max={200} step={0.5}
+          <SettingsGroup label={t('profil')}>
+            <ProfileRow label={t('poidsKg')} numeric min={30} max={200} step={0.5}
               value={settings.userWeight != null ? String(settings.userWeight) : ''}
               onSave={(v) => { const n = parseDecimal(v); saveSetting('userWeight', (v && !isNaN(n)) ? n : null); }} />
             <GenderPicker value={settings.userGender || ''} onChange={(v) => saveSetting('userGender', v || null)} />
-            <ProfileRow label="Taille (cm)" numeric min={50} max={250} step={1}
+            <ProfileRow label={t('tailleCm')} numeric min={50} max={250} step={1}
               value={settings.userHeight != null ? String(settings.userHeight) : ''}
               onSave={(v) => { const n = parseDecimal(v); saveSetting('userHeight', (v && n > 0) ? Math.round(n) : null); }} />
             <BirthDateRow value={settings.userBirthDate || ''}
@@ -2037,9 +2046,11 @@ function SettingsDrawer({ open, onClose }) {
               onChange={(v) => saveSetting('bac.breathUnit', v)} last />
             <div style={{ color: T.ink2, fontSize: 12, lineHeight: 1.5, padding: '0 14px 12px' }}>
               {bacModelLine(settings, calib.calibration)}
-              {defaults.length > 0 && <> Le calcul d’alcoolémie utilise par défaut {defaults.join(' et ')}.</>}
+              {defaults.length > 0 && <>{' '}{t('leCalculDAlcoolemieUtilise')}{' '}{defaults.join(t('et'))}.</>}
             </div>
           </SettingsGroup>
+
+          <CompanionsSettings />
 
           <DataSettings close={close} />
 
@@ -2048,7 +2059,7 @@ function SettingsDrawer({ open, onClose }) {
           <div style={{
             color: T.muted, fontSize: 10, textAlign: 'center',
             padding: '24px 0', letterSpacing: 0.3,
-          }}>AlcoNote · {swVersion || '—'}</div>
+          }}>{t('alconote')}{' '}{swVersion || '—'}</div>
         </div>
       </div>
     </SheetOverlay>
@@ -2059,8 +2070,8 @@ function ThemePicker() {
   useTheme();
   const current = T._name;
   return (
-    <div style={{ display: 'flex', gap: 0 }} role="radiogroup" aria-label="Thème">
-      {[['light', 'Clair', Ic.sun], ['dark', 'Sombre', Ic.moon]].map(([id, label, icon], i) => (
+    <div style={{ display: 'flex', gap: 0 }} role="radiogroup" aria-label={t('theme')}>
+      {[['light', t('clair'), Ic.sun], ['dark', t('sombre'), Ic.moon]].map(([id, label, icon], i) => (
         <button key={id} type="button" role="radio" aria-checked={current === id}
           onClick={() => applyTheme(id)} style={{
             flex: 1, padding: '14px 0', textAlign: 'center',
@@ -2081,18 +2092,44 @@ function ThemePicker() {
   );
 }
 
+// Langue de l'app (cahier v4 § 7) : Automatique (navigateur) · Français ·
+// English — chaque langue écrite dans sa propre langue.
+function LangPicker({ value, onChange }) {
+  useTheme();
+  useLang();
+  const opts = [['auto', t('langAuto')], ['fr', t('langFr')], ['en', t('langEn')]];
+  return (
+    <div role="radiogroup" aria-label={t('langue')} style={{ display: 'flex', borderTop: `1px solid ${T.rule}` }}>
+      {opts.map(([id, label], i) => (
+        <button key={id} type="button" role="radio" aria-checked={value === id}
+          onClick={() => onChange(id)} style={{
+            flex: 1, padding: '14px 0', textAlign: 'center',
+            fontSize: 13, cursor: 'pointer',
+            background: value === id ? T.accentSoft : 'transparent',
+            color: value === id ? T.accent : T.ink2,
+            fontWeight: value === id ? 600 : 400,
+            border: 'none', borderRight: i < opts.length - 1 ? `1px solid ${T.rule}` : 'none',
+            letterSpacing: -0.1, fontFamily: 'inherit',
+          }}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // Ligne « modèle utilisé » du profil (helper pur) : Watson si date de
 // naissance et taille, sinon Widmark ; β retenu (sans calibration au lot 2).
 function bacModelLine(settings, calibration = null) {
   const s = settings || {};
   const watson = bacUsesWatson({ birthDate: s.userBirthDate, height: Number(s.userHeight) });
   const model = watson
-    ? 'Modèle : Watson.'
-    : 'Modèle : Widmark — renseigne ta date de naissance et ta taille pour plus de précision.';
-  if (!calibration) return `${model} Élimination retenue : ${BAC_BETA0} mg/L/h.`;
+    ? t('modeleWatson')
+    : t('modeleWidmarkRenseigneTaDate');
+  if (!calibration) return t('eliminationRetenueMgLH', { model: model, BAC_BETA0: BAC_BETA0 });
   const { nights, points } = calibration;
-  return `${model} Élimination retenue : ${Math.round(calibration.beta)} mg/L/h · `
-    + `${nights} soirée${nights > 1 ? 's' : ''}, ${points} mesure${points > 1 ? 's' : ''}.`;
+  return t('eliminationRetenueMgLH2', { model: model, v: Math.round(calibration.beta) })
+    + t('soireeMesure', { nights: tn('nSoirees', nights), points: tn('nMesures', points) });
 }
 
 // Date de naissance : sélecteur natif, sans limite d'âge ; seule une date
@@ -2103,15 +2140,15 @@ function BirthDateRow({ value, onSave, last }) {
   React.useEffect(() => setV(value), [value]);
   const commit = (next) => {
     setV(next);
-    if (next && next > localDate(new Date())) { setErr('Date dans le futur'); return; }
+    if (next && next > localDate(new Date())) { setErr(t('dateDansLeFutur')); return; }
     setErr('');
     if (next !== value) onSave(next);
   };
   return (
     <div style={{ padding: '10px 14px', borderBottom: last ? 'none' : `1px solid ${T.rule}` }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        <span style={{ color: T.ink, fontSize: 13.5, letterSpacing: -0.1 }}>Date de naissance</span>
-        <input type="date" value={v} max={localDate(new Date())} aria-label="Date de naissance"
+        <span style={{ color: T.ink, fontSize: 13.5, letterSpacing: -0.1 }}>{t('dateDeNaissance')}</span>
+        <input type="date" value={v} max={localDate(new Date())} aria-label={t('dateDeNaissance')}
           onChange={(e) => commit(e.target.value)}
           style={{
             width: 150, minHeight: PICKER_MIN_H_COMPACT, boxSizing: 'border-box',
@@ -2162,12 +2199,12 @@ function GenderPicker({ value, onChange, last }) {
       padding: '10px 14px', borderBottom: last ? 'none' : `1px solid ${T.rule}`,
       gap: 10,
     }}>
-      <span style={{ color: T.ink, fontSize: 13.5, letterSpacing: -0.1 }}>Sexe</span>
-      <div role="radiogroup" aria-label="Sexe" style={{
+      <span style={{ color: T.ink, fontSize: 13.5, letterSpacing: -0.1 }}>{t('sexe')}</span>
+      <div role="radiogroup" aria-label={t('sexe')} style={{
         display: 'flex', gap: 4, padding: 3,
         background: T.surface2, borderRadius: 10, border: `1px solid ${T.rule}`,
       }}>
-        {[['', '—'], ['male', 'Homme'], ['female', 'Femme']].map(([k, label]) => (
+        {[['', '—'], ['male', t('homme')], ['female', t('femme')]].map(([k, label]) => (
           <button key={k || 'none'} type="button" role="radio" aria-checked={value === k}
             onClick={() => onChange(k)} style={{
               padding: '6px 10px', borderRadius: 7, textAlign: 'center',
@@ -2184,21 +2221,21 @@ function GenderPicker({ value, onChange, last }) {
 }
 
 // Unité affichée par l'éthylotest (cahier v4 § 5.4), réglage `bac.breathUnit`.
-const BREATH_UNIT_SHORT = { air_mgl: 'mg/L air', blood_gl: 'g/L', permille: '‰', pct: '%' };
+const BREATH_UNIT_SHORT = { get air_mgl() { return t('mgLAir'); }, blood_gl: 'g/L', permille: '‰', pct: '%' };
 function BreathUnitPicker({ value, onChange, last }) {
   return (
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       padding: '10px 14px', borderBottom: last ? 'none' : `1px solid ${T.rule}`, gap: 10,
     }}>
-      <span style={{ color: T.ink, fontSize: 13.5, letterSpacing: -0.1 }}>Éthylotest</span>
-      <div role="radiogroup" aria-label="Unité de l’éthylotest" style={{
+      <span style={{ color: T.ink, fontSize: 13.5, letterSpacing: -0.1 }}>{t('ethylotest')}</span>
+      <div role="radiogroup" aria-label={t('uniteDeLEthylotest')} style={{
         display: 'flex', gap: 4, padding: 3,
         background: T.surface2, borderRadius: 10, border: `1px solid ${T.rule}`,
       }}>
         {Object.keys(BREATH_UNITS).map(k => (
           <button key={k} type="button" role="radio" aria-checked={value === k}
-            aria-label={BREATH_UNITS[k].label} onClick={() => onChange(k)} style={{
+            aria-label={breathUnitLabel(k)} onClick={() => onChange(k)} style={{
               padding: '6px 8px', borderRadius: 7, textAlign: 'center',
               fontSize: 11, cursor: 'pointer', letterSpacing: -0.1,
               background: value === k ? T.ink : 'transparent',
@@ -2290,9 +2327,9 @@ function SharingSection() {
   const onToggleEnabled = async () => {
     if (!s.enabled) {
       const ok = await Confirm.ask({
-        title: 'Activer le partage entre amis ?',
-        message: "Tes boissons (sans localisation) et tes notes seront partagées avec les membres de ton groupe, qui pourront voir tes statistiques. Désactivable à tout moment.",
-        confirmText: 'Activer',
+        title: t('activerLePartageEntreAmis'),
+        message: t('tesBoissonsSansLocalisationEt2'),
+        confirmText: t('activer'),
       });
       if (!ok) return;
     }
@@ -2301,9 +2338,9 @@ function SharingSection() {
   const onToggleBac = async () => {
     if (!s.shareBac) {
       const ok = await Confirm.ask({
-        title: 'Partager ton alcoolémie ?',
-        message: "Pour estimer ton taux d'alcoolémie en direct chez tes amis, ton poids et ton sexe seront partagés avec ton groupe.",
-        confirmText: 'Partager',
+        title: t('partagerTonAlcoolemie'),
+        message: t('pourEstimerTonTauxD'),
+        confirmText: t('partager'),
       });
       if (!ok) return;
     }
@@ -2312,26 +2349,26 @@ function SharingSection() {
   const onToggleHistory = async () => {
     if (s.shareHistory) {
       const ok = await Confirm.ask({
-        title: 'Ne plus partager ton historique ?',
-        message: 'Tes boissons seront retirées du serveur du groupe et de l’appareil de tes amis à la prochaine synchronisation, même si tu es hors ligne maintenant. Ton alcoolémie, Comparer et le classement n’auront plus de données pour toi.',
-        confirmText: 'Retirer', danger: true,
+        title: t('nePlusPartagerTonHistorique'),
+        message: t('tesBoissonsSerontRetireesDu'),
+        confirmText: t('retirer'), danger: true,
       });
       if (!ok) return;
     }
     await shareEngine.setShareHistory(!s.shareHistory);
   };
   const onCreate = async () => {
-    try { await shareEngine.createGroup(); Toast.show('Groupe créé'); }
+    try { await shareEngine.createGroup(); Toast.show(t('groupeCree')); }
     catch (e) { Toast.show(shareErrorMessage(e)); }
   };
   const onLeave = async () => {
     const ok = await Confirm.ask({
-      title: 'Quitter le groupe ?',
-      message: 'Tes données partagées seront retirées et tu ne verras plus celles des autres membres.',
-      confirmText: 'Quitter', danger: true,
+      title: t('quitterLeGroupe'),
+      message: t('tesDonneesPartageesSerontRetirees2'),
+      confirmText: t('quitter'), danger: true,
     });
     if (!ok) return;
-    try { await shareEngine.leaveGroup(); Toast.show('Groupe quitté'); }
+    try { await shareEngine.leaveGroup(); Toast.show(t('groupeQuitte')); }
     catch (e) { Toast.show(shareErrorMessage(e)); }
   };
   // Copier le code d'invitation — en le RÉCUPÉRANT d'abord s'il manque. Le
@@ -2343,9 +2380,9 @@ function SharingSection() {
     if (!code) {
       try { code = await shareEngine.ensureInviteCode({ force: true }); }
       catch (e) { code = null; }
-      if (!code) { Toast.show("Code d'invitation indisponible — réessaie en ligne"); return; }
+      if (!code) { Toast.show(t('codeDInvitationIndisponibleReessaie')); return; }
     }
-    try { await navigator.clipboard.writeText(code); Toast.show('Code copié'); }
+    try { await navigator.clipboard.writeText(code); Toast.show(t('codeCopie')); }
     catch (e) { Toast.show(code); }
   };
   const memberCount = (s.members || []).filter(m => m.userId !== s.userId).length;
@@ -2353,36 +2390,36 @@ function SharingSection() {
   // Le partage exige un compte, sauf pour une ancienne identité déjà en groupe.
   if (!hasAccount() && !s.groupId) {
     return (
-      <SettingsGroup label="Partage entre amis">
+      <SettingsGroup label={t('partageEntreAmis')}>
         <div style={{ color: T.ink2, fontSize: 13, lineHeight: 1.5, padding: '12px 14px' }}>
-          Connecte-toi (section Compte, en haut) pour partager avec tes amis.
+          {t('connecteToiSectionCompteEn')}
         </div>
       </SettingsGroup>
     );
   }
 
   return (
-    <SettingsGroup label="Partage entre amis">
-      <ToggleRow label="Activer le partage" sub="Boissons (sans lieu ni prix) + notes, au choix ci-dessous"
+    <SettingsGroup label={t('partageEntreAmis')}>
+      <ToggleRow label={t('activerLePartage')} sub={t('boissonsSansLieuNiPrix')}
         on={s.enabled} onToggle={onToggleEnabled} last={!s.enabled} />
       {s.enabled && (
         <>
-          <ProfileRow label="Pseudo" value={s.displayName || ''} onSave={(v) => shareEngine.setDisplayName(v)} />
-          <ToggleRow label="Historique détaillé" sub="Chaque boisson : nom, quantité, degré, date. Jamais le prix ni le lieu"
+          <ProfileRow label={t('pseudo')} value={s.displayName || ''} onSave={(v) => shareEngine.setDisplayName(v)} />
+          <ToggleRow label={t('historiqueDetaille')} sub={t('chaqueBoissonNomQuantiteDegre')}
             on={s.shareHistory} onToggle={onToggleHistory} />
           {s.shareHistory && <>
-            <ToggleRow label="Notes" sub="Tes étoiles sur chaque boisson"
+            <ToggleRow label={t('notes')} sub={t('tesEtoilesSurChaqueBoisson')}
               on={s.shareRatings} onToggle={() => shareEngine.setShareRatings(!s.shareRatings)} />
-            <ToggleRow label="Partager mon alcoolémie" sub="Partage poids + sexe (modèle Widmark)"
+            <ToggleRow label={t('partagerMonAlcoolemie')} sub={t('partagePoidsSexeModeleWidmark')}
               on={s.shareBac} onToggle={onToggleBac} />
           </>}
           {!s.groupId ? (
-            <SettingRow label="Créer un groupe" icon={Ic.users} onClick={onCreate} last />
+            <SettingRow label={t('creerUnGroupe')} icon={Ic.users} onClick={onCreate} last />
           ) : (
             <>
-              <SettingRow label="Code d'invitation" value={s.inviteCode || '—'} onClick={onCopyCode} />
-              <SettingRow label="Membres" value={String(memberCount)} />
-              <SettingRow label="Quitter le groupe" danger onClick={onLeave} last />
+              <SettingRow label={t('codeDInvitation')} value={s.inviteCode || '—'} onClick={onCopyCode} />
+              <SettingRow label={t('membres')} value={String(memberCount)} />
+              <SettingRow label={t('quitterLeGroupe2')} danger onClick={onLeave} last />
             </>
           )}
         </>
@@ -2394,6 +2431,6 @@ function SharingSection() {
 Object.assign(window, {
   AddDrinkSheet, ScannerSheet, DrinkDetailSheet, EditFamilySheet, EditEntrySheet,
   SettingsDrawer, ImpactStat, FactCell,
-  drinkEndedAtFor, bacModelLine, BirthDateRow, EventSheet, VomitSafetyCard, BreathFields, BreathUnitPicker, BREATH_TIPS, ThemePicker, ProfileRow, GenderPicker, SettingsGroup, SettingRow,
+  drinkEndedAtFor, bacModelLine, BirthDateRow, EventSheet, VomitSafetyCard, BreathFields, BreathUnitPicker, breathTips, ThemePicker, ProfileRow, GenderPicker, SettingsGroup, SettingRow,
   ToggleRow, SharingSection, backupKind, fmtBackupDate,
 });

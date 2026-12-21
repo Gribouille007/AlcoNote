@@ -15,9 +15,9 @@
 const LEADERBOARD_STAT_KEY = 'alconote.leaderboard.stat';
 
 const LEADERBOARD_GROUPS = [
-  { id: 'volume', label: 'Volume' },
-  { id: 'frequency', label: 'Fréquence' },
-  { id: 'bac', label: 'Alcoolémie' },
+  { id: 'volume', get label() { return t('volume'); } },
+  { id: 'frequency', get label() { return t('frequence'); } },
+  { id: 'bac', get label() { return t('alcoolemie'); } },
 ];
 
 // Registre des stats classables. `get(profile)` → nombre | null (null = pas
@@ -25,27 +25,27 @@ const LEADERBOARD_GROUPS = [
 // `periods` : périodes où la stat existe ; `total` : cumul (avantage les
 // historiques longs sur « Tout ») ; `bac` : exige le partage du BAC.
 const LEADERBOARD_STATS = [
-  { id: 'grams', group: 'volume', label: 'Alcool pur', total: true,
+  { id: 'grams', group: 'volume', get label() { return t('alcoolPur'); }, total: true,
     get: (p) => p.grams, fmt: (v) => COMPARE_FMT.grams(v) },
-  { id: 'count', group: 'volume', label: 'Boissons', total: true,
+  { id: 'count', group: 'volume', get label() { return t('boissons'); }, total: true,
     get: (p) => p.count, fmt: (v) => COMPARE_FMT.int(v) },
-  { id: 'volume', group: 'volume', label: 'Volume', total: true,
+  { id: 'volume', group: 'volume', get label() { return t('volume'); }, total: true,
     get: (p) => p.volumeCl, fmt: (v) => COMPARE_FMT.litres(v) },
-  { id: 'perDay', group: 'volume', label: 'Boissons par jour', multiDay: true,
+  { id: 'perDay', group: 'volume', get label() { return t('boissonsParJour'); }, multiDay: true,
     get: (p) => p.perDay, fmt: (v) => COMPARE_FMT.one(v) },
-  { id: 'drinkDays', group: 'frequency', label: 'Jours avec alcool', multiDay: true, total: true,
+  { id: 'drinkDays', group: 'frequency', get label() { return t('joursAvecAlcool'); }, multiDay: true, total: true,
     get: (p) => p.drinkDays, fmt: (v) => COMPARE_FMT.int(v) },
-  { id: 'soberDays', group: 'frequency', label: 'Jours sobres', multiDay: true, total: true,
+  { id: 'soberDays', group: 'frequency', get label() { return t('joursSobres'); }, multiDay: true, total: true,
     get: (p) => p.soberDays, fmt: (v) => COMPARE_FMT.int(v) },
-  { id: 'perWeek', group: 'frequency', label: 'Boissons par semaine', periods: COMPARE_WEEKLY_PERIODS,
+  { id: 'perWeek', group: 'frequency', get label() { return t('boissonsParSemaine'); }, periods: COMPARE_WEEKLY_PERIODS,
     get: (p) => p.perWeek, fmt: (v) => COMPARE_FMT.one(v) },
-  { id: 'peakBac', group: 'bac', label: 'Pic d’alcoolémie', bac: true,
+  { id: 'peakBac', group: 'bac', get label() { return t('picDAlcoolemie'); }, bac: true,
     get: (p) => (p.bac ? p.bac.peakBac : null), fmt: (v) => COMPARE_FMT.mgL(v) },
-  { id: 'meanBac', group: 'bac', label: 'Taux moyen par session', bac: true,
+  { id: 'meanBac', group: 'bac', get label() { return t('tauxMoyenParSession'); }, bac: true,
     get: (p) => (p.bac ? p.bac.meanBac : null), fmt: (v) => COMPARE_FMT.mgL(v) },
-  { id: 'bourre', group: 'bac', label: 'Temps bourré', bac: true, total: true,
+  { id: 'bourre', group: 'bac', get label() { return t('tempsBourre'); }, bac: true, total: true,
     get: (p) => (p.bac ? p.bac.bourreMs : null), fmt: (v) => (v > 0 ? fmtBourreTime(v) : '0m') },
-  { id: 'sessions', group: 'bac', label: 'Sessions', bac: true, total: true,
+  { id: 'sessions', group: 'bac', get label() { return t('sessions'); }, bac: true, total: true,
     get: (p) => (p.bac ? p.bac.sessions : null), fmt: (v) => COMPARE_FMT.int(v) },
 ];
 
@@ -79,12 +79,12 @@ function resolveLeaderboardStat(statId, period) {
 function rankLeaderboard(entries, stat) {
   const ranked = [], unranked = [];
   for (const e of (entries || [])) {
-    if (e.historyHidden) { unranked.push({ ...e, reason: 'Historique non partagé' }); continue; }
-    if (stat.bac && !e.bacAvailable) { unranked.push({ ...e, reason: 'BAC non partagé' }); continue; }
+    if (e.historyHidden) { unranked.push({ ...e, reason: t('historiqueNonPartage') }); continue; }
+    if (stat.bac && !e.bacAvailable) { unranked.push({ ...e, reason: t('bacNonPartage') }); continue; }
     const raw = e.profile ? stat.get(e.profile) : null;
     const v = raw == null ? NaN : Number(raw);
     if (!Number.isFinite(v)) {
-      unranked.push({ ...e, reason: stat.bac ? 'Aucune session' : 'Pas de données' });
+      unranked.push({ ...e, reason: stat.bac ? t('aucuneSession') : t('pasDeDonnees') });
       continue;
     }
     ranked.push({ ...e, value: v, display: stat.fmt(v) });
@@ -108,11 +108,11 @@ function leaderboardAllNote(period, stat, entries) {
   if (days.length < 2) return null;
   const lo = Math.min(...days), hi = Math.max(...days);
   if (hi - lo <= Math.max(1, lo * 0.1)) return null;
-  return 'Depuis la 1re boisson de chacun : les cumuls avantagent les historiques les plus longs.';
+  return t('depuisLa1reBoissonDe2');
 }
 
-// Ordinal français court : « 1er », « 2e », « 3e »…
-function fmtRank(rank) { return rank === 1 ? '1er' : `${rank}e`; }
+// Ordinal court dans la langue active : « 1er », « 2e » / « 1st », « 2nd »…
+function fmtRank(rank) { return fmtOrdinal(rank); }
 
 // Couleurs de médaille par rang (lues AU RENDU : T suit le thème).
 function medalColors(rank) {
@@ -175,7 +175,7 @@ function PodiumColumn({ entry, onOpen }) {
   };
   return tappable ? (
     <button type="button" onClick={() => onOpen(entry.member)}
-      aria-label={`${fmtRank(entry.rank)} : ${entry.name}, ${entry.display} — voir ses statistiques`}
+      aria-label={t('voirSesStatistiques', { rank: fmtRank(entry.rank), name: entry.name, display: entry.display })}
       style={{ ...ghostButton, ...colStyle }}>{body}</button>
   ) : (
     <div role="group" aria-label={`${fmtRank(entry.rank)} : ${entry.name}, ${entry.display}`} style={colStyle}>{body}</div>
@@ -186,7 +186,7 @@ function PodiumColumn({ entry, onOpen }) {
 function LeaderboardPodium({ top, onOpen }) {
   const order = [top[1], top[0], top[2]].filter(Boolean);
   return (
-    <section aria-label="Podium" style={{
+    <section aria-label={t('podium')} style={{
       display: 'flex', alignItems: 'flex-end', gap: 8,
       padding: '18px 14px 0', marginBottom: 14,
       background: T.surface2, border: `1px solid ${T.rule}`, borderRadius: 16, overflow: 'hidden',
@@ -247,11 +247,11 @@ function LeaderboardRow({ entry, max, first, onOpen }) {
     borderTop: first ? 'none' : `1px solid ${T.rule}`,
   };
   const label = unranked
-    ? `${entry.name} : non classé (${entry.reason})`
+    ? t('nonClasse', { name: entry.name, reason: entry.reason })
     : `${fmtRank(entry.rank)} : ${entry.name}, ${entry.display}`;
   return tappable ? (
     <button type="button" onClick={() => onOpen(entry.member)}
-      aria-label={`${label} — voir ses statistiques`}
+      aria-label={t('voirSesStatistiques2', { label: label })}
       style={{ ...ghostButton, ...style }}>{content}</button>
   ) : (
     <div role="group" aria-label={label} style={style}>{content}</div>
@@ -266,7 +266,7 @@ function LeaderboardStatPicker({ stat, period, onChange }) {
   return (
     <div style={{ flexShrink: 0 }}>
       <div style={{ display: 'flex', padding: '12px 16px 10px' }}>
-        <div role="tablist" aria-label="Famille de statistiques" style={{
+        <div role="tablist" aria-label={t('familleDeStatistiques')} style={{
           flex: 1, display: 'flex', gap: 2, padding: 3, background: T.surface2,
           borderRadius: 12, border: `1px solid ${T.rule}`,
         }}>
@@ -287,7 +287,7 @@ function LeaderboardStatPicker({ stat, period, onChange }) {
           })}
         </div>
       </div>
-      <div role="group" aria-label="Statistique classée" style={{
+      <div role="group" aria-label={t('statistiqueClassee')} style={{
         display: 'flex', gap: 6, padding: '0 16px 12px', overflowX: 'auto', scrollbarWidth: 'none',
       }}>
         {inGroup.map(st => (
@@ -353,7 +353,7 @@ function LeaderboardView({ onClose, onOpenFriend }) {
   const listRows = board ? [...(nothing ? [] : rest), ...board.unranked] : [];
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Classement du groupe" style={{
+    <div role="dialog" aria-modal="true" aria-label={t('classementDuGroupe')} style={{
       position: 'fixed', inset: 0, zIndex: 59,
       background: T.bg, color: T.ink, display: 'flex', flexDirection: 'column',
       animation: pageAnimation(closing, reduced),
@@ -364,7 +364,7 @@ function LeaderboardView({ onClose, onOpenFriend }) {
         display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0,
         borderBottom: `1px solid ${T.rule}`,
       }}>
-        <button type="button" onClick={close} aria-label="Retour" style={{
+        <button type="button" onClick={close} aria-label={t('retour')} style={{
           width: 38, height: 38, borderRadius: 12, background: T.surface2,
           display: 'grid', placeItems: 'center', color: T.ink, cursor: 'pointer',
           border: `1px solid ${T.rule}`, padding: 0, fontFamily: 'inherit', flexShrink: 0,
@@ -375,11 +375,11 @@ function LeaderboardView({ onClose, onOpenFriend }) {
           <div style={{
             fontFamily: fontSerif, fontStyle: 'italic', fontSize: 19, color: T.ink,
             letterSpacing: -0.3, lineHeight: 1.1,
-          }}>Classement</div>
+          }}>{t('classement')}</div>
           <div style={{
             fontSize: 9.5, color: T.muted, letterSpacing: 0.5, textTransform: 'uppercase',
             marginTop: 2, fontWeight: 500,
-          }}>Le groupe, stat par stat</div>
+          }}>{t('leGroupeStatParStat')}</div>
         </div>
       </div>
 
@@ -392,7 +392,7 @@ function LeaderboardView({ onClose, onOpenFriend }) {
           onReset={() => setAnchor(new Date())} />
 
         {!board && (
-          <div aria-busy="true" aria-label="Calcul du classement" style={{
+          <div aria-busy="true" aria-label={t('calculDuClassement')} style={{
             height: 196, marginBottom: 14, borderRadius: 16,
             background: T.surface2, border: `1px solid ${T.rule}`,
           }} />
@@ -411,14 +411,14 @@ function LeaderboardView({ onClose, onOpenFriend }) {
               <div style={{
                 color: T.muted, fontSize: 9.5, letterSpacing: 0.3, textTransform: 'uppercase',
                 fontWeight: 500, flexShrink: 0,
-              }}>{board.ranked.length} classé{board.ranked.length > 1 ? 's' : ''}</div>
+              }}>{tn('nClasses', board.ranked.length)}</div>
             </div>
 
             {nothing && (
               <div style={{
                 color: T.muted, fontSize: 12, padding: '4px 0 14px', textAlign: 'center',
                 fontStyle: 'italic', fontFamily: fontSerif,
-              }}>Personne n'a encore de valeur sur cette période</div>
+              }}>{t('personneNAEncoreDe')}</div>
             )}
 
             {podium.length > 0 && <LeaderboardPodium top={podium} onOpen={onOpenFriend} />}
@@ -441,8 +441,7 @@ function LeaderboardView({ onClose, onOpenFriend }) {
             {stat.bac && (
               <div style={{
                 marginTop: 10, color: T.muted, fontSize: 10.5, lineHeight: 1.5, textAlign: 'center',
-              }}>Alcoolémie estimée par le modèle de Widmark, à partir du poids et du sexe
-                partagés — sans eux, aucun taux n'est calculé.</div>
+              }}>{t('alcoolemieEstimeeParLeModele')}</div>
             )}
           </>
         )}

@@ -40,7 +40,7 @@ test('v5 → v6 : snapshot pre-v6, table events, boissons inchangées', async ()
   const dbm = global.window.dbManager;
   await dbm.db.open();
 
-  assert.equal(dbm.db.verno, 7, 'v6 puis v7 (outbox de la sauvegarde différentielle)');
+  assert.equal(dbm.db.verno, 8, 'v6, v7 (outbox de la sauvegarde différentielle) puis v8 (compagnons)');
   const drinks = await dbm.getAllDrinks();
   assert.equal(drinks.length, 1);
   assert.equal(drinks[0].uid, 'u1');
@@ -105,4 +105,31 @@ test('v7 : outbox FIFO dédupliquée, accusé atomique, empreinte remplaçable �
   assert.deepEqual([...(await dbm.getBackupManifest()).keys()], ['drink|z']);
   const exported = JSON.parse(await dbm.exportData());
   assert.ok(!('backupOutbox' in exported) && !('backupSent' in exported), 'propres à l’appareil');
+});
+
+test('v8 : compagnons — CRUD, suppression qui nettoie drinks.with, export/import', async () => {
+  const dbm = global.window.dbManager;
+  const lea = await dbm.addPerson({ name: '  Léa ' });
+  const paul = await dbm.addPerson({ name: 'Paul', friendAuthorId: 'auth-paul' });
+  assert.equal(lea.name, 'Léa');
+  assert.ok(lea.uid && lea.updatedAt);
+  assert.deepEqual((await dbm.getAllPeople()).map(p => p.name), ['Léa', 'Paul']);
+  await assert.rejects(dbm.addPerson({ name: ' ' }), /Nom requis/);
+  const d = await dbm.addDrink({ name: 'Pils', category: 'Bière', quantity: 25, unit: 'cL',
+    alcoholContent: 5, date: '2026-07-01', time: '20:00', with: [lea.uid, paul.uid] });
+  assert.deepEqual(d.with, [lea.uid, paul.uid]);
+  const solo = await dbm.addDrink({ name: 'Pils', category: 'Bière', quantity: 25, unit: 'cL',
+    alcoholContent: 5, date: '2026-07-01', time: '21:00', with: [] });
+  assert.equal('with' in solo, false, 'seul·e : pas de champ');
+  await dbm.setDrinksCompanions([d.id, solo.id], [paul.uid, paul.uid]);
+  assert.deepEqual((await dbm.getDrinkById(solo.id)).with, [paul.uid], 'dédupliqué');
+  const json = await dbm.exportData();
+  assert.equal(JSON.parse(json).people.length, 2);
+  await dbm.deletePerson(paul.id);
+  assert.deepEqual((await dbm.getDrinkById(d.id)).with, [], 'plus aucun uid orphelin');
+  await dbm.importData(json);
+  assert.deepEqual((await dbm.getAllPeople()).map(p => p.friendAuthorId), [null, 'auth-paul']);
+  const old = JSON.parse(json); delete old.people;
+  await dbm.importData(JSON.stringify(old));
+  assert.equal((await dbm.getAllPeople()).length, 0, 'ancien fichier : table vide');
 });

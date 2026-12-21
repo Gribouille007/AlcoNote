@@ -176,3 +176,34 @@ test('Wrapped : PNG individuels, récap final, partage natif et ZIP', async () =
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
+
+// Version anglaise (cahier v4 § 7) : navigateur en anglais, 320 px, deux thèmes.
+for (const theme of ['dark', 'light']) {
+  test(`version anglaise : onglets, ajout, Stats (320px ${theme})`, async () => {
+    const { context, page, errors } = await openApp(browser, server.url, { width: 320, theme, locale: 'en-US' });
+    try {
+      await seed(page, { categories: ['Beer', 'Wine'], drinks: [sample({ name: 'Pale Ale', category: 'Beer' })] });
+      assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+      for (const name of ['Categories', 'History', 'Stats', 'Friends']) {
+        await page.getByRole('tab', { name, exact: true }).click();
+        await assertNoHorizontalOverflow(page, assert);
+      }
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Add a drink' }).click();
+      await page.getByLabel('Drink', { exact: true }).fill('Stout');
+      await page.getByLabel('Amount', { exact: true }).fill('33');
+      await page.getByLabel('ABV', { exact: true }).fill('4.2');
+      await assertNoHorizontalOverflow(page, assert);
+      await page.getByRole('button', { name: 'Start drinking', exact: true }).click();
+      await page.getByRole('button', { name: 'No thanks' }).click();
+      await page.waitForFunction(() => window.dbManager.getAllDrinks().then(d => d.some(x => x.name === 'Stout')));
+      const stout = await page.evaluate(() => window.dbManager.getAllDrinks().then(d => d.find(x => x.name === 'Stout')));
+      assert.equal(stout.alcoholContent, 4.2, 'le point décimal est accepté');
+      await page.getByRole('button', { name: 'Open settings' }).click();
+      await page.getByRole('radio', { name: 'Français' }).click();
+      await page.getByRole('tab', { name: 'Historique', exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.lang), 'fr');
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+}

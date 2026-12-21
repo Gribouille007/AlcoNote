@@ -148,27 +148,27 @@ function shareErrorMessage(e) {
   } catch (_) {}
   const msg = String(e && (e.message || e.error_description || e.error) || e || '').toLowerCase();
   const code = (e && (e.code || e.status)) != null ? String(e.code || e.status) : '';
-  if (/account required/.test(msg)) return "Connecte-toi à ton compte pour utiliser le partage";
-  if (/could not find the function|function .*does not exist|pgrst202|schema cache/.test(msg) || code === '404') return "Exécute supabase/schema.sql dans Supabase (SQL Editor)";
-  if (/permission denied|must be owner|insufficient privilege/.test(msg) || code === '42501') return "Droits manquants : ré-exécute supabase/schema.sql (GRANT/RLS)";
-  if (/violates row-level security|new row violates/.test(msg) || code === '42501') return "RLS : ré-exécute supabase/schema.sql (policies)";
-  if (/relation .*does not exist|undefined table|pgrst205|column .*does not exist|pgrst204/.test(msg) || code === '42p01' || code === '42703') return "Tables/colonnes manquantes : ré-exécute supabase/schema.sql";
-  if (/sdk supabase|chargement sdk/.test(msg)) return "SDK Supabase injoignable (vérifie ta connexion / CSP)";
-  if (/failed to fetch|networkerror|network request failed|load failed/.test(msg)) return "Réseau indisponible — réessaie";
-  if (/invalid api key|jwt|apikey|401/.test(msg) || code === '401') return "Clé Supabase invalide (vérifie share-config.js)";
+  if (/account required/.test(msg)) return t('connecteToiATonCompte');
+  if (/could not find the function|function .*does not exist|pgrst202|schema cache/.test(msg) || code === '404') return t('executeSupabaseSchemaSqlDans');
+  if (/permission denied|must be owner|insufficient privilege/.test(msg) || code === '42501') return t('droitsManquantsReExecuteSupabase');
+  if (/violates row-level security|new row violates/.test(msg) || code === '42501') return t('rlsReExecuteSupabaseSchema');
+  if (/relation .*does not exist|undefined table|pgrst205|column .*does not exist|pgrst204/.test(msg) || code === '42p01' || code === '42703') return t('tablesColonnesManquantesReExecute');
+  if (/sdk supabase|chargement sdk/.test(msg)) return t('sdkSupabaseInjoignableVerifieTa');
+  if (/failed to fetch|networkerror|network request failed|load failed/.test(msg)) return t('reseauIndisponibleReessaie');
+  if (/invalid api key|jwt|apikey|401/.test(msg) || code === '401') return t('cleSupabaseInvalideVerifieShare');
   // Codes d'invitation : messages DISTINCTS et actionnables. « invalide » sur
   // une invitation périmée envoyait chercher une faute de frappe dans un code
   // pourtant correct (bug historique « rejoindre ne marche plus »).
-  if (/expired invite/.test(msg)) return "Invitation expirée — demande un nouveau code à ton ami";
-  if (/invite exhausted/.test(msg)) return "Invitation épuisée — demande un nouveau code à ton ami";
-  if (/invalid invite/.test(msg)) return "Code d'invitation invalide (8 caractères, ex. ABCD-EFGH)";
-  if (/not a member/.test(msg)) return "Tu ne fais pas partie de ce groupe";
-  if (/banned from group/.test(msg)) return "Tu as été banni de ce groupe";
-  if (/only the group creator/.test(msg)) return "Réservé à la personne qui a créé le groupe";
-  if (/cannot ban yourself/.test(msg)) return "Tu ne peux pas te bannir toi-même";
-  if (/not authenticated|offline: identité/.test(msg)) return "Session de partage à rétablir — réessaie dans un instant";
-  if (/invite/.test(msg)) return "Code d'invitation invalide";
-  return "Échec partage — voir la console (F12) pour le détail";
+  if (/expired invite/.test(msg)) return t('invitationExpireeDemandeUnNouveau');
+  if (/invite exhausted/.test(msg)) return t('invitationEpuiseeDemandeUnNouveau');
+  if (/invalid invite/.test(msg)) return t('codeDInvitationInvalide8');
+  if (/not a member/.test(msg)) return t('tuNeFaisPasPartie');
+  if (/banned from group/.test(msg)) return t('tuAsEteBanniDe');
+  if (/only the group creator/.test(msg)) return t('reserveALaPersonneQui');
+  if (/cannot ban yourself/.test(msg)) return t('tuNePeuxPasTe');
+  if (/not authenticated|offline: identité/.test(msg)) return t('sessionDePartageARetablir');
+  if (/invite/.test(msg)) return t('codeDInvitationInvalide');
+  return t('echecPartageVoirLaConsole');
 }
 
 // ── helpers DB settings (écriture directe, sans bump global 'settings') ────
@@ -759,6 +759,7 @@ function MockShareTransport() {
         deleted: false
       };
     };
+    // i18n-ignore-start : données fictives du transport mock (noms propres)
     const lea = [mk('mock-lea', 'La Chouffe', 33, 'cL', 33, 8, 'Bière', 5, now - 35 * min), mk('mock-lea', 'La Chouffe', 33, 'cL', 33, 8, 'Bière', 5, now - 75 * min), mk('mock-lea', 'Spritz', 1, 'EcoCup', 25, 11, 'Cocktail', 4, now - 2 * hr - 20 * min), mk('mock-lea', 'Côtes du Rhône', 12, 'cL', 12, 13, 'Vin', 4, now - 2 * day), mk('mock-lea', 'Mojito', 1, 'EcoCup', 25, 10, 'Cocktail', 3, now - 5 * day), mk('mock-lea', 'La Chouffe', 33, 'cL', 33, 8, 'Bière', 5, now - 6 * day - 2 * hr)];
     const tom = [mk('mock-tom', 'IPA Brewdog', 50, 'cL', 50, 6.5, 'Bière', 4, now - 18 * min), mk('mock-tom', 'Whisky', 4, 'cL', 4, 40, 'Spiritueux', 5, now - 3 * hr), mk('mock-tom', 'IPA Brewdog', 50, 'cL', 50, 6.5, 'Bière', 4, now - 1 * day - 1 * hr), mk('mock-tom', 'Heineken', 25, 'cL', 25, 5, 'Bière', 2, now - 4 * day), mk('mock-tom', 'Rhum', 4, 'cL', 4, 40, 'Spiritueux', 3, now - 8 * day)];
     return {
@@ -776,6 +777,7 @@ function MockShareTransport() {
         bacWeight: null,
         bacGender: null
       }],
+      // i18n-ignore-end
       drinks: [...lea, ...tom],
       mine: [],
       // Code d'invitation du « serveur » mock : mémorisé pour qu'ensureInvite
@@ -989,7 +991,7 @@ function ensureSupabaseSdk() {
       s.onload = s.onerror = null;
       s.remove();
       _sdkPromise = null;
-      reject(new Error('Chargement SDK Supabase échoué'));
+      reject(new Error(t('chargementSdkSupabaseEchoue')));
     }
     s.onload = () => {
       if (!window.supabase?.createClient) return fail();
@@ -1694,7 +1696,7 @@ async function _pullOnce(attempt) {
       if (me && authUserId === me && !memberIds.has(me)) {
         await _resetGroupLocal();
         try {
-          if (typeof Toast !== 'undefined' && Toast.show) Toast.show('Tu ne fais plus partie du groupe');
+          if (typeof Toast !== 'undefined' && Toast.show) Toast.show(t('tuNeFaisPlusPartie'));
         } catch (e) {}
         return;
       }
@@ -2113,7 +2115,7 @@ const shareEngine = {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       shareState.online = false;
       _emit();
-      return "Vous n'êtes pas connecté·e à Internet";
+      return t('vousNEtesPasConnecte');
     }
     clearTimeout(_pullRetry);
     // Un pull déjà en vol réécrirait le curseur APRÈS notre remise à zéro :
@@ -2613,7 +2615,7 @@ function useFriendsBac(members) {
 // alphabétique (fr, sans casse/accents), userId en départage. L'ordre brut
 // du serveur changeait d'un pull à l'autre — la liste « sautait ».
 function sortGroupMembers(members, favoriteId = null) {
-  const name = m => m.displayName || 'Anonyme';
+  const name = m => m.displayName || t('anonyme');
   return [...(members || [])].sort((a, b) => {
     const fa = a.userId === favoriteId ? 0 : 1;
     const fb = b.userId === favoriteId ? 0 : 1;

@@ -91,6 +91,11 @@ const EventsContext = React.createContext({
   events: [],
   loading: true
 });
+// Compagnons de soirée (table `people`), triés par nom.
+const PeopleContext = React.createContext({
+  people: [],
+  loading: true
+});
 
 // Channels each provider listens to. Hoisted to module scope so the
 // useDataVersion dep `channels.join(',')` stays a stable string and
@@ -102,6 +107,7 @@ const _CH_RATINGS = ['ratings'];
 const _CH_CATEGORIES = ['categories', 'drinks'];
 const _CH_SETTINGS = ['settings'];
 const _CH_EVENTS = ['events'];
+const _CH_PEOPLE = ['people'];
 // Dedicated channel for category icon overrides. Used by
 // CategoryIconsProvider — avoids re-fetching the entire settings table
 // on every theme toggle or unrelated setting write.
@@ -265,6 +271,36 @@ function EventsProvider({
 }
 function useEvents() {
   return React.useContext(EventsContext);
+}
+function PeopleProvider({
+  children
+}) {
+  const v = useDataVersion(_CH_PEOPLE);
+  const [state, setState] = React.useState({
+    people: [],
+    loading: true
+  });
+  React.useEffect(() => {
+    let alive = true;
+    (async () => {
+      const db = await waitForDb();
+      if (!db || typeof db.getAllPeople !== 'function') return;
+      const list = await db.getAllPeople();
+      if (alive) setState({
+        people: list,
+        loading: false
+      });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [v]);
+  return React.createElement(PeopleContext.Provider, {
+    value: state
+  }, children);
+}
+function usePeople() {
+  return React.useContext(PeopleContext);
 }
 
 // Calibration de β (cahier v4 § 5) : mesures d'éthylotest croisées avec le
@@ -434,6 +470,19 @@ async function saveSetting(key, value) {
   if (!db) return;
   await db.setSetting(key, value);
   dataBus.bump('settings');
+}
+
+// Langue au premier lancement de la 3.56 : l'app n'existait qu'en français,
+// un journal déjà rempli sans réglage `lang` le reste, quelle que soit la
+// langue du téléphone. Un nouvel utilisateur reçoit 'auto'. Le réglage
+// écrit, la décision n'est jamais reprise.
+async function initLangSetting() {
+  const db = await waitForDb();
+  if (!db) return;
+  const s = await db.getAllSettings();
+  if (s[LANG_SETTING_KEY]) return;
+  const existing = (await db.getAllDrinks()).length > 0;
+  await saveSetting(LANG_SETTING_KEY, existing ? 'fr' : 'auto');
 }
 
 // ── Prix de référence par famille ─────────────────────────────────
@@ -680,7 +729,7 @@ function applySessionName(namesObj, session, name) {
 // renommage concurrent). Setting supprimé quand plus aucun nom ne reste.
 async function setSessionName(session, name) {
   const db = await waitForDb();
-  if (!db) throw new Error('DB indisponible');
+  if (!db) throw new Error(t('dbIndisponible'));
   const current = parseSessionNames({
     [SESSION_NAMES_KEY]: await db.getSetting(SESSION_NAMES_KEY)
   });
@@ -885,6 +934,15 @@ function createSearcher(query) {
   };
 }
 
+// Alias de recherche d'une catégorie connue (cahier v4 § 7) : sa clé
+// française et ses alias anglais (CAT_ALIASES) — « beer » trouve les boissons
+// de « Bière » et « bière » celles de « Beer ». '' pour une catégorie libre.
+function categorySearchAliases(category) {
+  const key = catDefaultKey(category);
+  const names = Object.keys(CAT_ALIASES).filter(a => CAT_ALIASES[a] === key);
+  return names.length ? [key, ...names].join(' ') : '';
+}
+
 // Mots cherchables d'une famille → { text: nom + catégorie, spec :
 // contenance, unité, « 50cl », degré }. Mis en cache par OBJET famille :
 // buildFamilies en recrée à chaque écriture, le cache s'invalide tout seul.
@@ -894,7 +952,7 @@ function familySearchWords(f) {
   if (!w) {
     const q = f.quantity != null ? String(f.quantity) : '';
     w = {
-      text: searchTokens(`${f.name || ''} ${f.category || ''}`),
+      text: searchTokens(`${f.name || ''} ${f.category || ''} ${categorySearchAliases(f.category)}`),
       spec: searchTokens([q, f.unit, q && f.unit ? q + f.unit : '', f.alcohol != null ? String(f.alcohol) : ''].join(' '))
     };
     _familyWordsCache.set(f, w);
@@ -1079,7 +1137,7 @@ function stabilizeDayGroups(groups, prevByDay) {
 // `drinkCount` on the affected categories.
 async function addDrink(payload) {
   const db = await waitForDb();
-  if (!db) throw new Error('DB indisponible');
+  if (!db) throw new Error(t('dbIndisponible'));
   const r = await db.addDrink(payload);
   dataBus.bump('drinks');
   // addDrink updates the target category's drinkCount.
@@ -1088,7 +1146,7 @@ async function addDrink(payload) {
 }
 async function updateDrink(id, updates) {
   const db = await waitForDb();
-  if (!db) throw new Error('DB indisponible');
+  if (!db) throw new Error(t('dbIndisponible'));
   const r = await db.updateDrink(id, updates);
   dataBus.bump('drinks');
   // Category drinkCount is recomputed when `category` changes; safest
@@ -1098,7 +1156,7 @@ async function updateDrink(id, updates) {
 }
 async function deleteDrink(id) {
   const db = await waitForDb();
-  if (!db) throw new Error('DB indisponible');
+  if (!db) throw new Error(t('dbIndisponible'));
   const r = await db.deleteDrink(id);
   dataBus.bump('drinks');
   dataBus.bump('categories');
@@ -1109,39 +1167,46 @@ async function deleteDrink(id) {
 // Types affichés (libellé + icône). Ordre = celui du menu et des filtres.
 const EVENT_TYPES = {
   snack: {
-    label: 'Grignotage',
+    get label() {
+      return t('grignotage');
+    },
     icon: Ic.meal
   },
   meal: {
-    label: 'Repas',
+    get label() {
+      return t('repas');
+    },
     icon: Ic.meal
   },
   vomit: {
-    label: 'Vomi',
+    get label() {
+      return t('vomi');
+    },
     icon: Ic.vomit
   },
   breath: {
-    label: 'Éthylotest',
+    get label() {
+      return t('ethylotest');
+    },
     icon: Ic.breath
   }
 };
 
 // Valeur d'une mesure dans l'unité de l'appareil (« 0,25 mg/L d’air »).
 function fmtBreath(value, unit) {
-  const u = BREATH_UNITS[unit] || BREATH_UNITS[BREATH_DEFAULT_UNIT];
   const v = Number(value);
-  return Number.isFinite(v) ? `${String(v).replace('.', ',')} ${u.label}` : '—';
+  return Number.isFinite(v) ? `${fmtDecimal(v, 4)} ${breathUnitLabel(unit)}` : '—';
 }
 async function addEvent(payload) {
   const db = await waitForDb();
-  if (!db) throw new Error('DB indisponible');
+  if (!db) throw new Error(t('dbIndisponible'));
   const r = await db.addEvent(payload);
   dataBus.bump('events');
   return r;
 }
 async function updateEvent(id, updates) {
   const db = await waitForDb();
-  if (!db) throw new Error('DB indisponible');
+  if (!db) throw new Error(t('dbIndisponible'));
   const r = await db.updateEvent(id, updates);
   dataBus.bump('events');
   return r;
@@ -1150,10 +1215,46 @@ async function updateEvent(id, updates) {
 // Retourne la ligne supprimée (annulation : `addEvent(row)` garde son uid).
 async function deleteEvent(id) {
   const db = await waitForDb();
-  if (!db) throw new Error('DB indisponible');
+  if (!db) throw new Error(t('dbIndisponible'));
   const r = await db.deleteEvent(id);
   dataBus.bump('events');
   return r;
+}
+
+// ── Compagnons ────────────────────────────────────────────────────
+async function addPerson(payload) {
+  const db = await waitForDb();
+  if (!db) throw new Error(t('dbIndisponible'));
+  const r = await db.addPerson(payload);
+  dataBus.bump('people');
+  return r;
+}
+
+// La personne liée à un ami du partage, créée au premier choix.
+async function ensurePersonForFriend(member, people) {
+  const hit = (people || []).find(p => p.friendAuthorId && p.friendAuthorId === member.userId);
+  return hit || addPerson({
+    name: member.displayName || t('ami'),
+    friendAuthorId: member.userId
+  });
+}
+
+// Supprime la personne et la retire de toutes les boissons.
+async function deletePerson(id) {
+  const db = await waitForDb();
+  if (!db) throw new Error(t('dbIndisponible'));
+  const r = await db.deletePerson(id);
+  dataBus.bump('people');
+  dataBus.bump('drinks');
+  return r;
+}
+
+// Même liste de compagnons sur toutes les boissons d'une session.
+async function setDrinksCompanions(drinkIds, uids) {
+  const db = await waitForDb();
+  if (!db) throw new Error(t('dbIndisponible'));
+  await db.setDrinksCompanions(drinkIds, uids);
+  dataBus.bump('drinks');
 }
 
 // Boisson en cours → finie à `endMs` (jamais avant son début).
@@ -1254,9 +1355,9 @@ async function addCategory(name) {
 // d'office (cf. CategoriesProvider).
 async function ensureCategory(name) {
   const n = canonicalCat(String(name || ''));
-  if (!n) throw new Error('Choisissez une catégorie');
+  if (!n) throw new Error(t('choisissezUneCategorie'));
   const db = await waitForDb();
-  if (!db) throw new Error('Base de données indisponible');
+  if (!db) throw new Error(t('baseDeDonneesIndisponible'));
   // Doublon = même nom à la casse près (règle d'EditCategorySheet).
   const key = n.toLowerCase();
   const hit = (await db.getAllCategories()).find(c => canonicalCat(c.name).toLowerCase() === key);
@@ -1269,7 +1370,7 @@ async function ensureCategory(name) {
 }
 async function renameCategory(oldName, newName) {
   const db = await waitForDb();
-  if (!db) throw new Error('Base de données indisponible');
+  if (!db) throw new Error(t('baseDeDonneesIndisponible'));
   await db.renameCategory(oldName, newName);
   // Icon overrides are keyed by the immutable category id, so a rename
   // needs no icon migration: the id↔glyph mapping is untouched and the
@@ -1280,13 +1381,13 @@ async function renameCategory(oldName, newName) {
 }
 async function deleteCategory(id, options = {}) {
   const db = await waitForDb();
-  if (!db) throw new Error('Base de données indisponible');
+  if (!db) throw new Error(t('baseDeDonneesIndisponible'));
   // Resolve the category first — without it we can't fetch its drinks
   // or clean up its icon override. Refusing here surfaces stale ids
   // (e.g. the row vanished between the user opening the sheet and
   // tapping Delete) instead of pressing on with a half-broken delete.
   const cat = await db.getCategoryById(id);
-  if (!cat) throw new Error('Catégorie introuvable');
+  if (!cat) throw new Error(t('categorieIntrouvable'));
 
   // Use the real drinks count from the DB, not the cached drinkCount
   // on the category row — that counter can drift out of sync if drinks
@@ -1299,7 +1400,7 @@ async function deleteCategory(id, options = {}) {
   const drinksOfCat = await db.getDrinksByCategory(cat.name);
   if (drinksOfCat.length > 0) {
     if (!options.reassignTo) {
-      throw new Error('Cette catégorie contient des boissons. Veuillez d\'abord les déplacer.');
+      throw new Error(t('cetteCategorieContientDesBoissons'));
     }
     for (const d of drinksOfCat) {
       await db.updateDrink(d.id, {
@@ -1435,10 +1536,10 @@ async function normalizeCategoryNamesOnce() {
 // else thrown up the stack.
 async function setCategoryIcon(id, glyph) {
   const db = await waitForDb();
-  if (!db) throw new Error('Base de données indisponible');
-  if (id == null || id === '') throw new Error('Catégorie invalide');
+  if (!db) throw new Error(t('baseDeDonneesIndisponible'));
+  if (id == null || id === '') throw new Error(t('categorieInvalide'));
   const ok = await db.setSetting(`${_ICON_ID_PREFIX}${id}`, glyph || null);
-  if (ok === false) throw new Error('Échec de la sauvegarde de l\'icône');
+  if (ok === false) throw new Error(t('echecDeLaSauvegardeDe'));
   dataBus.bump('cat-icons');
 }
 
@@ -1467,11 +1568,11 @@ async function loadCategoryColors() {
 // setCategoryIcon) pour que EditCategorySheet affiche une vraie erreur.
 async function setCategoryColor(id, hue) {
   const db = await waitForDb();
-  if (!db) throw new Error('Base de données indisponible');
-  if (id == null || id === '') throw new Error('Catégorie invalide');
+  if (!db) throw new Error(t('baseDeDonneesIndisponible'));
+  if (id == null || id === '') throw new Error(t('categorieInvalide'));
   const val = hue == null || !Number.isFinite(Number(hue)) ? null : String((Math.round(Number(hue)) % 360 + 360) % 360);
   const ok = await db.setSetting(`${_COLOR_ID_PREFIX}${id}`, val);
-  if (ok === false) throw new Error('Échec de la sauvegarde de la couleur');
+  if (ok === false) throw new Error(t('echecDeLaSauvegardeDe2'));
   dataBus.bump('cat-colors');
 }
 
@@ -1606,7 +1707,7 @@ async function applyReferenceToFamily(family, value) {
 // invoke this function, only the proto layer does.
 async function deleteFamily(family) {
   const db = await waitForDb();
-  if (!db) throw new Error('DB indisponible');
+  if (!db) throw new Error(t('dbIndisponible'));
   const snapshot = await db.deleteMatchingDrinks(d => sameFamily(d, family));
   dataBus.bump('drinks');
   dataBus.bump('categories');
@@ -1619,7 +1720,7 @@ async function deleteFamily(family) {
 // L’annulation conserve l’uid de partage, mais reçoit un nouvel id local.
 async function restoreDrinks(drinks) {
   const db = await waitForDb();
-  if (!db) throw new Error('DB indisponible');
+  if (!db) throw new Error(t('dbIndisponible'));
   await db.runDrinkBatch(async affected => {
     for (const d of drinks) {
       const {
@@ -1643,9 +1744,9 @@ async function restoreDrinks(drinks) {
 // instead of returning `undefined`.
 async function deleteDrinkWithSnapshot(id) {
   const db = await waitForDb();
-  if (!db) throw new Error('DB indisponible');
+  if (!db) throw new Error(t('dbIndisponible'));
   const row = await db.getDrinkById(id);
-  if (!row) throw new Error('Boisson introuvable');
+  if (!row) throw new Error(t('boissonIntrouvable'));
   await db.deleteDrink(id);
   dataBus.bump('drinks');
   dataBus.bump('categories');
@@ -1659,7 +1760,7 @@ async function deleteDrinkWithSnapshot(id) {
 // settings table on the bump below.
 async function clearAllData() {
   const db = await waitForDb();
-  if (!db) throw new Error('DB indisponible');
+  if (!db) throw new Error(t('dbIndisponible'));
   const r = await db.clearAllData();
   forgetLastPosition();
   _iconMigrateDone = false;
@@ -1770,10 +1871,10 @@ async function ensureGeoConsent() {
   if (_geoConsentPromise) return _geoConsentPromise;
   _geoConsentPromise = (async () => {
     const ok = await Confirm.ask({
-      title: 'Géolocaliser vos consommations ?',
-      message: 'AlcoNote peut enregistrer le lieu de chaque consommation pour les afficher sur une carte. Les coordonnées sont envoyées à Nominatim (OpenStreetMap) pour retrouver l’adresse, y compris au retour du réseau.',
-      confirmText: 'Autoriser',
-      cancelText: 'Non merci'
+      title: t('geolocaliserVosConsommations'),
+      message: t('alconotePeutEnregistrerLeLieu'),
+      confirmText: t('autoriser'),
+      cancelText: t('nonMerci')
     });
     if (!ok) {
       setGeoConsent('denied');
@@ -2024,6 +2125,8 @@ if (typeof window !== 'undefined') {
   });
 }
 Object.assign(window, {
+  initLangSetting,
+  categorySearchAliases,
   dataBus,
   waitForDb,
   useCategories,
@@ -2047,6 +2150,13 @@ Object.assign(window, {
   EventsProvider,
   useEvents,
   useBacOpts,
+  PeopleContext,
+  PeopleProvider,
+  usePeople,
+  addPerson,
+  ensurePersonForFriend,
+  deletePerson,
+  setDrinksCompanions,
   CalibrationContext,
   CalibrationProvider,
   useCalibration,

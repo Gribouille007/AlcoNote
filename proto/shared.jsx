@@ -392,6 +392,31 @@ function _hashHue(name) {
   return h % 360;
 }
 
+// Alias anglais (et variantes) des catégories connues → clé française de
+// CAT_DEFAULT / GLYPHS (cahier v4 § 7) : une catégorie « Beer » créée en
+// anglais garde l'icône et la teinte de « Bière ». Les noms ne sont jamais
+// traduits ni fusionnés : surcharges et stats restent par nom réel.
+// i18n-ignore-start : clés de données (noms de catégories), pas du texte
+const CAT_ALIASES = {
+  beer: 'Bière', beers: 'Bière', biere: 'Bière', wine: 'Vin', wines: 'Vin',
+  spirits: 'Spiritueux', spirit: 'Spiritueux', liquor: 'Spiritueux',
+  cocktails: 'Cocktail', other: 'Autre', others: 'Autre', whiskey: 'Whisky',
+  shots: 'Shot', cider: 'Cidre', sake: 'Saké', coffee: 'Café', pint: 'Pinte',
+  aperitif: 'Apéritif',
+};
+// i18n-ignore-end
+function catDefaultKey(name) {
+  const key = canonicalCat(name);
+  return CAT_ALIASES[key.toLowerCase()] || key;
+}
+
+// Nom d'une catégorie connue dans la langue active (« Bière » → « Beer »),
+// pour PROPOSER un nom (scanner) — jamais pour renommer l'existant.
+function localCatName(name) {
+  const k = `catName.${catDefaultKey(name)}`;
+  return Object.prototype.hasOwnProperty.call(STRINGS.fr, k) ? t(k) : name;
+}
+
 function _ensureCat(name) {
   // Clé TOUJOURS canonique (trim + NFC) : les surcharges de teinte sont posées
   // sous canonicalCat(name) par applyCatHueOverrides — un nom brut divergent
@@ -400,6 +425,8 @@ function _ensureCat(name) {
   // catégorie-là (bug historique : couleur/teinte ignorée pour certaines
   // catégories seulement).
   const key = canonicalCat(name);
+  const alias = catDefaultKey(key);
+  if (!CAT[key] && alias !== key && CAT_DEFAULT[alias]) CAT[key] = { ...CAT_DEFAULT[alias] };
   if (!CAT[key]) {
     CAT[key] = {
       hue: _hashHue(key), c: 0.12,
@@ -439,7 +466,7 @@ function defaultCatHue(name) {
   // Même canonicalisation que _ensureCat : « Bière  » et « Bière » (NFC/NFD)
   // partagent le même défaut ET le même hash de repli.
   const key = canonicalCat(name);
-  const def = CAT_DEFAULT[key];
+  const def = CAT_DEFAULT[key] || CAT_DEFAULT[catDefaultKey(key)];
   return def ? def.hue : _hashHue(key);
 }
 
@@ -506,11 +533,13 @@ function localTime(d = new Date()) {
 }
 
 // ── Date formatting helpers (French) ──────────────────────────────
-const FR_DAYS_LONG = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
-const FR_DAYS_SHORT = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
-const FR_MONTHS_SHORT = ['jan', 'fév', 'mars', 'avr', 'mai', 'juin', 'jul', 'aoû', 'sep', 'oct', 'nov', 'déc'];
-const FR_MONTHS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-const FR_MONTHS_DOTTED = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+// Listes résolues dans la langue ACTIVE à chaque accès (langList, i18n.jsx) :
+// les noms historiques FR_* restent, leur contenu suit la langue.
+const FR_DAYS_LONG = langList('daysLong');
+const FR_DAYS_SHORT = langList('daysShort');
+const FR_MONTHS_SHORT = langList('monthsShort');
+const FR_MONTHS_LONG = langList('monthsLong');
+const FR_MONTHS_DOTTED = langList('monthsDotted');
 
 function fmtDateMedium(iso) {
   if (!iso) return '—';
@@ -570,8 +599,7 @@ function ethanolKcal(drinks) {
 function fmtPrice(v) {
   const n = Number(v);
   if (v == null || v === '' || !Number.isFinite(n)) return '—';
-  const s = (Math.round(n * 100) / 100).toString().replace('.', ',');
-  return `${s} €`;
+  return `${fmtDecimal(n, 2)} €`;
 }
 
 // ── Search input ──────────────────────────────────────────────────
@@ -588,7 +616,7 @@ function SearchInput({ value, onChange, placeholder }) {
       <input
         value={value || ''} onChange={e => onChange(e.target.value)}
         placeholder={placeholder}
-        aria-label={placeholder || 'Rechercher'}
+        aria-label={placeholder || t('rechercher')}
         style={{
           flex: 1, background: 'transparent', border: 'none', outline: 'none',
           color: T.ink, fontFamily: fontSans, fontSize: 14, letterSpacing: -0.1,
@@ -659,12 +687,12 @@ function Stars({ rating, n, size = 13, interactive, onChange }) {
   const pad = Math.max(0, Math.ceil((22 - size) / 2));
   return (
     <div style={{ display: 'flex', gap: 1 }} role={interactive ? 'radiogroup' : undefined}
-      aria-label={interactive ? 'Note' : undefined}>
+      aria-label={interactive ? t('note') : undefined}>
       {cells.map(i => (
         <span key={i}
           role={interactive ? 'radio' : undefined}
           aria-checked={interactive ? (i === value) : undefined}
-          aria-label={interactive ? `${i} étoile${i > 1 ? 's' : ''}` : undefined}
+          aria-label={interactive ? tn('nEtoiles', i) : undefined}
           onPointerDown={interactive ? handle(i) : undefined}
           onClick={interactive ? handle(i) : undefined}
           style={{
@@ -749,7 +777,7 @@ function CategoryGlyph({ name, glyph, size = 22 }) {
   // still resolves for a drink stored as e.g. "Bière " with no override.
   const key = glyph || customIcons[canonicalCat(name)] || canonicalCat(name);
   const s = { width: size, height: size };
-  const draw = GLYPHS[key] || GLYPHS['Autre'];
+  const draw = GLYPHS[key] || GLYPHS[catDefaultKey(key)] || GLYPHS['Autre'];
   return draw(s);
 }
 
@@ -844,7 +872,7 @@ function QuickAddButton({ onAdd, label, size = 32 }) {
         cursor: 'pointer', flexShrink: 0,
         padding: 0, fontFamily: 'inherit', touchAction: 'manipulation',
       }}
-      title="Ajouter à nouveau"
+      title={t('ajouterANouveau3')}
       aria-label={label}
     >
       <SvgIcon icon={Ic.plus} size={14} />
@@ -1513,7 +1541,7 @@ function ConfirmHost() {
         <div id="alco-confirm-title" style={{
           fontFamily: fontSerif, fontSize: 22, fontStyle: 'italic',
           letterSpacing: -0.3, marginBottom: 10,
-        }}>{shown.title || 'Confirmer'}</div>
+        }}>{shown.title || t('confirmer')}</div>
         <div style={{
           color: T.ink2, fontSize: 13.5, lineHeight: 1.45,
           letterSpacing: -0.05, marginBottom: 22,
@@ -1524,7 +1552,7 @@ function ConfirmHost() {
             background: T.surface2, color: T.ink2,
             border: `1px solid ${T.rule}`, fontSize: 13,
             fontFamily: fontSans, cursor: 'pointer',
-          }}>{shown.cancelText || 'Annuler'}</button>
+          }}>{shown.cancelText || t('annuler')}</button>
           <button onClick={() => close(true)} autoFocus={!shown.danger} style={{
             flex: 1.4, padding: '12px', borderRadius: 12,
             background: shown.danger ? T.dangerBtn : T.accent,
@@ -1532,7 +1560,7 @@ function ConfirmHost() {
             border: 'none', fontSize: 13, fontWeight: 600,
             fontFamily: fontSans, cursor: 'pointer', letterSpacing: 0.1,
             boxShadow: `0 4px 18px ${withAlpha(shown.danger ? T.dangerBtn : T.accent, shown.danger ? 0.5 : 0.4)}`,
-          }}>{shown.confirmText || 'Confirmer'}</button>
+          }}>{shown.confirmText || t('confirmer')}</button>
         </div>
       </div>
     </div>
@@ -1608,6 +1636,7 @@ function useSWVersion() {
   if (document.getElementById('alco-base-anim')) return;
   const s = document.createElement('style');
   s.id = 'alco-base-anim';
+  // i18n-ignore : CSS (commentaires en français)
   s.textContent = `
     @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
     @keyframes slideUp { from { transform: translateY(16px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
@@ -2072,7 +2101,7 @@ function NumberField({
 // lignes compactes du profil (alignées sur le champ Poids).
 const PICKER_MIN_H = 40;
 const PICKER_MIN_H_COMPACT = 30;
-function TimeField({ value, onChange, ariaLabel = 'Heure' }) {
+function TimeField({ value, onChange, ariaLabel = t('heure') }) {
   return (
     <input type="time" value={value || ''} aria-label={ariaLabel}
       onChange={(e) => onChange(e.target.value)}
@@ -2094,7 +2123,7 @@ function TimeField({ value, onChange, ariaLabel = 'Heure' }) {
 // « nouvelle » sélectionnée) ; la catégorie n'est écrite en base qu'à
 // l'enregistrement de la boisson (ensureCategory, data.jsx). Sans aucune
 // catégorie, le champ est ouvert d'emblée.
-function CategoryChips({ categories, value, onChange, ariaLabel = 'Catégorie', allowCreate = false }) {
+function CategoryChips({ categories, value, onChange, ariaLabel = t('categorie'), allowCreate = false }) {
   const list = categories || [];
   const [creating, setCreating] = React.useState(false);
   const [draft, setDraft] = React.useState('');
@@ -2131,18 +2160,18 @@ function CategoryChips({ categories, value, onChange, ariaLabel = 'Catégorie', 
         })}
         {pending && (
           <button type="button" role="radio" aria-checked={true}
-            aria-label={`${value} (nouvelle catégorie)`}
+            aria-label={t('nouvelleCategorie2', { value: value })}
             onClick={() => { setDraft(value); setCreating(true); }} style={chip(true)}>
-            {value} <span style={{ fontSize: 9.5, letterSpacing: 0.3, textTransform: 'uppercase', opacity: 0.8 }}>· nouvelle</span>
+            {value} <span style={{ fontSize: 9.5, letterSpacing: 0.3, textTransform: 'uppercase', opacity: 0.8 }}>{t('nouvelle')}</span>
           </button>
         )}
         {allowCreate && !showField && (
           <button type="button" onClick={() => { setDraft(''); setCreating(true); }}
-            aria-label="Nouvelle catégorie pour cette boisson" style={{
+            aria-label={t('nouvelleCategoriePourCetteBoisson')} style={{
               ...chip(false), border: `1px dashed ${T.rule}`,
               display: 'inline-flex', alignItems: 'center', gap: 4,
             }}>
-            <SvgIcon icon={Ic.plus} size={12} /> Nouvelle
+            <SvgIcon icon={Ic.plus} size={12} />{' '}{t('nouvelle2')}
           </button>
         )}
       </div>
@@ -2159,19 +2188,19 @@ function CategoryChips({ categories, value, onChange, ariaLabel = 'Catégorie', 
               if (e.key === 'Escape' && creating) { e.stopPropagation(); setCreating(false); }
             }}
             enterKeyHint="done" autoComplete="off"
-            aria-label="Nom de la nouvelle catégorie"
+            aria-label={t('nomDeLaNouvelleCategorie')}
             style={{ ...inputBaseStyle(), flex: 1, minWidth: 0 }} />
           <button type="button" onClick={confirm} disabled={!draft.trim()} style={{
             border: 'none', fontFamily: 'inherit', cursor: draft.trim() ? 'pointer' : 'default',
             background: T.accent, color: T.accentInk, fontWeight: 600, fontSize: 12.5,
             padding: '0 14px', borderRadius: 12, flexShrink: 0,
             opacity: draft.trim() ? 1 : 0.5,
-          }}>Choisir</button>
+          }}>{t('choisir')}</button>
         </div>
       )}
       {allowCreate && list.length === 0 && !value && (
         <div style={{ color: T.muted, fontSize: 10.5, lineHeight: 1.5, marginTop: 6 }}>
-          Aucune catégorie pour l'instant : crée la première.
+          {t('aucuneCategoriePourLInstant')}
         </div>
       )}
     </div>
@@ -2181,7 +2210,7 @@ function CategoryChips({ categories, value, onChange, ariaLabel = 'Catégorie', 
 // Segmented unit toggle (cL / L / EcoCup …).
 function UnitToggle({ value, onChange, units = ['cL', 'L', 'EcoCup'] }) {
   return (
-    <div role="radiogroup" aria-label="Unité" style={{
+    <div role="radiogroup" aria-label={t('unite')} style={{
       display: 'flex', gap: 4, padding: 3,
       background: T.surface2, borderRadius: 10, border: `1px solid ${T.rule}`,
     }}>
@@ -2215,7 +2244,7 @@ function RatingField({ value, onChange, size = 18 }) {
       {value > 0 && (
         <button type="button" onClick={() => onChange(0)} style={{
           ...ghostButton, color: T.muted, fontSize: 11, cursor: 'pointer',
-        }}>Effacer</button>
+        }}>{t('effacer')}</button>
       )}
     </div>
   );
@@ -2226,7 +2255,7 @@ function RatingField({ value, onChange, size = 18 }) {
 // géolocalisation éditable depuis l'Historique. La capture vit dans data.jsx
 // (`captureLocationForDrink`, global au runtime). `value` = objet location
 // | null ; `onChange` reçoit le nouvel objet, ou null si le lieu est retiré.
-function LocationField({ value, onChange, ariaLabel = 'Lieu' }) {
+function LocationField({ value, onChange, ariaLabel = t('lieu') }) {
   const [busy, setBusy] = React.useState(false);
   const label = value && (value.label || value.name || value.address);
   const acc = value && Number.isFinite(value.accuracy) ? Math.round(value.accuracy) : null;
@@ -2237,9 +2266,9 @@ function LocationField({ value, onChange, ariaLabel = 'Lieu' }) {
     try {
       const loc = await captureLocationForDrink();
       if (loc) onChange(loc);
-      else Toast.show('Position indisponible');
+      else Toast.show(t('positionIndisponible'));
     } catch {
-      Toast.show('Position indisponible');
+      Toast.show(t('positionIndisponible'));
     } finally {
       setBusy(false);
     }
@@ -2258,7 +2287,7 @@ function LocationField({ value, onChange, ariaLabel = 'Lieu' }) {
           fontSize: 13, color: value ? T.ink : T.muted, letterSpacing: -0.1,
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
         }}>
-          {busy ? 'Localisation…' : (label || (value ? 'Position enregistrée' : 'Non localisé'))}
+          {busy ? t('localisation') : (label || (value ? t('positionEnregistree') : t('nonLocalise')))}
         </div>
         {acc != null && !busy && (
           <div style={{ fontFamily: fontNum, fontSize: 10.5, color: T.muted, marginTop: 2 }}>
@@ -2267,14 +2296,14 @@ function LocationField({ value, onChange, ariaLabel = 'Lieu' }) {
         )}
       </div>
       {value && !busy && (
-        <button type="button" onClick={() => onChange(null)} aria-label="Retirer le lieu" style={{
+        <button type="button" onClick={() => onChange(null)} aria-label={t('retirerLeLieu')} style={{
           ...ghostButton, color: T.muted, cursor: 'pointer', display: 'flex', padding: 4,
         }}>
           <SvgIcon icon={Ic.close} size={14} />
         </button>
       )}
       <button type="button" onClick={locate} disabled={busy}
-        aria-label={value ? 'Mettre à jour le lieu' : 'Localiser'} style={{
+        aria-label={value ? t('mettreAJourLeLieu') : t('localiser')} style={{
           display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0,
           padding: '8px 12px', borderRadius: 9, cursor: busy ? 'wait' : 'pointer',
           background: T.accentSoft, color: T.accent,
@@ -2283,7 +2312,7 @@ function LocationField({ value, onChange, ariaLabel = 'Lieu' }) {
           animation: busy ? 'pulse 1s ease-in-out infinite' : 'none',
         }}>
         <SvgIcon icon={Ic.crosshair} size={14} />
-        {value ? 'Réessayer' : 'Localiser'}
+        {value ? t('reessayer') : t('localiser')}
       </button>
     </div>
   );
@@ -2304,8 +2333,8 @@ function BacPill({ bac, ariaLabel, tone = 'accent', compact = false }) {
   const brdSoft = isGood ? T.goodSoftBorder : T.accentSoftBorder;
   const fg = isGood ? T.good : T.accent;
   return (
-    <div aria-label={ariaLabel || "Taux d'alcoolémie"}
-      title={known ? `${bac} mg/L` : 'Non communiqué'} style={{
+    <div aria-label={ariaLabel || t('tauxDAlcoolemie')}
+      title={known ? t('mgL', { bac: bac }) : t('nonCommunique')} style={{
         display: 'flex', alignItems: 'center', gap: compact ? 4 : 5,
         padding: compact ? '2px 8px 2px 6px' : '6px 10px 6px 8px',
         borderRadius: compact ? 8 : 12,
@@ -2342,7 +2371,7 @@ Object.assign(window, { PICKER_MIN_H, PICKER_MIN_H_COMPACT,
   FR_DAYS_LONG, FR_DAYS_SHORT, FR_MONTHS_SHORT, FR_MONTHS_LONG, FR_MONTHS_DOTTED,
   fmtDateMedium, fmtDayHeader, localDate, localTime,
   toCl, ETHANOL_DENSITY_G_PER_ML, ethanolGrams, drinkAlcoholGrams, ETHANOL_KCAL_PER_G, ethanolKcal, fmtPrice,
-  SearchInput, SectionHead, Pill, Stars, CategoryGlyph, GLYPH_OPTIONS, canonicalCat,
+  SearchInput, SectionHead, Pill, Stars, CategoryGlyph, GLYPH_OPTIONS, canonicalCat, CAT_ALIASES, catDefaultKey, localCatName,
   SheetOverlay, useSheetClose,
   useBackButton,
   Confirm, ConfirmHost,
