@@ -202,6 +202,33 @@ test('RÉGRESSION : corriger une boisson (EcoCup → cL) la republie au groupe',
   assert.equal(pub.quantityInCL, 20, 'quantité recalculée publiée');
 });
 
+test('RÉGRESSION : un lot refusé par la RLS ne bloque plus la file (auteur périmé, uid étranger)', async () => {
+  const gid = engine().state.groupId;
+  const me = engine().state.userId;
+  // Lot enfilé sous une ANCIENNE identité, dont un uid appartient à un autre auteur.
+  await dbm().addOutbox({ op: 'upsert', records: [
+    { uid: 'rls-ok', groupId: gid, authorId: 'ancienne-identite' },
+    { uid: 'rls-pris', groupId: gid, authorId: 'ancienne-identite' },
+  ] });
+  const tr = ctx.window.getTransport();
+  const real = tr.pushUpserts.bind(tr);
+  const sent = [];
+  tr.pushUpserts = async (records) => {
+    // Serveur simulé : RLS = auteur courant ET uid libre.
+    if (records.some((r) => r.authorId !== me || r.uid === 'rls-pris')) {
+      throw { code: '42501', message: 'new row violates row-level security policy for table "shared_drinks"' };
+    }
+    sent.push(...records.map((r) => r.uid));
+    return real(records);
+  };
+  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(300); });
+  tr.pushUpserts = real;
+  assert.ok(sent.includes('rls-ok'), 'la ligne valide part, sous l’auteur courant');
+  assert.ok(!sent.includes('rls-pris'), 'la ligne refusée est abandonnée');
+  assert.equal((await dbm().getOutbox()).length, 0, 'file débloquée');
+  assert.ok(!engine().state.errorDetail, 'plus d’erreur d’envoi');
+});
+
 test('auto-réparation : une entrée de pubindex sans empreinte (ancien format) est republiée', async () => {
   const idx = JSON.parse((await dbm().getSetting('share.pubindex')) || '{}');
   const uid = Object.keys(idx)[0];
