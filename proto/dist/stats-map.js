@@ -170,7 +170,7 @@ function MapDrinksSheet({
       textTransform: 'uppercase',
       marginTop: 6
     }
-  }, total, ' ', t('boisson3'), total !== 1 ? 's' : '', " \xB7 ", groups.length, ' ', t('type'), groups.length !== 1 ? 's' : '')), /*#__PURE__*/React.createElement("button", {
+  }, tn('nBoissons', total), " \xB7 ", tn('nTypes', groups.length))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: close,
     "aria-label": t('fermer'),

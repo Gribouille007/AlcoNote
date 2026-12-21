@@ -672,7 +672,7 @@ function CompanionsSection({
       fontFamily: fontNum,
       flexShrink: 0
     }
-  }, r.sessions, ' ', t('session'), r.sessions > 1 ? 's' : '')), /*#__PURE__*/React.createElement("div", {
+  }, tn('nSessions', r.sessions))), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gap: 4
@@ -728,8 +728,7 @@ function MemoryBanner({
   const text = t('soireeAvecConso', {
     when: when,
     v: memory.names.join(', '),
-    count: memory.count,
-    v2: memory.count > 1 ? 's' : ''
+    consos: tn('nConsos', memory.count)
   });
   return /*#__PURE__*/React.createElement("div", {
     role: "region",

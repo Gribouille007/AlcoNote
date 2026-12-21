@@ -62,6 +62,24 @@ test('t / tn — paramètres, repli sur le français puis la clé, pluriel', () 
   }
 });
 
+test('tn — comptes affichés : 0, 1, 2 dans les deux langues', () => {
+  setLang('fr');
+  assert.equal(tn('nBoissons', 0), '0 boisson');
+  assert.equal(tn('nBoissons', 1), '1 boisson');
+  assert.equal(tn('nBoissons', 2), '2 boissons');
+  assert.equal(tn('nGratuites', 2), '2 gratuites');
+  assert.equal(t('consoSansAlcoolemie', { consos: tn('nConsos', 2) }), '2 consos · sans alcoolémie');
+  setLang('en');
+  try {
+    assert.equal(tn('nBoissons', 0), '0 drinks', 'anglais : 0 est pluriel');
+    assert.equal(tn('nBoissons', 1), '1 drink');
+    assert.equal(tn('nBoissons', 2), '2 drinks');
+    assert.equal(tn('jourDAffilee', 1), 'day in a row');
+    assert.equal(tn('jourDAffilee', 3), 'days in a row');
+    assert.equal(t('consoSansAlcoolemie', { consos: tn('nConsos', 1) }), '1 drink · no blood alcohol');
+  } finally { setLang('fr'); }
+});
+
 test('langList — suit la langue active à chaque accès', () => {
   const days = langList('daysLong');
   setLang('fr');

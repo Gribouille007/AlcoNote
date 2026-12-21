@@ -377,7 +377,7 @@ function CompanionsSection({ sessions, hidePrice, collapsed, toggleSection }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
                 <span style={{ color: T.ink, fontSize: 13, fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
                 <span style={{ color: T.muted, fontSize: 11, fontFamily: fontNum, flexShrink: 0 }}>
-                  {r.sessions}{' '}{t('session')}{r.sessions > 1 ? 's' : ''}
+                  {tn('nSessions', r.sessions)}
                 </span>
               </div>
               <div style={{ display: 'grid', gap: 4 }}>
@@ -416,7 +416,7 @@ function MemoryBanner({ onOpen }) {
   if (!memory || settings[MEMORY_SEEN_KEY] === today) return null;
   const seen = () => saveSetting(MEMORY_SEEN_KEY, today);
   const when = memory.years === 1 ? t('ilYAUnAn') : t('ilYANAns', { n: memory.years });
-  const text = t('soireeAvecConso', { when: when, v: memory.names.join(', '), count: memory.count, v2: memory.count > 1 ? 's' : '' });
+  const text = t('soireeAvecConso', { when: when, v: memory.names.join(', '), consos: tn('nConsos', memory.count) });
   return (
     <div role="region" aria-label={t('souvenir')} style={{
       margin: '0 18px 10px', display: 'flex', alignItems: 'center', gap: 4,

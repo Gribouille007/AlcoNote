@@ -366,6 +366,19 @@ async function saveSetting(key, value) {
   dataBus.bump('settings');
 }
 
+// Langue au premier lancement de la 3.56 : l'app n'existait qu'en français,
+// un journal déjà rempli sans réglage `lang` le reste, quelle que soit la
+// langue du téléphone. Un nouvel utilisateur reçoit 'auto'. Le réglage
+// écrit, la décision n'est jamais reprise.
+async function initLangSetting() {
+  const db = await waitForDb();
+  if (!db) return;
+  const s = await db.getAllSettings();
+  if (s[LANG_SETTING_KEY]) return;
+  const existing = (await db.getAllDrinks()).length > 0;
+  await saveSetting(LANG_SETTING_KEY, existing ? 'fr' : 'auto');
+}
+
 // ── Prix de référence par famille ─────────────────────────────────
 // Le prix d'UNE entrée vit sur le drink (`drink.price`). Le prix de
 // RÉFÉRENCE (repris par le « + » / « Ajouter à nouveau ») est stocké en
@@ -1797,6 +1810,7 @@ if (typeof window !== 'undefined') {
 }
 
 Object.assign(window, {
+  initLangSetting,
   categorySearchAliases,
   dataBus,
   waitForDb,

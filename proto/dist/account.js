@@ -521,10 +521,7 @@ async function _reconcileBackup(u) {
   const local = (await db.getAllDrinks()).length;
   const mine = _lsGet(ACCOUNT_KEYS.owner) === u.userId;
   if (meta && meta.drinks > 0 && (local === 0 || !mine)) {
-    const n = k => t('boisson', {
-      k: k,
-      v: k > 1 ? 's' : ''
-    });
+    const n = k => tn('nBoissons', k);
     const ok = local === 0 || (await Confirm.ask({
       title: t('restaurerTaSauvegarde'),
       message: t('tonCompteAUneSauvegarde', {

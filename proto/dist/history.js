@@ -492,8 +492,7 @@ const DayGroup = React.memo(function DayGroup({
     "aria-label": t('boissonCl', {
       v: isCollapsed ? t('deplier') : t('replier'),
       dayHeader: fmtDayHeader(d),
-      length: entries.length,
-      v2: entries.length > 1 ? 's' : '',
+      boissons: tn('nBoissons', entries.length),
       v3: totalCl.toFixed(0),
       v4: rel ? `, ${rel}` : ''
     }),
@@ -553,7 +552,7 @@ const DayGroup = React.memo(function DayGroup({
       marginTop: 3,
       fontFamily: fontNum
     }
-  }, entries.length, ' ', t('boisson3'), entries.length > 1 ? 's' : '', " \xB7 ", totalCl.toFixed(0), " cL", rel && /*#__PURE__*/React.createElement("span", null, " \xB7 ", rel)))), /*#__PURE__*/React.createElement(Collapse, {
+  }, tn('nBoissons', entries.length), " \xB7 ", totalCl.toFixed(0), " cL", rel && /*#__PURE__*/React.createElement("span", null, " \xB7 ", rel)))), /*#__PURE__*/React.createElement(Collapse, {
     open: !isCollapsed
   }, /*#__PURE__*/React.createElement("div", {
     style: {

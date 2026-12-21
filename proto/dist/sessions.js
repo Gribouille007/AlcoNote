@@ -61,12 +61,10 @@ function sessionTimeRange(s, {
 function sessionCountsLabel(s) {
   const n = (s.drinks || []).length;
   if (s.light) return t('consoSansAlcoolemie', {
-    n: n,
-    v: n > 1 ? 's' : ''
+    consos: tn('nConsos', n)
   });
   return t('consoPicMgL', {
-    n: n,
-    v: n > 1 ? 's' : '',
+    consos: tn('nConsos', n),
     v2: Math.round(s.peakBac || 0)
   });
 }
@@ -434,10 +432,7 @@ const SessionGroup = React.memo(function SessionGroup({
   const when = s ? `${name ? sessionShortDate(s.startTs) + ' · ' : ''}${sessionTimeRange(s, {
     ongoing
   })}` : t('horsSessionTauxResteA');
-  const what = s ? sessionCountsLabel(s) : t('boisson5', {
-    length: entries.length,
-    v: entries.length > 1 ? 's' : ''
-  });
+  const what = s ? sessionCountsLabel(s) : tn('nBoissons', entries.length);
   const sub = `${when} · ${what}`;
   const headerBox = {
     display: 'flex',
@@ -852,8 +847,7 @@ function SessionListRow({
     v: name ? sessionShortDate(s.startTs) : sessionTimeRange(s, {
       ongoing
     }),
-    n: n,
-    v2: n > 1 ? 's' : ''
+    consos: tn('nConsos', n)
   });
   const Tag = onOpen ? 'button' : 'div';
   return /*#__PURE__*/React.createElement(Tag, _extends({}, onOpen ? {
@@ -996,10 +990,7 @@ function LastSessionRecap({
   const seen = () => saveSetting(RECAP_SEEN_KEY, JSON.stringify((s.drinks || []).map(sessionDrinkKey).filter(Boolean)));
   const m = sessionMetrics(s, now);
   const name = resolveSessionName(s, names);
-  const facts = [t('conso2', {
-    count: m.count,
-    v: m.count > 1 ? 's' : ''
-  }), t('gDAlcoolPur', {
+  const facts = [tn('nConsos', m.count), t('gDAlcoolPur', {
     v: Math.round(m.grams)
   })];
   if (m.spend != null) facts.push(fmtPrice(m.spend));
@@ -1292,8 +1283,7 @@ function SessionDrinksSection({
     id: "session-drinks",
     title: t('boissonsDeLaSession'),
     sub: t('consoDeA', {
-      n: n,
-      v: n > 1 ? 's' : '',
+      consos: tn('nConsos', n),
       localTime: localTime(new Date(s.startTs)),
       localTime2: localTime(new Date(s.lastDrinkTs))
     }),

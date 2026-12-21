@@ -1508,7 +1508,7 @@ function SvgHistogram({
         const ty = pad.t + h - (b.v / max) * h;
         return (
           <ChartTooltip x={tx} y={ty} width={width} height={height}
-            lines={[`${b.label}`, `${b.v}${valueLabel ? ' ' + valueLabel : t('session3') + (b.v > 1 ? 's' : '')}`]} />
+            lines={[`${b.label}`, valueLabel ? `${b.v} ${valueLabel}` : tn('nSessions', b.v)]} />
         );
       })()}
     </svg>
@@ -1725,7 +1725,7 @@ function SvgCalendarHeatmap({
           <ChartTooltip x={tx} y={ty} width={width} height={height}
             lines={[
               fmtTipDate(shown.date),
-              t('boisson6', { count: shown.count, v: shown.count > 1 ? 's' : '' }),
+              tn('nBoissons', shown.count),
               t('gDAlcool', { v: Math.round(shown.grams) }),
             ]} />
         );

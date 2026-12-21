@@ -645,6 +645,19 @@ test('langue : composant React.memo qui appelle t()/tn() → useLang() obligatoi
   assert.deepEqual(offenders, [], 'composants memoïsés affichant du texte sans abonnement useLang()');
 });
 
+// Pluriel : jamais un « s » ajouté selon la règle française (`n > 1 ? 's' : ''`)
+// — en anglais 0 et les décimaux prennent le pluriel. Toujours tn(clé, n) et
+// des clés `.one` / `.other`.
+test('langue : aucun pluriel câblé sur la règle française (tn obligatoire)', () => {
+  const offenders = [];
+  for (const f of jsxFiles) {
+    read(path.join('proto', f)).split('\n').forEach((line, i) => {
+      if (/\?\s*'(?:s|x|es)'\s*:\s*''/.test(line)) offenders.push(`proto/${f}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(offenders, [], 'pluriels à convertir en tn()');
+});
+
 // Aucun texte français hors des dictionnaires de proto/i18n.jsx. Heuristique
 // (vérifiée sur l'AST, commentaires ignorés) : un littéral est de la prose
 // s'il contient un mot qui n'existe QUE dans STRINGS.fr (absent de

@@ -1478,7 +1478,7 @@ function DrinkDetailSheet({
       fontWeight: 500,
       marginBottom: 10
     }
-  }, t('historique2'), ' ', f.entries.length, ' ', t('entree'), f.entries.length !== 1 ? 's' : ''), /*#__PURE__*/React.createElement("div", {
+  }, t('historique2'), ' ', tn('nEntrees', f.entries.length)), /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.surface,
       borderRadius: 14,
@@ -2740,7 +2740,6 @@ function EditFamilySheet({
   // qui sera modifié : entrées AU PRIX DE RÉFÉRENCE (mises à jour si le toggle
   // est actif) vs PERSONNALISÉES (toujours préservées). Le « dirty » compare la
   // saisie courante au prix de référence enregistré (même calcul qu'au submit).
-  const plur = n => n > 1 ? 's' : '';
   const refPricedCount = family.entries.filter(e => !(e.raw && e.raw.priceIsCustom)).length;
   const customCount = family.entries.length - refPricedCount;
   const liveRefNum = parseDecimal(refPrice);
@@ -2890,7 +2889,7 @@ function EditFamilySheet({
       fontSize: 11,
       letterSpacing: 0.2
     }
-  }, refPricedCount, ' ', t('boisson3'), plur(refPricedCount), " ", /*#__PURE__*/React.createElement("span", {
+  }, tn('nBoissons', refPricedCount), " ", /*#__PURE__*/React.createElement("span", {
     style: {
       fontFamily: fontNum
     }
@@ -3213,10 +3212,7 @@ function DataSettings({
   }, t('aucuneSauvegardePourLInstant')), backups.map(b => /*#__PURE__*/React.createElement(SettingRow, {
     key: b.id,
     label: fmtBackupDate(b.createdAt),
-    value: `${backupKind(b.label)} · ${b.valid ? t('boisson4', {
-      drinks: b.drinks,
-      v: b.drinks > 1 ? 's' : ''
-    }) : t('illisible')}`,
+    value: `${backupKind(b.label)} · ${b.valid ? tn('nBoissons', b.drinks) : t('illisible')}`,
     onClick: b.valid ? () => setPicked(b) : undefined
   }))), mode === 'backups' && picked && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -3228,7 +3224,7 @@ function DataSettings({
     style: hint
   }, backupKind(picked.label), " \xB7 ", fmtBackupDate(picked.createdAt)), /*#__PURE__*/React.createElement("div", {
     style: hint
-  }, picked.drinks, ' ', t('boisson3'), picked.drinks > 1 ? 's' : '', ", ", picked.categories, ' ', t('categorie3'), picked.categories > 1 ? 's' : '', ", ", picked.ratings, ' ', t('note3'), picked.ratings > 1 ? 's' : '', ".", picked.firstDate && t('duAu', {
+  }, tn('nBoissons', picked.drinks), ", ", tn('nCategories', picked.categories), ", ", tn('nNotes', picked.ratings), ".", picked.firstDate && t('duAu', {
     dateMedium: fmtDateMedium(picked.firstDate),
     v: picked.firstDate.slice(0, 4),
     dateMedium2: fmtDateMedium(picked.lastDate),
@@ -3508,10 +3504,8 @@ function bacModelLine(settings, calibration = null) {
     model: model,
     v: Math.round(calibration.beta)
   }) + t('soireeMesure', {
-    nights: nights,
-    v: nights > 1 ? 's' : '',
-    points: points,
-    v2: points > 1 ? 's' : ''
+    nights: tn('nSoirees', nights),
+    points: tn('nMesures', points)
   });
 }
 

@@ -55,8 +55,8 @@ function sessionTimeRange(s, { ongoing = false } = {}) {
 
 function sessionCountsLabel(s) {
   const n = (s.drinks || []).length;
-  if (s.light) return t('consoSansAlcoolemie', { n: n, v: n > 1 ? 's' : '' });
-  return t('consoPicMgL', { n: n, v: n > 1 ? 's' : '', v2: Math.round(s.peakBac || 0) });
+  if (s.light) return t('consoSansAlcoolemie', { consos: tn('nConsos', n) });
+  return t('consoPicMgL', { consos: tn('nConsos', n), v2: Math.round(s.peakBac || 0) });
 }
 
 // Titre : le nom s'il existe, sinon la date (toujours unique : deux sessions
@@ -366,7 +366,7 @@ const SessionGroup = React.memo(function SessionGroup({
   // Deux lignes explicites : quand/combien de temps, puis combien — une seule
   // ligne se tronquait en plein milieu des chiffres (« 5 con… »).
   const when = s ? `${name ? sessionShortDate(s.startTs) + ' · ' : ''}${sessionTimeRange(s, { ongoing })}` : t('horsSessionTauxResteA');
-  const what = s ? sessionCountsLabel(s) : t('boisson5', { length: entries.length, v: entries.length > 1 ? 's' : '' });
+  const what = s ? sessionCountsLabel(s) : tn('nBoissons', entries.length);
   const sub = `${when} · ${what}`;
   const headerBox = {
     display: 'flex', alignItems: 'stretch',
@@ -572,7 +572,7 @@ function SessionListRow({ session: s, name, ongoing = false, onOpen, last }) {
   const lvl = bacLevel(s.peakBac);
   const title = sessionTitle(s, name);
   const n = (s.drinks || []).length;
-  const sub = t('conso', { v: name ? sessionShortDate(s.startTs) : sessionTimeRange(s, { ongoing }), n: n, v2: n > 1 ? 's' : '' });
+  const sub = t('conso', { v: name ? sessionShortDate(s.startTs) : sessionTimeRange(s, { ongoing }), consos: tn('nConsos', n) });
   const Tag = onOpen ? 'button' : 'div';
   return (
     <Tag {...(onOpen ? { type: 'button', onClick: () => onOpen(s),
@@ -659,7 +659,7 @@ function LastSessionRecap({ onOpen }) {
   const seen = () => saveSetting(RECAP_SEEN_KEY, JSON.stringify((s.drinks || []).map(sessionDrinkKey).filter(Boolean)));
   const m = sessionMetrics(s, now);
   const name = resolveSessionName(s, names);
-  const facts = [t('conso2', { count: m.count, v: m.count > 1 ? 's' : '' }), t('gDAlcoolPur', { v: Math.round(m.grams) })];
+  const facts = [tn('nConsos', m.count), t('gDAlcoolPur', { v: Math.round(m.grams) })];
   if (m.spend != null) facts.push(fmtPrice(m.spend));
   return (
     <div role="region" aria-label={t('resumeDeLaDerniereSession')} style={{
@@ -802,7 +802,7 @@ function SessionDrinksSection({ session: s, collapsed, toggleSection, onEditDrin
   const n = drinks.length;
   return (
     <StatSection id="session-drinks" title={t('boissonsDeLaSession')}
-      sub={t('consoDeA', { n: n, v: n > 1 ? 's' : '', localTime: localTime(new Date(s.startTs)), localTime2: localTime(new Date(s.lastDrinkTs)) })}
+      sub={t('consoDeA', { consos: tn('nConsos', n), localTime: localTime(new Date(s.startTs)), localTime2: localTime(new Date(s.lastDrinkTs)) })}
       collapsed={collapsed} toggleSection={toggleSection}>
       <Card style={{ padding: '4px 4px' }}>
         {drinks.map((d, i) => {

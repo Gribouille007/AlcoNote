@@ -2045,8 +2045,7 @@ function SessionsSection({
     collapsed: collapsed,
     toggleSection: toggleSection,
     sub: total > 0 ? t('sessionTouchezEnUnePour', {
-      total: total,
-      v: total > 1 ? 's' : ''
+      sessions: tn('nSessions', total)
     }) : t('vosSessionsPicsDurees')
   }, total === 0 ? /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -2261,8 +2260,7 @@ function buildPeriodRecap({
   if (showSpend) {
     const missing = cur.count - cur.spend.count;
     const note = missing > 0 ? t('boissonSansPrix', {
-      missing: missing,
-      v: missing > 1 ? 's' : '',
+      boissons: tn('nBoissons', missing),
       v2: missing > 1 ? t('neSontPasComptees') : t('nEstPasComptee')
     }) : '';
     if (cur.spend.count === 0) lines.push(t('depensesAucunPrixSaisiSur'));else if (prev.spend.count === 0) lines.push(t('depensesAucunPrixSaisiSur2', {
@@ -2582,16 +2580,12 @@ function GeneralSection({
     icon: Ic.flame,
     label: t('streak'),
     value: streak,
-    suffix: t('jourDAffilee', {
-      v: streak > 1 ? 's' : ''
-    })
+    suffix: tn('jourDAffilee', streak)
   }), period === 'all' && streakRecord > 0 && !(streak > 0 && streakRecord === streak) && /*#__PURE__*/React.createElement(HeroStatCard, {
     icon: Ic.flame,
     label: t('record'),
     value: streakRecord,
-    suffix: t('jourDAffilee', {
-      v: streakRecord > 1 ? 's' : ''
-    })
+    suffix: tn('jourDAffilee', streakRecord)
   }), drinks.length > 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
@@ -2778,10 +2772,7 @@ const HeroStatCard = React.memo(function HeroStatCard({
 // rest — declared at module level so the reference stays stable
 // across renders (React.memo on SvgBarChart relies on it).
 const hourlyFormatX = (d, i) => i % 4 === 0 ? d.label : '';
-const weekdayTooltip = d => [d.fullLabel, t('boisson7', {
-  v: d.v,
-  v2: d.v > 1 ? 's' : ''
-})];
+const weekdayTooltip = d => [d.fullLabel, tn('nBoissons', d.v)];
 const sessionHourTooltip = weekdayTooltip;
 
 // ── 2. Analyse temporelle ─────────────────────────────────────────
@@ -4382,7 +4373,7 @@ function BACRecordRow({
       letterSpacing: 0.1,
       fontFamily: fontNum
     }
-  }, dateLabel, " \xB7 ", record.drinkCount || 0, ' ', t('conso3'), (record.drinkCount || 0) > 1 ? 's' : '')), canOpen && /*#__PURE__*/React.createElement("span", {
+  }, dateLabel, " \xB7 ", tn('nConsos', record.drinkCount || 0))), canOpen && /*#__PURE__*/React.createElement("span", {
     "aria-hidden": "true",
     style: {
       display: 'flex',
@@ -4929,10 +4920,9 @@ function priceCoverageLabel({
 }) {
   const parts = [];
   if (missing) parts.push(t('boissonSansPrix2', {
-    missing: missing,
-    v: missing > 1 ? 's' : ''
+    boissons: tn('nBoissons', missing)
   }));
-  if (free) parts.push(`${free} gratuite${free > 1 ? 's' : ''}`);
+  if (free) parts.push(tn('nGratuites', free));
   return parts.join(' · ');
 }
 
@@ -5148,7 +5138,7 @@ function SpendingSection({
       lineHeight: 1.4,
       margin: '-2px 0 10px'
     }
-  }, coverage.missing, ' ', t('boisson3'), coverage.missing > 1 ? 's' : '', ' ', t('sansPrix'), ' ', coverage.missing > 1 ? t('neSontPasComptees') : t('nEstPasComptee'), ' ', t('dansLeTotal')), byCat.length > 0 && /*#__PURE__*/React.createElement(Card, {
+  }, tn('nBoissons', coverage.missing), ' ', t('sansPrix'), ' ', coverage.missing > 1 ? t('neSontPasComptees') : t('nEstPasComptee'), ' ', t('dansLeTotal')), byCat.length > 0 && /*#__PURE__*/React.createElement(Card, {
     style: {
       marginBottom: 10
     }

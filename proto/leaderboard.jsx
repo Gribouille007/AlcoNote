@@ -411,7 +411,7 @@ function LeaderboardView({ onClose, onOpenFriend }) {
               <div style={{
                 color: T.muted, fontSize: 9.5, letterSpacing: 0.3, textTransform: 'uppercase',
                 fontWeight: 500, flexShrink: 0,
-              }}>{board.ranked.length}{' '}{t('classe')}{board.ranked.length > 1 ? 's' : ''}</div>
+              }}>{tn('nClasses', board.ranked.length)}</div>
             </div>
 
             {nothing && (

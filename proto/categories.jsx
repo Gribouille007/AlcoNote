@@ -174,7 +174,7 @@ function CategoryGrid({ cats, families, favorites = [], query, onOpen, onOpenFam
               s'affiche (pas de « 0 résultat » au-dessus). */}
           {(matchedFams.length > 0 || approxFams.length === 0) && (
             <>
-              <SectionHead>{matchedFams.length}{' '}{t('resultat')}{matchedFams.length > 1 ? 's' : ''}</SectionHead>
+              <SectionHead>{tn('nResultats', matchedFams.length)}</SectionHead>
               <div style={{ marginTop: 10 }}>
                 {matchedFams.map((f, i) => (
                   <FamilyRow key={f.id} family={f} index={i} onOpen={onOpenFamily}
@@ -217,7 +217,7 @@ const CategoryCard = React.memo(function CategoryCard({ cat, onOpen, onEdit, ind
   const reduced = useReducedMotion();
   const press = usePressScale();
   return (
-    <div {...clickable(() => onOpen && onOpen(cat.name), t('ouvrirLaCategorieEntreeType', { name: cat.name, entries: cat.entries, v: cat.entries !== 1 ? 's' : '', families: cat.families, v2: cat.families !== 1 ? 's' : '' }))}
+    <div {...clickable(() => onOpen && onOpen(cat.name), t('ouvrirLaCategorieEntreeType', { name: cat.name, entries: tn('nEntrees', cat.entries), families: tn('nTypes', cat.families) }))}
       {...press.handlers} style={{
       background: T.surface, borderRadius: 18, padding: 14,
       border: `1px solid ${T.rule}`, cursor: 'pointer',
@@ -256,9 +256,9 @@ const CategoryCard = React.memo(function CategoryCard({ cat, onOpen, onEdit, ind
           display: 'flex', alignItems: 'center', gap: 6,
         }}>
           <span style={{ color }}>●</span>
-          {cat.entries}{' '}{t('entree')}{cat.entries !== 1 ? 's' : ''}
+          {tn('nEntrees', cat.entries)}
           <span style={{ opacity: 0.4 }}>·</span>
-          {cat.families}{' '}{t('type')}{cat.families !== 1 ? 's' : ''}
+          {tn('nTypes', cat.families)}
         </div>
       </div>
     </div>
@@ -408,7 +408,7 @@ function FamilyList({ category, families, query = '', approx = false, onBack, on
         letterSpacing: -0.8, lineHeight: 1, marginBottom: 4,
       }}>{category}</div>
       <div style={{ color: T.muted, fontSize: 12, marginBottom: 18, letterSpacing: 0.1 }}>
-        {sortedLen}{' '}{t('variante')}{sortedLen !== 1 ? 's' : ''} ·
+        {tn('nVariantes', sortedLen)} ·
         {' '}{entriesTotal}{' '}{t('entreesAuTotal')}
       </div>
 
@@ -514,7 +514,7 @@ const FamilyRow = React.memo(function FamilyRow({ family: f, variantIndex = 0, v
           <span>{f.alcohol}°</span>
         </div>
       </div>
-      <div title={t('entree2', { totalEntries: totalEntries, v: totalEntries > 1 ? 's' : '' })} style={{
+      <div title={tn('nEntrees', totalEntries)} style={{
         fontFamily: fontNum, fontSize: 14, fontWeight: 600,
         color: T.ink2, letterSpacing: 0.2, lineHeight: 1,
         fontVariantNumeric: 'tabular-nums', marginRight: 6, flexShrink: 0,

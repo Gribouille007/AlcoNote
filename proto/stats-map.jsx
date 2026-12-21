@@ -124,7 +124,7 @@ function MapDrinksSheet({ drinks, onClose }) {
             <div style={{
               color: T.muted, fontSize: 9.5, letterSpacing: 0.3,
               textTransform: 'uppercase', marginTop: 6,
-            }}>{total}{' '}{t('boisson3')}{total !== 1 ? 's' : ''} · {groups.length}{' '}{t('type')}{groups.length !== 1 ? 's' : ''}</div>
+            }}>{tn('nBoissons', total)} · {tn('nTypes', groups.length)}</div>
           </div>
           <button type="button" onClick={close} aria-label={t('fermer')} style={{
             width: 32, height: 32, borderRadius: 99, background: T.surface2,

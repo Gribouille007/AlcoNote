@@ -33,10 +33,11 @@ test.after(() => ctx && ctx.cleanup());
 
 // Mots qui n'existent que dans le dictionnaire français (cf. static-checks).
 function frenchOnlyWords() {
-  const { STRINGS } = ctx.window;
+  const { STRINGS, LISTS } = ctx.window;
   const words = (s) => (s.toLowerCase().replace(/\{\w+\}/g, ' ').match(/[\p{L}’']+/gu) || [])
     .flatMap((w) => w.split(/[’']/)).filter((w) => w.length >= 3);
-  const en = new Set(Object.values(STRINGS.en).flatMap(words));
+  // Jours et mois anglais inclus : « Mon » (lundi) n'est pas le « mon » français.
+  const en = new Set([...Object.values(STRINGS.en), ...Object.values(LISTS.en).flat()].flatMap(words));
   return { words, fr: new Set(Object.values(STRINGS.fr).flatMap(words).filter((w) => !en.has(w))) };
 }
 function frenchLeftovers() {
@@ -47,6 +48,7 @@ function frenchLeftovers() {
 
 test('navigateur anglais : app en anglais, <html lang="en">', async () => {
   assert.equal(ctx.window.I18N.lang, 'en');
+  assert.equal(await ctx.window.dbManager.getSetting('lang'), 'auto', 'nouvel utilisateur : réglage « Automatique »');
   assert.equal(ctx.document.documentElement.getAttribute('lang'), 'en');
   const tabs = ctx.tabs().map((t) => t.textContent.trim()).slice(-4);
   assert.deepEqual(tabs, ['Categories', 'History', 'Stats', 'Friends']);
@@ -83,4 +85,35 @@ test('Paramètres › Langue : bascule à chaud vers le français, réglage pers
   await ctx.waitFor(() => ctx.window.I18N.lang === 'en' && ctx.window.I18N.pref === 'auto',
     { label: 'Automatique = langue du navigateur' });
   assert.equal(await ctx.window.dbManager.getSetting('lang'), 'auto');
+});
+
+test('ce que l\u2019utilisateur a saisi n\u2019est jamais traduit (catégories, boissons)', async () => {
+  assert.equal(ctx.window.I18N.lang, 'en');
+  // Noms qui sont aussi des textes des dictionnaires français.
+  await ctx.act(async () => {
+    await ctx.window.ensureCategory('Bière');
+    await ctx.window.addDrink({
+      name: 'Historique', category: 'Bière', quantity: 25, unit: 'cL',
+      alcoholContent: 5, date: isoToday(), time: '21:00',
+    });
+    await ctx.sleep(350);
+  });
+  const tab = ctx.tabs().filter((t) => t.textContent.trim() === 'Categories').pop();
+  await ctx.act(async () => { ctx.click(tab); await ctx.sleep(400); });
+  assert.ok(ctx.text().includes('Bière'), 'catégorie « Bière » affichée telle quelle');
+  const hist = ctx.tabs().filter((t) => t.textContent.trim() === 'History').pop();
+  await ctx.act(async () => { ctx.click(hist); await ctx.sleep(400); });
+  assert.ok(ctx.text().includes('Historique'), 'boisson « Historique » affichée telle quelle');
+  const drinks = await ctx.window.dbManager.getAllDrinks();
+  assert.ok(drinks.some((d) => d.name === 'Historique' && d.category === 'Bière'), 'base inchangée');
+});
+
+test('journal existant sans réglage de langue (avant 3.56) : reste en français', async () => {
+  await ctx.window.dbManager.setSetting('lang', null);
+  await ctx.act(async () => { await ctx.window.initLangSetting(); await ctx.sleep(350); });
+  assert.equal(await ctx.window.dbManager.getSetting('lang'), 'fr');
+  await ctx.waitFor(() => ctx.window.I18N.lang === 'fr', { label: 'français conservé' });
+  // Décision prise une fois : relancer ne change plus rien.
+  await ctx.act(async () => { await ctx.window.initLangSetting(); });
+  assert.equal(await ctx.window.dbManager.getSetting('lang'), 'fr');
 });

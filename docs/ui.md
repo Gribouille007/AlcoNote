@@ -284,13 +284,20 @@ Automatique · Français · English (`settings.lang` = `auto` | `fr` | `en`,
 suit l'export/import ; recopié dans `localStorage['alconote.lang']` pour le
 premier rendu, avant le chargement des réglages). « Automatique » prend la
 première langue du navigateur qu'on sait afficher, sinon l'anglais.
+Au premier lancement de la 3.56 (`initLangSetting`, une seule fois : tant
+que `settings.lang` est absent), un journal déjà rempli reçoit `fr` (l'app
+n'existait qu'en français : pas de bascule surprise sur un téléphone en
+néerlandais) ; un nouvel utilisateur reçoit `auto`.
 
 - **Dictionnaires** : `proto/i18n.jsx` (chargé avant `shared.jsx`),
   `STRINGS.fr` / `STRINGS.en`, une clé par texte, **mêmes clés et mêmes
   paramètres `{x}`** (`unit-i18n.test.js`). Clé absente en anglais → repli
   français, puis la clé elle-même. Pluriels : `tn('clé', n, params)` lit
   `clé.one` / `clé.other` selon `Intl.PluralRules` (en français 0 est
-  singulier, en anglais pluriel). Ordinaux : `fmtOrdinal(n)` (« 1er » /
+  singulier, en anglais pluriel). Tout compte affiché passe par `tn` (« 0
+  drinks ») : jamais un suffixe `n > 1 ? 's' : ''` (static-checks) ; un
+  gabarit à plusieurs comptes reçoit des fragments déjà accordés
+  (`{ nights: tn('nSoirees', n), points: tn('nMesures', p) }`). Ordinaux : `fmtOrdinal(n)` (« 1er » /
   « 1st »).
 - **Bascule à chaud** : `setLang(pref)` mute `I18N.lang`, met à jour
   `<html lang>` et notifie les abonnés de `useLang()`. `AppShell` re-monte
@@ -324,5 +331,7 @@ première langue du navigateur qu'on sait afficher, sinon l'anglais.
   affiché.
 - **Ajouter un texte** : choisir une clé (camelCase du sens, ou
   `domaine.sens`), l'ajouter aux deux blocs de `STRINGS`, appeler `t()` —
-  les noms créés par l'utilisateur (catégories, boissons, sessions) ne
-  sont jamais traduits.
+  les noms créés par l'utilisateur (catégories, boissons, sessions,
+  personnes) ne sont jamais traduits : ils vont en PARAMÈTRE de `t()`,
+  jamais en clé (`app-english.test.js` : « Bière », « Historique » restent
+  tels quels en anglais).

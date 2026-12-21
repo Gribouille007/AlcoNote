@@ -1470,7 +1470,7 @@ function SessionsSection({ sessions, collapsed, toggleSection, onOpenSession }) 
 
   return (
     <StatSection id="sessions" title={t('sessions')} collapsed={collapsed} toggleSection={toggleSection}
-      sub={total > 0 ? t('sessionTouchezEnUnePour', { total: total, v: total > 1 ? 's' : '' }) : t('vosSessionsPicsDurees')}>
+      sub={total > 0 ? t('sessionTouchezEnUnePour', { sessions: tn('nSessions', total) }) : t('vosSessionsPicsDurees')}>
       {total === 0 ? (
         <Card><div style={{
           color: T.muted, fontSize: 12, padding: '8px 0', textAlign: 'center',
@@ -1591,7 +1591,7 @@ function buildPeriodRecap({ cur, prev, partialDays = null, showSpend = true }) {
   lines.push(t('alcoolPur3', { recapTrend: recapTrend(cur.grams, prev.grams, g => `${Math.round(g)} g`) }));
   if (showSpend) {
     const missing = cur.count - cur.spend.count;
-    const note = missing > 0 ? t('boissonSansPrix', { missing: missing, v: missing > 1 ? 's' : '', v2: missing > 1 ? t('neSontPasComptees') : t('nEstPasComptee') }) : '';
+    const note = missing > 0 ? t('boissonSansPrix', { boissons: tn('nBoissons', missing), v2: missing > 1 ? t('neSontPasComptees') : t('nEstPasComptee') }) : '';
     if (cur.spend.count === 0) lines.push(t('depensesAucunPrixSaisiSur'));
     else if (prev.spend.count === 0) lines.push(t('depensesAucunPrixSaisiSur2', { price: fmtPrice(cur.spend.total), note: note }));
     else lines.push(t('depenses2', { recapTrend: recapTrend(cur.spend.total, prev.spend.total, fmtPrice), note: note }));
@@ -1802,12 +1802,12 @@ function GeneralSection({
       {streak > 0 && periodIncludesToday && (
         <HeroStatCard icon={Ic.flame} label={t('streak')}
           value={streak}
-          suffix={t('jourDAffilee', { v: streak > 1 ? 's' : '' })} />
+          suffix={tn('jourDAffilee', streak)} />
       )}
       {period === 'all' && streakRecord > 0 && !(streak > 0 && streakRecord === streak) && (
         <HeroStatCard icon={Ic.flame} label={t('record')}
           value={streakRecord}
-          suffix={t('jourDAffilee', { v: streakRecord > 1 ? 's' : '' })} />
+          suffix={tn('jourDAffilee', streakRecord)} />
       )}
 
       {drinks.length > 0 && (
@@ -1925,7 +1925,7 @@ const HeroStatCard = React.memo(function HeroStatCard({ icon, label, value, suff
 // rest — declared at module level so the reference stays stable
 // across renders (React.memo on SvgBarChart relies on it).
 const hourlyFormatX = (d, i) => i % 4 === 0 ? d.label : '';
-const weekdayTooltip = (d) => [d.fullLabel, t('boisson7', { v: d.v, v2: d.v > 1 ? 's' : '' })];
+const weekdayTooltip = (d) => [d.fullLabel, tn('nBoissons', d.v)];
 const sessionHourTooltip = weekdayTooltip;
 
 // ── 2. Analyse temporelle ─────────────────────────────────────────
@@ -2925,7 +2925,7 @@ function BACRecordRow({ record, isHighest, onOpen }) {
         </div>
         <div style={{
           color: T.muted, fontSize: 10.5, letterSpacing: 0.1, fontFamily: fontNum,
-        }}>{dateLabel} · {record.drinkCount || 0}{' '}{t('conso3')}{(record.drinkCount || 0) > 1 ? 's' : ''}</div>
+        }}>{dateLabel} · {tn('nConsos', record.drinkCount || 0)}</div>
       </div>
       {canOpen && (
         <span aria-hidden="true" style={{ display: 'flex', color: T.muted, flexShrink: 0 }}>
@@ -3300,8 +3300,8 @@ function priceCoverage(drinks) {
 // « 2 boissons sans prix · 1 gratuite » ; '' quand tout est tarifé et payant.
 function priceCoverageLabel({ missing, free }) {
   const parts = [];
-  if (missing) parts.push(t('boissonSansPrix2', { missing: missing, v: missing > 1 ? 's' : '' }));
-  if (free) parts.push(`${free} gratuite${free > 1 ? 's' : ''}`);
+  if (missing) parts.push(t('boissonSansPrix2', { boissons: tn('nBoissons', missing) }));
+  if (free) parts.push(tn('nGratuites', free));
   return parts.join(' · ');
 }
 
@@ -3437,7 +3437,7 @@ function SpendingSection({ drinks, prevDrinks, period, range, collapsed, toggleS
       </div>
       {coverage.missing > 0 && (
         <div style={{ color: T.muted, fontSize: 10.5, letterSpacing: 0.1, lineHeight: 1.4, margin: '-2px 0 10px' }}>
-          {coverage.missing}{' '}{t('boisson3')}{coverage.missing > 1 ? 's' : ''}{' '}{t('sansPrix')}{' '}{coverage.missing > 1 ? t('neSontPasComptees') : t('nEstPasComptee')}{' '}{t('dansLeTotal')}
+          {tn('nBoissons', coverage.missing)}{' '}{t('sansPrix')}{' '}{coverage.missing > 1 ? t('neSontPasComptees') : t('nEstPasComptee')}{' '}{t('dansLeTotal')}
         </div>
       )}
 

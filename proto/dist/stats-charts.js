@@ -2135,7 +2135,7 @@ function SvgHistogram({
       y: ty,
       width: width,
       height: height,
-      lines: [`${b.label}`, `${b.v}${valueLabel ? ' ' + valueLabel : t('session3') + (b.v > 1 ? 's' : '')}`]
+      lines: [`${b.label}`, valueLabel ? `${b.v} ${valueLabel}` : tn('nSessions', b.v)]
     });
   })());
 }
@@ -2431,10 +2431,7 @@ function SvgCalendarHeatmap({
       y: ty,
       width: width,
       height: height,
-      lines: [fmtTipDate(shown.date), t('boisson6', {
-        count: shown.count,
-        v: shown.count > 1 ? 's' : ''
-      }), t('gDAlcool', {
+      lines: [fmtTipDate(shown.date), tn('nBoissons', shown.count), t('gDAlcool', {
         v: Math.round(shown.grams)
       })]
     });

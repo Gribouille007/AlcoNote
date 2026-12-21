@@ -239,7 +239,7 @@ function CategoryGrid({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.plus,
     size: 15
-  }), ' ', t('nouvelleCategorie'))), q && /*#__PURE__*/React.createElement(React.Fragment, null, (matchedFams.length > 0 || approxFams.length === 0) && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SectionHead, null, matchedFams.length, ' ', t('resultat'), matchedFams.length > 1 ? 's' : ''), /*#__PURE__*/React.createElement("div", {
+  }), ' ', t('nouvelleCategorie'))), q && /*#__PURE__*/React.createElement(React.Fragment, null, (matchedFams.length > 0 || approxFams.length === 0) && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(SectionHead, null, tn('nResultats', matchedFams.length)), /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 10
     }
@@ -292,10 +292,8 @@ const CategoryCard = React.memo(function CategoryCard({
   const press = usePressScale();
   return /*#__PURE__*/React.createElement("div", _extends({}, clickable(() => onOpen && onOpen(cat.name), t('ouvrirLaCategorieEntreeType', {
     name: cat.name,
-    entries: cat.entries,
-    v: cat.entries !== 1 ? 's' : '',
-    families: cat.families,
-    v2: cat.families !== 1 ? 's' : ''
+    entries: tn('nEntrees', cat.entries),
+    families: tn('nTypes', cat.families)
   })), press.handlers, {
     style: {
       background: T.surface,
@@ -381,11 +379,11 @@ const CategoryCard = React.memo(function CategoryCard({
     style: {
       color
     }
-  }, "\u25CF"), cat.entries, ' ', t('entree'), cat.entries !== 1 ? 's' : '', /*#__PURE__*/React.createElement("span", {
+  }, "\u25CF"), tn('nEntrees', cat.entries), /*#__PURE__*/React.createElement("span", {
     style: {
       opacity: 0.4
     }
-  }, "\xB7"), cat.families, ' ', t('type'), cat.families !== 1 ? 's' : '')));
+  }, "\xB7"), tn('nTypes', cat.families))));
 });
 // Bandeau « Favoris » en tête de la grille : les variantes épinglées (étoile
 // de la fiche) s'ajoutent en UN tap — le geste le plus fréquent de l'app
@@ -668,7 +666,7 @@ function FamilyList({
       marginBottom: 18,
       letterSpacing: 0.1
     }
-  }, sortedLen, ' ', t('variante'), sortedLen !== 1 ? 's' : '', " \xB7", ' ', entriesTotal, ' ', t('entreesAuTotal')), approx && rows.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, tn('nVariantes', sortedLen), " \xB7", ' ', entriesTotal, ' ', t('entreesAuTotal')), approx && rows.length > 0 && /*#__PURE__*/React.createElement("div", {
     role: "status",
     style: {
       color: T.muted,
@@ -847,10 +845,7 @@ const FamilyRow = React.memo(function FamilyRow({
       opacity: 0.4
     }
   }, "\xB7"), /*#__PURE__*/React.createElement("span", null, f.alcohol, "\xB0"))), /*#__PURE__*/React.createElement("div", {
-    title: t('entree2', {
-      totalEntries: totalEntries,
-      v: totalEntries > 1 ? 's' : ''
-    }),
+    title: tn('nEntrees', totalEntries),
     style: {
       fontFamily: fontNum,
       fontSize: 14,

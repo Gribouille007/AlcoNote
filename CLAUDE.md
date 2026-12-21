@@ -238,7 +238,8 @@ Node ≥ 20, zéro framework) :
   clé), partage (invitations sans expiration, RPC définies et grantées,
   horodatage serveur, RLS des UPDATE, bans, écritures bornées), gel textuel des formules
   et des messages de jauge (fr + en), onglets mémoïsés, langue (aucune
-  prose française hors `i18n.jsx`, `useLang()` dans les `React.memo`).
+  prose française hors `i18n.jsx`, `useLang()` dans les `React.memo`,
+  pluriels via `tn`).
 - **Langue** (`unit-i18n.test.js`, `app-english.test.js`) : parité des
   dictionnaires, `t`/`tn`/`resolveLang`, app bootée en anglais
   (`bootApp({ languages: ['en-US'] })` ; défaut `fr-BE`) sans mot français.

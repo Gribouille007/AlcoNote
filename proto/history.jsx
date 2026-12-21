@@ -359,7 +359,7 @@ const DayGroup = React.memo(function DayGroup({ day, entries, events = null, rea
       ...staggerStyle(index, { reduced }) }}>
       <button type="button" onClick={() => onToggle(day)}
         aria-expanded={!isCollapsed}
-        aria-label={t('boissonCl', { v: isCollapsed ? t('deplier') : t('replier'), dayHeader: fmtDayHeader(d), length: entries.length, v2: entries.length > 1 ? 's' : '', v3: totalCl.toFixed(0), v4: rel ? `, ${rel}` : '' })}
+        aria-label={t('boissonCl', { v: isCollapsed ? t('deplier') : t('replier'), dayHeader: fmtDayHeader(d), boissons: tn('nBoissons', entries.length), v3: totalCl.toFixed(0), v4: rel ? `, ${rel}` : '' })}
         style={{
         width: '100%', textAlign: 'left',
         display: 'flex', alignItems: 'center', gap: 10,
@@ -390,7 +390,7 @@ const DayGroup = React.memo(function DayGroup({ day, entries, events = null, rea
           <div style={{
             fontSize: 10, color: T.muted, letterSpacing: 0.6, marginTop: 3, fontFamily: fontNum,
           }}>
-            {entries.length}{' '}{t('boisson3')}{entries.length > 1 ? 's' : ''} · {totalCl.toFixed(0)} cL
+            {tn('nBoissons', entries.length)} · {totalCl.toFixed(0)} cL
             {rel && <span> · {rel}</span>}
           </div>
         </div>

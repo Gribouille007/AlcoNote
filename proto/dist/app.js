@@ -242,6 +242,9 @@ function AppShell() {
   React.useEffect(() => {
     if (langPref && langPref !== I18N.pref) setLang(langPref);
   }, [langPref]);
+  React.useEffect(() => {
+    initLangSetting();
+  }, []);
   // BAC (header pill + Stats gauge) is owned by <BacProvider> above, so its
   // 60s decay tick no longer re-renders this shell or the tabs.
   // Category-icon overrides are owned by <CategoryIconsProvider> which

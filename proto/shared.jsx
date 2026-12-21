@@ -692,7 +692,7 @@ function Stars({ rating, n, size = 13, interactive, onChange }) {
         <span key={i}
           role={interactive ? 'radio' : undefined}
           aria-checked={interactive ? (i === value) : undefined}
-          aria-label={interactive ? t('etoile', { i: i, v: i > 1 ? 's' : '' }) : undefined}
+          aria-label={interactive ? tn('nEtoiles', i) : undefined}
           onPointerDown={interactive ? handle(i) : undefined}
           onClick={interactive ? handle(i) : undefined}
           style={{

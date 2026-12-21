@@ -767,7 +767,7 @@ function LeaderboardView({
       fontWeight: 500,
       flexShrink: 0
     }
-  }, board.ranked.length, ' ', t('classe'), board.ranked.length > 1 ? 's' : '')), nothing && /*#__PURE__*/React.createElement("div", {
+  }, tn('nClasses', board.ranked.length))), nothing && /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 12,

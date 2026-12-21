@@ -907,7 +907,7 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
           <div style={{
             color: T.muted, fontSize: 10.5, letterSpacing: 1.4,
             textTransform: 'uppercase', fontWeight: 500, marginBottom: 10,
-          }}>{t('historique2')}{' '}{f.entries.length}{' '}{t('entree')}{f.entries.length !== 1 ? 's' : ''}</div>
+          }}>{t('historique2')}{' '}{tn('nEntrees', f.entries.length)}</div>
 
           <div style={{
             background: T.surface, borderRadius: 14, border: `1px solid ${T.rule}`, overflow: 'hidden',
@@ -1675,7 +1675,6 @@ function EditFamilySheet({ family, onClose }) {
   // qui sera modifié : entrées AU PRIX DE RÉFÉRENCE (mises à jour si le toggle
   // est actif) vs PERSONNALISÉES (toujours préservées). Le « dirty » compare la
   // saisie courante au prix de référence enregistré (même calcul qu'au submit).
-  const plur = (n) => (n > 1 ? 's' : '');
   const refPricedCount = family.entries.filter(e => !(e.raw && e.raw.priceIsCustom)).length;
   const customCount = family.entries.length - refPricedCount;
   const liveRefNum = parseDecimal(refPrice);
@@ -1743,7 +1742,7 @@ function EditFamilySheet({ family, onClose }) {
                   <div style={{
                     marginTop: 6, color: T.accent, fontSize: 11, letterSpacing: 0.2,
                   }}>
-                    {refPricedCount}{' '}{t('boisson3')}{plur(refPricedCount)} <span style={{ fontFamily: fontNum }}>→ {liveNewVal != null ? fmtPrice(liveNewVal) : t('sansPrix')}</span>
+                    {tn('nBoissons', refPricedCount)} <span style={{ fontFamily: fontNum }}>→ {liveNewVal != null ? fmtPrice(liveNewVal) : t('sansPrix')}</span>
                   </div>
                 )}
               </div>
@@ -1955,7 +1954,7 @@ function DataSettings({ close }) {
           {backups.length === 0 && <div style={{ ...hint, color: T.muted, padding: '0 14px 14px' }}>{t('aucuneSauvegardePourLInstant')}</div>}
           {backups.map(b => (
             <SettingRow key={b.id} label={fmtBackupDate(b.createdAt)}
-              value={`${backupKind(b.label)} · ${b.valid ? t('boisson4', { drinks: b.drinks, v: b.drinks > 1 ? 's' : '' }) : t('illisible')}`}
+              value={`${backupKind(b.label)} · ${b.valid ? tn('nBoissons', b.drinks) : t('illisible')}`}
               onClick={b.valid ? () => setPicked(b) : undefined} />
           ))}
         </>}
@@ -1963,7 +1962,7 @@ function DataSettings({ close }) {
           <div style={{ padding: 14, display: 'grid', gap: 6 }}>
             <strong style={hint}>{backupKind(picked.label)} · {fmtBackupDate(picked.createdAt)}</strong>
             <div style={hint}>
-              {picked.drinks}{' '}{t('boisson3')}{picked.drinks > 1 ? 's' : ''}, {picked.categories}{' '}{t('categorie3')}{picked.categories > 1 ? 's' : ''}, {picked.ratings}{' '}{t('note3')}{picked.ratings > 1 ? 's' : ''}.
+              {tn('nBoissons', picked.drinks)}, {tn('nCategories', picked.categories)}, {tn('nNotes', picked.ratings)}.
               {picked.firstDate && t('duAu', { dateMedium: fmtDateMedium(picked.firstDate), v: picked.firstDate.slice(0, 4), dateMedium2: fmtDateMedium(picked.lastDate), v2: picked.lastDate.slice(0, 4) })}
             </div>
           </div>
@@ -2130,7 +2129,7 @@ function bacModelLine(settings, calibration = null) {
   if (!calibration) return t('eliminationRetenueMgLH', { model: model, BAC_BETA0: BAC_BETA0 });
   const { nights, points } = calibration;
   return t('eliminationRetenueMgLH2', { model: model, v: Math.round(calibration.beta) })
-    + t('soireeMesure', { nights: nights, v: nights > 1 ? 's' : '', points: points, v2: points > 1 ? 's' : '' });
+    + t('soireeMesure', { nights: tn('nSoirees', nights), points: tn('nMesures', points) });
 }
 
 // Date de naissance : sélecteur natif, sans limite d'âge ; seule une date
