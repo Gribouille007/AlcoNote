@@ -195,6 +195,22 @@ async function _savePubIndex(idx) {
   await _sset('share.pubindex', JSON.stringify(idx));
 }
 
+// uid local → uid PARTAGÉ, pour les boissons dont l'uid local est déjà pris
+// côté serveur par un AUTRE auteur (import de l'export d'un ami…). Le moteur
+// n'écrit jamais dans `drinks` : la boisson garde son uid local (journal,
+// sauvegarde en ligne), seul le partage publie sous l'uid de remplacement.
+async function _loadUidMap() {
+  try {
+    return JSON.parse((await _sget('share.uidmap')) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+async function _saveUidMap(map) {
+  await _sset('share.uidmap', JSON.stringify(map));
+}
+const _sharedUid = (map, localUid) => map[localUid] || localUid;
+
 // Carte canonique nom→note (comme RatingsProvider, mais one-shot).
 async function _ratingsMap(db) {
   const out = {};
@@ -918,6 +934,11 @@ function MockShareTransport() {
       srv.mine = [...byUid.values()];
       write(srv);
     },
+    async listMyUids(groupId) {
+      const srv = read();
+      if (!srv) return [];
+      return srv.mine.filter(r => !r.deleted && (!r.groupId || r.groupId === groupId)).map(r => r.uid);
+    },
     async pushTombstones(uids) {
       const srv = read();
       if (!srv) return;
@@ -1229,6 +1250,19 @@ function SupabaseShareTransport(cfg) {
       });
       if (error) throw error;
     },
+    async listMyUids(groupId) {
+      const sb = await ensureClient();
+      const out = [];
+      for (let from = 0;; from += 1000) {
+        const {
+          data,
+          error
+        } = await sb.from('shared_drinks').select('uid').eq('group_id', groupId).eq('author_id', shareState.userId).eq('deleted', false).order('uid').range(from, from + 999);
+        if (error) throw error;
+        for (const r of data || []) out.push(r.uid);
+        if (!data || data.length < 1000) return out;
+      }
+    },
     async pushTombstones(uids) {
       const sb = await ensureClient();
       const {
@@ -1477,6 +1511,23 @@ async function reconcile() {
     const drinks = await db.getAllDrinks();
     const ratings = await _ratingsMap(db);
     const idx = await _loadPubIndex();
+    const map = await _loadUidMap();
+    await _verifyPublished(idx, map);
+    // uid déjà porté par la boisson d'un AUTRE membre (visible dans le pool) :
+    // uid de remplacement AVANT d'envoyer, sinon la RLS refuserait la ligne.
+    const foreign = new Set();
+    for (const [author, list] of await loadPoolByAuthor()) {
+      if (author !== shareState.userId) for (const r of list) foreign.add(r.uid);
+    }
+    let remapped = false;
+    for (const d of drinks) {
+      if (d.uid && foreign.has(_sharedUid(map, d.uid))) {
+        map[d.uid] = window.genUid();
+        delete idx[d.uid]; // republiée sous le nouvel uid
+        remapped = true;
+      }
+    }
+    if (remapped) await _saveUidMap(map);
     const upserts = [];
     const seen = new Set();
     let lastTs = 0;
@@ -1493,7 +1544,10 @@ async function reconcile() {
       const h = sharedFingerprint(d);
       const prev = idx[d.uid];
       if (sharedNeedsPublish(prev, h, rating)) {
-        upserts.push(localDrinkToShared(d, rating));
+        upserts.push({
+          ...localDrinkToShared(d, rating),
+          uid: _sharedUid(map, d.uid)
+        });
         idx[d.uid] = {
           u,
           h,
@@ -1505,7 +1559,7 @@ async function reconcile() {
     const tombs = [];
     for (const uid of Object.keys(idx)) {
       if (!seen.has(uid)) {
-        tombs.push(uid);
+        tombs.push(_sharedUid(map, uid));
         delete idx[uid];
       }
     }
@@ -1533,11 +1587,12 @@ function _isRlsError(e) {
 // part pas » : session iOS perdue puis nouvelle identité / liaison de compte).
 // 1) L'auteur est celui d'AUJOURD'HUI : ces enregistrements sont toujours les
 //    miens, l'authorId figé à l'enfilage peut être une ancienne identité.
-// 2) Si le lot reste refusé, c'est qu'un uid existe déjà sous un AUTRE auteur
-//    (ancienne identité non fusionnée, import de l'export d'un ami) : envoi
-//    ligne à ligne, seules les lignes refusées sont abandonnées.
-// shortcut: une ligne abandonnée n'est plus partagée ; re-générer son uid
-// localement si le cas devient fréquent.
+// 2) Si le lot reste refusé, envoi ligne à ligne. Une ligne refusée qui passe
+//    sous un uid NEUF prouve que son uid était pris par un AUTRE auteur
+//    (import de l'export d'un ami, ancienne identité) : la boisson est
+//    désormais partagée sous ce nouvel uid (share.uidmap) — rien n'est
+//    abandonné. Refusée même sous un uid neuf ⇒ vrai problème de droits : on
+//    relance l'erreur (la file réessaiera) plutôt que de perdre la boisson.
 async function _pushUpsertsResilient(records) {
   const tr = getTransport();
   const mine = records.map(r => ({
@@ -1550,16 +1605,51 @@ async function _pushUpsertsResilient(records) {
   } catch (e) {
     if (!_isRlsError(e)) throw e;
   }
+  const map = await _loadUidMap();
+  const localOf = {};
+  for (const k of Object.keys(map)) localOf[map[k]] = k;
   for (const r of mine) {
     try {
       await tr.pushUpserts([r]);
+      continue;
     } catch (e) {
       if (!_isRlsError(e)) throw e;
-      try {
-        console.warn('[AlcoNote partage] boisson refusée (uid déjà pris par un autre auteur)', r.uid);
-      } catch (_) {}
+    }
+    const uid = window.genUid();
+    await tr.pushUpserts([{
+      ...r,
+      uid
+    }]);
+    map[localOf[r.uid] || r.uid] = uid;
+    await _saveUidMap(map);
+  }
+}
+
+// Auto-vérification, une fois par (groupe, identité) : une boisson marquée
+// « publiée » dans share.pubindex mais absente du serveur sous MON auteur
+// (lot jadis abandonné, changement d'identité, purge) est republiée.
+// Aucun résidu : ce que je crois partagé l'est vraiment, sous le bon compte.
+const VERIFY_TAG = 'v1';
+async function _verifyPublished(idx, map) {
+  const key = `share.verified.${shareState.groupId}.${shareState.userId}`;
+  if ((await _sget(key)) === VERIFY_TAG) return false;
+  const tr = getTransport();
+  if (!tr.listMyUids) return false;
+  let onServer;
+  try {
+    onServer = new Set(await tr.listMyUids(shareState.groupId));
+  } catch (e) {
+    return false;
+  } // hors-ligne : on réessaiera au prochain reconcile
+  let healed = false;
+  for (const uid of Object.keys(idx)) {
+    if (!onServer.has(_sharedUid(map, uid))) {
+      delete idx[uid];
+      healed = true;
     }
   }
+  await _sset(key, VERIFY_TAG);
+  return healed;
 }
 async function flushOutbox(attempt) {
   attempt = attempt || 0;
