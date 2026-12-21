@@ -150,8 +150,8 @@ function shareErrorMessage(e) {
   const code = (e && (e.code || e.status)) != null ? String(e.code || e.status) : '';
   if (/account required/.test(msg)) return t('connecteToiATonCompte');
   if (/could not find the function|function .*does not exist|pgrst202|schema cache/.test(msg) || code === '404') return t('executeSupabaseSchemaSqlDans');
+  if (/violates row-level security|new row violates/.test(msg)) return t('rlsReExecuteSupabaseSchema');
   if (/permission denied|must be owner|insufficient privilege/.test(msg) || code === '42501') return t('droitsManquantsReExecuteSupabase');
-  if (/violates row-level security|new row violates/.test(msg) || code === '42501') return t('rlsReExecuteSupabaseSchema');
   if (/relation .*does not exist|undefined table|pgrst205|column .*does not exist|pgrst204/.test(msg) || code === '42p01' || code === '42703') return t('tablesColonnesManquantesReExecute');
   if (/sdk supabase|chargement sdk/.test(msg)) return t('sdkSupabaseInjoignableVerifieTa');
   if (/failed to fetch|networkerror|network request failed|load failed/.test(msg)) return t('reseauIndisponibleReessaie');
@@ -1525,6 +1525,42 @@ async function reconcile() {
     } catch (_) {}
   }
 }
+function _isRlsError(e) {
+  return !!e && (String(e.code) === '42501' || /row-level security/i.test(String(e.message || '')));
+}
+
+// Un lot refusé par la RLS bloquait TOUTE la file pour toujours (bug « ça ne
+// part pas » : session iOS perdue puis nouvelle identité / liaison de compte).
+// 1) L'auteur est celui d'AUJOURD'HUI : ces enregistrements sont toujours les
+//    miens, l'authorId figé à l'enfilage peut être une ancienne identité.
+// 2) Si le lot reste refusé, c'est qu'un uid existe déjà sous un AUTRE auteur
+//    (ancienne identité non fusionnée, import de l'export d'un ami) : envoi
+//    ligne à ligne, seules les lignes refusées sont abandonnées.
+// shortcut: une ligne abandonnée n'est plus partagée ; re-générer son uid
+// localement si le cas devient fréquent.
+async function _pushUpsertsResilient(records) {
+  const tr = getTransport();
+  const mine = records.map(r => ({
+    ...r,
+    authorId: shareState.userId
+  }));
+  try {
+    await tr.pushUpserts(mine);
+    return;
+  } catch (e) {
+    if (!_isRlsError(e)) throw e;
+  }
+  for (const r of mine) {
+    try {
+      await tr.pushUpserts([r]);
+    } catch (e) {
+      if (!_isRlsError(e)) throw e;
+      try {
+        console.warn('[AlcoNote partage] boisson refusée (uid déjà pris par un autre auteur)', r.uid);
+      } catch (_) {}
+    }
+  }
+}
 async function flushOutbox(attempt) {
   attempt = attempt || 0;
   if (_flushing || !shareState.enabled || !shareState.groupId) return;
@@ -1546,7 +1582,7 @@ async function flushOutbox(attempt) {
         done.push(it.id);
         continue;
       }
-      if (it.op === 'upsert' && it.records && it.records.length) await getTransport().pushUpserts(it.records);else if (it.op === 'tomb' && it.uids && it.uids.length) await getTransport().pushTombstones(it.uids);
+      if (it.op === 'upsert' && it.records && it.records.length) await _pushUpsertsResilient(it.records);else if (it.op === 'tomb' && it.uids && it.uids.length) await getTransport().pushTombstones(it.uids);
       done.push(it.id);
     }
     await db.clearOutbox(done);
