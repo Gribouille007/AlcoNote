@@ -219,14 +219,16 @@ test('gel — computeBacForecast : peak moyen, ETA, continuité à t=0', () => {
   assert.equal(cur.current, 637);
   const fc = computeBacForecast(cur.current, all, 70, 'male', nowMs, cur.points.filter(p => p.t >= 0));
   closeTo(fc.meanPeakBac, 677.7122213948636, 1e-6);
-  closeTo(fc.etaPeakHours, 0.05, 1e-9);
+  // Regelé (2026-12) : 2 verres en 30 min tiennent 1 h, soit 39,45 g/h et
+  // non 59 ; arrêt à la durée moyenne des sessions au moins aussi longues.
+  closeTo(fc.currentRateGph, 39.45, 1e-9);
+  closeTo(fc.etaPeakHours, 0.0667, 1e-9);
   assert.equal(fc.projectedPoints[0].t, 0);
   assert.equal(fc.projectedPoints[0].bac, 637, `continuité à t=0 — ${FROZEN}`);
   const maxBac = Math.max(...fc.projectedPoints.map(p => p.bac));
-  closeTo(maxBac, 1100.9814161617253, 1e-6);
-  // Rythme maintenu ~3,4 h puis traîne : la courbe dépasse l'horizon de 12 h.
-  assert.equal(fc.truncated, true);
-  assert.equal(fc.projectedPoints.length, 721);
+  closeTo(maxBac, 968.1316717859714, 1e-6);
+  assert.equal(fc.truncated, false);
+  assert.equal(fc.projectedPoints.length, 668);
 });
 
 test('gel — calibration : constantes, unités, quantile de Student', () => {

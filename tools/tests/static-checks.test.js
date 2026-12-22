@@ -490,6 +490,10 @@ test('gel — déclarations littérales des constantes de formules', () => {
     [statsSrc, 'proto/stats.jsx', /const BAC_RECORD_MIN = 200;/],
     [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_MAX_RATE_GPH = 60;/],
     [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_HORIZON_H = 12;/],
+    // Rythme de la prévision : n verres sur n intervalles (backtest 2026-12).
+    [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_MIN_ELAPSED_H = 1 \/ 3;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_DEFAULT_GAP_H = 1;/],
+    [statsSrc, 'proto/stats.jsx', /const DAY_CUTOFF = '06:00';/],
     // Calibration par éthylotest (cahier v4 § 5).
     [engineSrc, 'proto/bac-engine.jsx', /const CALIB_MIN_AFTER_DRINK_H = 0\.75;/],
     [engineSrc, 'proto/bac-engine.jsx', /const CALIB_MIN_AFTER_MEAL_H = 1\.5;/],

@@ -15,6 +15,7 @@ concernée** (chaque information n'existe qu'à un seul endroit).
 | Partage entre amis : moteur, pull/push, groupes, invitations, comptes et sauvegarde en ligne, Comparer, Classement, pastille favori | `docs/partage.md` (+ `docs/PARTAGE-SETUP.md` pour le backend Supabase) |
 | `js/database.js` : schéma Dexie, migrations, import/export, backups | `docs/base-de-donnees.md` |
 | Zoom, barre d'état iOS, orientation portrait | `docs/plateforme.md` |
+| Refonte des Stats en quatre vues (pourquoi, choix, calculs corrigés) | `docs/stats-quatre-vues.md` |
 | Fiches de travail validées (backlog) et leurs prompts | `docs/AlcoNote-prompts.md` |
 | Évolutions v4 (alcoolémie, calibration, sauvegarde, anglais, compagnons) et règles qu'elles lèvent | `docs/cahier-des-charges-v4.md` |
 | Avant de pousser | `docs/tests-manuels.md` (parcours de la zone touchée) |

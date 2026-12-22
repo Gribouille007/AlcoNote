@@ -18,7 +18,7 @@ const {
   buildCumulativeComparison, bucketSpend, sessionsForRange, elapsedDays, comparisonRange,
   BAC_BETA0, BAC_SOBER, SESSION_MIN_TAIL_H, BAC_LEGAL_LIMIT, DEFAULT_WEIGHT_KG, widmarkR,
   simulateBac, buildIntakes,
-  localDate, localTime, drinkAlcoholGrams,
+  localDate, localTime, drinkAlcoholGrams, FORECAST_MAX_RATE_GPH,
 } = global;
 
 const HOUR = 3600_000;
@@ -387,6 +387,30 @@ test('computeStreak — jours consécutifs, tolérance « hier »', () => {
   assert.equal(computeStreak([]), 0);
 });
 
+// Un verre bu avant 6 h appartient à la soirée de la veille.
+test('coupure de 6 h — streak, jours sobres et jours avec alcool', () => {
+  const { drinkDay, alcoholDates, soberDaysInRange } = global;
+  assert.equal(drinkDay(beer('2026-06-06', '05:59')), '2026-06-05');
+  assert.equal(drinkDay(beer('2026-06-06', '06:00')), '2026-06-06');
+  assert.equal(drinkDay(beer('2026-03-01', '01:00')), '2026-02-28', 'changement de mois');
+  assert.equal(drinkDay({ date: '2026-06-06' }), '2026-06-06', 'sans heure : le jour saisi');
+  // Vendredi 23 h puis samedi 1 h : une seule journée.
+  const night = [beer('2026-06-05', '23:00'), beer('2026-06-06', '01:00')];
+  assert.deepEqual([...alcoholDates(night)], ['2026-06-05']);
+  assert.equal(computeStreakRecord(night), 1);
+  const week = { start: new Date(2026, 5, 1), end: new Date(2026, 5, 7) };
+  assert.equal(soberDaysInRange(night, week), 6);
+  // Le dimanche à 1 h (hors de la semaine suivante) compte pour samedi 13.
+  const next = [beer('2026-06-14', '01:00')];
+  assert.equal(soberDaysInRange(next, { start: new Date(2026, 5, 8), end: new Date(2026, 5, 13) }), 5);
+  assert.equal(alcoholDates(next, { start: new Date(2026, 5, 8), end: new Date(2026, 5, 13) }).size, 1);
+  assert.equal(alcoholDates(next, { start: new Date(2026, 5, 14), end: new Date(2026, 5, 20) }).size, 0);
+  // À 2 h du matin, on est encore dans la soirée de la veille.
+  const at2 = new Date(2026, 5, 6, 2, 0);
+  assert.equal(computeStreak([beer('2026-06-04', '22:00')], at2), 1, 'jeudi soir, vu vendredi soir à 2 h');
+  assert.equal(computeStreak([beer('2026-06-04', '22:00')], new Date(2026, 5, 6, 12, 0)), 0);
+});
+
 test('computeStreakRecord — plus longue série all-time, doublons dédupliqués', () => {
   const drinks = ['2026-01-01', '2026-01-02', '2026-01-02', '2026-01-05', '2026-01-06', '2026-01-07']
     .map((date) => ({ date, alcoholContent: 5 }));
@@ -491,6 +515,8 @@ test('computeBourreTime — clamp aux bornes + session hors plage = 0', () => {
   assert.equal(computeBourreTime(straddle, range), HOUR, 'partie avant le début exclue');
   assert.equal(computeBourreTime([], range), 0, 'pas de session → 0');
   assert.equal(computeBourreTime(null, range), 0, 'sessions null → 0');
+  // Session en cours : la queue pas encore vécue ne compte pas.
+  assert.equal(computeBourreTime(straddle, range, straddle[0].endTs - HOUR / 2), HOUR / 2, 'borné à maintenant');
 });
 
 // ── DST : un jour de changement d'heure garde minuit + bon index ────
@@ -548,25 +574,27 @@ test('bucketSpend — mois (year) et année (all)', () => {
 
 // ── computeMonthlyTrends ────────────────────────────────────────────
 
-test('computeMonthlyTrends — < 2 mois → vide ; sinon fenêtre 6 mois + trous à 0', () => {
-  assert.deepEqual(computeMonthlyTrends([beer('2026-06-01', '20:00')]).labels, [], '1 mois → vide');
+test('computeMonthlyTrends — finit au mois en cours, trous à 0, moyenne des mois complets', () => {
+  const now = new Date(2026, 5, 10);
+  assert.deepEqual(computeMonthlyTrends([beer('2026-06-01', '20:00')], now).labels, [], '1 mois → vide');
+  assert.deepEqual(computeMonthlyTrends([], now).labels, []);
   const drinks = [
     beer('2026-01-10', '20:00'),
-    beer('2026-04-10', '20:00'), // trou février/mars
+    beer('2026-04-10', '20:00'), // trou février/mars, puis plus rien depuis avril
     beer('2026-04-12', '20:00'),
   ];
-  const t = computeMonthlyTrends(drinks);
-  assert.equal(t.labels.length, 4, 'jan→avr = 4 mois contigus');
-  assert.equal(t.drinks[0], 1, 'janvier = 1');
-  assert.equal(t.drinks[1], 0, 'février = 0 (trou rempli)');
-  assert.equal(t.drinks[3], 2, 'avril = 2');
+  const t = computeMonthlyTrends(drinks, now);
+  assert.equal(t.labels.length, 6, 'jan→juin (mois en cours), pas jan→avr');
+  assert.deepEqual(t.drinks, [1, 0, 0, 2, 0, 0]);
+  // 3 bières sur 5 mois complets (juin, en cours, exclu).
+  assert.ok(Math.abs(t.meanG - 3 * 19.725 / 5) < 1e-9);
 });
 
-test('computeMonthlyTrends — fenêtre plafonnée à 6 mois', () => {
-  const drinks = [];
-  for (let m = 1; m <= 9; m++) drinks.push(beer(`2026-${String(m).padStart(2, '0')}-10`, '20:00'));
-  const t = computeMonthlyTrends(drinks);
-  assert.equal(t.labels.length, 6, 'au plus 6 mois finissant au dernier mois avec données');
+test('computeMonthlyTrends — 12 derniers mois au plus', () => {
+  const drinks = [beer('2024-03-10', '20:00'), beer('2026-06-01', '20:00')];
+  const t = computeMonthlyTrends(drinks, new Date(2026, 5, 10));
+  assert.equal(t.labels.length, 12);
+  assert.equal(t.drinks[11], 1, 'dernier mois = mois en cours');
 });
 
 // ── computeRollingDaily ─────────────────────────────────────────────
@@ -801,6 +829,16 @@ test('buildCumulativeComparison — cumul monotone, longueurs égales, alignemen
     assert.ok(c.prev[i] >= c.prev[i - 1], 'prev monotone');
   }
   assert.ok(c.cur[2] > c.prev[2], 'période actuelle (2 verres) > précédente (1 verre)');
+  // Période en cours : la courbe s'arrête à aujourd'hui, pas de plat futur.
+  const live = buildCumulativeComparison(cur, prev, range, prevRange, 'grams', new Date(2026, 5, 9, 15));
+  assert.deepEqual(live.cur.map(v => v == null), [false, false, true]);
+  assert.ok(live.prev.every(v => v != null), 'la précédente reste entière');
+  // Mois de longueurs différentes : rien n'est prolongé au-delà de sa fin.
+  const feb = buildCumulativeComparison([], [], { start: new Date(2026, 1, 1), end: new Date(2026, 1, 28) },
+    { start: new Date(2026, 0, 1), end: new Date(2026, 0, 31) });
+  assert.equal(feb.labels.length, 31);
+  assert.equal(feb.cur[27], 0);
+  assert.equal(feb.cur[28], null);
 });
 
 // ── computeBacForecast (forme 6-args, courbe réelle en baseline) ─────
@@ -848,6 +886,53 @@ test('computeBacForecast — la courbe redescend sous le seuil « sobre »', () 
     const q = fc.projectedPoints.find(x => Math.abs(x.t - p.t) < 1e-3);
     if (q) assert.ok(q.bac >= p.bac - 1e-6);
   }
+});
+
+// n verres occupent n intervalles, pas n − 1 : à un verre par heure, le
+// rythme prévu est UN verre par heure, quel que soit l'instant de la mesure.
+test('computeBacForecast — rythme : pas de verre en trop, plancher de 20 min', () => {
+  const now = new Date(2026, 5, 1, 23, 0).getTime();
+  const at = (minAgo) => { const d = new Date(now - minAgo * 60_000);
+    return { ...beer(localDate(d), localTime(d)) }; };
+  const run = (drinks, past = []) => {
+    const all = [...past, ...drinks];
+    const cur = computeBacOverTime(all, 70, 'male', { nowMs: now });
+    return computeBacForecast(cur.current, computeBACSessions(all, 70, 'male', { nowMs: now }), 70, 'male', now,
+      cur.points.filter(p => p.t >= -1e-9));
+  };
+  const G = 19.725;
+  // 4 verres espacés d'une heure, le dernier il y a 5 min.
+  assert.ok(Math.abs(run([at(185), at(125), at(65), at(5)]).currentRateGph - G) < 1e-6);
+  // Deux heures sans boire : le rythme retombe.
+  assert.ok(run([at(300), at(240), at(180), at(120)]).currentRateGph < G);
+  // Premier verre, sans historique : supposé tenir une heure.
+  assert.ok(Math.abs(run([at(5)]).currentRateGph - G) < 1e-6);
+  // Trois verres d'un coup : borné par le plancher de 20 min puis le plafond.
+  assert.equal(run([at(5), at(5), at(5)]).currentRateGph, FORECAST_MAX_RATE_GPH);
+});
+
+test('computeBacForecast — arrêt estimé sur les sessions au moins aussi longues', () => {
+  const now = new Date(2026, 5, 20, 23, 0).getTime();
+  const night = (day, hours) => [0, hours / 2, hours].map(h => {
+    const d = new Date(new Date(2026, 5, day, 18, 0).getTime() + h * HOUR);
+    return beer(localDate(d), localTime(d));
+  });
+  const past = [...night(2, 1), ...night(6, 5)];
+  const cur = [beer('2026-06-20', '20:30'), beer('2026-06-20', '22:00')];
+  const all = [...past, ...cur];
+  const sessions = computeBACSessions(all, 70, 'male', { nowMs: now });
+  const bac = computeBacOverTime(all, 70, 'male', { nowMs: now });
+  const fc = computeBacForecast(bac.current, sessions, 70, 'male', now, bac.points.filter(p => p.t >= -1e-9));
+  // En cours depuis 2 h 30 : la soirée d'1 h ne renseigne plus, reste celle de 5 h.
+  const start = new Date(2026, 5, 20, 20, 30).getTime();
+  assert.equal(fc.estStopMs, start + 5 * HOUR);
+  // Plus longue que toutes les autres : on ne suppose aucun verre de plus.
+  const late = new Date(2026, 5, 21, 2, 0).getTime();
+  const more = [...all, beer('2026-06-21', '01:50')];
+  const b2 = computeBacOverTime(more, 70, 'male', { nowMs: late });
+  const f2 = computeBacForecast(b2.current, computeBACSessions(more, 70, 'male', { nowMs: late }), 70, 'male', late,
+    b2.points.filter(p => p.t >= -1e-9));
+  assert.equal(f2.estStopMs, late);
 });
 
 test('computeBacForecast — pas de session en cours → vide', () => {

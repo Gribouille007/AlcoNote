@@ -30,7 +30,8 @@ const BAC_SOBER = 50; // mg/L, sous ce taux on est « sobre » (fin de session)
 const BLOOD_WATER = 0.8; // fraction d'eau du sang (Watson → r)
 const DRINK_MAX_OPEN_H = 4; // h, une boisson en cours est close au plus à début + 4 h
 const SESSION_MIN_TAIL_H = 0.5; // h, une session reste ouverte ≥ 30 min après sa dernière ingestion
-const FORECAST_MIN_ELAPSED_H = 0.5; // h, plancher du temps écoulé pour le rythme de la prévision
+const FORECAST_MIN_ELAPSED_H = 1 / 3; // h, plancher du temps occupé par les verres pour le rythme de la prévision
+const FORECAST_DEFAULT_GAP_H = 1; // h, écart supposé entre deux verres au 1er verre, sans session passée
 const FORECAST_MAX_RATE_GPH = 60; // cap on the projected drinking pace (~6 standard drinks/h)
 const FORECAST_HORIZON_H = 12; // h, max projected horizon rendered
 const DEFAULT_WEIGHT_KG = 70; // poids supposé quand le profil ne renseigne rien
@@ -753,8 +754,11 @@ function computeBacOverTime(drinks, weight, gender, opts = {}) {
 }
 
 // Prévision : la session en cours continue au rythme courant (g/h) jusqu'à
-// sa durée de consommation historique moyenne (1re → dernière boisson),
-// puis s'élimine. La projection est simulée par le MÊME moteur : boissons de
+// la durée de consommation moyenne (1re → dernière boisson) des sessions
+// passées au moins aussi longues que celle-ci, puis s'élimine.
+// Rythme : n verres occupent n intervalles (chacun tient jusqu'au suivant),
+// pas n − 1 — diviser par le temps écoulé juste après un verre en comptait
+// un de trop. La projection est simulée par le MÊME moteur : boissons de
 // la session (une boisson en cours garde l'enveloppe max a/b, b = finie
 // maintenant) + une ingestion virtuelle uniforme [maintenant, arrêt estimé].
 // Elle est prise au max point par point avec la courbe réalisée
@@ -791,9 +795,22 @@ function computeBacForecast(currentBac, allSessions, weight, gender, nowMs, futu
   const sessionStartMs = ongoing.startTs;
   const poured = ongoing.drinks.filter(d => d._ts <= nowMs);
   const totalGrams = poured.reduce((s, d) => s + (d._grams || 0), 0);
-  const elapsedH = Math.max(FORECAST_MIN_ELAPSED_H, (nowMs - sessionStartMs) / HOUR_MS);
-  const currentRateGph = Math.min(totalGrams / elapsedH, FORECAST_MAX_RATE_GPH);
-  const estStopMs = meanDrinkingMs != null ? Math.max(nowMs, sessionStartMs + meanDrinkingMs) : nowMs;
+  const elapsedMs = nowMs - sessionStartMs;
+  const mean = xs => xs.reduce((s, x) => s + x, 0) / xs.length;
+  const drinkingMs = s => Math.max(0, (s.lastDrinkTs || s.startTs) - s.startTs);
+  const n = poured.length;
+  let spanH;
+  if (n > 1) {
+    spanH = (poured[n - 1]._ts - poured[0]._ts) / HOUR_MS * n / (n - 1);
+  } else {
+    // Un seul verre : l'écart habituel entre deux verres.
+    const gaps = past.filter(s => s.drinks.length > 1).map(s => drinkingMs(s) / HOUR_MS / (s.drinks.length - 1));
+    spanH = gaps.length ? mean(gaps) : FORECAST_DEFAULT_GAP_H;
+  }
+  const occupiedH = Math.max(elapsedMs / HOUR_MS, spanH, FORECAST_MIN_ELAPSED_H);
+  const currentRateGph = Math.min(totalGrams / occupiedH, FORECAST_MAX_RATE_GPH);
+  const longer = past.map(drinkingMs).filter(ms => ms >= elapsedMs);
+  const estStopMs = longer.length ? sessionStartMs + mean(longer) : nowMs;
   const profile = _bacProfile(weight, gender, opts);
   const intakes = buildIntakes(poured, profile, nowMs);
   const extraH = (estStopMs - nowMs) / HOUR_MS;
@@ -896,6 +913,7 @@ Object.assign(window, {
   DRINK_MAX_OPEN_H,
   SESSION_MIN_TAIL_H,
   FORECAST_MIN_ELAPSED_H,
+  FORECAST_DEFAULT_GAP_H,
   FORECAST_MAX_RATE_GPH,
   FORECAST_HORIZON_H,
   DEFAULT_WEIGHT_KG,

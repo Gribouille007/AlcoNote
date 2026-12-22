@@ -83,7 +83,6 @@ function buildCompareProfile(drinks, opts = {}, period = 'month', anchor = new D
   const inRange = range ? filterDrinksInRange(all, range.start, range.end) : [];
   const agg = aggregateGeneral(inRange);
   const multiDay = period !== 'today';
-  const today = new Date(now); today.setHours(0, 0, 0, 0);
   const days = range ? elapsedDays(range, now) : 0;
 
   // Degré moyen PONDÉRÉ par le volume (Σ cl·deg / Σ cl) : un shot à 40° ne
@@ -139,8 +138,8 @@ function buildCompareProfile(drinks, opts = {}, period = 'month', anchor = new D
     perDay: multiDay && days ? agg.count / days : null,
     gramsPerDay: multiDay && days ? agg.grams / days : null,
     perWeek: COMPARE_WEEKLY_PERIODS.includes(period) && days ? agg.count / Math.max(1, days / 7) : null,
-    drinkDays: multiDay && range ? alcoholDates(inRange).size : null,
-    soberDays: multiDay && range ? soberDaysInRange(inRange, range, today) : null,
+    drinkDays: multiDay && range ? alcoholDates(all, range).size : null,
+    soberDays: multiDay && range ? soberDaysInRange(all, range, currentDrinkDay(new Date(now))) : null,
     avgAbv: agg.volumeCl > 0 ? clAbv / agg.volumeCl : null,
     avgRating: rN ? rSum / rN : null,
     topCat: cats[0] || null,

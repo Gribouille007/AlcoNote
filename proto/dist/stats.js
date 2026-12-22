@@ -319,14 +319,15 @@ function bacSessionsOnly(sessions) {
 }
 
 // Total time within `range` where BAC > 0 (= sum of session intervals
-// clamped to the period bounds). Returns milliseconds.
-function computeBourreTime(sessions, range) {
+// clamped to the period bounds and to `nowMs`: the tail still ahead of an
+// ongoing session has not been lived yet). Returns milliseconds.
+function computeBourreTime(sessions, range, nowMs = Date.now()) {
   if (!sessions || sessions.length === 0 || !range) return 0;
   const startMs = range.start.getTime();
   // `range.end` is set to 00:00 of the last day in the period; expand
   // to "end of that day" so a session that finishes at 23:59 still
   // counts within the period.
-  const endMs = range.end.getTime() + 86400_000;
+  const endMs = Math.min(_addDays(range.end, 1).getTime(), nowMs);
   let total = 0;
   for (const s of sessions) {
     if (s.light) continue; // taux resté à 0 : pas « bourré »
@@ -337,11 +338,31 @@ function computeBourreTime(sessions, range) {
   return total;
 }
 
+// Jour auquel une boisson appartient pour les séries et les jours sobres : un
+// verre bu avant 6 h prolonge la soirée de la veille. Les autres stats
+// (volumes, dépenses, calendrier) gardent la date saisie.
+const DAY_CUTOFF = '06:00';
+function drinkDay(d) {
+  return d.time && d.time < DAY_CUTOFF ? _fmtIso(_addDays(new Date(`${d.date}T00:00`), -1)) : d.date;
+}
+// « Aujourd'hui » au même sens : à 2 h du matin, on est encore hier soir.
+function currentDrinkDay(now = new Date()) {
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  return localTime(new Date(now)) < DAY_CUTOFF ? _addDays(day, -1) : day;
+}
+
 // Les boissons à 0 % restent dans les volumes, les prix et les sessions.
-function alcoholDates(drinks) {
+// Avec `range`, passer TOUT le journal : un verre bu dans la nuit qui suit la
+// plage appartient à son dernier jour.
+function alcoholDates(drinks, range = null) {
+  const lo = range && _fmtIso(range.start),
+    hi = range && _fmtIso(range.end);
   const dates = new Set();
   for (const d of drinks || []) {
-    if (d.date && Number(d.alcoholContent) > 0) dates.add(d.date);
+    if (!d.date || !(Number(d.alcoholContent) > 0)) continue;
+    const day = drinkDay(d);
+    if (!range || day >= lo && day <= hi) dates.add(day);
   }
   return dates;
 }
@@ -350,12 +371,11 @@ function alcoholDates(drinks) {
 // the user drank yesterday but not yet today (avoids resetting at
 // midnight). Returns 0 when the most recent drink is older than
 // yesterday.
-function computeStreak(drinks) {
+function computeStreak(drinks, now = new Date()) {
   if (!drinks || drinks.length === 0) return 0;
   const drinkDays = alcoholDates(drinks);
   if (drinkDays.size === 0) return 0;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = currentDrinkDay(now);
   const yesterday = _addDays(today, -1);
   let cursor;
   if (drinkDays.has(_fmtIso(today))) cursor = new Date(today);else if (drinkDays.has(_fmtIso(yesterday))) cursor = new Date(yesterday);else return 0;
@@ -405,6 +425,7 @@ function sessionGapStats(sessions) {
 // Nombre de jours SANS alcool enregistré dans [range.start, min(range.end, clampEnd)].
 // `clampEnd` (minuit local) évite de compter les jours futurs de la période
 // courante ; null = couvrir la période entière (période déjà passée).
+// `drinks` = tout le journal (cf. alcoholDates : la nuit qui suit la plage).
 function soberDaysInRange(drinks, range, clampEnd = null) {
   const drinkDays = alcoholDates(drinks);
   let last = range.end;
@@ -2279,6 +2300,7 @@ function buildPeriodRecap({
 function RecapSection({
   drinks,
   prevDrinks,
+  allDrinks,
   range,
   prevRange,
   period,
@@ -2298,18 +2320,18 @@ function RecapSection({
         grams: agg.grams,
         count: agg.count,
         spend: computeSpendingSummary(drinks),
-        sober: soberDaysInRange(drinks, range, today)
+        sober: soberDaysInRange(allDrinks, range, currentDrinkDay())
       },
       prev: {
         grams: prevAgg.grams,
         count: prevAgg.count,
         spend: computeSpendingSummary(prevDrinks),
-        sober: soberDaysInRange(prevDrinks, prevRange)
+        sober: soberDaysInRange(allDrinks, prevRange)
       },
       partialDays: running ? elapsedDays(range) : null,
       showSpend: !hidePrice
     });
-  }, [drinks, prevDrinks, range, prevRange, period, agg, prevAgg, hidePrice]);
+  }, [drinks, prevDrinks, allDrinks, range, prevRange, period, agg, prevAgg, hidePrice]);
   if (lines.length === 0) return null;
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "recap",
@@ -2338,9 +2360,10 @@ function RecapSection({
 // Nombre d'événements d'un type dans une plage { start, end } (Dates).
 function countEventsInRange(events, type, range) {
   if (!events || !range) return 0;
+  // range.end = minuit du dernier jour : ce jour compte en entier.
   const a = range.start.getTime(),
-    b = range.end.getTime();
-  return events.filter(e => e.type === type && eventTs(e) >= a && eventTs(e) <= b).length;
+    b = _addDays(range.end, 1).getTime();
+  return events.filter(e => e.type === type && eventTs(e) >= a && eventTs(e) < b).length;
 }
 
 // Vomis rapportés aux sessions : part des sessions avec ≥ 1 vomi, taux
@@ -4386,12 +4409,13 @@ function BACRecordRow({
   })));
 }
 // ── 7. Évolution mensuelle ────────────────────────────────────────
-// Évolution mensuelle (helper pur, testable) : fenêtre contiguë d'au plus 6
-// mois calendaires finissant au dernier mois avec données ; les mois vides
-// sont remplis à 0 (la courbe reflète la vraie évolution mois par mois et ne
-// relie pas des mois non adjacents comme s'ils se suivaient). `< 2 mois` de
-// données → renvoie des séries vides (la section affiche son état partiel).
-function computeMonthlyTrends(allDrinks) {
+// Évolution mensuelle (helper pur, testable) : les 12 derniers mois au plus,
+// jusqu'au mois EN COURS (sinon une pause de deux mois disparaît) ; les mois
+// vides valent 0. `meanG` = moyenne des mois complets (le mois en cours la
+// tirerait vers le bas). Journal commencé ce mois-ci → séries vides (la
+// section affiche son état partiel).
+const TREND_MONTHS = 12;
+function computeMonthlyTrends(allDrinks, now = new Date()) {
   const buckets = {};
   for (const d of allDrinks) {
     if (!d.date) continue;
@@ -4404,34 +4428,39 @@ function computeMonthlyTrends(allDrinks) {
     buckets[k].alcohol += drinkAlcoholGrams(d);
   }
   const dataMonths = Object.keys(buckets).sort();
-  if (dataMonths.length < 2) return {
+  const none = {
     labels: [],
+    fullLabels: [],
     drinks: [],
-    alcoholG: []
+    alcoholG: [],
+    meanG: null
   };
+  if (!dataMonths.length) return none;
   const parse = k => {
     const [y, m] = k.split('-').map(Number);
     return new Date(y, m - 1, 1);
   };
-  const endD = parse(dataMonths[dataMonths.length - 1]);
+  const endD = new Date(now.getFullYear(), now.getMonth(), 1);
   const firstD = parse(dataMonths[0]);
+  if (firstD >= endD) return none;
   const startD = new Date(endD);
-  startD.setMonth(startD.getMonth() - 5);
+  startD.setMonth(startD.getMonth() - (TREND_MONTHS - 1));
   if (startD < firstD) startD.setTime(firstD.getTime());
   const keys = [];
   for (let d = new Date(startD); d <= endD; d.setMonth(d.getMonth() + 1)) {
     keys.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   }
-  // Append a 2-digit year only when the window straddles two calendar
-  // years, so "Déc 24" / "Janv 25" don't read as the same month.
-  const multiYear = new Set(keys.map(k => k.slice(0, 4))).size > 1;
-  const label = k => {
-    const [y, m] = k.split('-').map(Number);
-    const base = FR_MONTHS_SHORT[m - 1].replace(/^[a-zà]/, c => c.toUpperCase());
-    return multiYear ? `${base} ${String(y).slice(2)}` : base;
+  // Douze mois au plus : chaque nom n'apparaît qu'une fois, l'année va dans
+  // l'infobulle (`fullLabels`).
+  const name = k => {
+    const s = FR_MONTHS_SHORT[Number(k.slice(5)) - 1];
+    return s.charAt(0).toUpperCase() + s.slice(1);
   };
+  const past = keys.slice(0, -1);
   return {
-    labels: keys.map(label),
+    labels: keys.map(name),
+    fullLabels: keys.map(k => `${name(k)} ${k.slice(0, 4)}`),
+    meanG: past.reduce((s, k) => s + (buckets[k] ? buckets[k].alcohol : 0), 0) / past.length,
     drinks: keys.map(k => buckets[k] ? buckets[k].drinks : 0),
     alcoholG: keys.map(k => buckets[k] ? Math.round(buckets[k].alcohol) : 0)
   };
@@ -4441,10 +4470,10 @@ function computeMonthlyTrends(allDrinks) {
 // Cumule jour par jour (alcool pur en g, plus honnête que le nombre de verres)
 // le long de chaque plage, ALIGNÉ par index de jour (J1, J2, …) — pas par date
 // calendaire — pour répondre à « suis-je au-dessus de mon rythme d'avant ? ».
-// Les deux séries sont paddées à la même longueur (la plus courte tient sa
-// dernière valeur cumulée) car SvgLineChart exige des longueurs égales. Les
-// libellés d'axe X sont éclaircis (≈ 8 visibles, le reste vide).
-function buildCumulativeComparison(curDrinks, prevDrinks, range, prevRange, metric = 'grams') {
+// Les deux séries ont la même longueur ; chacune vaut null après sa fin (la
+// période en cours s'arrête à aujourd'hui : un plat futur se lisait comme
+// « plus rien bu »). Les libellés d'axe X sont éclaircis (≈ 8 visibles).
+function buildCumulativeComparison(curDrinks, prevDrinks, range, prevRange, metric = 'grams', now = new Date()) {
   const valOf = d => metric === 'count' ? 1 : drinkAlcoholGrams(d);
   const daySpan = rg => rg ? Math.max(1, Math.round((rg.end - rg.start) / 86400_000) + 1) : 0;
   const cumulate = (drinks, rg, len) => {
@@ -4459,11 +4488,14 @@ function buildCumulativeComparison(curDrinks, prevDrinks, range, prevRange, metr
         if (idx >= 0 && idx < len) per[idx] += valOf(d);
       }
     }
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    const lived = rg ? Math.min(daySpan(rg), Math.round((today - rg.start) / 86400_000) + 1) : 0;
     const cum = [];
     let acc = 0;
     for (let i = 0; i < len; i++) {
       acc += per[i];
-      cum.push(metric === 'grams' ? Math.round(acc) : acc);
+      cum.push(i >= lived ? null : metric === 'grams' ? Math.round(acc) : acc);
     }
     return cum;
   };
@@ -5265,6 +5297,8 @@ Object.assign(window, {
   peakIndex,
   inPeriods,
   sessionGapStats,
+  drinkDay,
+  currentDrinkDay,
   alcoholDates,
   soberDaysInRange,
   pctBourreAllTime,
