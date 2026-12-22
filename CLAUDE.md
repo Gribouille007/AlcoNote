@@ -220,7 +220,7 @@ Node ≥ 20, zéro framework) :
   (`helpers/stub-globals.js`). La recherche tolérante et les helpers de
   rendu de l'Historique vivent dans `unit-search.test.js`.
 - **DB** (`db*.test.js`) : `js/database.js` sur `fake-indexeddb`
-  (conversions d'unités, settings, migrations v4→v5→v6→v7, `events`,
+  (conversions d'unités, settings, migrations v4→…→v8, `events`,
   outbox de la sauvegarde différentielle, import/export).
 - **Intégration** (`app-*.test.js`) : la vraie app compilée bootée sous
   jsdom + fake-indexeddb + transport de partage mock
@@ -228,7 +228,9 @@ Node ≥ 20, zéro framework) :
   (ferme la fenêtre jsdom → purge les intervalles 60 s BAC/share).
   L'app ne crée aucune catégorie : `bootApp()` crée Bière/Vin/Spiritueux/
   Cocktail/Autre AVANT le montage (option `categories`, `[]` = vrai
-  premier lancement, cf. `app-first-run.test.js`).
+  premier lancement, cf. `app-first-run.test.js`). Tout test qui dépend de
+  l'heure fixe l'horloge : `bootApp({ now })` puis `ctx.setClock(ms)`, ou
+  `nowMs` pour un helper pur — jamais l'heure réelle (échecs aléatoires).
 - **Checks statiques** (`static-checks.test.js`) : opérationnalisent les
   règles de ce fichier — lint DA (couleurs en dur, `<input type="number">`,
   `<svg>` inline, `window.confirm`/`alert`, `useTheme()`/`useCatPalette()`
@@ -337,7 +339,7 @@ et ne changent JAMAIS silencieusement :
 1. `tools/tests/unit-formulas.test.js` — gel des constantes
    (moteur v4 : `BAC_BETA0` 100, `BAC_KA_*` 7/4/2, `BAC_KM` 100,
    `BAC_SOBER` 50, `DRINK_MAX_OPEN_H` 4, `FORECAST_MIN_ELAPSED_H` 1 h,
-   `LIVE_*` (traîne 30 min, 48 h affichées, 7 j simulés), équations de Watson, calibration
+   `LIVE_*` (traîne 30 min, 48 h affichées, 7 j simulés), `CURVE_BEND` 0,5, équations de Watson, calibration
    `CALIB_*` 45 min / 1 h 30 / 200 mg/L / 3 mesures / 1 h / pente 50–300,
    `BETA_CALIB_*` 80–250, facteurs `BREATH_UNITS` 2000/1000/1055/10000,
    `widmarkR` 0.68/0.55, `BAC_LEGAL_LIMIT` 500, `BAC_RECORD_MIN` 200, `DEFAULT_WEIGHT_KG` 70,

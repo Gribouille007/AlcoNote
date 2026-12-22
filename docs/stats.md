@@ -96,17 +96,18 @@ cas :
 ## BAC
 
 **Moteur unique : `proto/bac-engine.jsx`** (chargé avant `stats`). Il porte
-les constantes du modèle et une seule marche exacte, `walkBac(bps, opts)` :
-points de rupture `{ t, dr }` triés (dr = variation du débit d'absorption,
-mg/L/h), temps dans l'unité de l'appelant (`scale` = unités par heure),
-élimination constante avec clamp à zéro. Chaque morceau de courbe est remis
-à `onSegment(t0, t1, b0, b1, kind, dh)` (`idle`, `rise`, `zero`, `slope`).
+les constantes du modèle et une seule simulation, `simulateBac(intakes, opts)`
+(pas de 1 min, chaque point remis à `onSample(ts, bac)`).
 `computeBACSessions`, `computeBacOverTime` et `computeBacForecast` n'en sont
 que des adaptateurs : aucune autre fonction ne recalcule un taux. Toute
-évolution du modèle (cahier des charges v4, lots 2 à 4) se fait dans ce
-fichier.
+évolution du modèle se fait dans ce fichier.
 
-`computeBacOverTime(drinks, weight, gender)` retourne :
+**Horloge.** `BacProvider` et `StatsTab` partent chacun de `useMinuteTick(true)`
+(sessions.jsx) : tick minute ET retour au premier plan, car un téléphone
+suspend les minuteurs en veille (bug historique : 890 mg/L affichés au lieu de
+715 après 2 h). Jamais de `setInterval` seul pour un chiffre en direct.
+
+`computeBacOverTime(drinks, weight, gender, { ...bacOpts, nowMs })` retourne :
 - `nowMs` : l'instant du calcul, c'est-à-dire le t = 0 de `points`. TOUTE
   heure affichée à côté de cette courbe en part (heure de sobriété, pic,
   « il y a … », prévision) : un `Date.now()` relu au rendu donnerait des
@@ -123,14 +124,14 @@ fichier.
   50 mg/L pendant trois jours de festival garde ses premières boissons,
   là où une fenêtre de 48 h coupait sa montée (taux sous-estimé de
   plusieurs g/L).
-- **Pic de la session** : `bacCurvePeak(points)` (pur) → le maximum de la
+- **Pic de la session** : `bacCurvePeak(points, nowMs)` (pur) → le maximum de la
 courbe affichée (qui démarre au dernier épisode), atteint ou ENCORE À VENIR
 (absorption en cours). Affiché par `BacPeakBadge` en tête de la section
 « Projection d'alcoolémie » (chiffre serif + « prévu à / atteint à HH:MM »,
 hors du graphe) + un anneau pointillé discret au pic sur la courbe (prop
 `peakT` de `SvgBACProjection`, sans texte).
-- `soberInH` / `legalInH` : heures avant le retour **final** à 0 /
-  sous `BAC_LEGAL_LIMIT` (500 mg/L). Calculées sur la courbe exacte —
+- `soberInH` / `legalInH` : heures avant le retour **final** sous
+  `BAC_SOBER` (50 mg/L) / `BAC_LEGAL_LIMIT` (500 mg/L). Calculées sur la courbe exacte —
   elles intègrent l'absorption en cours (le taux peut encore monter).
   Les cellules « Sobriété » (sous 50 mg/L) et « Conduite (<500) » affichent le délai puis
   l’heure locale estimée. La jauge reprend les cinq messages historiques
@@ -372,6 +373,10 @@ Les jours avec alcool, les séries et les jours sobres sont fondés sur
 `alcoholDates`. Seuls les degrés strictement positifs comptent. Les boissons
 à 0 % restent dans les volumes, les dépenses et le journal. Un jour sobre
 signifie ici qu’aucune consommation alcoolisée n’a été enregistrée.
+Un jour va de **minuit à minuit**, à la date saisie (décision utilisateur :
+pas de coupure au petit matin). `StatsTab` déduit le jour en cours (`dayMs`) de
+son tick minute : page ouverte à minuit, la période en cours ET la période
+comparée gagnent un jour ensemble.
 
 **Calories** : `ethanolKcal(drinks)` (shared.jsx) = Σ grammes d’éthanol ×
 `ETHANOL_KCAL_PER_G` (7, gelé), sans arrondi intermédiaire ; seul
@@ -419,7 +424,7 @@ Chaque section reçoit le bag `sp` depuis `StatsTab` :
 ```
 - `drinks` est filtré sur la période courante (`range`).
 - `prevDrinks`/`prevRange` = plage de comparaison **« à date »** des
-  badges Δ% (`comparisonRange`) : période en cours → période précédente
+  badges Δ% (`comparisonRange(range, prevFullRange, dayMs)`) : période en cours → période précédente
   TRONQUÉE au même nombre de jours écoulés (10 premiers jours d'août vs
   10 premiers de septembre) ; période passée → précédente complète.
   `null` sur `'all'`. `prevFullDrinks`/`prevFullRange` = précédente
@@ -431,7 +436,8 @@ Chaque section reçoit le bag `sp` depuis `StatsTab` :
   complètes ayant ≥ 1 boisson dans la période). Ne jamais recalculer
   `computeBACSessions` sur les seules boissons d'une période : une soirée
   à cheval sur minuit était coupée (pic/durée faux). Temps bourré =
-  `computeBourreTime(allSessions, range)` (clampé aux bornes). Les
+  `computeBourreTime(allSessions, range, nowMs)` (clampé aux bornes et à
+  maintenant). Les
   records d'alcoolémie sont ceux de la PÉRIODE (« Tout » = absolus).
 - `allDrinks` pour les sections qui veulent toute la chronologie
   (Tendances, BAC, Calendrier en mode « Jour »).

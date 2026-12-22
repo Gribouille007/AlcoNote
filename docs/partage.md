@@ -375,7 +375,7 @@ contrainte de `personal_backup_records`). Le partage sert seulement à :
 
 Le serveur ne renvoie jamais de texte destiné à l'utilisateur : le client
 associe le message Supabase brut (anglais, codes PostgreSQL, motifs de RPC
-comme `banned`, `not_member`, `invalid_code`) à une clé, dans
+comme `banned from group`, `not a member`, `invalid invite`) à une clé, dans
 `shareErrorMessage` (`share.jsx`) et `accountErrorMessage` (`account.jsx`),
 puis l'affiche via `t()` dans la langue active. Les données publiées
 (`shared_drinks`, profils) ne contiennent aucun texte traduit : un ami

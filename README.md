@@ -11,7 +11,7 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
 
 ### Interface
 - Design éditorial sombre/clair, typographies Geist + Instrument Serif.
-- 3 onglets — Catégories, Historique, Statistiques — avec FAB central.
+- 4 onglets — Catégories, Historique, Statistiques, Amis — avec FAB central.
 - Tiroir paramètres (côté gauche) : thème, profil, export/import,
   effacement.
 
@@ -95,7 +95,7 @@ choix sont conservés et suivent l'export/import.
 
 ### En-tête
 - Pilule mg/L permanente affichant le BAC courant (rafraîchi chaque
-  minute).
+  minute et au retour dans l'app).
 
 ## Architecture
 
@@ -116,11 +116,17 @@ AlcoNote/
 │   ├── stats-map.jsx       # Section Carte des Stats
 │   ├── companions.jsx      # Compagnons de soirée (« Avec… », section Stats, Souvenir)
 │   ├── sessions.jsx        # Sessions : historique par session, page d'une session
+│   ├── share.jsx           # Moteur de partage entre amis
+│   ├── account.jsx         # Compte et sauvegarde en ligne
+│   ├── friends.jsx         # Onglet Amis
+│   ├── compare.jsx         # Comparer
+│   ├── leaderboard.jsx     # Classement
+│   ├── wrapped.jsx         # Wrapped
 │   ├── modals.jsx          # Sheets : ajout, détail, édition, settings
 │   ├── app.jsx             # Shell, navigation, header, FAB
 │   └── dist/               # Sortie Babel (chargée par index.html)
 ├── js/                     # Backend hérité (DB, scanner, lookups)
-│   ├── database.js         # Wrapper Dexie (version 4 du schema)
+│   ├── database.js         # Wrapper Dexie (schéma v8)
 │   └── scanner/
 │       ├── camera-scanner.js
 │       └── product-lookup.js
@@ -138,18 +144,18 @@ npm run watch      # rebuild en continu
 
 Chaque `.jsx` se compile en un fichier global qui exporte ses
 composants via `Object.assign(window, …)` — il n'y a pas de bundler.
-Le HTML charge les scripts dans cet ordre :
-`shared → data → stats-charts → categories → history → stats →
-modals → app`.
+L'ordre de chargement des scripts est celui d'`index.html`, expliqué dans
+`CLAUDE.md` § Carte des fichiers.
 
 ### Données
 
-IndexedDB via Dexie 3, schéma v6 (`AlcoNoteDB`, détail dans
+IndexedDB via Dexie 3, schéma v8 (`AlcoNoteDB`, détail dans
 `docs/base-de-donnees.md`) :
 - `categories` (id, name, drinkCount)
 - `drinks` (id, name, category, quantity, unit, alcoholContent,
   date, time, endedAt, location, barcode)
 - `events` (id, uid, type `snack`/`meal`/`vomit`/`breath`, at, value, unit)
+- `people` (compagnons de soirée : uid, name, friendAuthorId)
 - `backupOutbox`, `backupSent` (sauvegarde différentielle, propres à
   l'appareil)
 - `settings` (key, value)
