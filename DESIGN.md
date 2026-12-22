@@ -80,7 +80,6 @@ Elevation is expressed by **stepping up the surface ladder**
 | `accent` | `oklch(72% 0.15 65)` | `oklch(50% 0.15 50)` | Amber — primary action, active state, *my* data, ratings |
 | `accentInk` | `oklch(16% 0.008 50)` | `oklch(100% 0 0)` | Text/icon on a solid accent fill |
 | `accentSoft` / `accentSoftBorder` | `30% 0.04 65` / `38% 0.05 65` | `95% 0.04 65` / `85% 0.08 65` | Tinted chip/pill backgrounds (my BAC pill) |
-| `accentRing` | `oklch(80% 0.12 65)` | `oklch(50% 0.15 50)` | Hairline ring around the FAB, focus |
 | `accent2` | `oklch(68% 0.14 30)` | `oklch(48% 0.18 30)` | Warm red-orange secondary (soft-danger text) |
 | `good` | `oklch(72% 0.10 155)` | `oklch(55% 0.12 155)` | Green — the *friend* side (favourite friend's BAC, Compare right side), sober zone |
 | `goodSoft` / `goodSoftBorder` | same L/C as `accentSoft`, hue 155 | idem | Friend pill background (same visual weight as amber) |
@@ -115,7 +114,7 @@ Each drink category owns a hue. Defaults (`CAT_DEFAULT`):
   `oklch(94% c·0.25 hue)` → `catBg(name)`.
 - Unknown names get a **deterministic hashed hue** (chroma 0.12), so a custom
   category is stable across reloads.
-- The user can override **only the hue** (slider, 0–359). Lightness and
+- The user can override **only the hue** (twelve swatches, `CAT_HUES`). Lightness and
   chroma stay from the system to keep the harmony.
 
 ### 2.4 Colour rules
@@ -197,9 +196,14 @@ creating a look-alike.
 - **Icon button (header)** — 38 × 38, radius 12, `surface2`, rule border.
 - **Ghost** — `...ghostButton` (transparent, no border, padding 0,
   inherits font/colour).
-- **FAB « + »** — 58 × 58, radius **20** (squircle-ish, not a circle),
-  `accent` fill, `0 10px 26px accent@0.5` + 1 px `accentRing` halo; 14 px
-  from the right edge, above the tab bar.
+- **« + » of the tab bar** — 56 × 46, radius 14, `accent` fill, no glow,
+  centred **inside** the bar (middle of five equal columns). Nothing floats
+  over content. Open: `surface2`, rule border, `ink`, icon turned 45° (×).
+- **Add panel** — slides up from behind the bar, `bg`, top radius 22,
+  padding 18, gap 10: one 54 px `accent` button (Boisson, or « Boisson dans
+  Vin »), then three 72 px `surface2` tiles (Repas, Vomi, Éthylotest).
+- **Size pill** (`QuickAddButton text`) — « 25 cL + »: 40 px high, radius 12,
+  `surface2`, Mono 12 `ink`, amber plus. One tap = one drink.
 - **`Pill`** (filters, period) — radius 99, padding `8px 12px`, 12 px;
   rest = transparent + rule border + `ink2`; active = **inverted** (`ink`
   background, `bg` text) — not amber.
@@ -207,6 +211,19 @@ creating a look-alike.
   `surface2` track, radius 12, 40 px segments, active = inverted like `Pill`.
 - **Stats view tabs** — 44 px, 13 px text, active = `ink` 600 with a 2 px
   `accent` underline. The period row below fills the active one in `accent`.
+
+### Categories tab
+
+- **Rail** — horizontal row of 62 px columns: 52 × 52 tile, radius 14,
+  `catBg` / `catColor` glyph 24, label 11 px. Selected = 2 px ring in the
+  category colour + label `ink` 600. First tile « Toutes » on `surface2`,
+  last one « Nouvelle » dashed. Side padding 13 so tiles align at 18.
+- **Drink list** — one `surface` block, radius 16, rows split by `rule`:
+  name 14.5/500, Mono 11 meta (« 5,2° · 46 verres »), size pills on the right,
+  or on their own full-width line from three sizes.
+- **Category sheet** — live 64 px preview next to the name (serif italic 22),
+  twelve hue swatches (`CAT_HUES`, 28 px dot, `ink` ring when selected), 5 × 3
+  icons; the selected icon is painted in the **chosen** hue.
 
 ### Status & data atoms
 
@@ -270,12 +287,13 @@ legend only from 2 series. BAC zones: `good` < 200 < `bacWarn` < 500 <
   (orientation lock + "rotate your device" veil). On desktop the app sits in
   a centred phone frame. Never design a screen that needs width.
 - **Shell:** header (safe-area top + 14 px, 18 px sides; menu button · serif
-  title · BAC pill stack) → scrolling tab content → FAB → bottom tab bar
-  (`bg`, top rule, amber 20 × 3 px indicator with glow, safe-area bottom).
+  title · BAC pill stack) → scrolling tab content → bottom tab bar with the
+  « + » in its middle (`bg`, top rule, amber 20 × 3 px indicator with glow, safe-area bottom).
 - **Spacing scale (even numbers only):** 4 · 6 · 8 · 10 · 12 · 14 · 16 ·
   18 · 22. Default inner padding 12–14, gap between sections 14.
 - **Radius scale:** 99 (pills, badges) · 12 (inputs, buttons, mini stats,
-  icon buttons) · 14 (cards) · 16 (sections) · 20 (FAB) · 22 (sheet top).
+  icon buttons) · 14 (cards, « + », category tiles) · 16 (sections) · 22
+  (sheet top).
 - **Touch targets** ≥ 40–44 px (calendar cells `minCell: 44`); small
   visuals get padded hit areas.
 - Tabs are persistent (kept mounted); long lists render progressively.
@@ -292,7 +310,7 @@ Mostly **flat**: depth = surface step + 1 px `rule` border.
 | 1 Section | `surface` + rule border |
 | 2 Card / stat / input | `surface2` + rule border |
 | 3 Sub-block | `surface3` |
-| Floating (FAB, primary button) | coloured glow of the accent itself, not a grey shadow |
+| Primary button | coloured glow of the accent itself, not a grey shadow |
 | Overlay (sheet, dialog) | `scrim` veil + `DIALOG_SHADOW` |
 
 "Live" things glow softly: the BAC dot (`0 0 8px`), the active-tab
@@ -353,7 +371,7 @@ that matter.
 
 - Target: phones 360–430 px wide, portrait. Charts measure their real width
   (`ChartAutoWidth`), square charts cap with `maxWidth`.
-- Safe areas: `env(safe-area-inset-top/bottom)` on header, tab bar, FAB.
+- Safe areas: `env(safe-area-inset-top/bottom)` on header, tab bar.
   iOS status bar style = `default` (opaque, tinted by `theme-color`).
 - Virtual keyboard: sheets pin to the visible viewport and shrink; the
   focused field scrolls into view; top dialogs never move.

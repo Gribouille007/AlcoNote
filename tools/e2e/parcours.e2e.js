@@ -1,5 +1,5 @@
 // Parcours dans un vrai navigateur (Chromium via Playwright), en complément
-// des tests Node/jsdom. Quatre parcours × largeurs 320 / 430 px × thèmes
+// des tests Node/jsdom. Cinq parcours × largeurs 320 / 430 px × thèmes
 // sombre / clair, chacun dans un contexte isolé (stockage vierge).
 // Lancer : npm run test:e2e   (cf. docs/tests-manuels.md § Navigateur réel)
 'use strict';
@@ -69,6 +69,55 @@ for (const { width, theme } of MATRIX) {
       await qty.fill('50');
       await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
       await page.waitForFunction(() => window.dbManager.getAllDrinks().then(d => d[0].quantity === 50));
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  test(`Catégories : rail, ajout par contenance, personnalisation, « + » (${tag})`, async () => {
+    const { context, page, errors } = await openApp(browser, server.url, { width, theme });
+    try {
+      await seed(page, { categories: ['Bière', 'Vin'], drinks: [
+        sample(), sample({ quantity: 50 }), sample({ quantity: 33 }),
+        sample({ name: 'Brune fictive', quantity: 33, alcoholContent: 8 }), sample({ name: 'Brune fictive', quantity: 33, alcoholContent: 10 }),
+        ...Array.from({ length: 14 }, (_, i) => sample({ name: `Boisson fictive au nom très long numéro ${i}` })),
+        sample({ name: 'Rouge fictif', category: 'Vin', quantity: 12, alcoholContent: 13 }),
+      ] });
+      await page.getByText('Les plus bues').waitFor();
+      await assertNoHorizontalOverflow(page, assert);
+      // Rien ne flotte : en bas de liste, la dernière ligne est au-dessus de la barre.
+      const gap = await page.evaluate(() => {
+        const zone = document.querySelector('[data-tab-scroll]'); zone.scrollTop = zone.scrollHeight;
+        const btn = document.querySelector('[aria-haspopup="menu"]');
+        const nav = btn.closest('nav').getBoundingClientRect(), plus = btn.getBoundingClientRect();
+        return { row: nav.top - [...document.querySelectorAll('[role="listitem"]')].pop().getBoundingClientRect().bottom, plus: plus.top - nav.top };
+      });
+      assert.ok(gap.row > 0 && gap.plus > 0, `liste et « + » hors de portée l’un de l’autre (${JSON.stringify(gap)})`);
+
+      await page.getByRole('button', { name: /^Ouvrir la catégorie Bière/ }).click();
+      await page.getByRole('button', { name: /^Ajouter Pils fictive \(50 cL/ }).click();
+      await page.getByRole('button', { name: 'Non merci' }).click();
+      await page.waitForFunction(() => window.dbManager.getAllDrinks().then(d => d.filter(x => x.quantity === 50).length === 2));
+      assert.equal(await page.getByRole('button', { name: /^Ajouter Brune fictive \(33 cL, 10°/ }).textContent(), '33 cL · 10°');
+      await assertNoHorizontalOverflow(page, assert);
+
+      await page.getByRole('button', { name: 'Modifier la catégorie Bière' }).click();
+      await page.getByRole('radio', { name: 'Bleu', exact: true }).click();
+      await assertNoHorizontalOverflow(page, assert);
+      await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+      await page.waitForFunction(() => window.catColor('Bière').includes(' 240'));
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+
+      // Le panneau du « + » : Retour système le referme, un onglet aussi.
+      const menu = page.getByRole('menu');
+      await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Ajouter une boisson dans Bière' }).waitFor();
+      await assertNoHorizontalOverflow(page, assert);
+      await page.goBack();
+      await menu.waitFor({ state: 'detached' });
+      await page.getByRole('heading', { name: 'Bière' }).waitFor();
+      await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+      await page.getByRole('tab', { name: 'Historique' }).click();
+      await menu.waitFor({ state: 'detached' });
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

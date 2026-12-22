@@ -10,11 +10,27 @@ alcool nécessite un zéro explicite. Les anciens zéros restent inchangés.
 
 ## Familles : déplacer, prix
 
-- **Déplacer une famille** : `updateFamily(family, { category })` réassigne
-  toutes ses entrées. Exposé via l'action « Déplacer vers… » de
-  `DrinkDetailSheet` et via le sélecteur de catégorie d'`EditFamilySheet`.
+- **Boisson et contenances** : l'onglet Catégories montre une ligne par
+  boisson (`groupFamilies` : nom + catégorie), dont chaque famille est une
+  contenance. `main` = celle que la fiche ouvre : l'épinglée la plus bue
+  (`favorites`), sinon la plus bue.
+- **Déplacer ou renommer** : la catégorie vaut pour TOUTE la boisson, le nom
+  pour ses contenances de MÊME DEGRÉ (« Chouffe » 8° et 10° sont souvent deux
+  bières : renommer l'une laisse l'autre), sauf correction de majuscules, qui
+  vaut pour tous les degrés. Règle dans `siblingFamilies(families, family,
+  newName)`. `updateFamily(family, updates, siblings)` écrit
+  `updates` sur la famille, et seulement `name` / `category` sur ses autres
+  contenances (une seule transaction) ; quantité, unité, degré et prix restent
+  propres à chacune. Au renommage, `moveFamilyKeys` déplace le prix de référence
+  et l'épingle de chaque contenance renommée. **Renommer vers une boisson
+  EXISTANTE** (« Orvall » → « Orval ») les fusionne : prix de référence et note
+  de celle-ci restent, sauf si l'utilisateur a modifié le champ (`refChanged`,
+  `saveEditedRating` — aussi pour `EditEntrySheet`). Exposé via « Déplacer vers… »
+  (`DrinkDetailSheet`) et `EditFamilySheet`. « Supprimer toutes les entrées »
+  ne vise que la contenance affichée.
 - **Prix** : le prix d'UNE entrée vit sur le drink (`drink.price`,
-  `priceIsCustom`) ; le prix de **référence** d'une famille vit en setting
+  `priceIsCustom` : « perso » seulement si l'utilisateur a changé le prix dans
+  `EditEntrySheet`, pas en modifiant l'heure ou un autre champ) ; le prix de **référence** d'une famille vit en setting
   `price.ref.<clé famille>` (repris par le « + » / « Ajouter à nouveau »).
   **Prix intelligent** : `suggestPriceForVolume(families, name, volCl,
   abv)` dérive un €/L des familles homonymes tarifées (priorité :
@@ -44,9 +60,9 @@ Source UNIQUE : § « Recherche tolérante » de `data.jsx` — jamais de
 - **Fautes** (tolérance « modérée », choix produit) : 1 dès 4 lettres, 2 dès
   8, distance OSA bornée (`boundedEditDistance`) sur le mot entier OU son
   début (« jupli » → Jupiler). Jamais sous 4 lettres (Vin ≠ Gin).
-- **Présentation** : racine Catégories = résultats exacts triés par
+- **Présentation** : « Toutes » (Catégories) = résultats exacts triés par
   pertinence (puis le plus bu), puis section « Résultats approchants » ;
-  drill-down catégorie et Historique (liste chronologique) = politique
+  une catégorie et l'Historique (liste chronologique) = politique
   « exact d'abord » : les approchés ne s'affichent QUE s'il n'y a aucun
   exact, avec la mention « Aucune correspondance exacte — résultats
   approchants ». L'Historique cherche AUSSI le lieu (`filterHistoryEntries`)
@@ -61,7 +77,7 @@ Source UNIQUE : § « Recherche tolérante » de `data.jsx` — jamais de
 
 ## Catégories
 
-**Aucune catégorie créée d'office** : au premier lancement la grille est
+**Aucune catégorie créée d'office** : au premier lancement l'onglet est
 vide (« Nouvelle catégorie », ou création à la volée depuis l'ajout d'une
 boisson — `CategoryChips allowCreate` + `ensureCategory`). L'ancien seed des
 5 catégories (setting `cat._initialized`) est supprimé ; « Tout effacer »
@@ -92,10 +108,12 @@ surcharges icône/couleur id-keyées — snapshot `backups` AVANT toute
 écriture, transaction, idempotent.
 
 **Créer / modifier / supprimer** : `EditCategorySheet` gère les deux
-modes — `mode="create"` (titre « Nouvelle catégorie », nom + icône, pas
-de bouton Supprimer ; `addCategory` + `setCategoryIcon`) et le mode édition
+modes — `mode="create"` (titre « Nouvelle catégorie », pas de bouton
+Supprimer ; `addCategory` + icône et teinte choisies, puis la catégorie
+s'ouvre) et le mode édition (« Personnaliser »)
 par défaut (renommer / changer l'icône / supprimer, avec pré-validation
-du doublon). Le bouton « + Nouvelle catégorie » vit dans `CategoryGrid`.
+du doublon). « Nouvelle » est la dernière vignette du
+rail (`CategoryRail`).
 
 Les **icônes personnalisées** sont stockées dans `settings` par **id**
 sous la clé `cat.icon.id.<id>` (les anciennes clés `cat.icon.<nom>` sont
@@ -103,13 +121,15 @@ migrées une fois par `migrateCategoryIconsToId`). `loadCategoryIcons()`
 charge la map `id→glyph`, que `CategoryIconsProvider` rejoint avec
 `id→nom` et expose via `CategoryIconsContext` ; `<CategoryGlyph>` la lit.
 
-Les **couleurs personnalisées** (teinte choisie au slider d'`EditCategorySheet`)
+Les **couleurs personnalisées** (pastille `CAT_HUES` d'`EditCategorySheet` ; une
+teinte libre posée par l'ancien curseur est gardée tant qu'on n'en choisit
+pas une autre)
 suivent EXACTEMENT le même schéma id-keyé : setting `cat.color.id.<id>`
-(entier 0-359 ; `null` SUPPRIME = « Auto »), `setCategoryColor(id, hue|null)` /
+(entier 0-359 ; `null` SUPPRIME = « Remettre par défaut »), `setCategoryColor(id, hue|null)` /
 `loadCategoryColors()`, seed boot `window.__alcoCatColorsInitial`, canal
 `dataBus.bump('cat-colors')`. `CategoryIconsProvider` charge AUSSI les
 couleurs, expose `id→hue`→`nom→hue` via `CategoryColorsContext` (lu par le
-sheet pour préremplir le slider) et **applique** les teintes au registre
+sheet pour cocher la pastille) et **applique** les teintes au registre
 module `CAT` via `applyCatHueOverrides(byName)` dans un `useMemo` (avant le
 premier paint → pas de flash). `applyCatHueOverrides` ne touche QUE la
 teinte (`hue`) — chroma/clarté du défaut conservés (DA) — et **clone**

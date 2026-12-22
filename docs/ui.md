@@ -46,13 +46,23 @@ Revue UX (comparée à DrinkControl, Less, Untappd et aux guidelines iOS/
 Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
 
 - **Re-tap sur l'onglet actif** = retour à la racine de l'onglet
-  (`onTabPress`, app.jsx) : Catégories referme le drill-down ET vide la
+  (`onTabPress`, app.jsx) : Catégories revient à « Toutes » ET vide la
   recherche, puis chaque zone `data-tab-scroll` de l'onglet remonte en haut
   (`scrollTabToTop`). Tap sur un AUTRE onglet : bascule simple, l'état de
   chaque onglet est conservé. Toute nouvelle zone défilante d'un onglet
   porte `data-tab-scroll`.
-- **Retour depuis une catégorie** vide aussi la recherche (sinon « Rechercher
-  dans Bière » devient une recherche globale fantôme à la racine).
+- **Onglet Catégories** : le rail (`CategoryRail`) reste affiché et **filtre**
+  la liste du dessous, sans page intermédiaire ; le Retour système ramène à
+  « Toutes ». Changer de catégorie vide la recherche (sinon « Rechercher dans
+  Bière » devient une recherche fantôme ailleurs). Une ligne par **boisson**
+  (`groupFamilies`, data.jsx : nom + catégorie), une pastille d'ajout par
+  variante (`variantLabel` ; le degré n'y figure que s'il distingue deux
+  variantes). Taper le nom ouvre la fiche de la variante épinglée, sinon de la
+  plus bue ; la fiche passe de l'une à l'autre (pastilles « Contenances »), et
+  d'elle-même quand la dernière entrée de l'une est supprimée (plus aucune
+  contenance ⇒ elle se ferme). « Toutes » montre les
+  favoris puis les `ALL_DRINKS_INITIAL` boissons les plus bues, le reste
+  derrière « Voir tout » (budget DOM, cf. § Onglets persistants).
 - **« + » contextuel** : pressé DANS une catégorie, `AddDrinkSheet` reçoit
   `lockedCategory` — le sélecteur est remplacé par une étiquette, la boisson
   y va d'office (le scan ne la change pas) et l'autocomplétion est
@@ -79,10 +89,11 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
 - **Favoris** : une VARIANTE (nom+qté+unité+degré) s'épingle via l'étoile de
   la fiche ; setting Dexie `fav.families` (JSON array de `familyKey`, suit
   l'export/import) ; helpers `parseFavorites` / `resolveFavorites` /
-  `toggleFavoriteFamily` / `renameFavoriteFamily` (data.jsx). Bandeau
-  `FavoritesStrip` en tête de la grille (tap = ajout). Déplacer une famille
-  garde l'épingle (catégorie hors clé) ; `EditFamilySheet` la migre au
-  renommage. Une épingle orpheline est ignorée, pas effacée.
+  `toggleFavoriteFamily` / `renameFavoriteFamily` (data.jsx). Section
+  « Favoris » en tête de « Toutes », dans l'ordre d'épinglage : la boisson y
+  figure avec toutes ses contenances, et n'est pas répétée plus bas. Déplacer une
+  boisson garde l'épingle (catégorie hors clé) ; `EditFamilySheet` la migre au
+  renommage, pour chaque contenance renommée. Une épingle orpheline est ignorée, pas effacée.
 - **Pastilles BAC de l'en-tête tapables** : la mienne → onglet Stats,
   période Jour, section Alcoolémie dépliée et amenée à l'écran (prop
   `focusRequest` de `StatsTab`, sections repérées par `data-stats-section`) ;
@@ -90,9 +101,16 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
 - **Périodes Stats** : jamais de navigation vers le futur
   (`canShiftForward`) ; hors période courante (`isCurrentPeriod`), lien
   « Revenir à aujourd'hui ».
-- **Menu du FAB** (cahier v4 § 3.2) : le « + » (`aria-label` « Ajouter »,
-  `aria-haspopup="menu"`) ouvre `FabMenu` : Ajouter une boisson (principal) ·
-  Noter un repas · Noter un vomi. Les tests passent par `ctx.openAddDrink()`.
+- **« + » de la barre** (cahier v4 § 3.2) : au milieu de la barre d'onglets
+  (`BottomNav`, hors du `tablist`), jamais flottant au-dessus du contenu. Il
+  (`aria-label` « Ajouter » / « Fermer », `aria-haspopup="menu"`) ouvre
+  `AddMenu` : Boisson (« Boisson dans Vin » depuis une catégorie) · Repas ·
+  Vomi · Éthylotest. Referment le panneau : le « × », le voile, Échap, Retour,
+  un onglet. Au clavier, le focus entre sur « Boisson » et revient au « + »
+  (sauf fermeture par un onglet : il y reste). Un
+  toast encore affiché monte au-dessus du panneau : « Annuler » reste possible
+  (décalage calé sur la hauteur du panneau, `AppShell`). Les zones défilantes
+  n'ont donc plus de marge réservée en bas. Les tests passent par `ctx.openAddDrink()`.
 - **Début / fin d'une boisson** : le bouton principal d'`AddDrinkSheet` est
   « Je commence » (`endedAt: null`) ; « Déjà finie ? » ouvre Début / Fin
   (`drinkEndedAtFor`, fin avant début ⇒ lendemain ; début > 4 h ⇒ bolus) et
@@ -102,9 +120,9 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   boisson en cours (« depuis HH:MM · durée ») avec « Fini » ; après 1 h 30,
   « Tu as fini ta X ? » [Oui, à HH:MM (`suggestDrinkEnd`)] [Encore en cours]
   [Choisir l'heure] ; à début + 4 h, clôture automatique avec toast
-  « Annuler ». Pied : « J'ai mangé » / « Vomi », « Tout fini » dès 2
-  boissons. Rafraîchi toutes les 30 s et au retour au premier plan ; pastille
-  d'icône via la Badging API quand elle existe.
+  « Annuler ». « Tout fini » dès 2 boissons. Pas de repas / vomi /
+  éthylotest ici (retirés à la demande du propriétaire) : le « + » les ouvre.
+  Rafraîchi toutes les 30 s et au retour au premier plan ; pastille d'icône via la Badging API quand elle existe.
 - **Sélecteurs natifs date / heure** : vides, WebKit (iOS) les écrase à la
   hauteur du padding. Tout `<input type="date|time">` porte `minHeight:
   PICKER_MIN_H` (40, formulaires ; `TimeField` l'inclut) ou
@@ -116,7 +134,7 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   sans recherche) intercale les événements entre les boissons
   (`mergeTimeline`, `EventRow` : tap = modifier, balayage = supprimer).
 - **Éthylotest** : même `EventSheet` (type `breath`), ouverte depuis le menu
-  du FAB (« Noter une mesure d’éthylotest »), le bandeau « En cours » et la
+  du « + » (« Noter une mesure d’éthylotest ») et la
   page de session (« Ajouter une mesure d’éthylotest ») : valeur obligatoire
   (`NumberField`), 2ᵉ souffle facultatif (moyenne), unité de l'appareil
   figée sur la mesure, conditions de mesure (`breathTips()`). L'Historique

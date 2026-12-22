@@ -1,6 +1,6 @@
 // Onglet Catégories : recherche + « + » (régression historique), CRUD
 // catégorie (création / doublon / renommage cascade / suppression avec
-// réassignation), drill-down familles.
+// réassignation), liste d'une catégorie.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -22,6 +22,8 @@ test.before(async () => {
 test.after(() => ctx && ctx.cleanup());
 
 const db = () => ctx.window.dbManager;
+const tile = (name = 'Bière') => ctx.buttons().find((b) =>
+  (b.getAttribute('aria-label') || '').startsWith(`Ouvrir la catégorie ${name} `));
 
 test('RÉGRESSION : le « + » d’un résultat de recherche ajoute la boisson', async () => {
   const search = ctx.findInputByAria(/Rechercher/);
@@ -48,7 +50,8 @@ test('créer une catégorie (nom) via EditCategorySheet mode create', async () =
   await ctx.clickText(/Créer la catégorie/, 400);
   const cat = await db().getCategoryByName('Hydromel');
   assert.ok(cat, 'catégorie créée en DB');
-  await ctx.waitFor(() => ctx.text().includes('Hydromel'), { label: 'carte visible' });
+  await ctx.waitFor(() => tile('Hydromel'), { label: 'vignette visible' });
+  assert.equal(tile('Hydromel').getAttribute('aria-pressed'), 'true', 'la nouvelle catégorie est ouverte');
 });
 
 test('doublon (casse / espace) refusé AVANT mutation', async () => {
@@ -101,78 +104,86 @@ test('supprimer avec réassignation : boissons migrées, icône purgée', async 
   assert.equal(await db().getSetting(`cat.icon.id.${mead.id}`), null, 'icône override purgée');
 });
 
-test('couleur : slider au clavier → setting cat.color.id.<id> + carte recolorée', async () => {
+test('couleur : pastille → setting cat.color.id.<id> + vignette recolorée', async () => {
   const biere = await db().getCategoryByName('Bière');
   assert.ok(biere, 'catégorie Bière présente');
 
-  await ctx.clickAria(/Modifier Bière/, 300);
-  await ctx.waitFor(() => ctx.qa('[role="slider"]').length > 0, { label: 'slider couleur présent' });
-  const slider = ctx.qa('[role="slider"]').find((el) => /Teinte/.test(el.getAttribute('aria-label') || ''));
-  assert.ok(slider, 'slider de teinte présent');
-
-  // « End » → teinte 359 (déterministe, indépendant du layout jsdom).
-  await ctx.act(async () => {
-    slider.dispatchEvent(new ctx.window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    await ctx.sleep(120);
-  });
-  assert.equal(slider.getAttribute('aria-valuenow'), '359', 'aria-valuenow mis à jour');
+  await ctx.clickAria(/Ouvrir la catégorie Bière/, 300);
+  await ctx.clickAria(/Modifier la catégorie Bière/, 300);
+  const swatch = (name) => ctx.q(`[role="radiogroup"][aria-label="Couleur"] [aria-label="${name}"]`);
+  assert.equal(swatch('Doré').getAttribute('aria-checked'), 'true', 'teinte par défaut de Bière');
+  assert.ok(!/Remettre par défaut/.test(ctx.text()), 'rien à remettre tant que rien n’a changé');
+  await ctx.act(async () => { ctx.click(swatch('Rose')); await ctx.sleep(120); });
+  assert.equal(swatch('Rose').getAttribute('aria-checked'), 'true');
+  // L'icône choisie se peint dans la couleur choisie, pas dans celle de sa
+  // catégorie d'origine.
+  const icon = ctx.q('[role="radiogroup"][aria-label="Icône de catégorie"] [aria-checked="true"]');
+  assert.match(icon.getAttribute('style'), / 340\)/);
 
   await ctx.clickText(/^Enregistrer$/, 450);
-  assert.equal(await db().getSetting(`cat.color.id.${biere.id}`), '359', 'teinte persistée en setting');
+  assert.equal(await db().getSetting(`cat.color.id.${biere.id}`), '340', 'teinte persistée en setting');
   // La carte se repeint : catColor lit le CAT muté par applyCatHueOverrides.
-  await ctx.waitFor(() => (ctx.window.catColor('Bière', 60) || '').includes('359'),
+  await ctx.waitFor(() => (ctx.window.catColor('Bière', 60) || '').includes('340'),
     { label: 'CAT recoloré' });
-  // RÉGRESSION : le DOM de la carte (React.memo) se repeint AUSSI — sans
+  // RÉGRESSION : le DOM de la vignette (React.memo) se repeint AUSSI — sans
   // l'abonnement useCatPalette, le memo bloquait le re-render et la carte
   // gardait l'ancienne couleur (« je change la couleur, rien ne se passe »).
   await ctx.waitFor(() => {
-    const card = ctx.qa('[role="button"]').find((el) =>
-      /Ouvrir la catégorie Bière/.test(el.getAttribute('aria-label') || ''));
-    return card && / 359\)/.test(card.innerHTML);
-  }, { label: 'carte recolorée dans le DOM (repaint malgré React.memo)' });
+    const card = tile();
+    return card && / 340\)/.test(card.innerHTML);
+  }, { label: 'vignette recolorée dans le DOM (repaint malgré React.memo)' });
 });
 
-test('couleur : « Auto » supprime la surcharge (retour au défaut)', async () => {
+test('« Remettre par défaut » supprime la surcharge', async () => {
   const biere = await db().getCategoryByName('Bière');
-  await ctx.clickAria(/Modifier Bière/, 300);
-  await ctx.waitFor(() => ctx.buttons().some((b) => /Couleur automatique/.test(b.getAttribute('aria-label') || '')),
-    { label: 'bouton Auto présent' });
-  const auto = ctx.buttons().find((b) => /Couleur automatique/.test(b.getAttribute('aria-label') || ''));
-  await ctx.act(async () => { ctx.click(auto); await ctx.sleep(120); });
+  await ctx.clickAria(/Modifier la catégorie Bière/, 300);
+  await ctx.clickText(/^Remettre par défaut$/, 120);
   await ctx.clickText(/^Enregistrer$/, 450);
-  assert.equal(await db().getSetting(`cat.color.id.${biere.id}`), null, 'surcharge supprimée (Auto)');
+  assert.equal(await db().getSetting(`cat.color.id.${biere.id}`), null, 'surcharge supprimée');
   // Retour à la teinte par défaut de Bière (hue 80).
   await ctx.waitFor(() => (ctx.window.catColor('Bière', 60) || '').includes('80'),
     { label: 'teinte par défaut restaurée' });
   // Et le DOM de la carte suit (repaint malgré React.memo).
   await ctx.waitFor(() => {
-    const card = ctx.qa('[role="button"]').find((el) =>
-      /Ouvrir la catégorie Bière/.test(el.getAttribute('aria-label') || ''));
-    return card && / 80\)/.test(card.innerHTML) && !/ 359\)/.test(card.innerHTML);
-  }, { label: 'carte revenue à la teinte par défaut dans le DOM' });
+    const card = tile();
+    return card && / 80\)/.test(card.innerHTML) && !/ 340\)/.test(card.innerHTML);
+  }, { label: 'vignette revenue à la teinte par défaut dans le DOM' });
 });
 
-test('drill-down dans une catégorie et retour', async () => {
-  await ctx.clickAria(/Ouvrir la catégorie Bière/, 300);
-  assert.ok(ctx.text().includes('Chouffe'), 'famille listée dans la catégorie');
-  await ctx.clickAria(/Retour/, 300);
-  assert.ok(ctx.text().includes('Vos catégories'), 'retour à la grille');
+test('ancienne teinte libre (curseur) : gardée telle quelle si on ne touche qu’à l’icône', async () => {
+  const biere = await db().getCategoryByName('Bière');
+  await ctx.act(async () => { await ctx.window.setCategoryColor(biere.id, 333); await ctx.sleep(200); });
+  await ctx.clickAria(/Modifier la catégorie Bière/, 300);
+  assert.equal(ctx.q('[role="radiogroup"][aria-label="Couleur"] [aria-checked="true"]'), null, 'aucune pastille cochée');
+  await ctx.clickAria(/^Icône Pinte$/, 120);
+  await ctx.clickText(/^Enregistrer$/, 450);
+  assert.equal(await db().getSetting(`cat.color.id.${biere.id}`), '333');
+  assert.equal(await db().getSetting(`cat.icon.id.${biere.id}`), 'Pinte');
 });
 
-test('renommer la catégorie OUVERTE garde le drill-down (pas d’éjection vers la grille)', async () => {
-  await ctx.clickAria(/Ouvrir la catégorie Bière/, 300);
-  assert.ok(ctx.text().includes('Chouffe'), 'drill-down ouvert');
+test('rail : une catégorie filtre la liste, « Toutes » la rouvre', async () => {
+  await ctx.clickAria(/Ouvrir la catégorie Vin/, 300);
+  // Le bandeau « En cours » cite la Chouffe : on ne lit que la liste.
+  const list = () => ctx.qa('[role="listitem"]').map((el) => el.textContent).join(' ');
+  assert.ok(!list().includes('Chouffe'), 'filtrée');
+  await ctx.clickAria(/^Toutes les catégories$/, 300);
+  assert.ok(list().includes('Chouffe') && ctx.text().includes('Les plus bues'), 'toutes les boissons');
+});
 
-  // « Modifier » de l'en-tête du drill-down → sheet d'édition → rename.
+test('renommer la catégorie OUVERTE la garde ouverte (pas d’éjection vers « Toutes »)', async () => {
+  await ctx.clickAria(/Ouvrir la catégorie Bière/, 300);
+  assert.ok(ctx.text().includes('Chouffe'), 'catégorie ouverte');
+
+  // Crayon de l'en-tête → feuille d'édition → rename.
   await ctx.clickAria(/Modifier la catégorie Bière/, 300);
   await ctx.waitFor(() => ctx.findInputByAria(/Nom de la catégorie/), { label: 'sheet édition' });
   await ctx.setInput(ctx.findInputByAria(/Nom de la catégorie/), 'Mousses');
   await ctx.clickText(/^Enregistrer$/, 500);
 
   assert.ok(await db().getCategoryByName('Mousses'), 'catégorie renommée en DB');
-  // Toujours DANS le drill-down, désormais titré du nouveau nom.
+  // Toujours DANS la catégorie, désormais titrée du nouveau nom.
   await ctx.waitFor(() => ctx.text().includes('Mousses') && ctx.text().includes('Chouffe'),
-    { label: 'drill-down conservé sous le nouveau nom' });
-  assert.ok(!ctx.text().includes('Vos catégories'), 'pas d’éjection vers la grille');
-  await ctx.clickAria(/Retour/, 300);
+    { label: 'catégorie gardée sous le nouveau nom' });
+  await ctx.waitFor(() => tile('Mousses'), { label: 'vignette renommée' });
+  assert.match(tile('Mousses').getAttribute('aria-pressed'), /true/, 'pas d’éjection vers « Toutes »');
 });

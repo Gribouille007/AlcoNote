@@ -244,6 +244,36 @@ test('resolveFavorites / isFavoriteFamily — par VARIANTE, ordre d’épinglage
   assert.equal(isFavoriteFamily([k50], null), false);
 });
 
+test('groupFamilies / variantLabel — une ligne par nom et catégorie, contenances triées, degré affiché s’il distingue', () => {
+  const { groupFamilies, variantLabel } = global;
+  const mk = (name, category, quantity, unit, alcoholContent, n) => Array.from({ length: n }, (_, i) => ({
+    id: `${name}${quantity}${unit}${alcoholContent}${i}`, name, category, quantity, unit, alcoholContent, date: '2026-09-01', time: '20:00',
+  }));
+  const fams = buildFamilies([
+    ...mk('Orval', 'Bière', 33, 'cL', 6.2, 5),
+    ...mk('Jupiler', 'Bière', 50, 'cL', 5.2, 4),
+    ...mk('jupiler ', 'Bière', 1, 'EcoCup', 5.2, 3),
+    ...mk('Chouffe', 'Bière', 33, 'cL', 8, 1),
+    ...mk('Chouffe', 'Bière', 33, 'cL', 10, 1),
+    ...mk('Punch', 'Cocktail', 25, 'cL', 12, 1),
+    ...mk('Punch', 'Autre', 25, 'cL', 0, 1),
+  ]);
+  const groups = groupFamilies(fams);
+  assert.deepEqual(groups.map((g) => `${g.name} ${g.count}`).slice(0, 3), ['Jupiler 7', 'Orval 5', 'Chouffe 2'],
+    'triées par total de la boisson, pas de la variante');
+  assert.deepEqual(groups.filter((g) => g.name === 'Punch').map((g) => g.category).sort(), ['Autre', 'Cocktail'],
+    'deux catégories, deux lignes');
+  const [jup, , chouffe] = groups;
+  assert.deepEqual(jup.variants.map((v) => variantLabel(v, jup.degrees.length > 1)), ['1 EcoCup', '50 cL'],
+    '1 EcoCup = 25 cL, avant 50 cL');
+  assert.equal(jup.main.quantity, 50, 'fiche de la plus bue');
+  assert.deepEqual(chouffe.variants.map((v) => variantLabel(v, chouffe.degrees.length > 1)), ['33 cL · 8°', '33 cL · 10°']);
+  assert.deepEqual(groupFamilies(fams, { keepOrder: true })[0].name, 'Orval', 'ordre reçu conservé (recherche)');
+  const cup = jup.variants.find((v) => v.unit === 'EcoCup');
+  assert.equal(groupFamilies(fams, { favorites: [cup] })[0].main, cup, 'la contenance épinglée passe avant la plus bue');
+  assert.deepEqual(groupFamilies(null), []);
+});
+
 test('lastUsedCategory — catégorie de la dernière boisson enregistrée, sinon la première', () => {
   const { lastUsedCategory } = global;
   const cats = [{ id: 1, name: 'Bière' }, { id: 2, name: 'Vin' }, { id: 3, name: 'Cocktail' }];

@@ -75,10 +75,10 @@ test('recherche par nom de session (mode « Par session »)', async () => {
   const search = ctx.qa('input').find((i) => /session/.test(i.getAttribute('placeholder') || '') && visible(i));
   assert.ok(search, 'champ de recherche de l’historique');
   await ctx.setInput(search, 'anniv', 400);
-  await ctx.waitFor(() => !ctx.text().includes('Sess IPA'), { label: 'filtré par nom' });
-  assert.ok(ctx.text().includes('Sess Pils'), 'toutes les boissons de la session trouvées');
+  await ctx.waitFor(() => !ctx.tabText().includes('Sess IPA'), { label: 'filtré par nom' });
+  assert.ok(ctx.tabText().includes('Sess Pils'), 'toutes les boissons de la session trouvées');
   await ctx.setInput(search, '', 400);
-  await ctx.waitFor(() => ctx.text().includes('Sess IPA'), { label: 'recherche vidée' });
+  await ctx.waitFor(() => ctx.tabText().includes('Sess IPA'), { label: 'recherche vidée' });
 });
 
 test('taper une session ouvre sa page de stats ; Retour la referme', async () => {
@@ -148,7 +148,7 @@ test('session EN COURS : badge, temps écoulé, courbe en direct', async () => {
       alcoholContent: 5, date: ctx.window.localDate(now), time: ctx.window.localTime(now) });
     await ctx.sleep(400);
   });
-  await ctx.waitFor(() => ctx.text().includes('Sess Live'), { label: 'boisson en cours listée' });
+  await ctx.waitFor(() => ctx.tabText().includes('Sess Live'), { label: 'boisson en cours listée' });
   const btn = visibleButton(/^Statistiques de la session .*, en cours$/);
   assert.ok(btn, 'la carte de la session courante est marquée « en cours »');
   assert.match(btn.textContent, /En cours/);

@@ -1242,6 +1242,11 @@ function DrinkDetailSheet({
   // showing the same family even after a single entry inside it gets
   // deleted (so the timeline updates instead of the sheet closing).
   const seedRef = React.useRef(family || entry && entry.family);
+  // Contenance choisie dans la fiche (l'onglet Catégories n'ouvre qu'une fiche
+  // par boisson) : change la variante affichée sans rouvrir la feuille.
+  const [picked, setPicked] = React.useState(null);
+  // Dernière version vue en base : sa catégorie est à jour après un déplacement.
+  const lastRef = React.useRef(null);
   React.useEffect(() => {
     seedRef.current = family || entry && entry.family || seedRef.current;
   }, [family, entry]);
@@ -1251,19 +1256,32 @@ function DrinkDetailSheet({
   // load finishes) so the sheet renders the timeline immediately instead
   // of an empty shell.
   const liveFamily = React.useMemo(() => {
-    const seed = seedRef.current;
+    const seed = picked || seedRef.current;
     if (!seed) return null;
     const match = families.find(x => x.id === seed.id) || families.find(x => x.name === seed.name && x.quantity === seed.quantity && (x.unit || '').toLowerCase() === (seed.unit || '').toLowerCase() && (x.alcohol || 0) === (seed.alcohol || 0));
-    if (match) return match;
+    if (match) {
+      lastRef.current = match;
+      return match;
+    }
     // No match yet: while drinks are still loading, reuse the seed's
     // entries (they came from the caller's already-loaded list) instead
     // of returning an empty array — otherwise the auto-close below would
     // fire on mount and the sheet would disappear instantly.
-    return {
+    if (loading) return {
       ...seed,
       entries: seed.entries || []
     };
-  }, [families]);
+    // Dernière entrée supprimée : une autre contenance de la boisson prend le
+    // relais ; s'il n'y en a pas, la fiche se ferme (effet ci-dessous).
+    const {
+      key
+    } = groupFamilies([lastRef.current || seed])[0];
+    const rest = groupFamilies(families).find(g => g.key === key);
+    return rest ? rest.main : {
+      ...seed,
+      entries: []
+    };
+  }, [families, picked, loading]);
   // Close automatically when the family no longer has any entries — but
   // only once drinks have loaded, so we don't close before the data
   // arrives.
@@ -1274,6 +1292,7 @@ function DrinkDetailSheet({
     }
   }, [liveFamily, loading, close]);
   const f = liveFamily || family || entry && entry.family;
+  const group = React.useMemo(() => f && groupFamilies(families).find(g => g.variants.some(v => v.id === f.id)), [families, f]);
   if (!f) return null;
   const color = catColor(f.category, 70);
   const isFav = isFavoriteFamily(parseFavorites(settings), f);
@@ -1423,7 +1442,20 @@ function DrinkDetailSheet({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.close,
     size: 14
-  })))), /*#__PURE__*/React.createElement("div", {
+  })))), group && group.variants.length > 1 && /*#__PURE__*/React.createElement("div", {
+    role: "group",
+    "aria-label": t('contenances'),
+    style: {
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: 6,
+      marginTop: 14
+    }
+  }, group.variants.map(v => /*#__PURE__*/React.createElement(Pill, {
+    key: v.id,
+    active: v.id === f.id,
+    onClick: () => setPicked(v)
+  }, variantLabel(v, group.degrees.length > 1)))), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       gap: 0,
@@ -1650,7 +1682,7 @@ function DrinkDetailSheet({
       try {
         await updateFamily(f, {
           category: nextCat
-        });
+        }, siblingFamilies(families, f));
         Toast.show(t('deplaceVers', {
           nextCat: nextCat
         }));
@@ -2209,7 +2241,8 @@ function EditEntrySheet({
   });
   // Ratings are keyed by the canonical drink name; editing an entry's
   // rating moves the value to whatever name the user saves under.
-  const [rating, setRating] = React.useState(ratings[ratingKey(raw.name)] != null ? ratings[ratingKey(raw.name)] : 0);
+  const [initialRating] = React.useState(ratings[ratingKey(raw.name)] || 0);
+  const [rating, setRating] = React.useState(initialRating);
   // Lieu de CETTE entrée (par entrée, pas par famille). Rend la position
   // éditable depuis l'Historique : définir / re-localiser / retirer.
   const [loc, setLoc] = React.useState(raw.location || null);
@@ -2268,17 +2301,16 @@ function EditEntrySheet({
         } : null),
         location: loc,
         price: hasPrice ? priceNum : null,
-        // Saisir un prix sur UNE entrée la rend personnalisée (protégée des
-        // cascades de prix de référence). Vider le champ la remet « au prix
-        // de référence » (price:null, suivra de nouveau la réf.).
-        priceIsCustom: hasPrice
+        // Saisir un AUTRE prix sur UNE entrée la rend personnalisée (protégée
+        // des cascades de prix de référence) ; prix inchangé → statut inchangé.
+        // Vider le champ la remet « au prix de référence » (price:null, suivra
+        // de nouveau la réf.).
+        priceIsCustom: hasPrice && (!!raw.priceIsCustom || String(raw.price) !== String(priceNum))
       });
       // Renaming the entry only changes this row's name; siblings in
       // the family keep theirs. The old-name rating stays valid as
       // long as ANY drink keeps that name, so we never wipe it here.
-      if (rating !== (ratings[ratingKey(finalName)] || 0)) {
-        await saveRating(finalName, rating);
-      }
+      await saveEditedRating(finalName, rating, initialRating, ratings);
       Toast.show(t('boissonModifiee'));
       close();
     } catch (e) {
@@ -2572,8 +2604,9 @@ function EditEntrySheet({
   }, busy ? t('enregistrement') : t('enregistrer')))));
 }
 
-// Edit drink family sheet (rename, change qty/unit/abv across all entries,
-// change category, delete all entries). NOTE: no location field here — a
+// Edit drink family sheet (change qty/unit/abv across all entries, delete all
+// entries ; category applies to EVERY size of the drink, name to the sizes with
+// the same degree). NOTE: no location field here — a
 // location is per ENTRY (a family groups entries logged at different places),
 // so the place is edited from EditEntrySheet, not at the family level.
 function EditFamilySheet({
@@ -2584,6 +2617,7 @@ function EditFamilySheet({
     categories
   } = useCategories();
   const ratings = useRatings();
+  const families = useFamilies();
   const [name, setName] = React.useState(family.name);
   const [qty, setQty] = React.useState(family.quantity != null ? String(family.quantity) : '');
   const [unit, setUnit] = React.useState(family.unit);
@@ -2593,7 +2627,8 @@ function EditFamilySheet({
   // entry), so we seed from the current name's value and persist under
   // whatever name the user ends up saving. Renaming the family migrates
   // the rating to the new key.
-  const [rating, setRating] = React.useState(ratings[ratingKey(family.name)] != null ? ratings[ratingKey(family.name)] : family.rating || 0);
+  const [initialRating] = React.useState(ratings[ratingKey(family.name)] != null ? ratings[ratingKey(family.name)] : family.rating || 0);
+  const [rating, setRating] = React.useState(initialRating);
   // Prix de référence de la famille (repris par le « + »). `applyToExisting` ⇒
   // au changement, applique aussi le nouveau prix aux boissons EXISTANTES qui
   // sont au prix de référence (les prix personnalisés sont toujours préservés).
@@ -2647,27 +2682,30 @@ function EditFamilySheet({
       // la cascade d'identité car l'appariement (`sameFamily`) se fait sur
       // l'identité d'origine.
       if (refChanged && applyToExisting) await applyReferenceToFamily(family, newRefVal);
+      const siblings = siblingFamilies(families, family, finalName);
       await updateFamily(family, {
         name: finalName,
         quantity: qtyNum,
         unit,
         alcoholContent: abvNum,
         category: cat
-      });
-      // La référence vit en settings : (ré)écrite sous la nouvelle identité de
-      // famille ; l'ancienne clé est supprimée si l'identité (nom/qté/unité/
-      // degré) a changé, pour ne pas l'orpheliner.
-      const oldKey = familyPriceKey(family);
+      }, siblings);
+      // Prix de référence et épingle suivent la nouvelle identité. Celle-ci peut
+      // être une boisson EXISTANTE : son prix n'est remplacé que si le champ a été
+      // modifié. `family` en dernier : sa nouvelle contenance peut être celle
+      // d'une sœur, dont le prix prime.
       const newLike = {
         name: finalName,
         quantity: qtyNum,
         unit,
         alcohol: abvNum
       };
-      await setReferencePrice(newLike, hasRef ? refNum : null);
-      if (familyPriceKey(newLike) !== oldKey) await saveSetting(oldKey, null);
-      // Une variante épinglée en favori le reste sous sa nouvelle identité.
-      await renameFavoriteFamily(family, newLike);
+      for (const s of siblings) await moveFamilyKeys(s, {
+        ...s,
+        name: finalName
+      });
+      await moveFamilyKeys(family, newLike);
+      if (refChanged) await setReferencePrice(newLike, newRefVal);
       // Migrate the rating to the new key when the family is renamed.
       // We previously zeroed `ratings[family.name]` unconditionally to
       // avoid resurrecting the old rating on a future re-add — but that
@@ -2675,9 +2713,7 @@ function EditFamilySheet({
       // the old name (e.g. "Pilsner" 25 cL vs "Pilsner" 50 cL). Now we
       // re-fetch the drinks list and only drop the orphan when no
       // sibling family keeps the old name.
-      if (rating !== (ratings[ratingKey(finalName)] || 0)) {
-        await saveRating(finalName, rating);
-      }
+      await saveEditedRating(finalName, rating, initialRating, ratings);
       if (renamed && ratings[ratingKey(family.name)] != null) {
         // Default to "still used" so a transient DB error doesn't
         // clobber the rating that a sibling family may still own. We

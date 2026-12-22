@@ -446,6 +446,58 @@ function computeCategoryStats(categories, families) {
   return Array.from(byKey.values()).sort((a, b) => b.entries - a.entries);
 }
 
+// Une ligne par BOISSON (nom + catégorie) au lieu d'une par variante : les
+// contenances (et degrés) d'un même nom deviennent les boutons d'ajout de la
+// ligne. `families` est déjà filtré par l'appelant ; `keepOrder` garde l'ordre
+// reçu (résultats de recherche triés par pertinence), sinon la plus bue d'abord.
+// `favorites` (variantes épinglées) : la fiche s'ouvre sur celle-là.
+function groupFamilies(families, {
+  keepOrder = false,
+  favorites = []
+} = {}) {
+  const map = new Map();
+  for (const f of families || []) {
+    const key = `${canonicalCat(f.name).toLowerCase()}::${canonicalCat(f.category)}`;
+    if (!map.has(key)) map.set(key, {
+      key,
+      name: f.name,
+      category: f.category,
+      count: 0,
+      variants: []
+    });
+    const g = map.get(key);
+    g.count += f.entries.length;
+    g.variants.push(f);
+  }
+  const groups = [...map.values()];
+  for (const g of groups) {
+    // Variante que la fiche ouvre en premier : l'épinglée, sinon la plus bue.
+    const pinned = g.variants.filter(v => favorites.includes(v));
+    g.main = (pinned.length ? pinned : g.variants).reduce((a, b) => b.entries.length > a.entries.length ? b : a);
+    g.degrees = [...new Set(g.variants.map(v => v.alcohol || 0))].sort((a, b) => a - b);
+    g.variants.sort((a, b) => toCl(a.quantity, a.unit) - toCl(b.quantity, b.unit) || (a.alcohol || 0) - (b.alcohol || 0));
+  }
+  return keepOrder ? groups : groups.sort((a, b) => b.count - a.count);
+}
+
+// Les AUTRES contenances de la même boisson (même ligne dans Catégories) qui
+// suivent quand on la déplace ou, avec `newName`, quand on la renomme. Même nom à
+// un autre degré = souvent une autre bière : elle garde alors son nom, sauf simple
+// correction de majuscules (pour l'app, c'est toujours la même boisson).
+function siblingFamilies(families, family, newName = family.name) {
+  const g = groupFamilies(families).find(x => x.variants.some(v => v.id === family.id));
+  if (!g) return [];
+  const sameDrink = canonicalCat(newName).toLowerCase() === canonicalCat(family.name).toLowerCase();
+  return g.variants.filter(v => v.id !== family.id && (sameDrink || v.alcohol === family.alcohol));
+}
+
+// « 25 cL », ou « 33 cL · 8° » quand le même nom existe à plusieurs degrés
+// (deux boutons « 33 cL » seraient indiscernables).
+function variantLabel(f, withDegree) {
+  const size = `${fmtDecimal(f.quantity, 2)} ${f.unit}`;
+  return withDegree ? `${size} · ${fmtDecimal(f.alcohol || 0)}°` : size;
+}
+
 // Flat entries list for History tab
 function flattenEntries(families) {
   const out = [];
@@ -513,6 +565,21 @@ async function setReferencePrice(family, value) {
   const n = Number(value);
   const ok = value != null && value !== '' && Number.isFinite(n);
   await saveSetting(familyPriceKey(family), ok ? n : null);
+}
+
+// Contenance renommée avec sa boisson : son prix de référence ENREGISTRÉ et son
+// épingle suivent (un prix déjà posé sur la nouvelle identité est gardé).
+async function moveFamilyKeys(oldFamily, newLike) {
+  const db = await waitForDb();
+  const oldKey = familyPriceKey(oldFamily),
+    newKey = familyPriceKey(newLike);
+  if (!db || oldKey === newKey) return;
+  const price = await db.getSetting(oldKey);
+  if (price != null) {
+    if ((await db.getSetting(newKey)) == null) await setReferencePrice(newLike, price);
+    await saveSetting(oldKey, null);
+  }
+  await renameFavoriteFamily(oldFamily, newLike);
 }
 
 // ── Prix intelligent ──────────────────────────────────────────────
@@ -1275,6 +1342,12 @@ async function saveRating(drinkName, rating) {
   await db.setRating(ratingKey(drinkName), rating);
   dataBus.bump('ratings');
 }
+// Après une édition : `name` peut être celui d'une boisson EXISTANTE, dont la
+// note n'est remplacée que si l'utilisateur a touché le champ (≠ `initial`).
+async function saveEditedRating(name, rating, initial, ratings) {
+  const current = ratings[ratingKey(name)] || 0;
+  if (rating !== current && (rating !== initial || !current)) await saveRating(name, rating);
+}
 
 // One-time cleanup of legacy rating rows stored under non-canonical
 // names ("Pilsner" vs "pilsner " …). Folds duplicates to a single
@@ -1636,8 +1709,8 @@ function CategoryIconsProvider({
     }
     return out;
   }, [idMap, categories]);
-  // name → hue, joined the same way; consumed by EditCategorySheet to seed
-  // the slider. The actual card repaint goes through `CAT` (mutated below),
+  // name → hue, joined the same way; consumed by EditCategorySheet to check
+  // the current swatch. The actual card repaint goes through `CAT` (mutated below),
   // not this context.
   const colorByName = React.useMemo(() => {
     const out = {};
@@ -1663,15 +1736,21 @@ function CategoryIconsProvider({
   }, children));
 }
 
-// Apply same updates to every drink that shares (name + qty + unit + abv)
-async function updateFamily(family, updates) {
+// Apply same updates to every drink that shares (name + qty + unit + abv).
+// `siblings` (contenances choisies par l'appelant, cf. siblingFamilies) ne
+// reçoivent que ce qui se partage : nom et catégorie. Sinon elle se couperait en deux lignes.
+async function updateFamily(family, updates, siblings = []) {
   const db = await waitForDb();
   if (!db) return;
+  const shared = {};
+  for (const k of ['name', 'category']) if (updates[k] !== undefined) shared[k] = updates[k];
   await db.runDrinkBatch(async affected => {
     const all = await db.getAllDrinks();
     for (const d of all) {
       if (sameFamily(d, family)) await db.updateDrink(d.id, {
         ...updates
+      }, affected);else if (siblings.some(s => sameFamily(d, s))) await db.updateDrink(d.id, {
+        ...shared
       }, affected);
     }
   });
@@ -2171,6 +2250,9 @@ Object.assign(window, {
   buildFamilies,
   sameFamily,
   computeCategoryStats,
+  groupFamilies,
+  siblingFamilies,
+  variantLabel,
   flattenEntries,
   familyKey,
   familyPriceKey,
@@ -2184,6 +2266,7 @@ Object.assign(window, {
   resolveFavorites,
   toggleFavoriteFamily,
   renameFavoriteFamily,
+  moveFamilyKeys,
   SESSION_NAMES_KEY,
   SESSION_NAME_MAX,
   sessionDrinkKey,
@@ -2214,6 +2297,7 @@ Object.assign(window, {
   deleteDrink,
   deleteDrinkWithSnapshot,
   saveRating,
+  saveEditedRating,
   addCategory,
   ensureCategory,
   renameCategory,

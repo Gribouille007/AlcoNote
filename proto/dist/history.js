@@ -372,7 +372,7 @@ function HistoryTab({
     style: {
       flex: 1,
       overflow: 'auto',
-      padding: '0 18px 120px'
+      padding: '0 18px 22px'
     }
   }, approx && groupCount > 0 && /*#__PURE__*/React.createElement("div", {
     role: "status",

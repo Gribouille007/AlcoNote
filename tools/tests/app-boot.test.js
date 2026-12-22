@@ -36,10 +36,14 @@ test('header : bouton paramètres + titre + pile BAC', () => {
   assert.ok(pill, 'pastille BAC perso montée dans le header');
 });
 
-test('FAB « Ajouter » présent (ouvre le menu Boisson · Repas · Vomi)', () => {
-  const fab = ctx.buttons().find((b) => /^Ajouter$/.test(b.getAttribute('aria-label') || ''));
-  assert.ok(fab);
-  assert.equal(fab.getAttribute('aria-haspopup'), 'menu');
+test('« + » dans la barre, entre les onglets 2 et 3, hors du tablist', () => {
+  const plus = ctx.buttons().find((b) => /^Ajouter$/.test(b.getAttribute('aria-label') || ''));
+  assert.ok(plus);
+  assert.equal(plus.getAttribute('aria-haspopup'), 'menu');
+  assert.ok(plus.closest('nav'), 'rien ne flotte au-dessus du contenu');
+  assert.equal(plus.closest('[role="tablist"]'), null, 'le tablist ne contient que des onglets');
+  const cols = [...plus.closest('nav').querySelectorAll('[role="tab"]')].map((b) => b.style.gridColumn);
+  assert.deepEqual(cols.map((c) => c.split(' ')[0]), ['1', '2', '4', '5'], 'colonne 3 laissée au « + »');
 });
 
 test('catégories de l’utilisateur affichées (Bière, Vin…)', async () => {

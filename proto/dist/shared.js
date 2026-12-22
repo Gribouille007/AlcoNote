@@ -25,7 +25,6 @@ const THEMES = {
     goodSoft: 'oklch(30% 0.04 155)',
     goodSoftBorder: 'oklch(38% 0.05 155)',
     accentInk: 'oklch(16% 0.008 50)',
-    accentRing: 'oklch(80% 0.12 65)',
     scrim: 'rgba(0,0,0,0.65)',
     dangerBg: 'oklch(45% 0.18 25)',
     dangerBtn: 'oklch(55% 0.20 25)',
@@ -83,7 +82,6 @@ const THEMES = {
     goodSoft: 'oklch(95% 0.04 155)',
     goodSoftBorder: 'oklch(85% 0.08 155)',
     accentInk: 'oklch(100% 0 0)',
-    accentRing: 'oklch(50% 0.15 50)',
     scrim: 'rgba(40,30,20,0.35)',
     dangerBg: 'oklch(45% 0.18 25)',
     dangerBtn: 'oklch(55% 0.20 25)',
@@ -1432,8 +1430,8 @@ function defaultCatHue(name) {
   return def ? def.hue : _hashHue(key);
 }
 
-// Applique des surcharges de teinte par catégorie (couleur perso choisie au
-// slider). `byName` = { nomCanonique: hue 0-359 }. On NE touche QUE la teinte
+// Applique des surcharges de teinte par catégorie (couleur perso choisie dans
+// EditCategorySheet). `byName` = { nomCanonique: hue 0-359 }. On NE touche QUE la teinte
 // (`hue`) — chroma/clarté restent ceux du défaut/hash pour préserver
 // l'harmonie de la DA. Idempotent et indépendant de l'ordre : on repart
 // toujours d'une base propre (purge des entrées runtime non-défaut → repli
@@ -2017,7 +2015,7 @@ const CategoryIconsContext = React.createContext({});
 
 // Surcharges de teinte par catégorie : { nomCanonique: hue 0-359 }. Fournie
 // par CategoryIconsProvider (même provider que les icônes) ; lue par
-// EditCategorySheet pour préremplir le slider « Couleur ». Le repaint des
+// EditCategorySheet pour cocher la pastille « Couleur ». Le repaint des
 // cards passe par `CAT` (muté par applyCatHueOverrides), pas par ce context.
 const CategoryColorsContext = React.createContext({});
 
@@ -2100,10 +2098,13 @@ const ghostButton = {
 // the ghost click that browsers synthesize right after a pointer gesture
 // is swallowed by the recency check so the add never double-fires.
 // A few px of finger travel is treated as a scroll, not a tap.
+// `text` (contenance) : pastille « 25 cL + » de 40 px, une par variante
+// dans les lignes de l'onglet Catégories.
 function QuickAddButton({
   onAdd,
   label,
-  size = 32
+  size = 32,
+  text
 }) {
   const start = React.useRef(null);
   const lastPointerTs = React.useRef(0);
@@ -2144,7 +2145,7 @@ function QuickAddButton({
     "data-press": "",
     onKeyDown: e => {
       // Keep Enter/Space from bubbling to a parent `clickable` row
-      // (FamilyRow), whose onKeyDown would otherwise open the detail
+      // (Historique), whose onKeyDown would otherwise open the detail
       // sheet — and preventDefault the button's own activation. The
       // button still fires its native click → onClick → onAdd.
       if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
@@ -2170,13 +2171,34 @@ function QuickAddButton({
       flexShrink: 0,
       padding: 0,
       fontFamily: 'inherit',
-      touchAction: 'manipulation'
+      touchAction: 'manipulation',
+      ...(text ? {
+        flex: '1 0 auto',
+        width: 'auto',
+        height: 40,
+        padding: '0 10px',
+        borderRadius: 12,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        background: T.surface2,
+        border: `1px solid ${T.rule}`
+      } : null)
     },
     title: t('ajouterANouveau3'),
     "aria-label": label
-  }, /*#__PURE__*/React.createElement(SvgIcon, {
+  }, text && /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontFamily: fontNum,
+      fontSize: 12,
+      letterSpacing: -0.2,
+      color: T.ink,
+      whiteSpace: 'nowrap'
+    }
+  }, text), /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.plus,
-    size: 14
+    size: text ? 13 : 14
   }));
 }
 
@@ -2212,7 +2234,7 @@ const BackStack = (() => {
   // entry consumed instead of one resetting the flag for all the others.
   let suppress = 0;
   // Entrées libérées dans ce tick, pas encore « back »-ées : une couche qui
-  // se ferme pendant qu'une autre s'ouvre (menu du FAB → feuille) passe son
+  // se ferme pendant qu'une autre s'ouvre (menu « + » → feuille) passe son
   // entrée à la nouvelle au lieu d'un back() asynchrone qui, résolu APRÈS le
   // pushState, dépilerait l'entrée de la nouvelle couche.
   let released = 0;
@@ -2354,8 +2376,7 @@ function keyboardInsets(box, innerHeight) {
 // L'INTÉRIEUR de `root` ? Sinon le glisser est avalé (cf. SheetOverlay) :
 // clavier ouvert, iOS laisse le doigt promener TOUTE la page (viewport
 // visuel plus petit que la page) — l'overlay partait avec le doigt puis se
-// recalait. Les champs de saisie gardent leurs gestes natifs (curseur,
-// slider de teinte), comme les zones marquées `data-allow-touch` (carte).
+// recalait. Les champs de saisie gardent leurs gestes natifs (curseur), comme les zones marquées `data-allow-touch` (carte).
 function touchCanScrollWithin(target, root) {
   let el = target;
   while (el && el !== root && el.nodeType === 1) {

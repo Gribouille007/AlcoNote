@@ -11,7 +11,7 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
 
 ### Interface
 - Design éditorial sombre/clair, typographies Geist + Instrument Serif.
-- 4 onglets — Catégories, Historique, Statistiques, Amis — avec FAB central.
+- 4 onglets — Catégories, Historique, Statistiques, Amis — avec le « + » au milieu de la barre.
 - Tiroir paramètres (côté gauche) : thème, profil, export/import,
   effacement.
 
@@ -20,8 +20,9 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
 - Unités cL / L / EcoCup (25 cL).
 - Géolocalisation optionnelle à l'enregistrement.
 - Notes (étoiles 1–5) par nom de boisson.
-- Modification d'une entrée seule, ou de toute la "famille"
-  (nom + quantité + unité + degré).
+- Modification d'une entrée seule, ou de toute la boisson : catégorie pour
+  toutes ses contenances, nom pour celles de même degré ; quantité, degré et
+  prix contenance par contenance.
 - Glisser vers la gauche pour supprimer (historique, records BAC).
 - **Favoris** : épingle une boisson (étoile de sa fiche) pour l'ajouter en
   un tap depuis l'onglet Catégories ; tout ajout en un tap est annulable.
@@ -29,13 +30,13 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
   imposée quand on ajoute depuis une catégorie, sinon la dernière utilisée.
 - Re-taper l'onglet actif revient à sa racine (et en haut de la liste).
 - **Tes catégories, pas les nôtres** : aucune catégorie n'est imposée au
-  premier lancement ; crée-les depuis la grille ou directement en ajoutant
+  premier lancement ; crée-les depuis l'onglet Catégories ou directement en ajoutant
   une boisson (« + Nouvelle »).
 - **Début et fin** : « Je commence » ouvre la boisson ; un bandeau « En
   cours » en haut de l'app propose « Fini » (relance après 1 h 30, clôture
   automatique annulable à 4 h). « Déjà finie ? » saisit début et fin après
   coup.
-- **Repas et vomis** : le bouton + ouvre un menu Boisson · Repas · Vomi. Un
+- **Repas et vomis** : le bouton + ouvre Boisson · Repas · Vomi · Éthylotest. Un
   repas ralentit l'absorption ; un vomi n'agit pas sur le taux mais compte
   dans l'Historique et les Stats (avec les consignes de sécurité 15 / 112).
 - **Éthylotest** : saisis tes mesures pendant la soirée ; celles prises en
@@ -123,7 +124,7 @@ AlcoNote/
 │   ├── leaderboard.jsx     # Classement
 │   ├── wrapped.jsx         # Wrapped
 │   ├── modals.jsx          # Sheets : ajout, détail, édition, settings
-│   ├── app.jsx             # Shell, navigation, header, FAB
+│   ├── app.jsx             # Shell, navigation, header, barre d'onglets et « + »
 │   └── dist/               # Sortie Babel (chargée par index.html)
 ├── js/                     # Backend hérité (DB, scanner, lookups)
 │   ├── database.js         # Wrapper Dexie (schéma v8)

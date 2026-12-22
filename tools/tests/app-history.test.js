@@ -38,15 +38,15 @@ test('groupement par jour : aujourd’hui + hier, toggles repliables', () => {
 test('filtre catégorie : « Bière  » (espace legacy) reste visible, Vin masqué', async () => {
   // Pill « Bière » de la rangée de filtres (préfixée d'un ● coloré).
   const pill = ctx.buttons().find((b) =>
-    b.hasAttribute('aria-pressed') && (b.textContent || '').trim().endsWith('Bière'));
+    b.hasAttribute('aria-pressed') && !b.closest('nav') && (b.textContent || '').trim().endsWith('Bière'));
   assert.ok(pill, 'pill de filtre Bière');
   await ctx.act(async () => { ctx.click(pill); await ctx.sleep(250); });
-  const t = ctx.text();
+  const t = ctx.tabText();
   assert.ok(t.includes('Histo A'), 'catégorie exacte visible');
   assert.ok(t.includes('Histo B'), 'catégorie avec espace final visible (canonicalCat)');
   assert.ok(!t.includes('Histo C'), 'l’autre catégorie est filtrée');
   await ctx.clickText(/^Tous$/, 250);
-  assert.ok(ctx.text().includes('Histo C'), 'filtre levé');
+  assert.ok(ctx.tabText().includes('Histo C'), 'filtre levé');
 });
 
 test('éditer une ENTRÉE ne touche pas le reste de la famille', async () => {
@@ -105,10 +105,10 @@ test('suppression (couche danger) + undo via le toast', async () => {
 test('filtre orphelin : renommer la catégorie filtrée re-bascule sur « Tous »', async () => {
   // Active le filtre « Vin »…
   const pill = ctx.buttons().find((b) =>
-    b.hasAttribute('aria-pressed') && (b.textContent || '').trim().endsWith('Vin'));
+    b.hasAttribute('aria-pressed') && !b.closest('nav') && (b.textContent || '').trim().endsWith('Vin'));
   assert.ok(pill, 'pill de filtre Vin');
   await ctx.act(async () => { ctx.click(pill); await ctx.sleep(250); });
-  assert.ok(!ctx.text().includes('Histo A'), 'filtre Vin actif (Bière masquée)');
+  assert.ok(!ctx.tabText().includes('Histo A'), 'filtre Vin actif (Bière masquée)');
 
   // … puis renomme la catégorie sous le filtre : sans reset, la liste
   // resterait vide sans aucune pilule active.
@@ -116,9 +116,9 @@ test('filtre orphelin : renommer la catégorie filtrée re-bascule sur « Tous �
     await ctx.window.renameCategory('Vin', 'Vinasse');
     await ctx.sleep(350);
   });
-  await ctx.waitFor(() => ctx.text().includes('Histo A'), { label: 'retour à « Tous »' });
+  await ctx.waitFor(() => ctx.tabText().includes('Histo A'), { label: 'retour à « Tous »' });
   const tous = ctx.buttons().find((b) =>
-    b.hasAttribute('aria-pressed') && (b.textContent || '').trim() === 'Tous');
+    b.hasAttribute('aria-pressed') && !b.closest('nav') && (b.textContent || '').trim() === 'Tous');
   assert.equal(tous.getAttribute('aria-pressed'), 'true', 'pilule « Tous » redevenue active');
   // Remet le nom d'origine pour les tests suivants.
   await ctx.act(async () => {
@@ -131,7 +131,7 @@ test('recherche dans l’historique', async () => {
   const search = ctx.findInputByAria(/Rechercher dans l/);
   assert.ok(search);
   await ctx.setInput(search, 'Histo C', 300);
-  const t = ctx.text();
+  const t = ctx.tabText();
   assert.ok(t.includes('Histo C'));
   assert.ok(!t.includes('Histo A'), 'les autres familles sont filtrées');
   await ctx.setInput(search, '', 250);
