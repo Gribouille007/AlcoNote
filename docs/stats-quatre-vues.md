@@ -43,7 +43,6 @@ d'alcoolémie qui ouvre la bonne vue.
 | Temps bourré | comptait les heures futures d'une session en cours, puis restait figé sur sa valeur du montage | s'arrête à maintenant et suit l'horloge (tick minute) |
 | Courbe en direct | fenêtre de 48 h : une session de festival perdait sa montée (13 279 mg/L réels affichés 8 481) | simulation sur 7 jours, affichage limité aux 48 dernières heures |
 | Courbe d'une session passée | un point toutes les 5 min : jusqu'à 66 mg/L d'écart avec la courbe réelle dans les montées | chaque minute dans les pliures, 1,3 mg/L d'écart |
-| Jours sobres (Δ%) | la période courante s'arrêtait au jour en cours, la précédente non : 6 jours comparés à 7 | les deux plages couvrent la même durée |
 | Heures d'une même carte | chaque ligne relisait l'horloge (sobriété, pic, « il y a … ») | un seul instant (`bacInfo.nowMs`) pour toute la carte |
 | Vomis | ignorait le dernier jour de la période (toujours 0 en « Jour ») | dernier jour compris |
 | Cumul | courbe plate dans le futur | s'arrête à aujourd'hui |

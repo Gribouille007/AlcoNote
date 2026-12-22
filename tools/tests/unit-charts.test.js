@@ -63,6 +63,7 @@ test('fmtTick — entiers nus, décimales à virgule française', () => {
   assert.equal(fmtTick(150), '150');
   assert.equal(fmtTick(0.5), '0,5');
   assert.equal(fmtTick(1.25), '1,3', 'arrondi à 1 décimale');
+  assert.deepEqual(chartTicks(0.04, 2).values.map(fmtTick), ['0', '0,02', '0,04'], 'petits volumes lisibles');
 });
 
 // ── chartTooltipLayout ─────────────────────────────────────────────

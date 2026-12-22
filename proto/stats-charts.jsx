@@ -71,9 +71,7 @@ function chartTicks(v, ticks = 2) {
   return { max, values: Array.from({ length: ticks + 1 }, (_, i) => i * step) };
 }
 
-// Axis-label formatting for tick values: bare integers, one decimal with a
-// French comma otherwise (steps like 0.5 happen when the data max is ≤ 1).
-// Entiers nus ; sinon assez de décimales pour que deux graduations voisines
+// Graduations : entiers nus ; sinon assez de décimales pour que deux graduations voisines
 // ne s'affichent jamais pareil (0,04 L ne devient pas « 0 »).
 function fmtTick(v) {
   if (Number.isInteger(v)) return String(v);
@@ -916,9 +914,8 @@ function SvgBACProjection({
   const gradStrokeId = `bac-stroke-${idSuffix}`;
   const gradAreaId = `bac-area-${idSuffix}`;
 
-  // Build a vertical gradient that matches the threshold colors. Stops
-  // are placed exactly at the zone thresholds so the colour transitions
-  // line up with the threshold lines. y goes 0 (top, max BAC) → 1 (bottom, 0).
+  // Dégradé vertical calé sur l'AXE (userSpaceOnUse), pas sur la boîte du
+  // trait : la couleur change exactement sur les lignes de seuil.
   const stopLegal = 1 - Math.min(1, BAC_ZONE_LEGAL / maxB);
   const stopLight = 1 - Math.min(1, BAC_ZONE_LIGHT / maxB);
   const gradStops = (alpha = 1) => (
@@ -973,7 +970,10 @@ function SvgBACProjection({
   };
 
   const focusT = scrubT != null ? scrubT : focusDefaultT;
-  const focus = interpAt(focusT);
+  // Au-delà de la courbe sans nouvelle boisson, seule la prévision existe :
+  // c'est elle que le doigt suit, jamais le dernier taux répété.
+  const pastCurveEnd = !!forecastPoints && focusT > safePoints[safePoints.length - 1].t;
+  const focus = interpAt(focusT, pastCurveEnd ? forecastPoints : safePoints);
   const focusColor = bacZoneColor(focus.bac);
 
   const fmtClock = (t) => {
@@ -1005,10 +1005,10 @@ function SvgBACProjection({
       style={{ display: 'block', touchAction: CHART.touchAction }} {...scr.handlers}>
       <rect x="0" y="0" width={width} height={height} fill="transparent" />
       <defs>
-        <linearGradient id={gradStrokeId} x1="0" x2="0" y1="0" y2="1">
+        <linearGradient id={gradStrokeId} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={pad.t} y2={baseY}>
           {gradStops(1)}
         </linearGradient>
-        <linearGradient id={gradAreaId} x1="0" x2="0" y1="0" y2="1">
+        <linearGradient id={gradAreaId} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={pad.t} y2={baseY}>
           {gradStops(0.28)}
           <stop offset="100%" stopColor={safe} stopOpacity={0} />
         </linearGradient>
@@ -1114,15 +1114,14 @@ function SvgBACProjection({
               dans la jauge, et l'infobulle masquerait la courbe. */}
           {(scrubT != null || !showNow) && <ChartTooltip x={xs(focus.t)} y={yc(focus.bac)} width={width} height={height}
             lines={[
-              `${Math.round(focus.bac)} mg/L`,
-              fmtStatus(focus.bac),
+              ...(pastCurveEnd ? [] : [`${Math.round(focus.bac)} mg/L`, fmtStatus(focus.bac)]),
               // La prévision passe au-dessus de la courbe sans verre de plus :
               // son taux se lit sur la même infobulle, jamais caché par elle.
               ...(forecastPoints && focus.t > 0
                 ? [t('prevuMgL', { v: Math.round(interpAt(focus.t, forecastPoints).bac) })] : []),
               showNow ? fmtRel(focus.t) : t('aHeure', { clock: fmtClock(focus.t) }),
               ...(markers || []).filter(m => Math.abs(m.t - focus.t) < (maxT - minT) / 40).map(m => m.label),
-            ]}/>}
+            ]} />}
         </>
       )}
     </svg>

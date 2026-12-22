@@ -69,7 +69,8 @@ const TEST_CATEGORIES = ['Bière', 'Vin', 'Spiritueux', 'Cocktail', 'Autre'];
 
 // `account` : compte (mock) déjà connecté au lancement — le partage l'exige.
 // `false` = aucun compte (premier lancement, déconnecté).
-async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url = 'http://localhost/', account = true, languages = ['fr-BE'] } = {}) {
+// `now` (ms) : heure de l'app au lancement ; `ctx.setClock(ms)` la déplace.
+async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url = 'http://localhost/', account = true, languages = ['fr-BE'], now = null } = {}) {
   const Dexie = require('dexie');
   // Pré-seed éventuel (ex. base v4 pour tester la migration v5) AVANT que
   // js/database.js n'ouvre la base.
@@ -86,6 +87,15 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
     }
   );
   const { window } = dom;
+  const RealDate = window.Date;
+  const setClock = (ms) => {
+    const off = ms - RealDate.now();
+    window.Date = class extends RealDate {
+      constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + off); }
+      static now() { return RealDate.now() + off; }
+    };
+  };
+  if (now != null) setClock(now);
   // Node ≥ 21 expose navigator & co en getters natifs : redéfinir proprement.
   const defineGlobal = (name, value) =>
     Object.defineProperty(global, name, { value, configurable: true, writable: true });
@@ -171,6 +181,7 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
     act,
     flush,
     sleep,
+    setClock,
     text: () => window.document.body.textContent || '',
     q: (sel) => window.document.querySelector(sel),
     qa: (sel) => [...window.document.querySelectorAll(sel)],

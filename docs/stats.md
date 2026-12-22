@@ -201,15 +201,19 @@ rester au-dessus d'elle.
   jusqu'au suivant) ; au premier verre, l'écart habituel entre deux verres
   des sessions passées. Le temps occupé a un plancher de
   `FORECAST_MIN_ELAPSED_H` = 1 h : une tournée notée d'un coup n'est pas un
-  rythme (3 verres à la même minute donnaient 59 g/h et un pic prévu de
+  rythme (2 bières à la même minute donnaient 59 g/h et un pic prévu de
   3 700 mg/L).
 - **Arrêt** : durée moyenne des sessions passées **au moins aussi longues**
   que celle-ci. Quand la soirée les dépasse toutes, plus aucun verre n'est
-  supposé (`estStopMs = nowMs`) et la note le dit.
+  supposé (`estStopMs = nowMs`) et la note le dit ; de même tant qu'aucune
+  session passée n'existe, avec sa propre note.
 
 Dessinée en pointillé PAR-DESSUS la courbe de la section Projection (prop
 `forecast` de `SvgBACProjection`), qu'elle domine partout ; les deux taux se
-lisent dans la même infobulle. La bascule Affichée / Masquée ne change que
+lisent dans la même infobulle. Au-delà de la fin de la courbe sans nouvelle
+boisson, le doigt suit la prévision et ne lit qu'elle. Les dégradés de couleur
+sont en `userSpaceOnUse` : le rouge commence sur la ligne des 500 mg/L, quelle
+que soit la hauteur du trait. La bascule Affichée / Masquée ne change que
 l'affichage.
 
 **Événements (repas / vomis)** : table Dexie `events`, contexte
@@ -241,13 +245,12 @@ sur un sous-ensemble de boissons.
   session (liste, Historique « Par session », nombre de sessions, libellé
   « N consos · sans alcoolémie », page de session avec une phrase au lieu
   d'une courbe plate) mais JAMAIS dans le temps/% bourré, la session moyenne
-  (`sessionBaseline`) ni la prévision (`computeBacForecast`) ;
-  `bacSessionsOnly()` filtre les sessions à taux > 0. Bugs historiques :
+  (`sessionBaseline`) ni la prévision (`computeBacForecast`). Bugs historiques :
   (1) elle restait ouverte et avalait la session suivante, même des jours
   plus tard ; (2) elle était écartée (« Hors session ») — signalé comme bug
   par l'utilisateur. Chaque session porte `curve` : la courbe simulée
-  `{ ts, bac }` décimée (un point toutes les 5 min + le pic + le dernier
-  point) — la page d'une session la rejoue sans second moteur.
+  `{ ts, bac }` décimée (un point toutes les 5 min, chaque minute dans les
+  pliures, le pic et le dernier point) — la page d'une session la rejoue sans second moteur.
 - **Nom** : accroché aux BOISSONS, jamais à l'id (`sess::<startTs>` bouge
   quand une boisson s'insère avant). Setting Dexie **`session.names`** = JSON
   `{ uid de boisson → nom }` (suit l'export/import, purement local, jamais
