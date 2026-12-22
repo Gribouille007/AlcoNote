@@ -19,7 +19,8 @@ ligne à ligne ; une ligne qui passe sous un uid NEUF avait un uid déjà pris
 par un autre auteur (import de l'export d'un ami) : elle est désormais
 partagée sous cet uid de remplacement (`share.uidmap`, uid local → uid
 partagé — la boisson locale, son journal et sa sauvegarde en ligne gardent
-leur uid). Une collision visible dans le pool est remappée AVANT l'envoi.
+leur uid). Les lots et retraits enfilés AVANT le remappage sont traduits à
+l'envoi (un seul uid de remplacement par boisson). Une collision visible dans le pool est remappée AVANT l'envoi.
 Refusée même sous un uid neuf ⇒ vrai problème de droits : le lot reste en
 file. Auto-vérification une fois par (groupe, identité) : tout uid du
 pubindex absent du serveur sous MON auteur est republié (`listMyUids`).

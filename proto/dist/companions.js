@@ -177,10 +177,14 @@ function parseJsonList(raw) {
 }
 
 // ── Champ « Avec… » ───────────────────────────────────────────────
-// Pastilles : personnes connues, amis du partage pas encore liés, « + Nouveau ».
+// Pastilles : personnes connues, amis du partage pas encore liés, « + Nouveau
+// compagnon ». `commitRef.current()` → liste finale, nom encore en cours de
+// saisie compris : le parent l'attend AVANT d'enregistrer, sinon un nom tapé
+// sans « Ajouter » serait perdu.
 function CompanionsField({
   value,
-  onChange
+  onChange,
+  commitRef
 }) {
   const {
     people
@@ -212,21 +216,22 @@ function CompanionsField({
       setErr(e && e.message ? e.message : t('erreur'));
     }
   };
-  const confirm = async () => {
-    const n = draft.trim();
-    if (!n) return;
+  const commit = async () => {
+    const n = creating ? draft.trim() : '';
+    if (!n) return selected;
+    const p = people.find(x => x.name.trim().toLowerCase() === n.toLowerCase()) || (await addPerson({
+      name: n
+    }));
+    const next = selected.includes(p.uid) ? selected : [...selected, p.uid];
+    onChange(next);
+    setDraft('');
+    setCreating(false);
+    return next;
+  };
+  if (commitRef) commitRef.current = commit;
+  const confirm = () => {
     setErr('');
-    const hit = people.find(p => p.name.trim().toLowerCase() === n.toLowerCase());
-    try {
-      const p = hit || (await addPerson({
-        name: n
-      }));
-      if (!selected.includes(p.uid)) onChange([...selected, p.uid]);
-      setDraft('');
-      setCreating(false);
-    } catch (e) {
-      setErr(e && e.message ? e.message : t('erreur'));
-    }
+    return commit().catch(e => setErr(e && e.message ? e.message : t('erreur')));
   };
   return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     role: "group",
@@ -271,7 +276,7 @@ function CompanionsField({
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.plus,
     size: 12
-  }), ' ', t('nouveau'))), creating && /*#__PURE__*/React.createElement("div", {
+  }), ' ', t('nouveauCompagnon'))), creating && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       gap: 8,
@@ -335,13 +340,14 @@ function CompanionsSheet({
   onClose
 }) {
   const [value, setValue] = React.useState(() => sessionCompanionUids(session));
+  const commitRef = React.useRef(null);
   const [busy, setBusy] = React.useState(false);
   const [closing, close] = useSheetClose(onClose);
   const save = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      await setDrinksCompanions((session.drinks || []).map(d => d.id), value);
+      await setDrinksCompanions((session.drinks || []).map(d => d.id), await commitRef.current());
       Toast.show(t('compagnonsEnregistres'));
       close();
     } catch (e) {
@@ -411,7 +417,8 @@ function CompanionsSheet({
     }
   }, /*#__PURE__*/React.createElement(CompanionsField, {
     value: value,
-    onChange: setValue
+    onChange: setValue,
+    commitRef: commitRef
   }), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,

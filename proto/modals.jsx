@@ -79,6 +79,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   // Compagnons (uid de `people`) : repris de la boisson précédente tant que
   // la session est ouverte (cf. companionsCarryOver).
   const [companions, setCompanions] = React.useState([]);
+  const companionsCommitRef = React.useRef(null);
   const settingsForBac = useSettings();
   const bacOptsForCarry = useBacOpts();
   // Prix de CETTE entrée (string, parsé au submit). `priceIsReference` coché ⇒
@@ -240,7 +241,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
         // « Prix habituel » coché ⇒ au prix de référence (suit les cascades) ;
         // décoché ⇒ prix personnalisé (jamais écrasé par un changement de réf.).
         priceIsCustom: hasPrice && !priceIsReference,
-        with: companions,
+        with: await companionsCommitRef.current(),
       });
       if (rating > 0) await saveRating(drinkName, rating);
       // « Prix habituel » coché + valide ⇒ (re)définit la référence de la
@@ -471,7 +472,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
           </FieldGroup>
 
           <FieldGroup label={t('avec2')}>
-            <CompanionsField value={companions} onChange={setCompanions} />
+            <CompanionsField value={companions} onChange={setCompanions} commitRef={companionsCommitRef} />
           </FieldGroup>
 
           <FieldGroup label={t('lieuOptionnel')}>

@@ -43,7 +43,9 @@ ci-dessous.
 - **v4 — profil** : taille + date de naissance → « Modèle : Watson » dans
   Paramètres ; date future refusée ; le jour J, « Joyeux anniversaire »
   une seule fois.
-- **v4 — compagnons** : « Avec… » → « Nouveau » → Léa → « Je commence » ;
+- **v4 — compagnons** : « Avec… » → « Nouveau compagnon » → Léa → « Je commence »
+  (sans toucher « Ajouter » : Léa est gardée) ; page d'une session passée →
+  « Avec qui ? » → « Nouveau compagnon » → Marc → « Enregistrer » ;
   la boisson suivante de la même soirée propose Léa d'office, une nouvelle
   soirée non ; page de session « Avec : Léa · modifier » ; avec un ami du
   groupe qui partage son historique et a bu en même temps : « Tu étais avec

@@ -131,8 +131,10 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
 
 - Formulaire d'ajout : champ **« Avec… »** (`CompanionsField`, companions.jsx)
   entre Note et Lieu : pastilles des personnes connues (`aria-pressed`), des
-  amis du groupe pas encore liés (un tap crée la personne liée), « + Nouveau »
-  (saisie + « Ajouter », Entrée valide, Échap annule). Prérempli par la
+  amis du groupe pas encore liés (un tap crée la personne liée), « + Nouveau
+  compagnon » (saisie + « Ajouter », Entrée valide, Échap annule). Un nom tapé
+  sans « Ajouter » est ajouté à l'enregistrement : le parent attend
+  `commitRef.current()` et enregistre la liste qu'il renvoie. Prérempli par la
   reprise de la session ouverte (`companionsCarryOver`).
 - Page de MA session : ligne « Avec : Paul, Léa · modifier » (ou « Avec qui ?
   · ajouter ») → `CompanionsSheet` (dialogue en haut, comme Renommer), qui

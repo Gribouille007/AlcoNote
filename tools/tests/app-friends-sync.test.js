@@ -242,6 +242,25 @@ test('RÉGRESSION : un lot refusé par la RLS ne bloque plus la file et ne perd 
   assert.ok(!engine().state.errorDetail, 'plus d’erreur d’envoi');
 });
 
+test('RÉGRESSION : uid en collision présent dans plusieurs lots : un seul uid de remplacement, retrait compris', async () => {
+  const gid = engine().state.groupId;
+  const rec = (name) => ({ uid: 'collision-multi', groupId: gid, authorId: engine().state.userId, name });
+  await dbm().addOutbox({ op: 'upsert', records: [rec('v1')] });
+  await dbm().addOutbox({ op: 'upsert', records: [rec('v2')] });
+  await dbm().addOutbox({ op: 'tomb', uids: ['collision-multi'] });
+  const tr = ctx.window.getTransport();
+  const realTomb = tr.pushTombstones.bind(tr);
+  const tombs = [];
+  tr.pushTombstones = async (uids) => { tombs.push(...uids); return realTomb(uids); };
+  const srv = rlsServer(new Set(['collision-multi']));
+  await ctx.act(async () => { await engine().refreshNow(); await ctx.sleep(300); });
+  srv.restore(); tr.pushTombstones = realTomb;
+  const sent = srv.sent.filter((r) => r.name === 'v1' || r.name === 'v2').map((r) => r.uid);
+  assert.equal(sent.length, 2);
+  assert.equal(new Set(sent).size, 1, 'pas de doublon chez les amis');
+  assert.ok(tombs.includes(sent[0]), 'le retrait vise l’uid réellement partagé');
+});
+
 test('un VRAI refus de droits (même sous un uid neuf) garde le lot en file au lieu de le perdre', async () => {
   const gid = engine().state.groupId;
   const tr = ctx.window.getTransport();

@@ -1595,8 +1595,12 @@ function _isRlsError(e) {
 //    relance l'erreur (la file réessaiera) plutôt que de perdre la boisson.
 async function _pushUpsertsResilient(records) {
   const tr = getTransport();
+  // uid remappé par un lot précédent de la même file : le réutiliser, sinon
+  // chaque lot créerait son propre doublon chez les amis.
+  const map = await _loadUidMap();
   const mine = records.map(r => ({
     ...r,
+    uid: _sharedUid(map, r.uid),
     authorId: shareState.userId
   }));
   try {
@@ -1605,7 +1609,6 @@ async function _pushUpsertsResilient(records) {
   } catch (e) {
     if (!_isRlsError(e)) throw e;
   }
-  const map = await _loadUidMap();
   const localOf = {};
   for (const k of Object.keys(map)) localOf[map[k]] = k;
   for (const r of mine) {
@@ -1672,7 +1675,10 @@ async function flushOutbox(attempt) {
         done.push(it.id);
         continue;
       }
-      if (it.op === 'upsert' && it.records && it.records.length) await _pushUpsertsResilient(it.records);else if (it.op === 'tomb' && it.uids && it.uids.length) await getTransport().pushTombstones(it.uids);
+      if (it.op === 'upsert' && it.records && it.records.length) await _pushUpsertsResilient(it.records);else if (it.op === 'tomb' && it.uids && it.uids.length) {
+        const map = await _loadUidMap(); // retrait enfilé avant le remappage
+        await getTransport().pushTombstones(it.uids.map(u => _sharedUid(map, u)));
+      }
       done.push(it.id);
     }
     await db.clearOutbox(done);
