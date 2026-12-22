@@ -212,3 +212,32 @@ test('nom et contenance changés ensemble : le prix de la contenance rejointe pr
   assert.equal(await price(like('Leffe blonde', 50, 6)), 6);
   assert.equal(await price(like('Leffe', 25, 6)), null, 'pas de prix orphelin');
 });
+
+test('prix d’une entrée : « perso » seulement si on a modifié le PRIX', async () => {
+  await ctx.act(async () => {
+    await ctx.window.addDrink({ name: 'Duvel', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 8.5, date: '2026-01-06', time: '20:00', price: 4 });
+    await ctx.sleep(350);
+  });
+  const duvel = async () => { const [d] = await pils('Duvel'); return [d.time, d.price, !!d.priceIsCustom]; };
+  // `at` : heure affichée sur la ligne, donc fiche à jour avant de la rouvrir.
+  const edit = async (at, label, value) => {
+    const row = (b) => (b.getAttribute('aria-label') || '').startsWith("Modifier l'entrée") && b.textContent.includes(at);
+    await ctx.waitFor(() => [...sheet().querySelectorAll('button')].some(row), { label: `entrée de ${at}` });
+    await inSheet(row);
+    await ctx.waitFor(() => ctx.findInputByAria(label), { label: 'EditEntrySheet' });
+    await ctx.setInput(ctx.findInputByAria(label), value);
+    await ctx.clickText(/^Enregistrer$/, 100);
+    await ctx.waitFor(() => !ctx.findInputByAria(/^Heure$/), { label: 'enregistré et refermé' });
+  };
+  await ctx.waitFor(() => ctx.buttons().some((x) => x.getAttribute('aria-label') === 'Voir les détails de Duvel'), { label: 'Duvel listée' });
+  await ctx.clickAria(/^Voir les détails de Duvel$/, 300);
+  // La fiche reste ouverte sous la feuille d'édition.
+  await edit('20:00', /^Heure$/, '21:00');
+  assert.deepEqual(await duvel(), ['21:00', 4, false], 'heure seule : suit toujours la référence');
+  await edit('21:00', /^Prix/, '5');
+  assert.deepEqual(await duvel(), ['21:00', 5, true]);
+  await edit('21:00', /^Heure$/, '22:00');
+  assert.deepEqual(await duvel(), ['22:00', 5, true], 'un prix perso le reste');
+  await edit('22:00', /^Prix/, '');
+  assert.deepEqual(await duvel(), ['22:00', null, false], 'vidé : revient à la référence');
+});

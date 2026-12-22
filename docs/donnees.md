@@ -29,7 +29,8 @@ alcool nécessite un zéro explicite. Les anciens zéros restent inchangés.
   (`DrinkDetailSheet`) et `EditFamilySheet`. « Supprimer toutes les entrées »
   ne vise que la contenance affichée.
 - **Prix** : le prix d'UNE entrée vit sur le drink (`drink.price`,
-  `priceIsCustom`) ; le prix de **référence** d'une famille vit en setting
+  `priceIsCustom` : « perso » seulement si l'utilisateur a changé le prix dans
+  `EditEntrySheet`, pas en modifiant l'heure ou un autre champ) ; le prix de **référence** d'une famille vit en setting
   `price.ref.<clé famille>` (repris par le « + » / « Ajouter à nouveau »).
   **Prix intelligent** : `suggestPriceForVolume(families, name, volCl,
   abv)` dérive un €/L des familles homonymes tarifées (priorité :

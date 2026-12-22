@@ -105,7 +105,8 @@ ci-dessous.
 - **Renommer vers une boisson existante** (« Orvall » → « Orval »), par la
   boisson ou par une entrée : une seule ligne ; prix et note d'« Orval » gardés.
 - Edit d'une entrée : la famille doit rester (autres entrées
-  intactes).
+  intactes). Changer seulement l'heure d'un verre qui a un prix ne le marque pas
+  « perso » ; changer le prix, oui.
 - Edit d'une famille : toutes les entrées migrées d'un coup ; quantité, degré
   et prix ne changent que pour la contenance ouverte.
 - Suppression d'une entrée depuis le détail : timeline mise à jour ; dernière

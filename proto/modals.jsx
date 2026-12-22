@@ -1387,10 +1387,11 @@ function EditEntrySheet({ entry, onClose }) {
         ...(endTime ? { endedAt: drinkEndedAtFor(date || raw.date, time || raw.time, endTime) } : null),
         location: loc,
         price: hasPrice ? priceNum : null,
-        // Saisir un prix sur UNE entrée la rend personnalisée (protégée des
-        // cascades de prix de référence). Vider le champ la remet « au prix
-        // de référence » (price:null, suivra de nouveau la réf.).
-        priceIsCustom: hasPrice,
+        // Saisir un AUTRE prix sur UNE entrée la rend personnalisée (protégée
+        // des cascades de prix de référence) ; prix inchangé → statut inchangé.
+        // Vider le champ la remet « au prix de référence » (price:null, suivra
+        // de nouveau la réf.).
+        priceIsCustom: hasPrice && (!!raw.priceIsCustom || String(raw.price) !== String(priceNum)),
       });
       // Renaming the entry only changes this row's name; siblings in
       // the family keep theirs. The old-name rating stays valid as
