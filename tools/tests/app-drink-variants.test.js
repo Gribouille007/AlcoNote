@@ -141,3 +141,74 @@ test('déplacer puis supprimer la dernière entrée sans fermer : la fiche passe
   await inSheet((b) => b.getAttribute('aria-label') === 'Supprimer cette entrée', 100);
   await ctx.waitFor(() => sheet() && /33 cL.*Historique · 2 entrées/.test(sheet().textContent), { label: 'la 33 cL prend le relais' });
 });
+
+// Édition de la contenance affichée : ouvre la fiche, puis « Modifier ».
+const editDrink = async (name, pill) => {
+  await ctx.waitFor(() => ctx.buttons().some((b) => b.getAttribute('aria-label') === `Voir les détails de ${name}`), { label: `${name} listée` });
+  await ctx.clickAria(new RegExp(`^Voir les détails de ${name}$`), 300);
+  if (pill) await inSheet((b) => b.textContent === pill, 150);
+  await inSheet((b) => /^\s*Modifier$/.test(b.textContent));
+  await ctx.waitFor(() => ctx.findInputByAria(/^Nom$/), { label: 'EditFamilySheet' });
+};
+const addAll = (rows) => ctx.act(async () => {
+  for (const [name, quantity, alcoholContent] of rows) {
+    await ctx.window.addDrink({ name, category: 'Bière', quantity, unit: 'cL', alcoholContent, date: '2026-01-05', time: '20:00' });
+  }
+  await ctx.sleep(350);
+});
+const like = (name, quantity, alcohol) => ({ name, quantity, unit: 'cL', alcohol });
+const price = (f) => db().getSetting(ctx.window.familyPriceKey(f));
+const rating = async (name) => (await db().db.drinkRatings.get(name) || {}).rating || 0;
+
+test('corriger une majuscule vaut pour tous les degrés', async () => {
+  await ctx.act(async () => { if (sheet()) ctx.click(sheet().querySelector('[aria-label="Fermer"]')); await ctx.sleep(400); });
+  await addAll([['kwak', 33, 8], ['kwak', 33, 9]]);
+  await editDrink('kwak', '33 cL · 9°');
+  await ctx.setInput(ctx.findInputByAria(/^Nom$/), 'Kwak');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  assert.equal((await pils('kwak')).length, 0);
+  assert.equal((await pils('Kwak')).length, 2);
+});
+
+test('renommer vers une boisson existante : son prix et sa note restent', async () => {
+  await addAll([['Orvall', 33, 6], ['Orval', 33, 6]]);
+  await ctx.act(async () => {
+    await ctx.window.setReferencePrice(like('Orval', 33, 6), 5);
+    await ctx.window.saveRating('Orval', 4);
+    await ctx.sleep(200);
+  });
+  await editDrink('Orvall');
+  await ctx.setInput(ctx.findInputByAria(/^Nom$/), 'Orval');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  assert.equal((await pils('Orval')).length, 2);
+  assert.equal(await price(like('Orval', 33, 6)), 5);
+  assert.equal(await rating('orval'), 4);
+});
+
+test('une entrée renommée vers une boisson existante garde la note de celle-ci', async () => {
+  await addAll([['Orvall', 33, 6]]);
+  await ctx.waitFor(() => ctx.buttons().some((b) => b.getAttribute('aria-label') === 'Voir les détails de Orvall'), { label: 'Orvall listée' });
+  await ctx.clickAria(/^Voir les détails de Orvall$/, 300);
+  await inSheet((b) => /^Modifier l'entrée/.test(b.getAttribute('aria-label') || ''));
+  await ctx.waitFor(() => ctx.findInputByAria(/^Nom/), { label: 'EditEntrySheet' });
+  await ctx.setInput(ctx.findInputByAria(/^Nom/), 'Orval');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  assert.equal((await pils('Orval')).length, 3);
+  assert.equal(await rating('orval'), 4);
+});
+
+test('nom et contenance changés ensemble : le prix de la contenance rejointe prime', async () => {
+  await addAll([['Leffe', 25, 6], ['Leffe', 50, 6]]);
+  await ctx.act(async () => {
+    await ctx.window.setReferencePrice(like('Leffe', 25, 6), 3);
+    await ctx.window.setReferencePrice(like('Leffe', 50, 6), 6);
+    await ctx.sleep(200);
+  });
+  await editDrink('Leffe', '25 cL');
+  await ctx.setInput(ctx.findInputByAria(/^Nom$/), 'Leffe blonde');
+  await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '50');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  assert.equal((await pils('Leffe blonde')).length, 2);
+  assert.equal(await price(like('Leffe blonde', 50, 6)), 6);
+  assert.equal(await price(like('Leffe', 25, 6)), null, 'pas de prix orphelin');
+});

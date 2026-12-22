@@ -100,7 +100,10 @@ ci-dessous.
   nouvelle couleur.
 - **Renommer une boisson** à plusieurs contenances de même degré : une seule
   ligne ensuite ; prix et étoile de chaque contenance gardés. Même nom à deux
-  degrés (8° et 10°) : seul le degré ouvert change de nom.
+  degrés (8° et 10°) : seul le degré ouvert change de nom, sauf
+  correction de majuscules (tous les degrés).
+- **Renommer vers une boisson existante** (« Orvall » → « Orval »), par la
+  boisson ou par une entrée : une seule ligne ; prix et note d'« Orval » gardés.
 - Edit d'une entrée : la famille doit rester (autres entrées
   intactes).
 - Edit d'une famille : toutes les entrées migrées d'un coup ; quantité, degré

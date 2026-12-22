@@ -367,10 +367,15 @@ function groupFamilies(families, { keepOrder = false, favorites = [] } = {}) {
   return keepOrder ? groups : groups.sort((a, b) => b.count - a.count);
 }
 
-// Les AUTRES contenances de la même boisson (même ligne dans Catégories).
-function siblingFamilies(families, family) {
+// Les AUTRES contenances de la même boisson (même ligne dans Catégories) qui
+// suivent quand on la déplace ou, avec `newName`, quand on la renomme. Même nom à
+// un autre degré = souvent une autre bière : elle garde alors son nom, sauf simple
+// correction de majuscules (pour l'app, c'est toujours la même boisson).
+function siblingFamilies(families, family, newName = family.name) {
   const g = groupFamilies(families).find(x => x.variants.some(v => v.id === family.id));
-  return g ? g.variants.filter(v => v.id !== family.id) : [];
+  if (!g) return [];
+  const sameDrink = canonicalCat(newName).toLowerCase() === canonicalCat(family.name).toLowerCase();
+  return g.variants.filter(v => v.id !== family.id && (sameDrink || v.alcohol === family.alcohol));
 }
 
 // « 25 cL », ou « 33 cL · 8° » quand le même nom existe à plusieurs degrés
@@ -1123,6 +1128,12 @@ async function saveRating(drinkName, rating) {
   if (!db) return;
   await db.setRating(ratingKey(drinkName), rating);
   dataBus.bump('ratings');
+}
+// Après une édition : `name` peut être celui d'une boisson EXISTANTE, dont la
+// note n'est remplacée que si l'utilisateur a touché le champ (≠ `initial`).
+async function saveEditedRating(name, rating, initial, ratings) {
+  const current = ratings[ratingKey(name)] || 0;
+  if (rating !== current && (rating !== initial || !current)) await saveRating(name, rating);
 }
 
 // One-time cleanup of legacy rating rows stored under non-canonical
@@ -1897,7 +1908,7 @@ Object.assign(window, {
   groupEntriesByDay, stabilizeEntries, stabilizeDayGroups,
   ratingKey,
   saveSetting,
-  addDrink, updateDrink, deleteDrink, deleteDrinkWithSnapshot, saveRating,
+  addDrink, updateDrink, deleteDrink, deleteDrinkWithSnapshot, saveRating, saveEditedRating,
   addCategory, ensureCategory, renameCategory, deleteCategory, normalizeCategoryNamesOnce,
   updateFamily, deleteFamily, restoreDrinks,
   clearAllData,

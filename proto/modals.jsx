@@ -1340,9 +1340,8 @@ function EditEntrySheet({ entry, onClose }) {
   });
   // Ratings are keyed by the canonical drink name; editing an entry's
   // rating moves the value to whatever name the user saves under.
-  const [rating, setRating] = React.useState(
-    ratings[ratingKey(raw.name)] != null ? ratings[ratingKey(raw.name)] : 0
-  );
+  const [initialRating] = React.useState(ratings[ratingKey(raw.name)] || 0);
+  const [rating, setRating] = React.useState(initialRating);
   // Lieu de CETTE entrée (par entrée, pas par famille). Rend la position
   // éditable depuis l'Historique : définir / re-localiser / retirer.
   const [loc, setLoc] = React.useState(raw.location || null);
@@ -1396,9 +1395,7 @@ function EditEntrySheet({ entry, onClose }) {
       // Renaming the entry only changes this row's name; siblings in
       // the family keep theirs. The old-name rating stays valid as
       // long as ANY drink keeps that name, so we never wipe it here.
-      if (rating !== (ratings[ratingKey(finalName)] || 0)) {
-        await saveRating(finalName, rating);
-      }
+      await saveEditedRating(finalName, rating, initialRating, ratings);
       Toast.show(t('boissonModifiee'));
       close();
     } catch (e) {
@@ -1575,9 +1572,10 @@ function EditFamilySheet({ family, onClose }) {
   // entry), so we seed from the current name's value and persist under
   // whatever name the user ends up saving. Renaming the family migrates
   // the rating to the new key.
-  const [rating, setRating] = React.useState(
+  const [initialRating] = React.useState(
     ratings[ratingKey(family.name)] != null ? ratings[ratingKey(family.name)] : (family.rating || 0)
   );
+  const [rating, setRating] = React.useState(initialRating);
   // Prix de référence de la famille (repris par le « + »). `applyToExisting` ⇒
   // au changement, applique aussi le nouveau prix aux boissons EXISTANTES qui
   // sont au prix de référence (les prix personnalisés sont toujours préservés).
@@ -1620,9 +1618,7 @@ function EditFamilySheet({ family, onClose }) {
       // la cascade d'identité car l'appariement (`sameFamily`) se fait sur
       // l'identité d'origine.
       if (refChanged && applyToExisting) await applyReferenceToFamily(family, newRefVal);
-      // Même nom à un autre degré = souvent une autre bière : elle garde son
-      // nom. La catégorie seule, elle, vaut pour toute la boisson.
-      const siblings = siblingFamilies(families, family).filter(s => !renamed || s.alcohol === family.alcohol);
+      const siblings = siblingFamilies(families, family, finalName);
       await updateFamily(family, {
         name: finalName,
         quantity: qtyNum,
@@ -1630,14 +1626,14 @@ function EditFamilySheet({ family, onClose }) {
         alcoholContent: abvNum,
         category: cat,
       }, siblings);
-      // La référence vit en settings : (ré)écrite sous la nouvelle identité de
-      // famille ; l'ancienne clé est supprimée si l'identité (nom/qté/unité/
-      // degré) a changé, pour ne pas l'orpheliner.
-      // Même chose pour l'épingle de favori (cf. moveFamilyKeys).
+      // Prix de référence et épingle suivent la nouvelle identité. Celle-ci peut
+      // être une boisson EXISTANTE : son prix n'est remplacé que si le champ a été
+      // modifié. `family` en dernier : sa nouvelle contenance peut être celle
+      // d'une sœur, dont le prix prime.
       const newLike = { name: finalName, quantity: qtyNum, unit, alcohol: abvNum };
-      await moveFamilyKeys(family, newLike);
-      await setReferencePrice(newLike, newRefVal);
       for (const s of siblings) await moveFamilyKeys(s, { ...s, name: finalName });
+      await moveFamilyKeys(family, newLike);
+      if (refChanged) await setReferencePrice(newLike, newRefVal);
       // Migrate the rating to the new key when the family is renamed.
       // We previously zeroed `ratings[family.name]` unconditionally to
       // avoid resurrecting the old rating on a future re-add — but that
@@ -1645,9 +1641,7 @@ function EditFamilySheet({ family, onClose }) {
       // the old name (e.g. "Pilsner" 25 cL vs "Pilsner" 50 cL). Now we
       // re-fetch the drinks list and only drop the orphan when no
       // sibling family keeps the old name.
-      if (rating !== (ratings[ratingKey(finalName)] || 0)) {
-        await saveRating(finalName, rating);
-      }
+      await saveEditedRating(finalName, rating, initialRating, ratings);
       if (renamed && ratings[ratingKey(family.name)] != null) {
         // Default to "still used" so a transient DB error doesn't
         // clobber the rating that a sibling family may still own. We
