@@ -276,8 +276,8 @@ Export/import JSON : les nouvelles tables sont incluses. Un import ancien
 
 ### 3.2 Boutons « J'ai mangé » et « Vomi »
 
-- Disponibles dans le bandeau de session en cours et sur la page de session.
-  Le FAB ouvre un menu court : Boisson · Repas · Vomi.
+- Dans le panneau du « + » : Boisson · Repas · Vomi · Éthylotest. (Retirés du
+  bandeau « En cours » en 3.58.0 : ils y doublaient le « + ».)
 - Les deux acceptent une heure passée (« il y a 20 min »), et le repas un
   type (grignotage / repas).
 - Chaque événement est annulable par toast, modifiable et supprimable par
@@ -405,8 +405,8 @@ de 4 mesures sur 1 h 30, l'erreur tombe vers 26 mg/L/h.
 
 ### 5.4 Saisie et calcul
 
-- **Où saisir** : bouton « Mesure éthylotest » dans le bandeau de session en
-  cours, sur la page de session et dans le menu du FAB. La saisie est
+- **Où saisir** : sur la page de session et dans le panneau du « + » (plus
+  dans le bandeau « En cours » : une mesure pendant une boisson est refusée). La saisie est
   possible après coup, avec l'heure modifiable.
 - **Unité de l'appareil**, choisie une fois dans les Paramètres :
   - mg/L d'air, × 2000 [F, rapport légal français] ;

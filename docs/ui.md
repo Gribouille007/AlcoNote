@@ -115,8 +115,8 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   boisson en cours (« depuis HH:MM · durée ») avec « Fini » ; après 1 h 30,
   « Tu as fini ta X ? » [Oui, à HH:MM (`suggestDrinkEnd`)] [Encore en cours]
   [Choisir l'heure] ; à début + 4 h, clôture automatique avec toast
-  « Annuler ». Pied : « J'ai mangé » / « Vomi », « Tout fini » dès 2
-  boissons. Rafraîchi toutes les 30 s et au retour au premier plan ; pastille
+  « Annuler ». « Tout fini » dès 2 boissons. Pas de repas / vomi /
+  éthylotest ici (retirés à la demande du propriétaire) : le « + » les ouvre. Rafraîchi toutes les 30 s et au retour au premier plan ; pastille
   d'icône via la Badging API quand elle existe.
 - **Sélecteurs natifs date / heure** : vides, WebKit (iOS) les écrase à la
   hauteur du padding. Tout `<input type="date|time">` porte `minHeight:
@@ -129,7 +129,7 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   sans recherche) intercale les événements entre les boissons
   (`mergeTimeline`, `EventRow` : tap = modifier, balayage = supprimer).
 - **Éthylotest** : même `EventSheet` (type `breath`), ouverte depuis le menu
-  du « + » (« Noter une mesure d’éthylotest »), le bandeau « En cours » et la
+  du « + » (« Noter une mesure d’éthylotest ») et la
   page de session (« Ajouter une mesure d’éthylotest ») : valeur obligatoire
   (`NumberField`), 2ᵉ souffle facultatif (moyenne), unité de l'appareil
   figée sur la mesure, conditions de mesure (`breathTips()`). L'Historique

@@ -26,7 +26,7 @@ ci-dessous.
   système depuis le panneau du « + » le referme sans quitter l'app.
 - **v4 — « Déjà finie ? »** : Début / Fin saisis, fin avant le début = le
   lendemain ; l'entrée affiche sa fin dans « Modifier l'entrée ».
-- **v4 — repas / vomi** : depuis le « + » et depuis le bandeau ; la
+- **v4 — repas / vomi** : depuis le « + » ; la
   ligne apparaît dans l'Historique (filtre Tout), se modifie d'un tap, se
   supprime par balayage avec « Annuler » ; la courbe de la session porte un
   trait vertical ; un vomi montre les consignes 15 / 112 (liens d'appel).

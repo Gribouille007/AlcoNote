@@ -723,8 +723,8 @@ function AddMenu({ category, closing, onDrink, onEvent, onClose }) {
   );
 }
 
-// Ouvre la feuille d'événement depuis n'importe où (Historique, bandeau,
-// page de session) : branché par AppShell, comme Toast.
+// Ouvre la feuille d'événement depuis n'importe où (Historique, page de
+// session) : branché par AppShell, comme Toast.
 const EventEditor = { open: () => {} };
 
 // ── Boisson en cours (cahier des charges v4 § 3.1) ──────────────────
@@ -874,20 +874,11 @@ function InProgressBanner() {
           </div>
         );
       })}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-        <button type="button" onClick={() => EventEditor.open({ type: 'meal' })} style={small}>
-          <SvgIcon icon={Ic.meal} size={13} />{' '}{t('jAiMange')}
-        </button>
-        <button type="button" onClick={() => EventEditor.open({ type: 'vomit' })} style={small}>
-          <SvgIcon icon={Ic.vomit} size={13} />{' '}{t('vomi')}
-        </button>
-        <button type="button" onClick={() => EventEditor.open({ type: 'breath' })} style={small}>
-          <SvgIcon icon={Ic.breath} size={13} />{' '}{t('ethylotest')}
-        </button>
-        {live.length > 1 && (
-          <button type="button" onClick={finishAll} style={{ ...primary, marginLeft: 'auto' }}>{t('toutFini')}</button>
-        )}
-      </div>
+      {live.length > 1 && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
+          <button type="button" onClick={finishAll} style={primary}>{t('toutFini')}</button>
+        </div>
+      )}
     </div>
   );
 }

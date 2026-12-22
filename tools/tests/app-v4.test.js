@@ -50,6 +50,16 @@ test('ajout rapide « + » : la boisson est EN COURS, le bandeau propose « Fini
   await ctx.clickAria(/^Pils live : fini$/, 400);
   const done = (await db().getAllDrinks()).find((x) => x.id === added.id);
   assert.equal(typeof done.endedAt, 'string', 'terminée par « Fini »');
+
+  // Deux boissons en cours : « Fini » chacune et « Tout fini », rien d'autre
+  // (repas, vomi et éthylotest passent par le « + » de la barre).
+  await ctx.pointerTap(plus, 300);
+  await ctx.pointerTap(plus, 300);
+  const labels = () => ctx.qa('[aria-label="Boissons en cours"] button').map((b) => b.textContent);
+  await ctx.waitFor(() => labels().length === 3, { label: 'deux boissons en cours' });
+  assert.deepEqual(labels(), ['Fini', 'Fini', 'Tout fini']);
+  await ctx.clickText(/^Tout fini$/, 400);
+  assert.ok((await db().getAllDrinks()).every((x) => x.endedAt !== null), 'toutes terminées');
   await ctx.clickAria(/^Catégories$/, 250);
 });
 

@@ -1019,8 +1019,8 @@ function AddMenu({
   }, item(t('repas'), t('noterUnRepas'), Ic.meal, 'meal'), item(t('vomi'), t('noterUnVomi'), Ic.vomit, 'vomit'), item(t('ethylotest'), t('noterUneMesureDEthylotest'), Ic.breath, 'breath'))));
 }
 
-// Ouvre la feuille d'événement depuis n'importe où (Historique, bandeau,
-// page de session) : branché par AppShell, comme Toast.
+// Ouvre la feuille d'événement depuis n'importe où (Historique, page de
+// session) : branché par AppShell, comme Toast.
 const EventEditor = {
   open: () => {}
 };
@@ -1278,47 +1278,16 @@ function InProgressBanner() {
         finish(drink, Date.parse(iso));
       }
     }, t('valider'))));
-  }), /*#__PURE__*/React.createElement("div", {
+  }), live.length > 1 && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
-      gap: 6,
-      flexWrap: 'wrap',
+      justifyContent: 'flex-end',
       marginTop: 6
     }
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
-    onClick: () => EventEditor.open({
-      type: 'meal'
-    }),
-    style: small
-  }, /*#__PURE__*/React.createElement(SvgIcon, {
-    icon: Ic.meal,
-    size: 13
-  }), ' ', t('jAiMange')), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => EventEditor.open({
-      type: 'vomit'
-    }),
-    style: small
-  }, /*#__PURE__*/React.createElement(SvgIcon, {
-    icon: Ic.vomit,
-    size: 13
-  }), ' ', t('vomi')), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => EventEditor.open({
-      type: 'breath'
-    }),
-    style: small
-  }, /*#__PURE__*/React.createElement(SvgIcon, {
-    icon: Ic.breath,
-    size: 13
-  }), ' ', t('ethylotest')), live.length > 1 && /*#__PURE__*/React.createElement("button", {
-    type: "button",
     onClick: finishAll,
-    style: {
-      ...primary,
-      marginLeft: 'auto'
-    }
+    style: primary
   }, t('toutFini'))));
 }
 
