@@ -13,13 +13,15 @@ const { chartNiceMax, chartTicks, fmtTick, chartTooltipLayout, bacChartRange } =
 
 // ── chartNiceMax ───────────────────────────────────────────────────
 
-test('chartNiceMax — toujours ≥ v, mantisses 1/2/5/10', () => {
+test('chartNiceMax — toujours ≥ v, pas ronds', () => {
   assert.equal(chartNiceMax(0), 1, 'v falsy → 1');
   assert.equal(chartNiceMax(1, 2), 1);
   assert.equal(chartNiceMax(3, 2), 4);     // step 2
-  assert.equal(chartNiceMax(40, 3), 60);   // step 20 (l'ancien arrondi « au plus proche » rendait 30 < v)
+  assert.equal(chartNiceMax(40, 3), 45);   // step 15
+  assert.equal(chartNiceMax(46, 2), 50);   // step 25 : l'axe ne monte pas à 100
   assert.equal(chartNiceMax(99, 2), 100);  // step 50
-  assert.equal(chartNiceMax(99, 4), 200);  // raw 24.75 → step 50 (échelle 1/2/5)
+  assert.equal(chartNiceMax(99, 4), 100);  // raw 24.75 → step 25
+  assert.equal(chartNiceMax(5, 2), 6);     // comptes : jamais de demi-graduation
   for (const v of [0.4, 1, 2.5, 7, 19, 42, 130, 999]) {
     for (const t of [2, 3, 4]) {
       assert.ok(chartNiceMax(v, t) >= v, `max(${v},${t}) ≥ v`);
@@ -124,15 +126,8 @@ test('bacChartRange — jamais de plateau : un pic énorme tient entier dans le 
   assert.ok(mid.maxB >= 2400 && mid.maxB < 4000);
 });
 
-// keepRiseFocus reste supporté (utilisé ailleurs), mais SvgBACForecast ne le
-// passe PLUS : la fenêtre X doit aller jusqu'à la FIN de la courbe (dernier
-// point) pour que toute la projection rentre dans le graphe.
-test('bacChartRange — sans keepRiseFocus : maxT = dernier point (courbe entière)', () => {
-  const pts = [{ t: 0, bac: 100 }, { t: 1, bac: 600 }, { t: 6, bac: 0 }];
-  const full = bacChartRange(pts);                       // défaut : pas de focus
-  assert.equal(full.maxT, 6, 'fenêtre jusqu’au retour à 0');
-  const focused = bacChartRange(pts, { keepRiseFocus: true });
-  assert.ok(focused.maxT < 6, 'keepRiseFocus tronque encore (option conservée)');
+test('bacChartRange — maxT = dernier point (courbe entière)', () => {
+  assert.equal(bacChartRange([{ t: 0, bac: 100 }, { t: 1, bac: 600 }, { t: 6, bac: 0 }]).maxT, 6);
 });
 
 // ── heatmapBand (intensité de cellule du calendrier) ────────────────

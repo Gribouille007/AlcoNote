@@ -447,21 +447,16 @@ function MapSection({ drinks, allDrinks, period, collapsed, toggleSection }) {
         {/* Page d'une session : la carte reste celle de la session (pas de
             bascule « Tout » — tout l'historique n'a rien à y faire). */}
         {period !== 'session' && (
-          <div style={{ display: 'flex', gap: 6 }}>
-            <Pill active={scope === 'period'} onClick={() => setScope('period')}>{t('periode')}</Pill>
-            <Pill active={scope === 'all'} onClick={() => setScope('all')}>{t('tout')}</Pill>
-          </div>
+          <Segmented ariaLabel={t('periode')} value={scope} onChange={setScope} style={{ flex: 1 }}
+            options={[{ id: 'period', label: t('periode') }, { id: 'all', label: t('tout') }]} />
         )}
-        <div style={{ flex: 1 }} />
         {heatReady && (
-          <div style={{ display: 'flex', gap: 6 }}>
-            <Pill active={mode === 'points'} onClick={() => setMode('points')}>{t('points')}</Pill>
-            <Pill active={mode === 'heat'} onClick={() => setMode('heat')}>{t('chaleur')}</Pill>
-          </div>
+          <Segmented ariaLabel={t('carteDesConsommations')} value={mode} onChange={setMode} style={{ flex: 1 }}
+            options={[{ id: 'points', label: t('points') }, { id: 'heat', label: t('chaleur') }]} />
         )}
       </div>
       <div ref={containerRef} style={{
-        width: '100%', height: 'min(60vh, 440px)', borderRadius: 12, overflow: 'hidden',
+        width: '100%', height: 'min(45vh, 320px)', borderRadius: 12, overflow: 'hidden',
         background: T.surface2, border: `1px solid ${T.rule}`, position: 'relative',
         // Confine la pile z-index de Leaflet (contrôles jusqu'à z-index 1000)
         // pour que la liste déroulante (SheetOverlay, z-index 100) passe bien

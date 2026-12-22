@@ -217,7 +217,6 @@ function AppShell() {
   // Menu court du FAB : Boisson · Repas · Vomi.
   const [fabMenu, setFabMenu] = React.useState(false);
   useBackButton(fabMenu, React.useCallback(() => setFabMenu(false), []));
-  const statsReorderRef = React.useRef();
   // Demande de focus d'une section Stats (tap sur la pastille BAC). Un objet
   // neuf à chaque demande → l'effet de StatsTab re-court même pour la même
   // section ; passé en prop (et non via ref) car l'onglet Stats peut ne pas
@@ -421,7 +420,6 @@ function AppShell() {
     onDirectAdd: directAdd
   }), [directAdd, themeName]);
   const statsEl = React.useMemo(() => /*#__PURE__*/React.createElement(StatsTab, {
-    reorderRef: statsReorderRef,
     focusRequest: statsFocus
   }), [statsFocus, themeName]);
   const friendsEl = React.useMemo(() => /*#__PURE__*/React.createElement(FriendsTab, {
@@ -505,8 +503,7 @@ function AppShell() {
     }
   }), /*#__PURE__*/React.createElement(BottomNav, {
     tab: tab,
-    onChange: onTabPress,
-    onReorder: () => statsReorderRef.current && statsReorderRef.current()
+    onChange: onTabPress
   }), adding && /*#__PURE__*/React.createElement(AddDrinkSheet, {
     open: true,
     startScan: startScan,
@@ -779,8 +776,7 @@ function NavButton({
 }
 function BottomNav({
   tab,
-  onChange,
-  onReorder
+  onChange
 }) {
   const reduced = useReducedMotion();
   const items = [{
@@ -809,32 +805,7 @@ function BottomNav({
       borderTop: `1px solid ${T.rule}`,
       flexShrink: 0
     }
-  }, tab === 'stats' && onReorder && /*#__PURE__*/React.createElement("div", {
-    style: {
-      display: 'flex',
-      justifyContent: 'center',
-      paddingBottom: 4
-    }
-  }, /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: onReorder,
-    "aria-label": t('personnaliserLesSectionsOrdreMasquag'),
-    style: {
-      ...ghostButton,
-      display: 'flex',
-      alignItems: 'center',
-      gap: 5,
-      color: T.muted,
-      fontSize: 10,
-      letterSpacing: 0.3,
-      textTransform: 'uppercase',
-      fontWeight: 500,
-      padding: '2px 8px'
-    }
-  }, /*#__PURE__*/React.createElement(SvgIcon, {
-    icon: Ic.grip,
-    size: 12
-  }), ' ', t('personnaliser'))), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("div", {
     role: "tablist",
     "aria-label": t('navigationPrincipale'),
     style: {

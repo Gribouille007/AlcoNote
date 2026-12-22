@@ -3866,48 +3866,75 @@ function CategoryChips({
   }, t('aucuneCategoriePourLInstant')));
 }
 
+// Bascule segmentée : un choix parmi quelques vues d'une même donnée.
+// `options` : [{ id, label, disabled? }]. `dense` = hauteur d'un champ de
+// formulaire (UnitToggle) ; par défaut, cible tactile de 40 px.
+function Segmented({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  dense = false,
+  style
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    role: "radiogroup",
+    "aria-label": ariaLabel,
+    style: {
+      display: 'flex',
+      gap: dense ? 4 : 2,
+      padding: 3,
+      background: T.surface2,
+      borderRadius: dense ? 10 : 12,
+      border: `1px solid ${T.rule}`,
+      ...style
+    }
+  }, options.map(o => {
+    const on = value === o.id;
+    return /*#__PURE__*/React.createElement("button", {
+      key: o.id,
+      type: "button",
+      role: "radio",
+      "aria-checked": on,
+      disabled: !!o.disabled,
+      onClick: () => onChange(o.id),
+      style: {
+        flex: dense ? 1 : '1 1 auto',
+        padding: dense ? '8px 0' : '0 6px',
+        minHeight: dense ? undefined : 40,
+        borderRadius: dense ? 7 : 9,
+        textAlign: 'center',
+        fontSize: 11.5,
+        cursor: o.disabled ? 'default' : 'pointer',
+        letterSpacing: -0.1,
+        background: on ? T.ink : 'transparent',
+        color: on ? T.bg : T.ink2,
+        opacity: o.disabled ? 0.4 : 1,
+        fontWeight: on ? 600 : 400,
+        minWidth: 0,
+        border: 'none',
+        fontFamily: 'inherit'
+      }
+    }, o.label);
+  }));
+}
+
 // Segmented unit toggle (cL / L / EcoCup …).
 function UnitToggle({
   value,
   onChange,
   units = ['cL', 'L', 'EcoCup']
 }) {
-  return /*#__PURE__*/React.createElement("div", {
-    role: "radiogroup",
-    "aria-label": t('unite'),
-    style: {
-      display: 'flex',
-      gap: 4,
-      padding: 3,
-      background: T.surface2,
-      borderRadius: 10,
-      border: `1px solid ${T.rule}`
-    }
-  }, units.map(u => {
-    const on = value === u;
-    return /*#__PURE__*/React.createElement("button", {
-      key: u,
-      type: "button",
-      role: "radio",
-      "aria-checked": on,
-      onClick: () => onChange(u),
-      style: {
-        flex: 1,
-        padding: '8px 0',
-        borderRadius: 7,
-        textAlign: 'center',
-        fontSize: 11.5,
-        cursor: 'pointer',
-        letterSpacing: -0.1,
-        background: on ? T.ink : 'transparent',
-        color: on ? T.bg : T.ink2,
-        fontWeight: on ? 600 : 400,
-        minWidth: 0,
-        border: 'none',
-        fontFamily: 'inherit'
-      }
-    }, u);
-  }));
+  return /*#__PURE__*/React.createElement(Segmented, {
+    dense: true,
+    ariaLabel: t('unite'),
+    value: value,
+    onChange: onChange,
+    options: units.map(u => ({
+      id: u,
+      label: u
+    }))
+  });
 }
 
 // Rating field: interactive stars + an "Effacer" affordance when set.
@@ -4206,6 +4233,7 @@ Object.assign(window, {
   parseDecimal,
   NumberField,
   CategoryChips,
+  Segmented,
   UnitToggle,
   RatingField,
   LocationField,

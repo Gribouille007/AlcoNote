@@ -872,6 +872,8 @@ const SESSION_EXCLUDED_SECTIONS = {
   get trends() { return t('tendancesDesMoisDeDonnees'); },
   get recap() { return t('bilanCompareDeuxPeriodesDe'); },
   get companions() { return t('compagnonsLaLigneAvecEn'); },
+  get projection() { return t('projectionLaPageMontre'); },
+  get distribution() { return t('distributionUneSeuleSession'); },
 };
 
 // Ordre des sections de la page : têtes fixes, puis l'ordre de Stats.

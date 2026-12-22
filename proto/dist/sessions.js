@@ -1425,6 +1425,12 @@ const SESSION_EXCLUDED_SECTIONS = {
   },
   get companions() {
     return t('compagnonsLaLigneAvecEn');
+  },
+  get projection() {
+    return t('projectionLaPageMontre');
+  },
+  get distribution() {
+    return t('distributionUneSeuleSession');
   }
 };
 

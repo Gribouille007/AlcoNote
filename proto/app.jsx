@@ -166,7 +166,6 @@ function AppShell() {
   // Menu court du FAB : Boisson · Repas · Vomi.
   const [fabMenu, setFabMenu] = React.useState(false);
   useBackButton(fabMenu, React.useCallback(() => setFabMenu(false), []));
-  const statsReorderRef = React.useRef();
   // Demande de focus d'une section Stats (tap sur la pastille BAC). Un objet
   // neuf à chaque demande → l'effet de StatsTab re-court même pour la même
   // section ; passé en prop (et non via ref) car l'onglet Stats peut ne pas
@@ -346,7 +345,7 @@ function AppShell() {
     <HistoryTab onOpenEntry={setOpenEntry} onDirectAdd={directAdd} />
   ), [directAdd, themeName]);
   const statsEl = React.useMemo(() => (
-    <StatsTab reorderRef={statsReorderRef} focusRequest={statsFocus} />
+    <StatsTab focusRequest={statsFocus} />
   ), [statsFocus, themeName]);
   const friendsEl = React.useMemo(() => (
     <FriendsTab onOpenFriend={setOpenFriend} onOpenCompare={setOpenCompare}
@@ -404,8 +403,7 @@ function AppShell() {
           onDrink={() => { setFabMenu(false); openAdd(tab === 'categories' ? catOpen : null); }}
           onEvent={(type) => { setFabMenu(false); setEventSheet({ type }); }} />
       )}
-      <BottomNav tab={tab} onChange={onTabPress}
-        onReorder={() => statsReorderRef.current && statsReorderRef.current()} />
+      <BottomNav tab={tab} onChange={onTabPress} />
 
       {adding && <AddDrinkSheet open startScan={startScan} prefill={prefill} lockedCategory={addCategory}
         onClose={() => { setAdding(false); setStartScan(false); setPrefill(null); setAddCategory(null); }} />}
@@ -607,7 +605,7 @@ function NavButton({ item, active, onChange }) {
   );
 }
 
-function BottomNav({ tab, onChange, onReorder }) {
+function BottomNav({ tab, onChange }) {
   const reduced = useReducedMotion();
   const items = [
     { id: 'categories', label: t('categories'), icon: Ic.grid },
@@ -623,19 +621,6 @@ function BottomNav({ tab, onChange, onReorder }) {
       background: T.bg, borderTop: `1px solid ${T.rule}`,
       flexShrink: 0,
     }}>
-      {tab === 'stats' && onReorder && (
-        <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 4 }}>
-          <button type="button" onClick={onReorder}
-            aria-label={t('personnaliserLesSectionsOrdreMasquag')}
-            style={{
-              ...ghostButton, display: 'flex', alignItems: 'center', gap: 5,
-              color: T.muted, fontSize: 10, letterSpacing: 0.3,
-              textTransform: 'uppercase', fontWeight: 500, padding: '2px 8px',
-            }}>
-            <SvgIcon icon={Ic.grip} size={12} />{' '}{t('personnaliser')}
-          </button>
-        </div>
-      )}
       <div role="tablist" aria-label={t('navigationPrincipale')}
         style={{ display: 'flex', justifyContent: 'space-around', paddingBottom: 2, position: 'relative' }}>
         {/* Indicateur actif unique : glisse d'un onglet à l'autre au lieu

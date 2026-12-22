@@ -29,7 +29,6 @@ const {
   // stats — helpers de sections
   peakIndex, drinkNameKey, meanSessionBac, sessionGapStats,
   soberDaysInRange, pctBourreAllTime, isPricedDrink, computeSpendingSummary,
-  inPeriods,
   // calibration (cahier v4 § 5)
   calibrationFromData, studentT95, breathToBlood, BREATH_UNITS,
   CALIB_MIN_AFTER_DRINK_H, CALIB_MIN_AFTER_MEAL_H, CALIB_MIN_BAC, CALIB_MIN_POINTS, CALIB_MIN_SPAN_H,
@@ -384,7 +383,3 @@ test('computeSpendingSummary — total / moyenne / par catégorie (prix saisis s
   assert.equal(isPricedDrink({ price: null }), false);
 });
 
-test('inPeriods — gate de pertinence par période', () => {
-  assert.equal(inPeriods('week', ['week', 'month']), true);
-  assert.equal(inPeriods('today', ['week', 'month']), false);
-});

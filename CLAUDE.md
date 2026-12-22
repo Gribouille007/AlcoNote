@@ -43,7 +43,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/shared.jsx` | Tokens (`THEMES`/`T`, `MOTION`, `CAT`), `Ic`/`SvgIcon`, primitives de formulaire, `SheetOverlay` + gestes, `Confirm`/`Toast`, formatteurs, garde-fous (zoom, orientation, Retour) |
 | `proto/data.jsx` | Providers/hooks de données, mutations, familles, recherche tolérante, favoris, prix, géolocalisation |
 | `proto/stats-charts.jsx` | `CHART` + primitives SVG + helpers anti-collision |
-| `proto/stats.jsx` | Agrégats, sections BAC (jauge, records), registre `STATS_SECTIONS`, `StatsTab`, `Card`/`MiniStat`/`StatSection`… |
+| `proto/stats.jsx` | Agrégats, sections BAC (jauge, projection), registres `STATS_TABS` / `STATS_SECTIONS`, `StatsTab`, `Card`/`StatCell`/`StatSection`… |
 | `proto/bac-engine.jsx` | Moteur d'alcoolémie unique : constantes du modèle, `simulateBac`, `computeBACSessions` / `computeBacOverTime` / `computeBacForecast`, calibration de β par éthylotest — chargé avant `stats` |
 | `proto/stats-map.jsx` | Section Carte (`MapSection`, Leaflet à la demande, tuiles OSM) — chargée avant `stats` |
 | `proto/companions.jsx` | Compagnons de soirée : helpers purs (`companionStats`, `companionMemory`, `companionSuggestions`…), champ « Avec… », ligne de la page de session, section Stats, bandeau Souvenir, réglages — chargé avant `stats` |
@@ -124,7 +124,7 @@ l'utilise — jamais de valeur en dur. Les règles d'implémentation :
   échelle (`padding: 13`, rayon inventé). Polices via `fontSans` (défaut),
   `fontSerif` *italic* (chiffres clés, titres expressifs), `fontNum` (tout
   nombre tabulaire) ; `fontFamily: 'inherit'` sur `<button>` et `<input>`.
-- **Composition** : réutiliser `Card`, `MiniStat`, `StatSection`,
+- **Composition** : réutiliser `Card`, `StatCell`, `StatSection`,
   `StatRow`, `DeltaBadge`, `Stars`, `Pill`, `BacPill`, `ScopeChip`,
   `SvgIcon` plutôt que recréer un conteneur. Besoin d'une variante (ex. stat
   card « iconifiée ») ⇒ ajouter une prop à la primitive, jamais un clone.
@@ -137,7 +137,8 @@ l'utilise — jamais de valeur en dur. Les règles d'implémentation :
   `...ghostButton` quand transparent.
 - **Formulaires** : primitives partagées uniquement (signatures : `docs/ui.md`) :
   `FieldGroup`, `inputBaseStyle()` / `inputS()`, `NumberField`,
-  `CategoryChips`, `UnitToggle`, `RatingField`, `TimeField`.
+  `CategoryChips`, `UnitToggle`, `RatingField`, `TimeField` ; choix
+  exclusif entre 2 à 4 options : `Segmented`.
 - **Champs numériques** : TOUT champ attendant un nombre passe par
   `<NumberField>` — jamais un `<input type="number">` (qui rejette la
   virgule sur de nombreux claviers ; static-checks). `NumberField` force le
@@ -173,7 +174,7 @@ l'utilise — jamais de valeur en dur. Les règles d'implémentation :
   SANS `from`). `haptic()` uniquement aux moments qui comptent.
 - **Charts** : tous via les primitives de `stats-charts.jsx`
   (`SvgBarChart`, `SvgDonut`, `SvgLineChart`, `SvgBACProjection`,
-  `SvgBACForecast`, `SvgHistogram`, `SvgCalendarHeatmap`). Géométrie/typo/
+  `SvgHistogram`, `SvgCalendarHeatmap`). Géométrie/typo/
   dash exclusivement via le spec **`CHART`** ; labels d'axe via
   `thinnedAxisLabels`, annotations via `resolveLaneLabels` (deux textes
   ne se chevauchent JAMAIS) ; toujours `useChartScrubber` +
@@ -276,7 +277,8 @@ Toute nouvelle feature doit arriver avec ses tests ; `npm test` doit
   ```
   pour exposer ses symboles (les autres fichiers les consomment via
   `window` puisqu'il n'y a pas de modules).
-- `React`, `ReactDOM` et tous les helpers exposés sont en globaux.
+- `React`, `ReactDOM` et tous les helpers exposés sont en globaux : un même
+  nom déclaré dans deux fichiers écrase l'autre en silence (static-checks).
 - Aucune dépendance externe nouvelle : les seules sont React/ReactDOM/Dexie
   et Leaflet (+ markercluster, leaflet.heat ; chargé à la demande par
   `MapSection`) hébergés dans `assets/vendor/`, les polices Geist, Geist Mono

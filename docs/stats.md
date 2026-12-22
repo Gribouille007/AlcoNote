@@ -7,7 +7,7 @@ gelées : cf. `CLAUDE.md` § « Formules gelées ».
 
 `proto/stats-charts.jsx` expose des SVG primitives :
 `SvgBarChart`, `SvgDonut`, `SvgLineChart`, `SvgBACProjection`,
-`SvgBACForecast`, `SvgHistogram`, `SvgCalendarHeatmap` (calendrier —
+`SvgHistogram`, `SvgCalendarHeatmap` (calendrier —
 bandes d'intensité via `heatmapBand` + `withAlpha(T.accent, …)`, légende
 `HeatmapLegend`). Le radar et l'horloge polaire ont été RETIRÉS (lecture
 difficile / doublon du bar chart horaire) : une distribution par
@@ -32,7 +32,7 @@ de pick sur une case future ; un geste annulé (défilement) ne choisit rien.
 **Le spec `CHART`** (stats-charts.jsx, `Object.freeze`) est la SOURCE
 UNIQUE de toute géométrie/typo/trait de la famille : tailles de police
 (`font.tick/ref/tooltip/center*`), paddings (`pad.cartesian/bar`), grille (`grid`), pointillés sémantiques (`dash.future/
-threshold/reference/marker/now/truncation/hair/secondary`), traits
+threshold/reference/marker/now/forecast/hair/secondary`), traits
 (`stroke`), géométrie de barres (`bar`), boule de scrub (`focus`),
 métriques de tooltip (`tooltip`), heatmap (`heatmap`), tailles donut/
 jauge, `anim`, `touchAction`. **Aucun littéral `fontSize={9}` ni
@@ -55,7 +55,7 @@ cas :
   `CHART.label.minGapX`, ancres rabattues aux bords, dernier label
   toujours rendu). `''` dans `labels` = jamais rendu.
 - `resolveLaneLabels(items, { minGap, lo, hi })` : annotations sur une
-  dimension (seuils BAC, ETA, « … » de troncature) — allocation par
+  dimension (seuils BAC) — allocation par
   priorité, décalage minimal, ABANDON si pas de place (un label absent
   vaut mieux que deux illisibles).
 - `fitLabel(text, maxPx)` : troncature « … » de tout texte libre dans
@@ -118,7 +118,7 @@ fichier.
   premières boissons (sinon taux/sobriété faux).
 - **Pic de la session** : `bacCurvePeak(points)` (pur) → le maximum de la
 courbe affichée (qui démarre au dernier épisode), atteint ou ENCORE À VENIR
-(absorption en cours). Affiché par `BacPeakBadge` dans l'EN-TÊTE de la card
+(absorption en cours). Affiché par `BacPeakBadge` en tête de la section
 « Projection d'alcoolémie » (chiffre serif + « prévu à / atteint à HH:MM »,
 hors du graphe) + un anneau pointillé discret au pic sur la courbe (prop
 `peakT` de `SvgBACProjection`, sans texte).
@@ -187,7 +187,10 @@ session en cours (y compris en cours de consommation) + une ingestion
 virtuelle uniforme au rythme courant jusqu'à `estStopMs` (durée moyenne des
 sessions passées), en partant de `startBac`, max avec la courbe réelle, et
 s'arrête au passage sous 50 mg/L. `FORECAST_HORIZON_H` n'est qu'un garde-fou
-(`truncated`). Ne pas re-tronquer le graphe avec `keepRiseFocus`.
+(`truncated`). Dessinée en pointillé sur la courbe unique de la section
+Projection (prop `forecast` de `SvgBACProjection`), au plus tard jusqu'à sa
+fin ; rien au repos à côté du point « maintenant » (l'infobulle la cacherait).
+La bascule Affichée / Masquée ne change que l'affichage.
 
 **Événements (repas / vomis)** : table Dexie `events`, contexte
 `EventsContext` / `useEvents()`. Stats : tuile **Vomis** (Général, avec Δ%,
@@ -252,11 +255,11 @@ sur un sous-ensemble de boissons.
   session (`filterHistoryEntries(…, { extraWords })` ajoute les mots du nom
   aux mots de chaque boisson) ; l'en-tête garde les chiffres de la session
   ENTIÈRE même filtrée.
-- **Stats › Sessions** : TOUTES les sessions de la période (8 puis « Voir
+- **Stats › Sessions** : TOUTES les sessions de la période (4 puis « Voir
   tout »), chacune par son nom (`SessionListRow`), tap ⇒ page de la session
   (state `openSessionId` de `StatsTab`, donc aussi dans la fiche d'un ami).
-- **Stats › Alcoolémie › Records** : chaque record (`BACRecordRow`) est un
-  bouton ⇒ page de SA session (même `onOpenSession` du bag `sp`).
+- **Stats › Sessions › Records** : `topSessionsByPeak` (les 3 pics les plus
+  hauts ≥ `BAC_RECORD_MIN`), mêmes lignes `SessionListRow`.
 - **Page d'une session** (`SessionStatsView`, montée en PORTAIL sur `<body>`
   via `SessionStatsPortal`, zIndex 61 > fiche ami 60 ; transition
   `pageIn`/`pageOut` + `useBackButton`) : registre
@@ -350,8 +353,7 @@ signifie ici qu’aucune consommation alcoolisée n’a été enregistrée.
 **Calories** : `ethanolKcal(drinks)` (shared.jsx) = Σ grammes d’éthanol ×
 `ETHANOL_KCAL_PER_G` (7, gelé), sans arrondi intermédiaire ; seul
 l’affichage arrondit. Éthanol seul : sucres et autres ingrédients exclus
-(note sous la grille de Statistiques générales). Tuile « kcal éthanol »
-juste après « Alcool pur » (même Δ%), détail par boisson dans Top boissons.
+(note sous le graphique quand la tuile « kcal éthanol » est choisie), détail par boisson dans Top boissons.
 
 **Compagnons** (section `companions`, cahier v4 § 8.2 point 1 ; masquée
 dans la vue d'un ami — `hideCompanions` — et sur la page d'une session, qui a
@@ -368,17 +370,22 @@ calendrier il y a N ans (la plus récente) ; fermé = vu pour la journée
 Compagnons).
 
 **Bilan** (section `recap`, absente sur « Tout » et la page d’une session) :
-`buildPeriodRecap` (pur) rédige au plus quatre phrases à partir des mêmes
-entrées que les sections, comparées à `prevRange` (plage « à date » des Δ%) :
-1. alcool pur (g arrondis comme la tuile) ; 2. dépenses des seules entrées
-tarifées (`computeSpendingSummary`, `fmtPrice`), avec le nombre de boissons
-sans prix non comptées — phrase omise si `hidePrice` (vue ami) ;
-3. jours sobres (`soberDaysInRange`). Le pourcentage est celui de
-`DeltaBadge` (écart relatif sur les valeurs brutes, « stable » sous 0,5 %) ;
-pas de % quand la précédente vaut 0. Une période en cours l’annonce
-(« comparaison avec les N premiers jours… »). Aucune interprétation : ni
-diagnostic, ni cause, ni « changement durable ».
+`buildPeriodRecap` (pur) → une ligne par mesure, en barres Actuelle /
+Précédente : alcool pur, dépenses des seules entrées tarifées (ligne omise si
+`hidePrice` ou sans aucun prix des deux côtés ; nombre de boissons sans prix
+rappelé dessous), jours sobres. Comparé à `prevRange` (plage « à date » des
+Δ%) ; pas de % quand la précédente vaut 0. Aucune interprétation.
 
+**Quatre vues** (`STATS_TABS`, pourquoi : `docs/stats-quatre-vues.md`) :
+Général, Alcoolémie, Boissons, Tendances. Vue mémorisée en localStorage
+(`alconote.stats.view`, par ami) ; une vue sans section disponible n'a pas
+d'onglet ; un `focusRequest` ouvre la vue de la section demandée.
+
+**Barres d'une période** : `periodBuckets(period, range)` découpe la période
+entière (heures, jours, mois ou années), `bucketDrinks(…, valueOf)` y empile
+une mesure par catégorie. `measureBuckets` sert les six tuiles de Statistiques
+générales : la somme des barres égale la tuile (testé). Une session commencée
+avant la période compte dans la première barre.
 
 Chaque section reçoit le bag `sp` depuis `StatsTab` :
 ```js
@@ -393,7 +400,7 @@ Chaque section reçoit le bag `sp` depuis `StatsTab` :
   TRONQUÉE au même nombre de jours écoulés (10 premiers jours d'août vs
   10 premiers de septembre) ; période passée → précédente complète.
   `null` sur `'all'`. `prevFullDrinks`/`prevFullRange` = précédente
-  COMPLÈTE (courbe « Cumul vs période précédente » uniquement).
+  COMPLÈTE (courbe « Cumul » de Tendances uniquement).
 - Moyennes « /jour », « /sem. » : diviser par `elapsedDays(range)` (jours
   écoulés, jamais la durée totale d'une période entamée).
 - **Sessions** : `allSessions` est calculé UNE fois sur tout l'historique,
@@ -416,7 +423,7 @@ Pour ajouter une section :
    toggleSection={...}>` autour du contenu.
 3. L'ajouter au **registry `STATS_SECTIONS`** (stats.jsx) — id stable
    (= clé du collapse, ne jamais renommer), titre (affiché en mode
-   « Réorganiser »), `Comp`, éventuel `hide(flags)` pour la vue ami,
+   « Personnaliser »), vue `tab` (id de `STATS_TABS`), `Comp`, éventuel `hide(flags)` pour la vue ami,
    et sa **pertinence par période** (`periods`/`keepWhenEmpty`,
    cf. ci-dessous) — puis l'`Object.assign` global. **Ne pas insérer
    de JSX en dur dans `StatsTab`** : le rendu suit le registry.
@@ -425,37 +432,34 @@ Pour ajouter une section :
 déclare dans le registry où elle a du sens.
 - `periods: [...]` (absent = toutes) : périodes où la section se rend.
   Les charts globaux (`trends`) excluent `'today'` — un
-  chart « 6 derniers mois » sous le libellé « Vendredi 3 juillet » est
+  chart « 12 derniers mois » sous le libellé « Vendredi 3 juillet » est
   contre-intuitif.
 - `keepWhenEmpty: [...]` : périodes où la section reste rendue MÊME
-  quand la période est vide — **seul le BAC en direct** le déclare (ni
+  quand la période est vide — **seul le BAC en direct** (`bac`, `projection`) le déclare (ni
   la carte ni les charts globaux : une période vide n'affiche QUE
   l'Alcoolémie).
-- Gating par card à l'INTÉRIEUR d'une section : `inPeriods(period,
-  [...])` (ex. cumul masqué sur `'today'`, moyenne mobile réservée à
-  `GLOBAL_CHART_PERIODS`, barres hebdo/« Jour de pointe »/« Entre
-  sessions » masqués sur un seul jour).
+- À l'INTÉRIEUR d'une section, un choix sans données est désactivé dans son
+  `Segmented` (Cumul sur « Tout », Dépenses sans prix) ; les lectures
+  multi-jours de Temporel disparaissent sur un seul jour.
 - Toute card dont le contenu IGNORE la période sélectionnée porte un
-  `<ScopeChip label="…"/>` qui le dit (« En direct », « 6 derniers
+  `<ScopeChip label="…"/>` qui le dit (« En direct », « 12 derniers
   mois », « 30 derniers jours », mois du calendrier sur « Jour ») — jamais de
   contenu hors-période non étiqueté.
 - La matrice est exportée (`STATS_PERIOD_MATRIX`) et testée
   (unit-stats) : toute nouvelle section doit y déclarer ses périodes
   en conscience.
 
-**Ordre personnalisé** : l'utilisateur réordonne les sections (bouton
-« Réorganiser » → drag par poignée ou flèches clavier). Persisté en
+**Ordre personnalisé** : l'utilisateur réordonne les sections DANS leur vue
+(« Personnaliser », en bas de page ; `reorderWithin` garde les autres en place → drag par poignée ou flèches clavier). Persisté en
 setting Dexie **`stats.sectionOrder`** (JSON array — suit l'export/
 import, contrairement au collapse en localStorage), lu par
 `useSectionOrder()` (hook DB direct + dataBus, PAS `useSettings()` car
 FriendStatsView surcharge SettingsContext). `normalizeSectionOrder`
 réconcilie un ordre sauvegardé avec le registry : ids inconnus ignorés,
-nouvelles sections appendées en fin — une nouvelle section apparaît donc
-automatiquement, en dernier, chez un utilisateur qui a déjà réordonné.
+une nouvelle section se place juste après sa voisine de l'ordre par défaut.
 La vue ami suit l'ordre perso sans pouvoir l'éditer.
 
-**Sections masquées** : le même mode (bouton « Personnaliser » au-dessus de
-la barre d'onglets) porte un œil par ligne. Setting Dexie
+**Sections masquées** : le même mode porte un œil par ligne. Setting Dexie
 **`stats.hiddenSections`** (JSON array, suit l'export/import) lu par
 `useHiddenSections()` ; helpers purs `normalizeHiddenSections`,
 `toggleHiddenSection`, `visibleStatsSections(sections, hidden, forcedId)`.
@@ -463,8 +467,8 @@ Une section masquée n'est plus rendue (vue ami et sections réutilisées de la
 page d'une session comprises — jamais les têtes fixes de celle-ci), SAUF
 la section demandée par un `focusRequest` (tap sur la pastille BAC). Les
 lignes masquées restent dans la liste (barrées, « Masquée ») ; en bas de
-l'onglet, `HiddenSectionsNote` rappelle « N sections masquées » (lien vers
-Personnaliser sur ma vue) — une section ne disparaît jamais sans le dire.
+l'onglet, `CustomizeButton` rappelle « N sections masquées » de la vue (simple
+mention chez un ami) — une section ne disparaît jamais sans le dire.
 
 **États vides** : aucune boisson au global → `StatsEmptyState` seul
 (pas de sélecteur de période) ; période vide → sélecteur + navigation
@@ -477,7 +481,7 @@ internes, ex. « Aucun prix saisi »).
 **Carte — gestes** : la carte Leaflet se déplace à UN doigt (`dragging:
 true`, demande utilisateur — l'ancien mode « deux doigts » est retiré),
 pinch pour zoomer, `scrollWheelZoom: false` partout. Garde-fou : sa hauteur
-reste ≤ `min(60vh, 440px)` — il reste toujours de la page à toucher pour
+reste ≤ `min(45vh, 320px)` — il reste toujours de la page à toucher pour
 défiler (ne jamais la passer en plein écran). La carte est la DERNIÈRE
 section par défaut. La liste d'un rond (`MapDrinksSheet`) défile : sa zone
 interne porte `flex: 1` + `minHeight: 0` (sans eux elle débordait sous

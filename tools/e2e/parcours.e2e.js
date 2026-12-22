@@ -83,6 +83,11 @@ for (const { width, theme } of MATRIX) {
         await page.getByRole('tab', { name: p, exact: true }).click();
         await page.getByText('Statistiques générales').waitFor();
       }
+      for (const [view, section] of [['Alcoolémie', 'sessions'], ['Boissons', 'category'], ['Tendances', 'temporal'], ['Général', 'general']]) {
+        await page.getByRole('tab', { name: view, exact: true }).click();
+        await page.locator(`[data-stats-section="${section}"]`).waitFor();
+        await assertNoHorizontalOverflow(page, assert);
+      }
       await page.getByRole('tab', { name: 'Mois', exact: true }).click();
       await page.getByRole('button', { name: /Ouvrir le Wrapped/ }).click();
       // Barre de progression : celle d'une carte quittée en arrière repart de zéro.

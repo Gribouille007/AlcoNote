@@ -199,6 +199,14 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
       await act(async () => { ctx.click(el); await sleep(ms); });
       return el;
     },
+    // Ouvre une des vues de Stats (Général, Alcoolémie, Boissons, Tendances).
+    async statsView(name, ms = 300) {
+      const el = ctx.qa('[role="tablist"][aria-label="Vue des statistiques"] [role="tab"]')
+        .filter((b) => b.textContent === name).pop();
+      if (!el) throw new Error(`statsView: vue ${name} absente`);
+      await act(async () => { ctx.click(el); await sleep(ms); });
+      return el;
+    },
     // QuickAddButton (« + ») écoute les pointer events, pas click.
     async pointerTap(el, ms = 200) {
       await act(async () => {

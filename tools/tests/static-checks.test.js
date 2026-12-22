@@ -203,6 +203,18 @@ test('conventions : chaque proto/*.jsx expose ses symboles via Object.assign(win
   }
 });
 
+test('conventions : aucun nom global déclaré dans deux fichiers', () => {
+  // Pas de modules : la seconde déclaration écrase la première en silence.
+  const owner = {};
+  for (const f of jsxFiles) {
+    const names = read(path.join('proto', f)).matchAll(/^(?:async )?(?:function|const|let|class) ([A-Za-z_$][\w$]*)/gm);
+    for (const [, name] of names) {
+      assert.ok(!owner[name] || owner[name] === f, `« ${name} » déclaré dans ${owner[name]} et ${f}`);
+      owner[name] = f;
+    }
+  }
+});
+
 test('build : chaque proto/X.jsx a son proto/dist/X.js', () => {
   for (const f of jsxFiles) {
     const dist = path.join(ROOT, 'proto', 'dist', f.replace(/\.jsx$/, '.js'));
@@ -567,7 +579,7 @@ test('perf : onglets mémoïsés dans AppShell (un overlay ne re-rend pas StatsT
     assert.ok(new RegExp(`const ${el} = React\\.useMemo\\(`).test(src), `${el} mémoïsé`);
     assert.ok(src.includes(`{${el}}`), `${el} rendu tel quel`);
   }
-  assert.ok(!/<StatsTab reorderRef=\{statsReorderRef\} focusRequest=\{statsFocus\} \/>\s*\n\s*<\/div>/.test(src),
+  assert.ok(!/<StatsTab focusRequest=\{statsFocus\} \/>\s*\n\s*<\/div>/.test(src),
     'StatsTab jamais instancié directement dans le JSX du shell');
 });
 

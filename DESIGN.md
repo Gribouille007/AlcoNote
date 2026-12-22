@@ -5,7 +5,7 @@ How AlcoNote looks, moves and feels. Written for AI design/coding agents
 
 > **Source of truth = the code.** Every value below is copied from
 > `proto/shared.jsx` (`THEMES`, `MOTION`, `CAT_DEFAULT`, primitives),
-> `proto/stats.jsx` (`Card`, `MiniStat`, `StatSection`…) and
+> `proto/stats.jsx` (`Card`, `StatCell`, `StatSection`…) and
 > `proto/stats-charts.jsx` (`CHART`). If this file and the code disagree,
 > the code wins — fix this file. `tools/tests/unit-design-doc.test.js`
 > enforces it for `THEMES`, `MOTION`, the font stacks and `CAT_DEFAULT`
@@ -143,7 +143,7 @@ Scale (px — it's a dense mobile UI, so sizes are small and precise):
 | Role | Font | Size | Weight | Tracking | Notes |
 |---|---|---|---|---|---|
 | Screen title (header) | Serif italic | 20 | 400 | — | e.g. « Catégories » |
-| Key figure (`MiniStat`) | Serif italic | 22 | 400 | −0.3 to −0.4 | `lineHeight: 1` |
+| Key figure (`StatCell`) | Serif italic | 22 | 400 | −0.3 to −0.4 | `lineHeight: 1` |
 | Donut centre value | Serif italic | 20 | 400 | — | `CHART.font.centerValue` |
 | Body / input | Sans | 14 | 400 | −0.1 | |
 | Primary button | Sans | 13 | 600 | 0.1 | |
@@ -169,15 +169,22 @@ creating a look-alike.
 ### Containers
 
 - **`StatSection`** — collapsible section: `surface`, radius **16**,
-  `1px solid rule`, header `12px 14px` with a 12 px chevron (rotates −90°
-  when closed), title 12.5/500, optional subtitle; body padding 12.
+  `1px solid rule`, header ≥ 46 px with title 12.5/500, optional subtitle and
+  chip, then a 12 px chevron on the right (rotates −90° when closed). Content
+  sits directly in the section (`4px 14px 14px`), no card inside the card.
 - **`Card`** — `surface2`, radius **14**, padding 14, `1px solid rule`.
-- **`MiniStat`** — `surface2`, radius **12**, padding `14px 10px`,
-  centred; serif 22 figure above a 10 px uppercase muted label.
+- **`StatCell`** — `surface2`, radius **12**, padding `12px 10px`, left
+  aligned; serif 22 figure above a 9.5 px uppercase muted label, then the
+  `DeltaBadge`. With `onSelect` it is a toggle that drives the chart below:
+  selected = `accentSoft` fill + `accent` border.
+- **`Meter`** — 6 px bar, radius 99, `surface3` track: rankings and
+  current / previous comparisons.
+- **`MoreButton`** — accent text, 44 px high, unfolds what comes second
+  (« Voir tout (n) » / « Réduire »).
 - **`StatRow`** — label (muted) ↔ value (Mono, `ink2`), 11 px, separated
   by a **dashed** top rule.
 - **`ScopeChip`** — small tag on any card whose content ignores the selected
-  period (« En direct », « 6 derniers mois »).
+  period (« En direct », « 12 derniers mois »).
 
 ### Buttons
 
@@ -196,6 +203,10 @@ creating a look-alike.
 - **`Pill`** (filters, period) — radius 99, padding `8px 12px`, 12 px;
   rest = transparent + rule border + `ink2`; active = **inverted** (`ink`
   background, `bg` text) — not amber.
+- **`Segmented`** — exclusive choice between 2–4 views of the same data:
+  `surface2` track, radius 12, 40 px segments, active = inverted like `Pill`.
+- **Stats view tabs** — 44 px, 13 px text, active = `ink` 600 with a 2 px
+  `accent` underline. The period row below fills the active one in `accent`.
 
 ### Status & data atoms
 
@@ -243,8 +254,9 @@ New icon ⇒ add it to `Ic`, never inline an `<svg>`.
 
 All charts come from `stats-charts.jsx` primitives, geometry from the frozen
 `CHART` spec: Mono ticks 9 px; grid 0.6 px dashed `2 3`; semantic dashes
-(future `5 4`, threshold `3 3`, reference `4 4`…); lines 1.8 px, past BAC
-2.4 px; bars at 68 % width, radius 2. Single Y axis, labels thinned so that
+(future `5 4`, forecast `2 3`, threshold `3 3`, reference `4 4`…); lines 1.8 px, past BAC
+2.4 px; bars at 68 % width, radius 2, stacked by category with a 1.5 px gap when
+the parts matter. Single Y axis, labels thinned so that
 **no two texts ever overlap**, scrub + `ChartTooltip` (no HTML overlay),
 legend only from 2 series. BAC zones: `good` < 200 < `bacWarn` < 500 <
 `bacDanger` mg/L. Calendar heatmap = `accent` at 5 alpha bands
@@ -318,7 +330,7 @@ that matter.
 - Use `T.*` tokens, `catColor()`/`catBg()`, `MOTION`, `CHART` — always.
 - Put key numbers in serif italic, tabular numbers in Geist Mono.
 - Use uppercase 10 px muted micro-labels above values.
-- Reuse `Card`, `MiniStat`, `StatSection`, `StatRow`, `DeltaBadge`,
+- Reuse `Card`, `StatCell`, `StatSection`, `StatRow`, `DeltaBadge`,
   `Pill`, `Stars`, `BacPill`, `SvgIcon`, form primitives.
 - Say when something is empty, out of period (`ScopeChip`) or hidden.
 - Make every one-tap add undoable (toast « Annuler »).
@@ -348,7 +360,7 @@ that matter.
 - Page zoom is disabled (the map keeps its own pinch-zoom).
 - Wide screens: same single column in a centred phone frame — no
   multi-column layout.
-- Map height ≤ `min(60vh, 440px)` so the page always stays scrollable.
+- Map height ≤ `min(45vh, 320px)` so the page always stays scrollable.
 
 ---
 
@@ -366,7 +378,7 @@ Paste-ready brief for generating new AlcoNote UI:
 > *Instrument Serif italic* for titles and key figures (22 px, tracking
 > −0.3, line-height 1), Geist Mono for every tabular number. Micro-labels:
 > 10 px uppercase, tracking 0.3, `muted`. Compose with `StatSection`
-> (radius 16), `Card` (14), `MiniStat` (12), `StatRow`, `DeltaBadge`,
+> (radius 16), `Card` (14), `StatCell` (12), `StatRow`, `DeltaBadge`,
 > `Pill`, `BacPill`, `SvgIcon` + `Ic`, `FieldGroup`, `NumberField`.
 > Borders are always `1px solid T.rule`; spacing in even steps (4–22);
 > depth via surface steps, not shadows. Overlays are bottom sheets

@@ -50,7 +50,8 @@ d'alcoolémie qui ouvre la bonne vue.
 
 Modèle d'alcoolémie (vérifié : écart < 1 mg/L avec une intégration
 indépendante), Comparer / Classement / Wrapped (ils profitent seulement des
-calculs corrigés qu'ils partagent), schéma de la base.
+calculs corrigés qu'ils partagent), calibration par éthylotest, schéma de la
+base.
 
 ## Laissé à la réalisation
 

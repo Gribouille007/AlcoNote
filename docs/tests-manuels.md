@@ -84,8 +84,13 @@ ci-dessous.
   dialogue ou le voile ne déplace rien ; sans texte d'exemple dans le champ.
 - **Sheets + clavier** (ajout, édition de catégorie) : la sheet remonte
   au-dessus du clavier en glissant ; la page derrière ne défile jamais.
-- **Stats › Personnaliser** : l'œil masque une section (barrée dans la
-  liste), « N sections masquées » en bas de l'onglet ; ré-afficher la remet.
+- **Stats › quatre vues** : Général, Alcoolémie, Boissons, Tendances ; la vue
+  choisie est retrouvée au retour. Dans Général, toucher une tuile change le
+  graphique dessous (sa somme = la tuile). Un ami qui ne partage pas son
+  alcoolémie n'a pas l'onglet Alcoolémie.
+- **Stats › Personnaliser** (bas de page) : l'œil masque une section (barrée
+  dans la liste), « N sections masquées » en bas de sa vue ; ré-afficher la
+  remet. Déplacer une section ne la sort pas de sa vue.
 - **Amis — taux identique** : mon taux sur mon appareil = celui que voit un
   ami (même après un verre noté juste avant de fermer l'app, ≤ 2 min en
   soirée) ; ré-exécuter `supabase/schema.sql` après mise à jour.
@@ -132,9 +137,9 @@ ci-dessous.
   montre date, type et nombre de boissons. Ouvrir une sauvegarde, annuler la
   restauration (rien ne change), puis restaurer : le journal revient à cet
   état et une copie « Avant restauration » apparaît en tête de liste.
-- **BAC — prévision de session** : juste après un verre, la courbe
-  pointillée MONTE d'abord (absorption en vol) puis redescend ; toute la
-  courbe (jusqu'à 0) rentre dans le graphe, sans fin coupée au bord droit.
+- **BAC — prévision de session** : juste après un verre, le pointillé gris
+  MONTE d'abord puis redescend, au-dessus de la courbe « Sans nouvelle
+  boisson » ; rien n'est coupé au bord droit. « Masquée » le retire.
 - **Calendrier / Sessions** : le calendrier occupe toute la largeur sur
   chaque période (Semaine = 7 jours, Mois/Jour = mois en 7 colonnes,
   Année = 12 grandes cases mois, Tout = années × 2 lignes de 6 mois) ; 1er tap → infobulle + « Voir … »,
@@ -268,7 +273,7 @@ ci-dessous.
 - **Graphe BAC** : avec un taux très élevé (> 1500 mg/L) la courbe garde sa
   forme (pas de plateau) ; en-tête « Pic de la session » avec la valeur et
   « prévu à / atteint à HH:MM ».
-- **Records** : taper un record ouvre la page de sa session.
+- **Records** (Stats › Alcoolémie › Sessions) : taper un record ouvre la page de sa session.
 - **Calendrier** : Année = 12 grandes cases mois, Tout = 6 mois par ligne ;
   toutes se tapent facilement au doigt.
 - **Historique d'un ami** : fiche ami › « Historique » : ses jours, ses

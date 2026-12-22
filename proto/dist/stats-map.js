@@ -619,37 +619,39 @@ function MapSection({
       alignItems: 'center',
       marginBottom: 10
     }
-  }, period !== 'session' && /*#__PURE__*/React.createElement("div", {
-    style: {
-      display: 'flex',
-      gap: 6
-    }
-  }, /*#__PURE__*/React.createElement(Pill, {
-    active: scope === 'period',
-    onClick: () => setScope('period')
-  }, t('periode')), /*#__PURE__*/React.createElement(Pill, {
-    active: scope === 'all',
-    onClick: () => setScope('all')
-  }, t('tout'))), /*#__PURE__*/React.createElement("div", {
+  }, period !== 'session' && /*#__PURE__*/React.createElement(Segmented, {
+    ariaLabel: t('periode'),
+    value: scope,
+    onChange: setScope,
     style: {
       flex: 1
-    }
-  }), heatReady && /*#__PURE__*/React.createElement("div", {
+    },
+    options: [{
+      id: 'period',
+      label: t('periode')
+    }, {
+      id: 'all',
+      label: t('tout')
+    }]
+  }), heatReady && /*#__PURE__*/React.createElement(Segmented, {
+    ariaLabel: t('carteDesConsommations'),
+    value: mode,
+    onChange: setMode,
     style: {
-      display: 'flex',
-      gap: 6
-    }
-  }, /*#__PURE__*/React.createElement(Pill, {
-    active: mode === 'points',
-    onClick: () => setMode('points')
-  }, t('points')), /*#__PURE__*/React.createElement(Pill, {
-    active: mode === 'heat',
-    onClick: () => setMode('heat')
-  }, t('chaleur')))), /*#__PURE__*/React.createElement("div", {
+      flex: 1
+    },
+    options: [{
+      id: 'points',
+      label: t('points')
+    }, {
+      id: 'heat',
+      label: t('chaleur')
+    }]
+  })), /*#__PURE__*/React.createElement("div", {
     ref: containerRef,
     style: {
       width: '100%',
-      height: 'min(60vh, 440px)',
+      height: 'min(45vh, 320px)',
       borderRadius: 12,
       overflow: 'hidden',
       background: T.surface2,

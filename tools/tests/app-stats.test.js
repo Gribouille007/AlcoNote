@@ -45,36 +45,62 @@ test('avec une boisson aujourd’hui : sections et sélecteur de période visibl
   assert.ok(periodTablist, 'sélecteur de période de retour');
 });
 
-test('calories de l’éthanol : tuile à côté de l’alcool pur et détail par boisson', () => {
+test('Statistiques générales : une tuile touchée pilote le graphique', async () => {
   // 33 cL à 5 % = 13,0185 g d'éthanol × 7 = 91,13 kcal.
-  const t = ctx.text();
-  assert.match(t, /13gAlcool pur/);
-  assert.match(t, /91kcal éthanol/);
-  assert.match(t, /sucres et autres ingrédients exclus/);
-  assert.match(t, /1 fois · 0\.33L · 91 kcal/);
+  const general = () => ctx.q('[data-stats-section="general"]');
+  assert.match(general().textContent, /13 gAlcool pur/);
+  assert.match(general().textContent, /91kcal éthanol/);
+  assert.ok(general().textContent.includes('Alcool pur par jour'), 'mesure par défaut');
+  assert.doesNotMatch(general().textContent, /sucres et autres ingrédients exclus/);
+  const tile = [...general().querySelectorAll('button[aria-pressed]')].find((b) => /kcal/.test(b.textContent));
+  await ctx.act(async () => { ctx.click(tile); await ctx.sleep(150); });
+  assert.equal(tile.getAttribute('aria-pressed'), 'true');
+  assert.ok(general().textContent.includes('kcal éthanol par jour'), 'graphique de la tuile');
+  assert.match(general().textContent, /sucres et autres ingrédients exclus/);
+  // Les autres chiffres sont à un tap.
+  assert.ok(!general().textContent.includes('Boissons diff.'));
+  await ctx.clickText(/^Voir tout \(\d+\)$/, 150);
+  assert.ok(general().textContent.includes('Boissons diff.'));
+  await ctx.clickText(/^Réduire$/, 150);
 });
 
-test('bilan : section rédigée, comparée à la période précédente', () => {
-  const t = ctx.text();
-  assert.match(t, /Période en cours : comparaison avec (le premier jour|les \d+ premiers jours)/);
-  assert.match(t, /Alcool pur : 13 g, contre 0 g sur la période précédente\./);
-  assert.match(t, /Dépenses : aucun prix saisi sur cette période\./);
-  assert.match(t, /Jours sobres : \d+, (contre|stable)/);
+test('bilan : actuelle et précédente côte à côte', () => {
+  const t = ctx.q('[data-stats-section="recap"]').textContent;
+  assert.match(t, /Alcool pur13 g0 g/);
+  assert.match(t, /Jours sobres.*\d+.*Actuelle.*Précédente/);
+  assert.doesNotMatch(t, /Dépenses/, 'aucun prix : pas de ligne');
+  assert.doesNotMatch(ctx.text(), /% par rapport/, 'aucun % affiché : pas de légende');
 });
 
-test('période vide : seule l’Alcoolémie reste, le message « Pas de données » en bas', async () => {
+test('quatre vues : chaque section dans la sienne, choix mémorisé', async () => {
+  const shown = () => ctx.qa('[data-stats-section]').map((el) => el.getAttribute('data-stats-section'));
+  assert.deepEqual(shown(), ['general', 'recap', 'heatmap']);
+  await ctx.statsView('Boissons');
+  assert.deepEqual(shown(), ['category', 'top', 'spending']);
+  assert.match(ctx.text(), /0,33 L · 91 kcal/, 'détail par boisson');
+  await ctx.statsView('Tendances');
+  assert.deepEqual(shown(), ['trends', 'temporal', 'companions', 'map']);
+  await ctx.statsView('Alcoolémie');
+  assert.ok(shown().includes('bac') && shown().includes('sessions'));
+  assert.equal(ctx.window.localStorage.getItem('alconote.stats.view'), 'bac');
+  await ctx.statsView('Général');
+});
+
+test('période vide : seules les cartes en direct restent, le message « Pas de données » en bas', async () => {
   // Semaine précédente : aucune boisson — mais on doit pouvoir revenir.
   await ctx.clickAria(/Période précédente/, 300);
   const t = ctx.text();
   assert.ok(t.includes('Pas de données disponibles'), 'message sur période vide');
   assert.ok(t.includes('Aucune boisson enregistrée sur cette période'), 'sous-texte période');
   assert.ok(!t.includes('Statistiques générales'), 'sections période-scopées masquées');
+  assert.deepEqual(ctx.qa('[data-stats-section]'), [], 'Général : rien d’autre que le message');
   // Seul le BAC en direct survit : ni carte ni charts globaux.
-  assert.ok(t.includes('Alcoolémie'), 'section BAC (en direct) conservée');
-  assert.ok(!t.includes('Carte des consommations'), 'pas de carte sur période vide');
-  assert.ok(!t.includes('Tendances'), 'pas de charts globaux sur période vide');
-  assert.deepEqual(ctx.qa('[data-stats-section]').map((el) => el.getAttribute('data-stats-section')),
-    ['bac'], 'une seule section rendue');
+  await ctx.statsView('Tendances');
+  assert.deepEqual(ctx.qa('[data-stats-section]'), []);
+  await ctx.statsView('Alcoolémie');
+  for (const el of ctx.qa('[data-stats-section]')) {
+    assert.ok(['bac', 'projection'].includes(el.getAttribute('data-stats-section')));
+  }
   // Le message vient EN BAS de page, après la section Alcoolémie.
   const bac = ctx.q('[data-stats-section="bac"]');
   const msg = ctx.qa('div').find((el) => el.textContent === 'Pas de données disponibles');
@@ -87,29 +113,23 @@ test('période vide : seule l’Alcoolémie reste, le message « Pas de données
 
   // Retour sur la semaine courante : les sections réapparaissent.
   await ctx.clickAria(/Période suivante/, 300);
+  await ctx.statsView('Général');
   assert.ok(ctx.text().includes('Statistiques générales'), 'sections de retour');
 });
 
 test('chips de portée : la jauge BAC est étiquetée « En direct »', async () => {
-  await ctx.waitFor(() => ctx.text().includes('Alcoolémie'), { label: 'section BAC' });
-  assert.ok(ctx.text().includes('En direct'), 'chip de portée sur la jauge');
+  await ctx.statsView('Alcoolémie');
+  assert.ok(ctx.q('[data-stats-section="bac"]').textContent.includes('En direct'), 'chip de portée sur la jauge');
 });
 
 const sectionDomOrder = () =>
   ctx.qa('[id^="alco-section-"]').map((el) => el.id.replace('alco-section-', ''));
 
-test('nouvelles sections : Calendrier + Sessions rendues avec des données', async () => {
-  // On revient sur la semaine courante (test précédent y a laissé une boisson).
-  await ctx.waitFor(() => ctx.text().includes('Statistiques générales'), { label: 'sections visibles' });
-  const ids = sectionDomOrder();
-  assert.ok(ids.includes('heatmap'), 'section Calendrier (heatmap) montée');
-  assert.ok(ids.includes('sessions'), 'section Sessions montée');
-  assert.ok(ctx.text().includes('Calendrier'), 'titre Calendrier affiché');
-});
-
-test('comparaison cumulée : card présente quand la période précédente a des données', async () => {
-  // Une boisson il y a 7 jours (= même jour la semaine dernière → période
-  // précédente) débloque le cumul vs période précédente dans « Évolution ».
+test('Tendances : un seul graphique à la fois, cumul quand la période précédente a des données', async () => {
+  await ctx.statsView('Tendances');
+  const mode = (name) => [...ctx.q('[data-stats-section="trends"]').querySelectorAll('[role="radio"]')]
+    .find((b) => b.textContent === name);
+  // Une boisson il y a 7 jours = même jour de la semaine précédente.
   const lastWeek = new Date(Date.now() - 7 * 24 * 3600_000);
   await ctx.act(async () => {
     await ctx.window.addDrink({
@@ -118,35 +138,34 @@ test('comparaison cumulée : card présente quand la période précédente a des
     });
     await ctx.sleep(300);
   });
-  await ctx.waitFor(() => ctx.text().includes('Cumul vs période précédente'),
-    { label: 'card cumulée affichée' });
+  await ctx.act(async () => { ctx.click(mode('Cumul')); await ctx.sleep(150); });
+  assert.equal(mode('Cumul').getAttribute('aria-checked'), 'true');
+  assert.ok(ctx.q('svg[aria-label^="Grammes d’alcool cumulés"], svg[aria-label^="Grammes d\'alcool cumulés"]'), 'courbe du cumul');
+  assert.equal(ctx.qa('[data-stats-section="trends"] svg[role="img"]').length, 1);
 });
 
 test('période « Jour » : les contenus multi-jours / globaux sont masqués', async () => {
   await ctx.clickText(/^Jour$/, 350);
   const t = ctx.text();
-  assert.ok(t.includes('Statistiques générales'), 'sections du jour rendues');
-  assert.ok(!t.includes('Cumul vs période précédente'), 'pas de cumul sur 1 jour');
+  assert.equal(ctx.q('[data-stats-section="trends"]'), null, 'pas de Tendances sur 1 jour');
   assert.ok(!t.includes('Jour de pointe'), 'pas de jour de pointe sur 1 jour');
   assert.ok(!t.includes('Entre sessions'), 'pas d\'écart inter-sessions sur 1 jour');
   assert.ok(!t.includes('Par jour de la semaine'), 'pas de radar hebdo sur 1 jour');
-  assert.ok(!t.includes('Moyenne mobile'), 'pas de moyenne mobile 30 j sur 1 jour');
   assert.ok(t.includes('Heure de pointe'), 'l\'heure de pointe reste');
   // Retour sur « Semaine » pour les tests suivants.
   await ctx.clickText(/^Semaine$/, 350);
-  await ctx.waitFor(() => ctx.text().includes('Moyenne mobile') || ctx.text().includes('Statistiques générales'),
-    { label: 'retour semaine' });
+  await ctx.statsView('Général');
 });
 
 // ── Réorganisation des sections ─────────────────────────────────────
 
 test('mode Réorganiser : flèche clavier déplace une section, ordre persisté en DB', async () => {
-  assert.deepEqual(sectionDomOrder().slice(0, 3), ['general', 'recap', 'temporal'], 'ordre par défaut au départ');
+  assert.deepEqual(sectionDomOrder().slice(0, 3), ['general', 'recap', 'heatmap'], 'ordre par défaut au départ');
 
   await ctx.clickAria(/Personnaliser les sections/, 300);
   assert.ok(ctx.text().includes('Terminé'), 'mode édition actif');
   const handles = ctx.qa('button').filter((b) => /^Déplacer «/.test(b.getAttribute('aria-label') || ''));
-  assert.equal(handles.length, 12, '12 lignes compactes (toutes les sections visibles)');
+  assert.equal(handles.length, 14, '14 lignes compactes (toutes les sections visibles)');
 
   // ↓ sur la première poignée : « Statistiques générales » passe en 2e.
   await ctx.act(async () => {
@@ -184,6 +203,7 @@ test('mode Réorganiser : drag à la poignée (pointer events)', async () => {
 // ── Masquer / afficher des sections ─────────────────────────────────
 
 test('Personnaliser : l’œil masque une section (persisté), puis la ré-affiche', async () => {
+  await ctx.statsView('Tendances');
   assert.ok(sectionDomOrder().includes('temporal'), 'Analyse temporelle visible au départ');
   await ctx.clickAria(/Personnaliser les sections/, 300);
   await ctx.clickAria(/^Masquer « Analyse temporelle »$/, 200);
@@ -195,11 +215,14 @@ test('Personnaliser : l’œil masque une section (persisté), puis la ré-affic
 
   const shown = sectionDomOrder();
   assert.ok(!shown.includes('temporal') && !shown.includes('trends'), 'sections masquées non rendues');
-  assert.ok(shown.includes('general'), 'les autres restent');
+  assert.ok(shown.includes('companions'), 'les autres restent');
   const saved = JSON.parse(await ctx.window.dbManager.getSetting('stats.hiddenSections'));
   assert.deepEqual(saved.sort(), ['temporal', 'trends'], 'masquage persisté en setting Dexie');
   // Rappel en bas de page, qui ramène au mode Personnaliser.
   assert.ok(ctx.text().includes('2 sections masquées'), 'mention des sections masquées');
+  await ctx.statsView('Général');
+  assert.ok(!ctx.text().includes('sections masquées'), 'mention propre à la vue concernée');
+  await ctx.statsView('Tendances');
 
   await ctx.clickAria(/sections masquées — personnaliser/, 300);
   assert.ok(ctx.text().includes('Terminé'), 'mode Personnaliser rouvert');
@@ -209,6 +232,7 @@ test('Personnaliser : l’œil masque une section (persisté), puis la ré-affic
   assert.ok(sectionDomOrder().includes('temporal'), 'ré-affichée');
   assert.ok(!ctx.text().includes('sections masquées'), 'plus de mention');
   assert.deepEqual(JSON.parse(await ctx.window.dbManager.getSetting('stats.hiddenSections')), []);
+  await ctx.statsView('Général');
 });
 
 // ── Badges Δ% : jamais en surimpression de la valeur ────────────────
@@ -217,6 +241,7 @@ test('badges Δ% dans le flux (jamais position absolue sur la valeur)', async ()
   // précédents) → les cellules portent un badge de comparaison.
   await ctx.waitFor(() => ctx.qa('[aria-label$="vs période précédente"]').length > 0,
     { label: 'badges Δ% rendus' });
+  assert.match(ctx.text(), /% par rapport (au premier jour|aux \d+ premiers jours) de la période précédente/);
   for (const b of ctx.qa('[aria-label$="vs période précédente"]')) {
     assert.notEqual(b.style.position, 'absolute', 'badge dans le flux');
   }
@@ -292,12 +317,13 @@ test('projection : pic de la session affiché avec son heure', async () => {
     });
     await ctx.sleep(400);
   });
+  await ctx.statsView('Alcoolémie');
   const sec = await ctx.waitFor(() => {
-    const el = ctx.q('[data-stats-section="bac"]');
+    const el = ctx.q('[data-stats-section="projection"]');
     // Attendre le pic À VENIR : à certaines heures, la bière de 18:00 du test
     // précédent affiche déjà un pic « atteint » avant que ce verre soit pris.
     return el && el.textContent.includes('Pic de la session') && el.textContent.includes('prévu à') ? el : null;
-  }, { label: 'badge pic de session' });
+  }, { label: 'pic de session' });
   const badge = [...sec.querySelectorAll('[role="group"]')]
     .find((el) => /^Pic de la session : \d+ mg\/L, (prévu|atteint) à \d\d:\d\d$/.test(el.getAttribute('aria-label') || ''));
   assert.ok(badge, 'valeur + heure du pic');
@@ -305,14 +331,29 @@ test('projection : pic de la session affiché avec son heure', async () => {
   assert.ok(badge.textContent.includes('prévu à'), 'pic prévu');
 });
 
+test('prévision de session : masquable, le choix est mémorisé', async () => {
+  const sec = () => ctx.q('[data-stats-section="projection"]');
+  const radio = (name) => [...sec().querySelectorAll('[role="radio"]')].find((b) => b.textContent === name);
+  assert.equal(radio('Affichée').getAttribute('aria-checked'), 'true');
+  assert.ok(sec().textContent.includes('Rythme'));
+  await ctx.act(async () => { ctx.click(radio('Masquée')); await ctx.sleep(150); });
+  assert.ok(!sec().textContent.includes('Rythme'), 'estimations retirées');
+  assert.ok(sec().querySelector('svg[role="img"]'), 'la courbe des boissons notées reste');
+  await ctx.statsView('Général');
+  await ctx.statsView('Alcoolémie');
+  assert.equal(radio('Masquée').getAttribute('aria-checked'), 'true', 'choix gardé');
+  await ctx.act(async () => { ctx.click(radio('Affichée')); await ctx.sleep(150); });
+});
+
 test('records de la période : un tap ouvre la session du record', async () => {
   await ctx.clickText(/^Tout$/, 350);
-  const sec = await ctx.waitFor(() => {
-    const el = ctx.q('[data-stats-section="bac"]');
-    return el && /Records d'alcoolémie/.test(el.textContent) ? el : null;
-  }, { label: 'records' });
+  const sec = ctx.q('[data-stats-section="sessions"]');
+  await ctx.act(async () => {
+    ctx.click([...sec.querySelectorAll('[role="radio"]')].find((b) => b.textContent === 'Records'));
+    await ctx.sleep(200);
+  });
   const rec = [...sec.querySelectorAll('button')]
-    .find((b) => /^Record \d+ mg\/L, .* — ouvrir la session$/.test(b.getAttribute('aria-label') || ''));
+    .find((b) => /^Statistiques de la session /.test(b.getAttribute('aria-label') || ''));
   assert.ok(rec, 'record cliquable');
   await ctx.act(async () => { ctx.click(rec); await ctx.sleep(400); });
   const page = await ctx.waitFor(() => ctx.qa('[role="dialog"]')
@@ -331,7 +372,8 @@ test('alcoolémie — deux délais, heures et message du niveau sous la jauge', 
   const text = section.textContent;
   assert.match(text, /Sobriété.*Conduite \(<500\)/);
   assert.ok(ctx.window.BAC_LEVELS.some(l => text.includes(l.text)));
-  assert.doesNotMatch(text, /décider de conduire|Profil incomplet/);
+  assert.match(text, /ne suffit pas pour décider de conduire/);
+  assert.doesNotMatch(text, /Profil incomplet/);
   const labels = [...section.querySelectorAll('div')].filter(el =>
     !el.childElementCount && ['Sobriété', 'Conduite (<500)'].includes(el.textContent));
   assert.equal(labels.length, 2);
