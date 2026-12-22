@@ -43,6 +43,40 @@ test('« Avec… » : nouveau compagnon, stocké sur la boisson, repris tant que
   assert.deepEqual(d2.with, [lea.uid]);
 });
 
+test('RÉGRESSION : un nom tapé sans « Ajouter » est gardé à l’enregistrement du formulaire', async () => {
+  await addDrink('Pils brouillon');
+  await ctx.clickAria(/^Nouveau compagnon$/, 150);
+  await ctx.setInput(ctx.findInputByAria(/^Nom du compagnon$/), 'Zoé');
+  await ctx.clickText(/^Je commence$/, 450);
+  const people = await db().getAllPeople();
+  const uid = (n) => people.find(p => p.name === n).uid;
+  const d = (await db().getAllDrinks()).find(x => x.name === 'Pils brouillon');
+  assert.deepEqual(d.with, [uid('Léa'), uid('Zoé')]);
+  await db().deletePerson(people.find(p => p.name === 'Zoé').id);
+});
+
+test('RÉGRESSION : page de session, un nom tapé puis « Enregistrer » est ajouté à toute la session', async () => {
+  const date = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
+  for (const time of ['20:00', '21:00']) {
+    await ctx.act(() => ctx.window.addDrink({ name: 'Soirée passée', category: 'Bière', quantity: 50, unit: 'cL', alcoholContent: 5, date, time }));
+  }
+  await ctx.clickText(/^Historique$/, 300);
+  await ctx.clickText(/^Par session$/, 400);
+  const past = ctx.buttons().filter(b => /^Statistiques de la session/.test(b.getAttribute('aria-label') || '')).pop();
+  await ctx.act(async () => { past.click(); await ctx.sleep(500); });
+  await ctx.clickAria(/^Ajouter des compagnons$/, 300);
+  await ctx.clickAria(/^Nouveau compagnon$/, 150);
+  await ctx.setInput(ctx.findInputByAria(/^Nom du compagnon$/), 'Marc');
+  await ctx.clickText(/^Enregistrer$/, 500);
+  const marc = (await db().getAllPeople()).find(p => p.name === 'Marc');
+  assert.ok(marc, 'personne créée');
+  const ds = (await db().getAllDrinks()).filter(x => x.name === 'Soirée passée');
+  assert.deepEqual(ds.map(d => d.with), [[marc.uid], [marc.uid]]);
+  await ctx.waitFor(() => ctx.buttons().some(b => /^Avec Marc/.test(b.getAttribute('aria-label') || '')), { label: 'ligne « Avec : Marc »' });
+  await db().deletePerson(marc.id);
+  await ctx.clickAria(/^Retour$/, 400);
+});
+
 test('Paramètres › Compagnons : souvenirs désactivables, suppression qui nettoie les boissons', async () => {
   await ctx.clickAria(/^Ouvrir les paramètres$/, 300);
   await ctx.waitFor(() => ctx.text().includes('Compagnons'), { label: 'groupe Compagnons' });
