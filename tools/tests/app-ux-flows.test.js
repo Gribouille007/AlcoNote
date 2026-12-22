@@ -24,6 +24,8 @@ test.before(async () => {
 test.after(() => ctx && ctx.cleanup());
 
 const db = () => ctx.window.dbManager;
+// Vignette choisie du rail de catégories.
+const selectedTile = () => ctx.q('nav[aria-label="Catégories"] [aria-pressed="true"]').textContent;
 const radios = () => ctx.qa('[role="radio"]');
 const checkedRadio = (text) => radios().find((r) => r.textContent === text && r.getAttribute('aria-checked') === 'true');
 const closeSheet = async () => {
@@ -31,22 +33,23 @@ const closeSheet = async () => {
   if (b) await ctx.act(async () => { ctx.click(b); await ctx.sleep(300); });
 };
 
-test('re-tap sur l’onglet Catégories : sort du drill-down ET vide la recherche', async () => {
+test('re-tap sur l’onglet Catégories : revient à « Toutes » ET vide la recherche', async () => {
   await ctx.clickAria(/Ouvrir la catégorie Bière/, 250);
   await ctx.setInput(ctx.findInputByAria(/Rechercher/), 'jup', 150);
-  assert.ok(ctx.buttons().some((b) => b.getAttribute('aria-label') === 'Retour aux catégories'),
-    'dans le drill-down');
+  assert.equal(selectedTile(), 'Bière');
   await ctx.clickAria(/^Catégories$/, 250);
-  assert.ok(ctx.buttons().some((b) => /Créer une nouvelle catégorie/.test(b.getAttribute('aria-label') || '')),
-    'grille racine affichée');
+  assert.equal(selectedTile(), 'Toutes');
   assert.equal(ctx.findInputByAria(/Rechercher/).value, '', 'recherche vidée');
 });
 
-test('« Retour » depuis une catégorie vide aussi la recherche (pas de recherche fantôme à la racine)', async () => {
+test('changer de catégorie dans le rail vide la recherche (pas de recherche fantôme)', async () => {
   await ctx.clickAria(/Ouvrir la catégorie Bière/, 250);
   await ctx.setInput(ctx.findInputByAria(/Rechercher/), 'jup', 150);
-  await ctx.clickAria(/Retour aux catégories/, 250);
+  await ctx.clickAria(/Ouvrir la catégorie Vin/, 250);
+  assert.equal(selectedTile(), 'Vin', 'd’une catégorie à l’autre en un tap');
   assert.equal(ctx.findInputByAria(/Rechercher/).value, '');
+  assert.match(ctx.text(), /Côtes du Rhône/);
+  await ctx.clickAria(/^Toutes les catégories$/, 250);
   assert.ok(!/résultat/.test(ctx.text()), 'pas de liste de résultats à la racine');
 });
 
@@ -119,6 +122,18 @@ test('fiche détail : « Ajouter » enregistre DIRECTEMENT, la fiche reste ouver
     { label: 'timeline à jour' });
 });
 
+test('une ligne par boisson : une pastille par contenance, la fiche bascule de l’une à l’autre', async () => {
+  const rows = ctx.qa('[role="listitem"]').filter((r) => /Jupiler/.test(r.textContent));
+  assert.equal(rows.length, 1, 'Jupiler 25 et 50 cL sur la même ligne');
+  assert.deepEqual([...rows[0].querySelectorAll('button[aria-label^="Ajouter"]')].map((b) => b.textContent), ['25 cL', '50 cL']);
+  const sizes = ctx.q('[role="group"][aria-label="Contenances"]');
+  const pill = (txt) => [...sizes.querySelectorAll('button')].find((b) => b.textContent === txt);
+  assert.equal(pill('25 cL').getAttribute('aria-pressed'), 'true', 'ouverte sur la plus bue');
+  await ctx.act(async () => { ctx.click(pill('50 cL')); await ctx.sleep(150); });
+  assert.match(ctx.text(), /Historique · 1 entrée/, 'historique de la 50 cL');
+  await ctx.act(async () => { ctx.click(pill('25 cL')); await ctx.sleep(150); });
+});
+
 test('fiche détail : taper une entrée ouvre SON édition', async () => {
   await ctx.clickAria(/Modifier l'entrée du/, 350);
   await ctx.waitFor(() => ctx.text().includes("Modifier l'entrée") && ctx.findInputByAria(/^Nom$/),
@@ -129,16 +144,18 @@ test('fiche détail : taper une entrée ouvre SON édition', async () => {
   assert.ok(ctx.text().includes('Historique ·'), 'la fiche détail est toujours là');
 });
 
-test('favori : l’étoile de la fiche épingle la VARIANTE, le bandeau l’ajoute en un tap', async () => {
+test('favori : l’étoile de la fiche épingle la VARIANTE, la section Favoris l’ajoute en un tap', async () => {
   await ctx.clickAria(/Épingler Jupiler en favori/, 300);
   const favs = JSON.parse(await db().getSetting('fav.families'));
   assert.deepEqual(favs, [ctx.window.familyKey('Jupiler', 25, 'cL', 5.2)], 'variante 25 cL épinglée');
   await closeSheet();
   await ctx.clickAria(/^Catégories$/, 250);
   const list = ctx.q('[role="list"][aria-label="Favoris"]');
-  assert.ok(list, 'bandeau Favoris');
-  const chip = [...list.querySelectorAll('button')][0];
-  assert.match(chip.getAttribute('aria-label'), /^Ajouter Jupiler \(25 cL/);
+  assert.ok(list, 'section Favoris');
+  const chip = list.querySelector('button[aria-label^="Ajouter Jupiler (25 cL"]');
+  assert.ok(chip, 'pastille 25 cL');
+  const most = ctx.q('[role="list"][aria-label="Les plus bues"]');
+  assert.ok(!/Jupiler/.test(most.textContent), 'un favori n’est pas répété dans « Les plus bues »');
   const before = (await db().getAllDrinks()).length;
   await ctx.act(async () => { ctx.click(chip); await ctx.sleep(350); });
   assert.equal((await db().getAllDrinks()).length, before + 1, 'ajoutée en un tap');
@@ -148,8 +165,6 @@ test('favori : l’étoile de la fiche épingle la VARIANTE, le bandeau l’ajou
 test('favori : renommer la famille garde l’épingle', async () => {
   await ctx.clickAria(/Ouvrir la catégorie Bière/, 250);
   await ctx.clickAria(/Voir les détails de Jupiler/, 300);
-  // Le « Modifier » de la FICHE (le dernier du DOM ; celui de l'en-tête de
-  // catégorie, derrière la fiche, porte le même texte).
   const edit = ctx.buttons().filter((b) => /^\s*Modifier$/.test(b.textContent || '')).pop();
   await ctx.act(async () => { ctx.click(edit); await ctx.sleep(300); });
   await ctx.waitFor(() => ctx.findInputByAria(/^Nom$/), { label: 'EditFamilySheet' });

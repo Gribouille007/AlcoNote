@@ -288,7 +288,7 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
         ))}
       </div>
 
-      <div ref={scrollRef} data-tab-scroll style={{ flex: 1, overflow: 'auto', padding: '0 18px 120px' }}>
+      <div ref={scrollRef} data-tab-scroll style={{ flex: 1, overflow: 'auto', padding: '0 18px 22px' }}>
         {approx && groupCount > 0 && (
           <div role="status" style={{
             color: T.muted, fontSize: 12, fontFamily: fontSerif, fontStyle: 'italic',

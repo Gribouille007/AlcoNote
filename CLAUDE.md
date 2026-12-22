@@ -47,7 +47,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/bac-engine.jsx` | Moteur d'alcoolémie unique : constantes du modèle, `simulateBac`, `computeBACSessions` / `computeBacOverTime` / `computeBacForecast`, calibration de β par éthylotest — chargé avant `stats` |
 | `proto/stats-map.jsx` | Section Carte (`MapSection`, Leaflet à la demande, tuiles OSM) — chargée avant `stats` |
 | `proto/companions.jsx` | Compagnons de soirée : helpers purs (`companionStats`, `companionMemory`, `companionSuggestions`…), champ « Avec… », ligne de la page de session, section Stats, bandeau Souvenir, réglages — chargé avant `stats` |
-| `proto/categories.jsx` | Onglet Catégories (grille, drill-down, favoris, `EditCategorySheet`) |
+| `proto/categories.jsx` | Onglet Catégories (rail de filtres, liste des boissons, favoris, `EditCategorySheet`) |
 | `proto/history.jsx` | Onglet Historique (jours, balayage, rendu au défilement) |
 | `proto/sessions.jsx` | Historique « Par session », noms, page d'une session |
 | `proto/modals.jsx` | `AddDrinkSheet`, `ScannerSheet`, `DrinkDetailSheet`, `EditEntrySheet`, `EditFamilySheet`… |
@@ -55,7 +55,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/share.jsx` | Moteur de partage (`shareEngine`, transports, `sharedPool`) |
 | `proto/account.jsx` | Compte (`accountEngine` : connexion, liaison de l'ancienne identité anonyme, sauvegarde en ligne différentielle), `AccountPanel`, `AccountSettings` |
 | `proto/friends.jsx` / `compare.jsx` / `leaderboard.jsx` | Onglet Amis, Comparer, Classement |
-| `proto/app.jsx` | `AppShell` (onglets, en-tête, FAB, tiroir Paramètres), boot |
+| `proto/app.jsx` | `AppShell` (en-tête, barre d'onglets et « + », tiroir Paramètres), boot |
 | `js/database.js` | Dexie : schéma, migrations, import/export, backups |
 | `js/scanner/` | Scan code-barres (Quagga injecté à la demande) + lookup produit (OpenFoodFacts) |
 | `js/share-config.js` | Choix du transport de partage (mock / Supabase) |
@@ -257,7 +257,7 @@ Node ≥ 20, zéro framework) :
   et `CAT_DEFAULT` sont identiques au code.
 
 **Navigateur réel** : `npm run test:e2e` (Playwright, `tools/e2e/`, hors
-`npm test`) — quatre parcours × 320/430 px × deux thèmes, cf.
+`npm test`) — cinq parcours × 320/430 px × deux thèmes, cf.
 `docs/tests-manuels.md`. À lancer quand on touche à ces parcours.
 Performance : `npm run perf` (banc hors PWA, mesures de référence et
 limites dans `docs/ui.md` § Banc de performance).

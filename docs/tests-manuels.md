@@ -6,9 +6,9 @@ Android) quand on touche la zone concernée. Les tests automatisés
 
 ## Navigateur réel (Playwright)
 
-`npm run test:e2e` rejoue quatre parcours dans Chromium (`tools/e2e/`) :
+`npm run test:e2e` rejoue cinq parcours dans Chromium (`tools/e2e/`) :
 premier lancement et zoom verrouillé, ajout puis édition d'une boisson,
-Statistiques et Wrapped, export puis import dans un contexte vierge. Chacun
+Catégories et « + » de la barre, Statistiques et Wrapped, export puis import dans un contexte vierge. Chacun
 tourne en contexte isolé, à 320 et 430 px, en thème sombre et clair, avec des
 données fictives ; le réseau est coupé hors serveur local et polices, et le
 partage passe sur le transport simulé. Première fois sur une machine :
@@ -23,10 +23,10 @@ ci-dessous.
 - **v4 — boisson en cours** : « + » → menu → « Ajouter une boisson » →
   « Je commence » ; le bandeau « En cours » montre la boisson, « Fini » la
   clôt ; après 1 h 30 la question « Tu as fini ta X ? » apparaît ; Retour
-  système depuis le menu du FAB le referme sans quitter l'app.
+  système depuis le panneau du « + » le referme sans quitter l'app.
 - **v4 — « Déjà finie ? »** : Début / Fin saisis, fin avant le début = le
   lendemain ; l'entrée affiche sa fin dans « Modifier l'entrée ».
-- **v4 — repas / vomi** : depuis le menu du FAB et depuis le bandeau ; la
+- **v4 — repas / vomi** : depuis le « + » et depuis le bandeau ; la
   ligne apparaît dans l'Historique (filtre Tout), se modifie d'un tap, se
   supprime par balayage avec « Annuler » ; la courbe de la session porte un
   trait vertical ; un vomi montre les consignes 15 / 112 (liens d'appel).
@@ -74,7 +74,7 @@ ci-dessous.
 - **Champs numériques** : qty, degré et poids ouvrent le pavé numérique ;
   la virgule **et** le point sont acceptés ; vider le champ ne laisse pas
   un « 0 » fantôme.
-- **Créer une catégorie** (nom + icône) ; renommer ; doublon (casse /
+- **Créer une catégorie** (nom, couleur, icône) : elle s'ouvre aussitôt ; renommer ; doublon (casse /
   accent) refusé avec message avant mutation.
 - **Premier lancement** (données effacées / nouvel appareil) : aucune
   catégorie n'apparaît ; « + » propose de nommer la première catégorie,
@@ -169,11 +169,12 @@ ci-dessous.
   des espaces fonctionne ; un mauvais code donne un message distinct d'une
   invitation expirée ; « Rejoindre un autre groupe » (pied de l'onglet Amis)
   bascule proprement de groupe (les amis de l'ancien disparaissent).
-- **Couleur de catégorie** : « Modifier » → slider Teinte ; la pastille/
-  l'icône se recolorent en direct ; « Auto » revient au défaut ; la
+- **Couleur de catégorie** : crayon de la catégorie → une pastille ; l'aperçu
+  et l'icône choisie se recolorent en direct ; « Remettre par défaut »
+  n'apparaît que si quelque chose a changé et ramène couleur ET icône ; la
   couleur persiste au reload et survit à un renommage. **Changer
-  UNIQUEMENT la couleur** (sans toucher au nom) : la carte de la grille,
-  les lignes de familles ET les pilules de l'Historique se recolorent
+  UNIQUEMENT la couleur** (sans toucher au nom) : la vignette du rail,
+  les lignes de boissons ET les pilules de l'Historique se recolorent
   immédiatement, sans reload ni autre action.
 - **Prix intelligent** : saisir un prix sur Jupiler 25 cL, rouvrir
   l'ajout avec Jupiler 50 cL → champ prérempli au double (hint €/L
@@ -241,7 +242,7 @@ ci-dessous.
 - **Confirmation** : « Annuler » / « Confirmer » font sortir le dialogue
   en fondu-réduction, sans disparition sèche.
 - **Re-tap onglet** : dans Bière avec une recherche, re-taper « Catégories »
-  ramène à la grille, recherche vidée ; re-taper Historique/Stats remonte en
+  ramène à « Toutes », recherche vidée ; re-taper Historique/Stats remonte en
   haut.
 - **« + » dans une catégorie** : pas de sélecteur, étiquette de la catégorie ;
   la boisson y est enregistrée. Depuis la racine : dernière catégorie utilisée
@@ -252,8 +253,8 @@ ci-dessous.
 - **Champs vides sur iPhone** : date de naissance vide (Profil), heure de
   fin vide (Modifier l'entrée d'une boisson en cours) gardent la hauteur
   d'un champ rempli.
-- **Favoris** : étoile dans la fiche → carte dans « Favoris » en tête de
-  Catégories ; tap = ajout ; renommer la boisson garde l'épingle.
+- **Favoris** : étoile dans la fiche → la boisson passe dans « Favoris » en
+  tête de « Toutes » ; tap sur une contenance = ajout ; renommer la boisson garde l'épingle.
 - **Pastille BAC** : tap → Stats › Alcoolémie (période Jour).
 - **Sessions — Historique** : « Par session » sépare l'historique en
   cartes (nom ou date, heures, consos, pic) ; le crayon nomme/renomme ; le
@@ -287,7 +288,16 @@ ci-dessous.
   sessions (si BAC partagé), recherche et filtres ; aucune action
   d'écriture ; mon propre mode « Par jour / Par session » n'est pas touché.
 - Tiroir paramètres : ouvre depuis la gauche, slide animé.
-- FAB : à environ ~14 px du bord droit, ne déborde pas.
+- **« + » de la barre** : au milieu, entre Historique et Stats ; rien ne
+  flotte sur les listes, la dernière ligne de chaque onglet reste visible et
+  tapable en bas ; le panneau sort de derrière la barre, le « + » devient « × » ;
+  « × », le voile, un onglet et Retour le referment ; depuis Vin, le bouton dit
+  « Boisson dans Vin ».
+- **Catégories — liste** : Bière → Vin en un tap dans le rail ; une boisson à
+  plusieurs contenances tient sur une ligne, chaque pastille ajoute la sienne ;
+  taper le nom ouvre la fiche, les contenances y basculent l'historique ; même
+  nom à deux degrés : le degré est sur les pastilles ; à 320 px les pastilles
+  passent sous le nom.
 - **Amis — favori** : l'étoile n'apparaît que sur un ami qui partage son
   BAC ; la mettre affiche une pastille **verte compacte** sous la mienne
   dans la pile à droite du titre, **sans changer la hauteur du header**

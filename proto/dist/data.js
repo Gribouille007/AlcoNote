@@ -446,6 +446,44 @@ function computeCategoryStats(categories, families) {
   return Array.from(byKey.values()).sort((a, b) => b.entries - a.entries);
 }
 
+// Une ligne par BOISSON (nom + catégorie) au lieu d'une par variante : les
+// contenances (et degrés) d'un même nom deviennent les boutons d'ajout de la
+// ligne. `families` est déjà filtré par l'appelant ; `keepOrder` garde l'ordre
+// reçu (résultats de recherche triés par pertinence), sinon la plus bue d'abord.
+function groupFamilies(families, {
+  keepOrder = false
+} = {}) {
+  const map = new Map();
+  for (const f of families || []) {
+    const key = `${canonicalCat(f.name).toLowerCase()}::${canonicalCat(f.category)}`;
+    if (!map.has(key)) map.set(key, {
+      key,
+      name: f.name,
+      category: f.category,
+      count: 0,
+      variants: []
+    });
+    const g = map.get(key);
+    g.count += f.entries.length;
+    g.variants.push(f);
+  }
+  const groups = [...map.values()];
+  for (const g of groups) {
+    // Variante la plus bue : celle que la fiche ouvre en premier.
+    g.main = g.variants.reduce((a, b) => b.entries.length > a.entries.length ? b : a);
+    g.degrees = [...new Set(g.variants.map(v => v.alcohol || 0))].sort((a, b) => a - b);
+    g.variants.sort((a, b) => toCl(a.quantity, a.unit) - toCl(b.quantity, b.unit) || (a.alcohol || 0) - (b.alcohol || 0));
+  }
+  return keepOrder ? groups : groups.sort((a, b) => b.count - a.count);
+}
+
+// « 25 cL », ou « 33 cL · 8° » quand le même nom existe à plusieurs degrés
+// (deux boutons « 33 cL » seraient indiscernables).
+function variantLabel(f, withDegree) {
+  const size = `${fmtDecimal(f.quantity, 2)} ${f.unit}`;
+  return withDegree ? `${size} · ${fmtDecimal(f.alcohol || 0)}°` : size;
+}
+
 // Flat entries list for History tab
 function flattenEntries(families) {
   const out = [];
@@ -1636,8 +1674,8 @@ function CategoryIconsProvider({
     }
     return out;
   }, [idMap, categories]);
-  // name → hue, joined the same way; consumed by EditCategorySheet to seed
-  // the slider. The actual card repaint goes through `CAT` (mutated below),
+  // name → hue, joined the same way; consumed by EditCategorySheet to check
+  // the current swatch. The actual card repaint goes through `CAT` (mutated below),
   // not this context.
   const colorByName = React.useMemo(() => {
     const out = {};
@@ -2171,6 +2209,8 @@ Object.assign(window, {
   buildFamilies,
   sameFamily,
   computeCategoryStats,
+  groupFamilies,
+  variantLabel,
   flattenEntries,
   familyKey,
   familyPriceKey,

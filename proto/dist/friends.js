@@ -1013,7 +1013,7 @@ function FriendsTab({
     style: {
       flex: 1,
       overflow: 'auto',
-      padding: hasGroup ? '0 16px 120px' : '0 0 120px'
+      padding: hasGroup ? '0 16px 22px' : '0 0 22px'
     }
   }, !hasGroup && /*#__PURE__*/React.createElement(FriendsEmpty, null), hasGroup && members.length === 0 && /*#__PURE__*/React.createElement("div", {
     style: {

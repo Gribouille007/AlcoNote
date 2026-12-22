@@ -659,7 +659,7 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
   if (drinks.length === 0) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-        <div data-tab-scroll style={{ flex: 1, overflow: 'auto', padding: '0 16px 120px' }}>
+        <div data-tab-scroll style={{ flex: 1, overflow: 'auto', padding: '0 16px 22px' }}>
           <StatsEmptyState scope="global" />
         </div>
       </div>
@@ -671,7 +671,7 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
   if (reorderMode && canReorder) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-        <div style={{ flex: 1, overflow: 'auto', padding: '0 16px 120px' }}>
+        <div style={{ flex: 1, overflow: 'auto', padding: '0 16px 22px' }}>
           <div style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
             gap: 10, padding: '4px 4px 16px',
@@ -725,7 +725,7 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <StatsTabBar tabs={tabs} active={activeTab} onChange={(id) => { setView(id); scrollToTop(); }} />
       <PeriodSwitcher period={period} onChange={(p) => { setPeriod(p); setAnchor(new Date()); }} />
-      <div ref={scrollRef} data-tab-scroll style={{ flex: 1, overflow: 'auto', padding: '0 16px 120px', position: 'relative' }}>
+      <div ref={scrollRef} data-tab-scroll style={{ flex: 1, overflow: 'auto', padding: '0 16px 22px', position: 'relative' }}>
         <PeriodNav period={period} anchor={anchor}
           onShift={(d) => setAnchor(shiftAnchor(period, anchor, d))}
           onReset={() => setAnchor(new Date())} />

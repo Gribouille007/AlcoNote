@@ -597,7 +597,7 @@ function FriendsTab({ onOpenFriend, onOpenCompare, onOpenLeaderboard }) {
         }}>{s.errorDetail}</div>
       )}
 
-      <div data-tab-scroll style={{ flex: 1, overflow: 'auto', padding: hasGroup ? '0 16px 120px' : '0 0 120px' }}>
+      <div data-tab-scroll style={{ flex: 1, overflow: 'auto', padding: hasGroup ? '0 16px 22px' : '0 0 22px' }}>
         {!hasGroup && <FriendsEmpty />}
 
         {hasGroup && members.length === 0 && (

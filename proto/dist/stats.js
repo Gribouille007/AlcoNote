@@ -802,7 +802,7 @@ function StatsTab({
       style: {
         flex: 1,
         overflow: 'auto',
-        padding: '0 16px 120px'
+        padding: '0 16px 22px'
       }
     }, /*#__PURE__*/React.createElement(StatsEmptyState, {
       scope: "global"
@@ -822,7 +822,7 @@ function StatsTab({
       style: {
         flex: 1,
         overflow: 'auto',
-        padding: '0 16px 120px'
+        padding: '0 16px 22px'
       }
     }, /*#__PURE__*/React.createElement("div", {
       style: {
@@ -921,7 +921,7 @@ function StatsTab({
     style: {
       flex: 1,
       overflow: 'auto',
-      padding: '0 16px 120px',
+      padding: '0 16px 22px',
       position: 'relative'
     }
   }, /*#__PURE__*/React.createElement(PeriodNav, {

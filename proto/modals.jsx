@@ -780,6 +780,9 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
   // showing the same family even after a single entry inside it gets
   // deleted (so the timeline updates instead of the sheet closing).
   const seedRef = React.useRef(family || (entry && entry.family));
+  // Contenance choisie dans la fiche (l'onglet Catégories n'ouvre qu'une fiche
+  // par boisson) : change la variante affichée sans rouvrir la feuille.
+  const [picked, setPicked] = React.useState(null);
   React.useEffect(() => {
     seedRef.current = family || (entry && entry.family) || seedRef.current;
   }, [family, entry]);
@@ -789,7 +792,7 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
   // load finishes) so the sheet renders the timeline immediately instead
   // of an empty shell.
   const liveFamily = React.useMemo(() => {
-    const seed = seedRef.current;
+    const seed = picked || seedRef.current;
     if (!seed) return null;
     const match = families.find(x => x.id === seed.id) ||
                   families.find(x =>
@@ -803,7 +806,7 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
     // of returning an empty array — otherwise the auto-close below would
     // fire on mount and the sheet would disappear instantly.
     return { ...seed, entries: seed.entries || [] };
-  }, [families]);
+  }, [families, picked]);
   // Close automatically when the family no longer has any entries — but
   // only once drinks have loaded, so we don't close before the data
   // arrives.
@@ -814,6 +817,8 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
     }
   }, [liveFamily, loading, close]);
   const f = liveFamily || family || (entry && entry.family);
+  const group = React.useMemo(() => f && groupFamilies(families)
+    .find(g => g.variants.some(v => v.id === f.id)), [families, f]);
   if (!f) return null;
   const color = catColor(f.category, 70);
   const isFav = isFavoriteFamily(parseFavorites(settings), f);
@@ -868,7 +873,7 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
               }}>{f.name}</div>
             </div>
             <div style={{ display: 'flex', gap: 8, alignSelf: 'flex-start', flexShrink: 0 }}>
-              {/* Épingler cette VARIANTE en favori (bandeau de l'onglet Catégories). */}
+              {/* Épingler cette VARIANTE en favori (section Favoris de l'onglet Catégories). */}
               <button type="button" onClick={toggleFav} aria-pressed={isFav}
                 aria-label={isFav ? t('retirerDesFavoris', { name: f.name }) : t('epinglerEnFavori', { name: f.name })}
                 style={{
@@ -883,6 +888,16 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
               }}><SvgIcon icon={Ic.close} size={14} /></button>
             </div>
           </div>
+
+          {group && group.variants.length > 1 && (
+            <div role="group" aria-label={t('contenances')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14 }}>
+              {group.variants.map(v => (
+                <Pill key={v.id} active={v.id === f.id} onClick={() => setPicked(v)}>
+                  {variantLabel(v, group.degrees.length > 1)}
+                </Pill>
+              ))}
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: 0, marginTop: 18 }}>
             <FactCell label={t('quantite')} value={`${f.quantity} ${f.unit}`} />

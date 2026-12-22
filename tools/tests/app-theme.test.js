@@ -38,14 +38,14 @@ test.after(() => ctx && ctx.cleanup());
 const setTheme = async (name) => {
   await ctx.act(async () => { ctx.window.applyTheme(name); await ctx.sleep(180); });
 };
-// Un élément memoïsé et repérable : la carte de catégorie (React.memo).
+// Un élément memoïsé et repérable : la vignette de catégorie (React.memo).
 const categoryCard = () => ctx.qa('[role="button"], button')
   .find((el) => /^Ouvrir la catégorie Bière/.test(el.getAttribute('aria-label') || ''));
 
-test('carte de catégorie (React.memo) : repeinte dans les DEUX sens', async () => {
+test('vignette de catégorie (React.memo) : repeinte dans les DEUX sens', async () => {
   await setTheme('dark');
   const card = categoryCard();
-  assert.ok(card, 'carte de catégorie présente');
+  assert.ok(card, 'vignette de catégorie présente');
   const dark = card.getAttribute('style');
 
   await setTheme('light');

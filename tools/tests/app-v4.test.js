@@ -1,5 +1,5 @@
 // Parcours v4 (lots 2-4) : boisson en cours → « Fini », « Déjà finie »,
-// menu du FAB (repas / vomi), événements dans l'Historique, profil Watson,
+// panneau du « + » (repas / vomi), événements dans l'Historique, profil Watson,
 // message d'anniversaire.
 'use strict';
 const test = require('node:test');
@@ -63,7 +63,7 @@ test('« Déjà finie ? » : saisie début / fin, enregistrée terminée', async
   assert.ok(d && typeof d.endedAt === 'string', 'endedAt ISO');
 });
 
-test('FAB → « Noter un repas » : événement créé, « Annuler » le retire', async () => {
+test('« + » → « Noter un repas » : événement créé, « Annuler » le retire', async () => {
   await ctx.clickAria(/^Ajouter$/, 150);
   await ctx.clickAria(/^Noter un repas$/, 300);
   await ctx.waitFor(() => ctx.qa('[aria-label="Type d\'événement"]').length === 1, { label: 'EventSheet' });
@@ -84,7 +84,7 @@ test('FAB → « Noter un repas » : événement créé, « Annuler » le retire
   assert.equal(evs.length, 0, 'annulé');
 });
 
-test('FAB → « Noter un vomi » : consignes de sécurité, ligne dans l’Historique', async () => {
+test('« + » → « Noter un vomi » : consignes de sécurité, ligne dans l’Historique', async () => {
   await ctx.clickAria(/^Ajouter$/, 150);
   await ctx.clickAria(/^Noter un vomi$/, 300);
   await ctx.waitFor(() => /position latérale de sécurité/.test(ctx.text()), { label: 'consignes' });
@@ -97,7 +97,7 @@ test('FAB → « Noter un vomi » : consignes de sécurité, ligne dans l’Hist
   await ctx.clickAria(/^Catégories$/, 250);
 });
 
-test('FAB → « Éthylotest » : valeur obligatoire, moyenne de deux souffles, unité figée', async () => {
+test('« + » → « Éthylotest » : valeur obligatoire, moyenne de deux souffles, unité figée', async () => {
   await ctx.clickAria(/^Ajouter$/, 150);
   await ctx.clickAria(/^Noter une mesure d’éthylotest$/, 300);
   await ctx.waitFor(() => ctx.findInputByAria(/^Valeur mesurée$/), { label: 'champ mesure' });

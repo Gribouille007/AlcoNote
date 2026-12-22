@@ -11,7 +11,7 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
 
 ### Interface
 - Design éditorial sombre/clair, typographies Geist + Instrument Serif.
-- 4 onglets — Catégories, Historique, Statistiques, Amis — avec FAB central.
+- 4 onglets — Catégories, Historique, Statistiques, Amis — avec le « + » au milieu de la barre.
 - Tiroir paramètres (côté gauche) : thème, profil, export/import,
   effacement.
 
@@ -123,7 +123,7 @@ AlcoNote/
 │   ├── leaderboard.jsx     # Classement
 │   ├── wrapped.jsx         # Wrapped
 │   ├── modals.jsx          # Sheets : ajout, détail, édition, settings
-│   ├── app.jsx             # Shell, navigation, header, FAB
+│   ├── app.jsx             # Shell, navigation, header, barre d'onglets et « + »
 │   └── dist/               # Sortie Babel (chargée par index.html)
 ├── js/                     # Backend hérité (DB, scanner, lookups)
 │   ├── database.js         # Wrapper Dexie (schéma v8)

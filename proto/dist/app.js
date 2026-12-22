@@ -1,6 +1,6 @@
 /* AUTO-GENERATED from proto/app.jsx — do not edit by hand. */
 function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
-// app.jsx — Top-level App: header, bottom nav, FAB, tab routing.
+// app.jsx — Top-level App: header, bottom nav (« + » included), tab routing.
 
 // Catches render-time errors anywhere below it. Without this, a thrown
 // error during a delete-driven re-render would unmount the whole tree
@@ -189,7 +189,7 @@ function AppShell() {
   }, [shortcut]);
   const [prefill, setPrefill] = React.useState(null);
   // Catégorie IMPOSÉE au formulaire d'ajout quand le « + » est pressé depuis
-  // l'intérieur d'une catégorie (drill-down) : la boisson y va d'office.
+  // l'intérieur d'une catégorie : la boisson y va d'office.
   const [addCategory, setAddCategory] = React.useState(null);
   const [settings, setSettings] = React.useState(false);
   const [openFamily, setOpenFamily] = React.useState(null);
@@ -214,9 +214,10 @@ function AppShell() {
       type: 'meal'
     });
   }, []);
-  // Menu court du FAB : Boisson · Repas · Vomi.
-  const [fabMenu, setFabMenu] = React.useState(false);
-  useBackButton(fabMenu, React.useCallback(() => setFabMenu(false), []));
+  // Panneau du « + » de la barre : Boisson · Repas · Vomi · Éthylotest.
+  const [addMenu, setAddMenu] = React.useState(false);
+  const [addMenuClosing, closeAddMenu] = useSheetClose(() => setAddMenu(false), addMenu);
+  useBackButton(addMenu, closeAddMenu);
   // Demande de focus d'une section Stats (tap sur la pastille BAC). Un objet
   // neuf à chaque demande → l'effet de StatsTab re-court même pour la même
   // section ; passé en prop (et non via ref) car l'onglet Stats peut ne pas
@@ -295,8 +296,8 @@ function AppShell() {
   // Android standard), au lieu de quitter/recharger l'app — c'est ce qui rend
   // le « glisser pour revenir en arrière » utilisable depuis l'onglet Amis.
   useBackButton(tab !== 'categories', React.useCallback(() => setTab('categories'), []));
-  // Android Back exits the category drill-down (FamilyList) back to the
-  // category grid instead of leaving the app.
+  // Android Back leaves the open category for « Toutes » instead of
+  // leaving the app.
   useBackButton(!!catOpen, React.useCallback(() => setCatOpen(null), []));
   const directAdd = React.useCallback(async family => {
     try {
@@ -351,7 +352,7 @@ function AppShell() {
     setOpenEntry(null);
   }, []);
 
-  // « + » flottant : depuis l'intérieur d'une catégorie, la boisson y va
+  // « + » de la barre : depuis l'intérieur d'une catégorie, la boisson y va
   // d'office (catégorie imposée) ; ailleurs, formulaire libre (catégorie par
   // défaut = dernière utilisée, cf. AddDrinkSheet).
   const openAdd = React.useCallback(category => {
@@ -361,10 +362,11 @@ function AppShell() {
   }, []);
 
   // Re-tap sur l'onglet ACTIF (pattern iOS/Material) : revient à la racine de
-  // l'onglet — Catégories referme le drill-down et vide la recherche — puis
+  // l'onglet — Catégories revient à « Toutes » et vide la recherche — puis
   // remonte en haut de la liste. Tap sur un autre onglet : bascule simple,
   // l'état de navigation de chaque onglet est conservé.
   const onTabPress = React.useCallback(id => {
+    setAddMenu(false);
     if (id !== tab) {
       setTab(id);
       return;
@@ -408,13 +410,12 @@ function AppShell() {
   const categoriesEl = React.useMemo(() => /*#__PURE__*/React.createElement(CategoriesTab, {
     onOpenFamily: setOpenFamily,
     onDirectAdd: directAdd,
-    onEditFamily: onEdit,
     onAddInCategory: openAdd,
     query: catQuery,
     setQuery: setCatQuery,
     openCat: catOpen,
     setOpenCat: setCatOpen
-  }), [directAdd, onEdit, openAdd, catQuery, catOpen, themeName]);
+  }), [directAdd, openAdd, catQuery, catOpen, themeName]);
   const historyEl = React.useMemo(() => /*#__PURE__*/React.createElement(HistoryTab, {
     onOpenEntry: setOpenEntry,
     onDirectAdd: directAdd
@@ -486,25 +487,40 @@ function AppShell() {
       tabRefs.current.friends = el;
     },
     style: tabContainer('friends')
-  }, friendsEl))), /*#__PURE__*/React.createElement(Fab, {
-    open: fabMenu,
-    onClick: () => setFabMenu(v => !v)
-  }), fabMenu && /*#__PURE__*/React.createElement(FabMenu, {
-    onClose: () => setFabMenu(false),
+  }, friendsEl))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      position: 'relative',
+      zIndex: 30,
+      flexShrink: 0
+    },
+    onKeyDown: e => {
+      if (addMenu && e.key === 'Escape') closeAddMenu();
+    }
+  }, addMenu && /*#__PURE__*/React.createElement(AddMenu, {
+    category: tab === 'categories' ? catOpen : null,
+    closing: addMenuClosing,
+    onClose: closeAddMenu,
     onDrink: () => {
-      setFabMenu(false);
+      setAddMenu(false);
       openAdd(tab === 'categories' ? catOpen : null);
     },
     onEvent: type => {
-      setFabMenu(false);
+      setAddMenu(false);
       setEventSheet({
         type
       });
     }
   }), /*#__PURE__*/React.createElement(BottomNav, {
     tab: tab,
-    onChange: onTabPress
-  }), adding && /*#__PURE__*/React.createElement(AddDrinkSheet, {
+    onChange: onTabPress,
+    addOpen: addMenu && !addMenuClosing,
+    onAdd: () => {
+      if (addMenu) closeAddMenu();else {
+        setToast(null);
+        setAddMenu(true);
+      }
+    }
+  })), adding && /*#__PURE__*/React.createElement(AddDrinkSheet, {
     open: true,
     startScan: startScan,
     prefill: prefill,
@@ -560,7 +576,7 @@ function AppShell() {
   }), /*#__PURE__*/React.createElement(ConfirmHost, null), /*#__PURE__*/React.createElement(StatusBarEdge, null), toast && /*#__PURE__*/React.createElement("div", {
     style: {
       position: 'fixed',
-      bottom: 'calc(96px + env(safe-area-inset-bottom))',
+      bottom: 'calc(84px + env(safe-area-inset-bottom))',
       left: '50%',
       transform: 'translateX(-50%)',
       background: T.ink,
@@ -745,12 +761,13 @@ function NavButton({
   }, press.handlers, {
     onClick: () => onChange(item.id),
     style: {
-      flex: 1,
+      gridColumn: item.col,
+      minWidth: 0,
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
       gap: 4,
-      padding: '10px 8px',
+      padding: '10px 0',
       cursor: 'pointer',
       position: 'relative',
       color: active ? T.accent : T.muted,
@@ -774,43 +791,58 @@ function NavButton({
     }
   }, item.label));
 }
+
+// Quatre onglets et, au milieu, le « + » : il fait partie de la barre, rien ne
+// flotte au-dessus du contenu. `col` = colonne (1-5), la 3 est celle du « + »
+// (hors du tablist, qui ne contient que des onglets).
 function BottomNav({
   tab,
-  onChange
+  onChange,
+  addOpen = false,
+  onAdd
 }) {
   const reduced = useReducedMotion();
+  const press = usePressScale();
   const items = [{
     id: 'categories',
     label: t('categories'),
-    icon: Ic.grid
+    icon: Ic.grid,
+    col: 1
   }, {
     id: 'history',
     label: t('historique'),
-    icon: Ic.clockArrow
+    icon: Ic.clockArrow,
+    col: 2
   }, {
     id: 'stats',
     label: t('stats'),
-    icon: Ic.bars
+    icon: Ic.bars,
+    col: 4
   }, {
     id: 'friends',
     label: t('amis'),
-    icon: Ic.users
+    icon: Ic.users,
+    col: 5
   }];
-  const activeIdx = Math.max(0, items.findIndex(it => it.id === tab));
+  const active = items.find(it => it.id === tab) || items[0];
   return /*#__PURE__*/React.createElement("nav", {
     style: {
       position: 'relative',
-      padding: '6px 16px calc(4px + env(safe-area-inset-bottom))',
+      padding: '6px 8px calc(4px + env(safe-area-inset-bottom))',
       background: T.bg,
       borderTop: `1px solid ${T.rule}`,
       flexShrink: 0
     }
   }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      position: 'relative'
+    }
+  }, /*#__PURE__*/React.createElement("div", {
     role: "tablist",
     "aria-label": t('navigationPrincipale'),
     style: {
-      display: 'flex',
-      justifyContent: 'space-around',
+      display: 'grid',
+      gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
       paddingBottom: 2,
       position: 'relative'
     }
@@ -821,10 +853,10 @@ function BottomNav({
       top: 2,
       left: 0,
       height: 3,
-      width: `${100 / items.length}%`,
+      width: '20%',
       display: 'flex',
       justifyContent: 'center',
-      transform: `translateX(${activeIdx * 100}%)`,
+      transform: `translateX(${(active.col - 1) * 100}%)`,
       transition: reduced ? undefined : `transform ${MOTION.page}ms ${MOTION.easeOut}`,
       pointerEvents: 'none'
     }
@@ -841,113 +873,150 @@ function BottomNav({
     item: it,
     active: tab === it.id,
     onChange: onChange
-  }))));
-}
-function Fab({
-  onClick,
-  open = false
-}) {
-  const reduced = useReducedMotion();
-  const press = usePressScale();
-  return /*#__PURE__*/React.createElement("button", _extends({
+  }))), /*#__PURE__*/React.createElement("button", _extends({
     type: "button",
-    onClick: onClick,
-    "aria-label": t('ajouter'),
+    onClick: onAdd,
+    "aria-label": addOpen ? t('fermer') : t('ajouter'),
     "aria-haspopup": "menu",
-    "aria-expanded": open
+    "aria-expanded": addOpen
   }, press.handlers, {
     style: {
       position: 'absolute',
-      bottom: 'calc(78px + env(safe-area-inset-bottom))',
-      right: 14,
-      zIndex: 30,
-      width: 58,
-      height: 58,
-      borderRadius: 20,
-      background: T.accent,
+      left: 'calc(50% - 28px)',
+      top: 'calc(50% - 23px)',
+      width: 56,
+      height: 46,
+      borderRadius: 14,
+      padding: 0,
       display: 'grid',
       placeItems: 'center',
-      color: T.accentInk,
       cursor: 'pointer',
-      border: 'none',
-      padding: 0,
       fontFamily: 'inherit',
-      boxShadow: `0 10px 26px ${withAlpha(T.accent, T.isDark ? 0.5 : 0.45)}, 0 0 0 1px ${withAlpha(T.accentRing, T.isDark ? 0.3 : 0.6)}`,
-      ...press.style,
-      ...(reduced ? null : {
-        animation: `scaleIn ${MOTION.base}ms ${MOTION.ease}`
-      })
+      background: addOpen ? T.surface2 : T.accent,
+      color: addOpen ? T.ink : T.accentInk,
+      border: `1px solid ${addOpen ? T.rule : T.accent}`,
+      ...press.style
     }
   }), /*#__PURE__*/React.createElement("span", {
     style: {
       display: 'grid',
-      transform: open ? 'rotate(45deg)' : 'none',
+      transform: addOpen ? 'rotate(45deg)' : 'none',
       transition: reduced ? undefined : `transform ${MOTION.base}ms ${MOTION.easeOut}`
     }
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.plus,
-    size: 26
-  })));
+    size: 24
+  })))));
 }
-
-// Menu court du FAB (cahier des charges v4 § 3.2) : Boisson · Repas · Vomi.
-function FabMenu({
+// Panneau d'ajout, posé juste au-dessus de la barre d'onglets : Boisson (dans
+// la catégorie ouverte, s'il y en a une) · Repas · Vomi · Éthylotest.
+function AddMenu({
+  category,
+  closing,
   onDrink,
   onEvent,
   onClose
 }) {
   const reduced = useReducedMotion();
-  const item = (label, aria, icon, onClick, primary) => /*#__PURE__*/React.createElement("button", {
+  const item = (label, aria, icon, type) => /*#__PURE__*/React.createElement("button", {
     type: "button",
     role: "menuitem",
     "aria-label": aria,
-    onClick: onClick,
+    onClick: () => onEvent(type),
     style: {
-      display: 'flex',
-      alignItems: 'center',
-      gap: 10,
-      minHeight: 44,
-      padding: '0 16px',
+      height: 72,
+      padding: 0,
       borderRadius: 14,
       border: `1px solid ${T.rule}`,
+      background: T.surface2,
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      color: T.ink,
+      fontSize: 12,
       fontFamily: 'inherit',
-      cursor: 'pointer',
-      background: primary ? T.accent : T.surface,
-      color: primary ? T.accentInk : T.ink,
-      fontSize: 14,
-      fontWeight: primary ? 600 : 500,
-      boxShadow: TOAST_SHADOW
+      cursor: 'pointer'
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      display: 'grid',
+      color: T.ink2
     }
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: icon,
-    size: 16
-  }), " ", label);
+    size: 20
+  })), label);
   return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     "aria-hidden": "true",
     onClick: onClose,
     style: {
-      position: 'absolute',
+      position: 'fixed',
       inset: 0,
-      zIndex: 29,
-      background: withAlpha(T.bg, 0.6),
-      animation: reduced ? undefined : `fade ${MOTION.base}ms ${MOTION.easeOut}`
+      background: T.scrim,
+      animation: reduced ? undefined : closing ? `scrimOut ${MOTION.fast}ms ${MOTION.ease} forwards` : `fade ${MOTION.base}ms ${MOTION.easeOut}`
     }
   }), /*#__PURE__*/React.createElement("div", {
     role: "menu",
     "aria-label": t('ajouter'),
     style: {
       position: 'absolute',
-      right: 14,
-      zIndex: 31,
-      bottom: 'calc(146px + env(safe-area-inset-bottom))',
+      left: 0,
+      right: 0,
+      bottom: '100%',
+      padding: 18,
       display: 'flex',
       flexDirection: 'column',
-      alignItems: 'flex-end',
-      gap: 8,
-      transformOrigin: 'bottom right',
-      animation: reduced ? undefined : `scaleIn ${MOTION.base}ms ${MOTION.easeOut}`
+      gap: 10,
+      background: T.bg,
+      borderTop: `1px solid ${T.rule}`,
+      borderRadius: '22px 22px 0 0',
+      animation: reduced ? undefined : closing ? `sheetOutDown ${MOTION.fast}ms ${MOTION.easeIn} forwards` : `sheetInUp ${MOTION.sheet}ms ${MOTION.easeOut}`
     }
-  }, item(t('ethylotest'), t('noterUneMesureDEthylotest'), Ic.breath, () => onEvent('breath')), item(t('vomi'), t('noterUnVomi'), Ic.vomit, () => onEvent('vomit')), item(t('repas'), t('noterUnRepas'), Ic.meal, () => onEvent('meal')), item(t('boisson2'), t('ajouterUneBoisson'), Ic.plus, onDrink, true)));
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    role: "menuitem",
+    onClick: onDrink,
+    "aria-label": category ? t('ajouterUneBoissonDans', {
+      category
+    }) : t('ajouterUneBoisson'),
+    style: {
+      height: 54,
+      padding: '0 16px',
+      borderRadius: 14,
+      border: 'none',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 10,
+      background: T.accent,
+      color: T.accentInk,
+      fontSize: 14,
+      fontWeight: 600,
+      fontFamily: 'inherit',
+      cursor: 'pointer'
+    }
+  }, /*#__PURE__*/React.createElement(CategoryGlyph, {
+    name: category,
+    glyph: category ? undefined : 'Bière',
+    size: 20
+  }), /*#__PURE__*/React.createElement("span", {
+    style: {
+      minWidth: 0,
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap'
+    }
+  }, category ? t('boissonDans', {
+    category
+  }) : t('boisson2'))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'grid',
+      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+      gap: 10
+    }
+  }, item(t('repas'), t('noterUnRepas'), Ic.meal, 'meal'), item(t('vomi'), t('noterUnVomi'), Ic.vomit, 'vomit'), item(t('ethylotest'), t('noterUneMesureDEthylotest'), Ic.breath, 'breath'))));
 }
 
 // Ouvre la feuille d'événement depuis n'importe où (Historique, bandeau,
@@ -1369,8 +1438,7 @@ Object.assign(window, {
   AppErrorBoundary,
   AppHeader,
   BottomNav,
-  Fab,
-  FabMenu,
+  AddMenu,
   mountAlcoNote,
   scrollTabToTop,
   EventEditor,

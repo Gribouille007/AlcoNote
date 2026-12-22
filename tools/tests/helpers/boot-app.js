@@ -183,6 +183,8 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
     sleep,
     setClock,
     text: () => window.document.body.textContent || '',
+    // Texte de l'onglet AFFICHÉ (les autres restent montés, masqués).
+    tabText: () => [...window.document.querySelectorAll('main > div')].find((d) => d.style.display !== 'none').textContent,
     q: (sel) => window.document.querySelector(sel),
     qa: (sel) => [...window.document.querySelectorAll(sel)],
     tabs: () => [...window.document.querySelectorAll('[role="tab"]')],
@@ -196,11 +198,14 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
       await act(async () => { ctx.click(el); await sleep(ms); });
       return el;
     },
-    // Le FAB ouvre un menu (Boisson · Repas · Vomi, cahier v4 § 3.2) :
-    // ouvre l'ajout de boisson via ce menu.
+    // Le « + » de la barre ouvre un panneau (Boisson · Repas · Vomi ·
+    // Éthylotest) : ouvre l'ajout de boisson par là.
     async openAddDrink(ms = 250) {
       await ctx.clickAria(/^Ajouter$/, 150);
-      return ctx.clickAria(/^Ajouter une boisson$/, ms);
+      const el = ctx.q('[role="menuitem"][aria-label^="Ajouter une boisson"]');
+      if (!el) throw new Error('openAddDrink: panneau d’ajout absent');
+      await act(async () => { ctx.click(el); await sleep(ms); });
+      return el;
     },
     // Trouve un bouton par son texte (regex), clique, attend.
     async clickText(re, ms = 200) {
