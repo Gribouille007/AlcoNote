@@ -107,15 +107,22 @@ que des adaptateurs : aucune autre fonction ne recalcule un taux. Toute
 fichier.
 
 `computeBacOverTime(drinks, weight, gender)` retourne :
-- `points: { t (heures relatives à maintenant), bac (mg/L) }[]` —
+- `nowMs` : l'instant du calcul, c'est-à-dire le t = 0 de `points`. TOUTE
+  heure affichée à côté de cette courbe en part (heure de sobriété, pic,
+  « il y a … », prévision) : un `Date.now()` relu au rendu donnerait des
+  minutes incohérentes entre deux lignes de la même carte.
+- `points: { t (heures relatives à nowMs), bac (mg/L) }[]` —
   la courbe affichée démarre au **dernier épisode** (dernier passage
-  0 → >0), pas à la première boisson de la fenêtre, et s'arrête ~30 min
-  après le retour à 0 (sans s'étirer jusqu'à « maintenant » si la
-  sobriété date de plus d'une heure).
+  0 → >0), pas à la première boisson de la fenêtre, et s'arrête
+  `LIVE_TAIL_H` (30 min) après le retour à 0 (sans s'étirer jusqu'à
+  « maintenant »). Vide si cet épisode date de plus de `LIVE_DISPLAY_H`
+  (48 h) : il n'y a plus rien à montrer en direct.
 - `current: number` (mg/L arrondi)
-- `drinks: drinks pris en compte (≤ 48 h)` — **fenêtre 48 h** (et non 24)
-  pour qu'une session marathon à cheval sur plus d'une journée garde ses
-  premières boissons (sinon taux/sobriété faux).
+- `drinks` : boissons prises en compte. La simulation remonte à
+  `LIVE_LOOKBACK_H` (7 jours) : une session qui ne repasse jamais sous
+  50 mg/L pendant trois jours de festival garde ses premières boissons,
+  là où une fenêtre de 48 h coupait sa montée (taux sous-estimé de
+  plusieurs g/L).
 - **Pic de la session** : `bacCurvePeak(points)` (pur) → le maximum de la
 courbe affichée (qui démarre au dernier épisode), atteint ou ENCORE À VENIR
 (absorption en cours). Affiché par `BacPeakBadge` en tête de la section
@@ -182,15 +189,28 @@ de la section Sessions (`breathStats` : record mesuré, écart moyen app −
 mesure). Vue ami : `CALIB_EMPTY`.
 
 **Prévision de session** (`computeBacForecast(currentBac, allSessions,
-weight, gender, nowMs, futurePoints, opts)`) : re-simule les boissons de la
-session en cours (y compris en cours de consommation) + une ingestion
-virtuelle uniforme au rythme courant jusqu'à `estStopMs` (durée moyenne des
-sessions passées), en partant de `startBac`, max avec la courbe réelle, et
-s'arrête au passage sous 50 mg/L. `FORECAST_HORIZON_H` n'est qu'un garde-fou
-(`truncated`). Dessinée en pointillé sur la courbe unique de la section
-Projection (prop `forecast` de `SvgBACProjection`), au plus tard jusqu'à sa
-fin ; rien au repos à côté du point « maintenant » (l'infobulle la cacherait).
-La bascule Affichée / Masquée ne change que l'affichage.
+weight, gender, nowMs, opts)`) : re-simule les boissons de la session en
+cours (y compris en cours de consommation) + une ingestion virtuelle
+uniforme au rythme courant jusqu'à `estStopMs`, en partant de `startBac`.
+Même simulation et mêmes bornes que la courbe en direct : sans verre
+supplémentaire supposé, les deux courbes se superposent exactement — la
+prévision n'a donc PAS besoin qu'on lui repasse la courbe réalisée pour
+rester au-dessus d'elle.
+
+- **Rythme** : n verres occupent n intervalles, pas n − 1 (chaque verre tient
+  jusqu'au suivant) ; au premier verre, l'écart habituel entre deux verres
+  des sessions passées. Le temps occupé a un plancher de
+  `FORECAST_MIN_ELAPSED_H` = 1 h : une tournée notée d'un coup n'est pas un
+  rythme (3 verres à la même minute donnaient 59 g/h et un pic prévu de
+  3 700 mg/L).
+- **Arrêt** : durée moyenne des sessions passées **au moins aussi longues**
+  que celle-ci. Quand la soirée les dépasse toutes, plus aucun verre n'est
+  supposé (`estStopMs = nowMs`) et la note le dit.
+
+Dessinée en pointillé PAR-DESSUS la courbe de la section Projection (prop
+`forecast` de `SvgBACProjection`), qu'elle domine partout ; les deux taux se
+lisent dans la même infobulle. La bascule Affichée / Masquée ne change que
+l'affichage.
 
 **Événements (repas / vomis)** : table Dexie `events`, contexte
 `EventsContext` / `useEvents()`. Stats : tuile **Vomis** (Général, avec Δ%,

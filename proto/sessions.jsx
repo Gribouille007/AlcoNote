@@ -319,9 +319,8 @@ function findSessionForView(allSessions, id, knownKeys) {
 
 // Re-rend au retour à 0 de la session en cours (sa fin projetée) : le
 // badge « En cours » tombe pile au bon moment, sans tick périodique.
-function useSessionEndTick(sessions) {
+function useSessionEndTick(sessions, now = Date.now()) {
   const [, bump] = React.useReducer(x => x + 1, 0);
-  const now = Date.now();
   let nextEnd = null;
   for (const s of (sessions || [])) {
     if (isSessionOngoing(s, now) && (nextEnd == null || s.endTs < nextEnd)) nextEnd = s.endTs;
@@ -337,6 +336,8 @@ function useSessionEndTick(sessions) {
 // Tick minute (courbe « en direct » d'une session en cours uniquement), plus
 // un re-rendu au retour au premier plan : après une veille, les durées sont
 // recalculées depuis l'horloge réelle sans attendre le prochain tick.
+// Retourne l'instant du rendu : les heures d'une même image en partent
+// toutes, au lieu de relire `Date.now()` chacune de leur côté.
 function useMinuteTick(active) {
   const [, bump] = React.useReducer(x => x + 1, 0);
   React.useEffect(() => {
@@ -346,6 +347,7 @@ function useMinuteTick(active) {
     document.addEventListener('visibilitychange', wake);
     return () => { clearInterval(h); document.removeEventListener('visibilitychange', wake); };
   }, [active]);
+  return Date.now();
 }
 
 // ── Historique « Par session » : en-tête de groupe ────────────────
@@ -651,8 +653,8 @@ function LastSessionRecap({ onOpen }) {
   const { weight, gender } = widmarkParams(settings);
   const bacOpts = useBacOpts();
   const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender, bacOpts), [drinks, weight, gender, bacOpts]);
-  useMinuteTick(true);   // retour au premier plan : réévalue « terminée »
-  const now = useSessionEndTick(allSessions);
+  // Tick minute + retour au premier plan : réévalue « terminée ».
+  const now = useSessionEndTick(allSessions, useMinuteTick(true));
   const s = pendingRecapSession(allSessions, parseRecapSeen(settings[RECAP_SEEN_KEY]), now);
   const reduced = useReducedMotion();
   if (!s) return null;
@@ -743,7 +745,7 @@ function SessionSummarySection({ session, metrics, baseline, collapsed, toggleSe
 // le réalisé (plein) et la descente projetée (pointillés).
 function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
   const ongoing = metrics.ongoing;
-  const refMs = ongoing ? Date.now() : s.endTs;
+  const refMs = ongoing ? metrics.nowMs : s.endTs;
   const points = React.useMemo(() => sessionCurvePoints(s, refMs), [s, refMs]);
   const legalTs = React.useMemo(() => curveLastDropBelow(s.curve, BAC_LEGAL_LIMIT), [s]);
   const clock = (ts) => localTime(new Date(ts));
@@ -780,7 +782,7 @@ function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
           display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px 14px', marginTop: 12,
         }}>
           <StatRow label={t('debut')} value={clock(s.startTs)} />
-          <StatRow label={t('pic')} value={`${clock(s.peakTs)}${s.peakTs > Date.now() ? t('prevu') : ''}`} />
+          <StatRow label={t('pic')} value={`${clock(s.peakTs)}${s.peakTs > refMs ? t('prevu') : ''}`} />
           <StatRow label={t('sous05GL')} value={legalTs == null ? t('jamaisAuDela') : clock(legalTs)} />
           <StatRow label={t('retourA0')} value={`${clock(s.endTs)}${ongoing ? t('prevu') : ''}`} />
         </div>}
@@ -917,11 +919,11 @@ function SessionStatsView({ sessionId, onClose, canEdit = false, hideMap = false
   const names = useSessionNames();
   const name = canEdit ? resolveSessionName(session, names) : null;
   const ongoing = !!session && isSessionOngoing(session);
-  useMinuteTick(ongoing);
   // Session en cours : les chiffres (écoulé…) suivent le tick minute.
-  const minuteKey = ongoing ? Math.floor(Date.now() / 60_000) : 0;
-  const metrics = React.useMemo(() => (session ? sessionMetrics(session, Date.now()) : null),
-    [session, minuteKey]);
+  const nowMs = useMinuteTick(ongoing);
+  const minuteKey = ongoing ? Math.floor(nowMs / 60_000) : 0;
+  const metrics = React.useMemo(() => (session ? sessionMetrics(session, nowMs) : null),
+    [session, minuteKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   const baseline = React.useMemo(() => (session ? sessionBaseline(allSessions, session.id) : null),
     [allSessions, session]);
 

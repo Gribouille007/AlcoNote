@@ -18,7 +18,7 @@ const {
   buildCumulativeComparison, bucketDrinks, periodBuckets, sessionsForRange, elapsedDays, comparisonRange,
   BAC_BETA0, BAC_SOBER, SESSION_MIN_TAIL_H, BAC_LEGAL_LIMIT, DEFAULT_WEIGHT_KG, widmarkR,
   simulateBac, buildIntakes,
-  localDate, localTime, drinkAlcoholGrams, FORECAST_MAX_RATE_GPH,
+  localDate, localTime, drinkAlcoholGrams, FORECAST_MAX_RATE_GPH, FORECAST_MIN_ELAPSED_H,
 } = global;
 
 const HOUR = 3600_000;
@@ -252,15 +252,15 @@ test('computeBacOverTime — pas d’élimination avant la 1re boisson, courbe b
   const d = beer(localDate(twoHoursAgo), localTime(twoHoursAgo));
   const out = computeBacOverTime([d], 70, 'male', { nowMs: now });
   assert.equal(out.points[0].bac, 0, 'la courbe démarre à 0 à la 1re boisson');
-  assert.ok(Math.abs(out.points[0].t - out.firstT) < 1e-3);
+  assert.ok(Math.abs(out.points[0].t + 2) < 0.02, 'la courbe démarre à la 1re boisson');
   const peakPt = out.points.reduce((a, b) => (b.bac > a.bac ? b : a));
-  assert.ok(peakPt.t - out.firstT < 0.7 && peakPt.t > out.firstT);
+  assert.ok(peakPt.t + 2 < 0.7 && peakPt.t > -2);
   // Même moteur que les sessions : le taux courant suit la courbe de session.
   const s = computeBACSessions([d], 70, 'male')[0];
   assert.ok(Math.abs(peakPt.bac - s.peakBac) < 2, `pic ${peakPt.bac} ≈ ${s.peakBac}`);
   assert.ok(out.current > 0 && out.current < s.peakBac);
   assert.ok(out.points[out.points.length - 1].t >= 0.5 - 1e-6);
-  assert.ok(Math.abs(out.sobrietyT - (s.endTs - now) / HOUR) < 2 / 60);
+  assert.ok(Math.abs(out.soberInH - (s.endTs - now) / HOUR) < 2 / 60, 'sobriété = fin de la session');
 });
 
 test('computeBacOverTime — lookback 48 h et boissons futures exclues', () => {
@@ -331,7 +331,6 @@ test('computeBacOverTime — soberInH compte la montée d\'absorption restante',
   assert.ok(out.soberInH > naive + 0.3,
     `soberInH ${out.soberInH} doit dépasser largement la division naïve ${naive}`);
   // Retour sous le seuil = fin de session (à un pas près).
-  assert.ok(Math.abs(out.soberInH - out.sobrietyT) < 2 / 60);
 });
 
 // legalInH : heures avant de repasser sous BAC_LEGAL_LIMIT (500 mg/L).
@@ -361,7 +360,9 @@ test('computeBacOverTime — sobre depuis longtemps : courbe bornée à l\'épis
   assert.equal(out.legalInH, 0);
   const lastT = out.points[out.points.length - 1].t;
   assert.ok(lastT < 0, `la courbe s'arrête après l'épisode (${lastT}), pas à maintenant`);
-  assert.ok(Math.abs(lastT - (out.sobrietyT + 0.5)) < 0.05, '≈ 30 min après la fin de session');
+  const s = computeBACSessions([d], 70, 'male')[0];
+  assert.ok(Math.abs(lastT - ((s.endTs - Date.now()) / HOUR + 0.5)) < 0.05,
+    '≈ 30 min après la fin de session');
 });
 
 // ── Temps bourré / streaks / formats ───────────────────────────────
@@ -387,28 +388,13 @@ test('computeStreak — jours consécutifs, tolérance « hier »', () => {
   assert.equal(computeStreak([]), 0);
 });
 
-// Un verre bu avant 6 h appartient à la soirée de la veille.
-test('coupure de 6 h — streak, jours sobres et jours avec alcool', () => {
-  const { drinkDay, alcoholDates, soberDaysInRange } = global;
-  assert.equal(drinkDay(beer('2026-06-06', '05:59')), '2026-06-05');
-  assert.equal(drinkDay(beer('2026-06-06', '06:00')), '2026-06-06');
-  assert.equal(drinkDay(beer('2026-03-01', '01:00')), '2026-02-28', 'changement de mois');
-  assert.equal(drinkDay({ date: '2026-06-06' }), '2026-06-06', 'sans heure : le jour saisi');
-  // Vendredi 23 h puis samedi 1 h : une seule journée.
-  const night = [beer('2026-06-05', '23:00'), beer('2026-06-06', '01:00')];
-  assert.deepEqual([...alcoholDates(night)], ['2026-06-05']);
-  assert.equal(computeStreakRecord(night), 1);
-  const week = { start: new Date(2026, 5, 1), end: new Date(2026, 5, 7) };
-  assert.equal(soberDaysInRange(night, week), 6);
-  // Le dimanche à 1 h (hors de la semaine suivante) compte pour samedi 13.
-  const next = [beer('2026-06-14', '01:00')];
-  assert.equal(soberDaysInRange(next, { start: new Date(2026, 5, 8), end: new Date(2026, 5, 13) }), 5);
-  assert.equal(alcoholDates(next, { start: new Date(2026, 5, 8), end: new Date(2026, 5, 13) }).size, 1);
-  assert.equal(alcoholDates(next, { start: new Date(2026, 5, 14), end: new Date(2026, 5, 20) }).size, 0);
-  // À 2 h du matin, on est encore dans la soirée de la veille.
-  const at2 = new Date(2026, 5, 6, 2, 0);
-  assert.equal(computeStreak([beer('2026-06-04', '22:00')], at2), 1, 'jeudi soir, vu vendredi soir à 2 h');
-  assert.equal(computeStreak([beer('2026-06-04', '22:00')], new Date(2026, 5, 6, 12, 0)), 0);
+// Un nouveau jour commence à minuit : un verre à 0 h 30 compte pour ce jour-là.
+test('jour à minuit — streak, jours sobres et jours avec alcool', () => {
+  const { alcoholDates, soberDaysInRange } = global;
+  const night = [beer('2026-06-05', '23:59'), beer('2026-06-06', '00:00'), beer('2026-06-06', '01:00')];
+  assert.deepEqual([...alcoholDates(night)], ['2026-06-05', '2026-06-06']);
+  assert.equal(computeStreakRecord(night), 2);
+  assert.equal(soberDaysInRange(night, { start: new Date(2026, 5, 1), end: new Date(2026, 5, 7) }), 5);
 });
 
 test('computeStreakRecord — plus longue série all-time, doublons dédupliqués', () => {
@@ -884,8 +870,7 @@ test('computeBacForecast — continuité à t=0 avec la courbe de projection', (
   const drinks = [mkNow(2 * HOUR), mkNow(1 * HOUR), mkNow(10 * 60 * 1000)];
   const bac = computeBacOverTime(drinks, 70, 'male');
   const sessions = computeBACSessions(drinks, 70, 'male');
-  const future = bac.points.filter(p => p.t >= -1e-9);
-  const fc = computeBacForecast(bac.current, sessions, 70, 'male', Date.now(), future);
+  const fc = computeBacForecast(bac.current, sessions, 70, 'male', bac.nowMs);
   assert.ok(fc.hasCurrentSession, 'session en cours');
   assert.ok(fc.projectedPoints.length > 0);
   // Le 1er point projeté = taux courant (continuité avec la jauge / projection).
@@ -898,8 +883,7 @@ test('computeBacForecast — verre récent : la courbe MONTE d’abord (absorpti
   const drinks = [mkNow(4 * 60 * 1000)];
   const bac = computeBacOverTime(drinks, 70, 'male');
   const sessions = computeBACSessions(drinks, 70, 'male');
-  const future = bac.points.filter(p => p.t >= -1e-9);
-  const fc = computeBacForecast(bac.current, sessions, 70, 'male', Date.now(), future);
+  const fc = computeBacForecast(bac.current, sessions, 70, 'male', bac.nowMs);
   const maxProj = Math.max(...fc.projectedPoints.map(p => p.bac));
   assert.ok(maxProj > bac.current + 5, 'la projection grimpe (absorption restante comptée)');
 });
@@ -908,12 +892,11 @@ test('computeBacForecast — la courbe redescend sous le seuil « sobre »', () 
   const drinks = [mkNow(30 * 60 * 1000), mkNow(10 * 60 * 1000)];
   const bac = computeBacOverTime(drinks, 70, 'male');
   const sessions = computeBACSessions(drinks, 70, 'male');
-  const future = bac.points.filter(p => p.t >= -1e-9);
-  const fc = computeBacForecast(bac.current, sessions, 70, 'male', Date.now(), future);
+  const fc = computeBacForecast(bac.current, sessions, 70, 'male', bac.nowMs);
   const last = fc.projectedPoints[fc.projectedPoints.length - 1];
-  if (!fc.truncated) assert.ok(last.bac <= BAC_SOBER + 1, `fin de courbe ≈ seuil (obtenu ${last.bac.toFixed(2)})`);
-  // Jamais plus optimiste que la courbe réalisée.
-  for (const p of future) {
+  assert.ok(last.bac <= BAC_SOBER + 1, `fin de courbe ≈ seuil (obtenu ${last.bac.toFixed(2)})`);
+  // Jamais plus optimiste que la courbe réalisée (elle en est le plancher).
+  for (const p of bac.points.filter(p => p.t >= -1e-9)) {
     const q = fc.projectedPoints.find(x => Math.abs(x.t - p.t) < 1e-3);
     if (q) assert.ok(q.bac >= p.bac - 1e-6);
   }
@@ -928,8 +911,7 @@ test('computeBacForecast — rythme : pas de verre en trop, plancher de 20 min',
   const run = (drinks, past = []) => {
     const all = [...past, ...drinks];
     const cur = computeBacOverTime(all, 70, 'male', { nowMs: now });
-    return computeBacForecast(cur.current, computeBACSessions(all, 70, 'male', { nowMs: now }), 70, 'male', now,
-      cur.points.filter(p => p.t >= -1e-9));
+    return computeBacForecast(cur.current, computeBACSessions(all, 70, 'male', { nowMs: now }), 70, 'male', now);
   };
   const G = 19.725;
   // 4 verres espacés d'une heure, le dernier il y a 5 min.
@@ -938,8 +920,12 @@ test('computeBacForecast — rythme : pas de verre en trop, plancher de 20 min',
   assert.ok(run([at(300), at(240), at(180), at(120)]).currentRateGph < G);
   // Premier verre, sans historique : supposé tenir une heure.
   assert.ok(Math.abs(run([at(5)]).currentRateGph - G) < 1e-6);
-  // Trois verres d'un coup : borné par le plancher de 20 min puis le plafond.
-  assert.equal(run([at(5), at(5), at(5)]).currentRateGph, FORECAST_MAX_RATE_GPH);
+  // Une tournée notée d'un coup n'est pas un rythme : le plancher d'une heure
+  // la ramène à 3 verres/h (sinon 3 verres en 20 min = 59 g/h, et un pic
+  // prévu de 3700 mg/L).
+  assert.equal(FORECAST_MIN_ELAPSED_H, 1);
+  assert.ok(Math.abs(run([at(5), at(5), at(5)]).currentRateGph - 3 * G) < 1e-6);
+  assert.ok(run([at(5), at(5), at(5)]).currentRateGph < FORECAST_MAX_RATE_GPH);
 });
 
 test('computeBacForecast — arrêt estimé sur les sessions au moins aussi longues', () => {
@@ -953,7 +939,7 @@ test('computeBacForecast — arrêt estimé sur les sessions au moins aussi long
   const all = [...past, ...cur];
   const sessions = computeBACSessions(all, 70, 'male', { nowMs: now });
   const bac = computeBacOverTime(all, 70, 'male', { nowMs: now });
-  const fc = computeBacForecast(bac.current, sessions, 70, 'male', now, bac.points.filter(p => p.t >= -1e-9));
+  const fc = computeBacForecast(bac.current, sessions, 70, 'male', now);
   // En cours depuis 2 h 30 : la soirée d'1 h ne renseigne plus, reste celle de 5 h.
   const start = new Date(2026, 5, 20, 20, 30).getTime();
   assert.equal(fc.estStopMs, start + 5 * HOUR);
@@ -961,16 +947,14 @@ test('computeBacForecast — arrêt estimé sur les sessions au moins aussi long
   const late = new Date(2026, 5, 21, 2, 0).getTime();
   const more = [...all, beer('2026-06-21', '01:50')];
   const b2 = computeBacOverTime(more, 70, 'male', { nowMs: late });
-  const f2 = computeBacForecast(b2.current, computeBACSessions(more, 70, 'male', { nowMs: late }), 70, 'male', late,
-    b2.points.filter(p => p.t >= -1e-9));
+  const f2 = computeBacForecast(b2.current, computeBACSessions(more, 70, 'male', { nowMs: late }), 70, 'male', late);
   assert.equal(f2.estStopMs, late);
 });
 
 test('computeBacForecast — pas de session en cours → vide', () => {
-  const fc = computeBacForecast(0, [], 70, 'male', Date.now(), []);
+  const fc = computeBacForecast(0, [], 70, 'male', Date.now());
   assert.equal(fc.hasCurrentSession, false);
   assert.deepEqual(fc.projectedPoints, []);
-  assert.equal(fc.truncated, false);
 });
 
 // ── Matrice de pertinence par période ────────────────────────────────

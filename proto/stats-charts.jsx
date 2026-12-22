@@ -73,8 +73,11 @@ function chartTicks(v, ticks = 2) {
 
 // Axis-label formatting for tick values: bare integers, one decimal with a
 // French comma otherwise (steps like 0.5 happen when the data max is ≤ 1).
+// Entiers nus ; sinon assez de décimales pour que deux graduations voisines
+// ne s'affichent jamais pareil (0,04 L ne devient pas « 0 »).
 function fmtTick(v) {
-  return Number.isInteger(v) ? String(v) : fmtDecimal(v, 1);
+  if (Number.isInteger(v)) return String(v);
+  return fmtDecimal(v, Math.abs(v) < 0.1 ? 3 : Math.abs(v) < 1 ? 2 : 1);
 }
 
 // ── CHART : spec unique de la famille de figures ───────────────────
@@ -729,11 +732,10 @@ function SvgDonut({
 // partagent jamais un chart (règle dataviz — l'ancien mode double axe a
 // été retiré). Série 0 : trait plein + aire dégradée (T.accent) ; série 1
 // (optionnelle) : pointillée (T.accent2), sur la MÊME échelle. La légende
-// vit HORS du SVG (ChartLegend, ≥ 2 séries seulement). `extraLines(i)`
-// ajoute des lignes de contexte à la tooltip (ex. « N verres »).
+// vit HORS du SVG (ChartLegend, ≥ 2 séries seulement).
 function SvgLineChart({
   series, labels, tooltipLabels = labels, width = 320, height = 170,
-  tooltipUnits = [], extraLines = null,
+  tooltipUnits = [],
   ariaLabel = t('courbeDEvolution'),
 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
@@ -822,7 +824,6 @@ function SvgLineChart({
         const value = (v, i) => (v == null ? '—' : `${v}${tooltipUnits[i] ? ' ' + tooltipUnits[i] : ''}`);
         const lines = [
           `${tooltipLabels[hover]}`, value(v0, 0), ...(s1 ? [value(v1, 1)] : []),
-          ...(extraLines ? extraLines(hover) : []),
         ];
         return (
           <>
@@ -1034,11 +1035,6 @@ function SvgBACProjection({
       ))}
       {/* Past area (filled with vertical color gradient) */}
       {past.length > 1 && <path d={areaOf(past)} fill={`url(#${gradAreaId})`} />}
-      {forecastPoints && (
-        <path d={pathOf(forecastPoints)} fill="none"
-          stroke={T.ink2} strokeWidth={CHART.stroke.lineSecondary}
-          strokeDasharray={CHART.dash.forecast} strokeLinejoin="round" />
-      )}
       {/* Past curve (solid, color follows BAC level via gradient) */}
       {past.length > 1 && (
         <path d={pathOf(past)} fill="none"
@@ -1050,6 +1046,12 @@ function SvgBACProjection({
         <path d={pathOf(future)} fill="none"
           stroke={`url(#${gradStrokeId})`} strokeWidth={CHART.stroke.bacFuture} strokeOpacity={0.75}
           strokeDasharray={CHART.dash.future} strokeLinejoin="round" strokeLinecap="round" />
+      )}
+      {/* Prévision : posée APRÈS la courbe réalisée, qu'elle domine partout. */}
+      {forecastPoints && (
+        <path d={pathOf(forecastPoints)} fill="none"
+          stroke={T.ink2} strokeWidth={CHART.stroke.lineSecondary}
+          strokeDasharray={CHART.dash.forecast} strokeLinejoin="round" />
       )}
       {/* Marqueur du pic de session (anneau discret, sans texte : le chiffre
           et l'heure vivent dans l'en-tête de la card, hors du graphe). */}
@@ -1108,16 +1110,19 @@ function SvgBACProjection({
           <circle cx={xs(focus.t)} cy={yc(focus.bac)} r={CHART.focus.ring}
             fill={T.bg} stroke={focusColor} strokeWidth={1.5} />
           <circle cx={xs(focus.t)} cy={yc(focus.bac)} r={CHART.focus.dot} fill={focusColor} />
-          {/* En direct, rien au repos : l'infobulle cacherait la prévision. */}
+          {/* En direct, rien au repos : le taux du moment est déjà en grand
+              dans la jauge, et l'infobulle masquerait la courbe. */}
           {(scrubT != null || !showNow) && <ChartTooltip x={xs(focus.t)} y={yc(focus.bac)} width={width} height={height}
             lines={[
               `${Math.round(focus.bac)} mg/L`,
               fmtStatus(focus.bac),
+              // La prévision passe au-dessus de la courbe sans verre de plus :
+              // son taux se lit sur la même infobulle, jamais caché par elle.
               ...(forecastPoints && focus.t > 0
                 ? [t('prevuMgL', { v: Math.round(interpAt(focus.t, forecastPoints).bac) })] : []),
               showNow ? fmtRel(focus.t) : t('aHeure', { clock: fmtClock(focus.t) }),
               ...(markers || []).filter(m => Math.abs(m.t - focus.t) < (maxT - minT) / 40).map(m => m.label),
-            ]} />}
+            ]}/>}
         </>
       )}
     </svg>

@@ -30,15 +30,19 @@ const BAC_SOBER = 50; // mg/L, sous ce taux on est « sobre » (fin de session)
 const BLOOD_WATER = 0.8; // fraction d'eau du sang (Watson → r)
 const DRINK_MAX_OPEN_H = 4; // h, une boisson en cours est close au plus à début + 4 h
 const SESSION_MIN_TAIL_H = 0.5; // h, une session reste ouverte ≥ 30 min après sa dernière ingestion
-const FORECAST_MIN_ELAPSED_H = 1 / 3; // h, plancher du temps occupé par les verres pour le rythme de la prévision
+const FORECAST_MIN_ELAPSED_H = 1; // h, plancher du temps occupé par les verres : une tournée notée d'un coup n'est pas un rythme
 const FORECAST_DEFAULT_GAP_H = 1; // h, écart supposé entre deux verres au 1er verre, sans session passée
 const FORECAST_MAX_RATE_GPH = 60; // cap on the projected drinking pace (~6 standard drinks/h)
-const FORECAST_HORIZON_H = 12; // h, max projected horizon rendered
+const LIVE_TAIL_H = 0.5; // h, la courbe en direct continue après la fin de session
+const LIVE_DISPLAY_H = 48; // h, au-delà la dernière session n'est plus affichée en direct
+// shortcut: une semaine sans jamais revenir à zéro perdrait son début, passer aux sessions complètes si ça arrive
+const LIVE_LOOKBACK_H = 7 * 24;
 const DEFAULT_WEIGHT_KG = 70; // poids supposé quand le profil ne renseigne rien
 const WIDMARK_R_MALE = 0.68; // facteur de distribution de Widmark (homme)
 const WIDMARK_R_FEMALE = 0.55; // facteur de distribution de Widmark (femme)
 // Repère historique du modèle, en mg/L.
 const BAC_LEGAL_LIMIT = 500;
+const CURVE_BEND = 0.5; // mg/L par min², pliure au-delà de laquelle la courbe garde chaque minute
 const G_EPS = 1; // mg/L-équivalent : estomac considéré vide en dessous
 
 // Facteur de distribution de Widmark selon le genre (repli sans profil complet).
@@ -83,15 +87,6 @@ function bacR(profile, atMs) {
     if (Number.isFinite(r)) return Math.min(1.2, Math.max(0.3, r));
   }
   return widmarkR(p.gender);
-}
-
-// Contribution totale d'une boisson au taux, en mg/L (avant élimination).
-function drinkPeakBac(grams, weight, gender, profile = null, atMs = Date.now()) {
-  const p = profile || {
-    weight,
-    gender
-  };
-  return grams * 1000 / ((Number(p.weight) || DEFAULT_WEIGHT_KG) * bacR(p, atMs));
 }
 
 // Vitesse d'élimination (mg/L/h) au taux C. `mm` : traîne de Michaelis-Menten
@@ -256,7 +251,9 @@ function simulateBac(intakes, opts = {}) {
     s.avgBac = s.area / Math.max(1e-9, (endTs - s.startTs) / HOUR_MS);
     const raw = s._raw,
       pk = s._peakIdx;
-    s.curve = raw.filter((p, i) => i % 5 === 0 || i === pk || i === raw.length - 1);
+    // Un point par 5 min suffit là où la courbe est droite ; là où elle se
+    // plie (début d'un verre, absorption), on garde chaque minute.
+    s.curve = raw.filter((p, i) => i % 5 === 0 || i === pk || i === raw.length - 1 || Math.abs(raw[i - 1].bac - 2 * p.bac + raw[i + 1].bac) > CURVE_BEND);
     delete s._raw;
     delete s._peakIdx;
     s.light = s.peakBac < BAC_SOBER;
@@ -634,7 +631,7 @@ function bacOptsFromSettings(settings, events, calibration = null) {
 //
 // Chaque session porte son id déterministe (`sess::<startTs>`) ; son NOM vit
 // sur les uid de ses boissons (cf. sessions.jsx › resolveSessionName).
-// `curve` : points { ts, bac } (un par 5 min + pic + fin) ; `startBac` : taux
+// `curve` : points { ts, bac } (un par 5 min, chaque minute dans les pliures, pic, fin) ; `startBac` : taux
 // hérité de la session précédente au moment du début.
 function computeBACSessions(drinks, weight = DEFAULT_WEIGHT_KG, gender = 'male', opts = {}) {
   const nowMs = opts.nowMs != null ? opts.nowMs : Date.now();
@@ -682,74 +679,61 @@ function _lastDropBelow(samples, limit) {
   return null;
 }
 
-// Courbe temps réel (fenêtre 48 h). Retourne :
-//   points    : {t (h, rel. maintenant), bac} à la minute, du début de la
-//               DERNIÈRE session à 30 min après sa fin ;
+// Courbe temps réel. Retourne :
+//   nowMs     : l'instant du calcul (t = 0 de la courbe) — toute heure affichée
+//               part de lui, jamais d'un `Date.now()` relu plus tard ;
+//   points    : {t (h, rel. à nowMs), bac} à la minute, du début de la
+//               DERNIÈRE session à 30 min après sa fin (vide si elle date de
+//               plus de 48 h) ;
 //   current   : taux maintenant (mg/L, arrondi) ;
+//   drinks    : boissons des 48 dernières heures et de la dernière session ;
 //   soberInH  : heures avant de repasser définitivement sous BAC_SOBER ;
-//   legalInH  : heures avant de repasser définitivement sous BAC_LEGAL_LIMIT ;
-//   sobrietyT : fin (h, rel.) de la dernière session ; firstT : première
-//               boisson de la fenêtre.
+//   legalInH  : heures avant de repasser définitivement sous BAC_LEGAL_LIMIT.
 function computeBacOverTime(drinks, weight, gender, opts = {}) {
   const now = opts.nowMs != null ? opts.nowMs : Date.now();
-  const beta = opts.beta || BAC_BETA0;
-  const lookback = 48 * HOUR_MS;
-  const inWindow = (drinks || []).filter(d => {
-    if (!d.date || !d.time) return false;
-    const ts = new Date(`${d.date}T${d.time}`).getTime();
-    return ts <= now && now - ts <= lookback;
-  });
-  const intakes = buildIntakes(inWindow, _bacProfile(weight, gender, opts), now);
-  if (intakes.length === 0) {
+  const inWindow = timedDrinks(drinks).filter(d => d._ts <= now && now - d._ts <= LIVE_LOOKBACK_H * HOUR_MS);
+  const recentMs = now - LIVE_DISPLAY_H * HOUR_MS;
+  if (!inWindow.length || inWindow[inWindow.length - 1]._ts < recentMs) {
     return {
+      nowMs: now,
       points: [],
       current: 0,
       drinks: [],
-      elimRate: beta,
-      nowT: 0,
       soberInH: 0,
       legalInH: 0
     };
   }
+  const intakes = buildIntakes(inWindow, _bacProfile(weight, gender, opts), now);
   const samples = [];
   const {
     sessions
   } = simulateBac(intakes, {
     events: opts.events,
-    beta,
-    until: now + 0.5 * HOUR_MS,
-    tailMs: 0.5 * HOUR_MS,
+    beta: opts.beta,
+    until: now + LIVE_TAIL_H * HOUR_MS,
+    tailMs: LIVE_TAIL_H * HOUR_MS,
     onSample: (ts, bac) => samples.push({
       h: (ts - now) / HOUR_MS,
       bac
     })
   });
-  const bacAtH = x => _interpBac(samples, x, 'h');
-  const soberH = _lastDropBelow(samples, BAC_SOBER);
-  const legalH = _lastDropBelow(samples, BAC_LEGAL_LIMIT);
-  const firstT = (intakes[0].start - now) / HOUR_MS;
-  let lastSess = sessions[sessions.length - 1];
-  for (const s of sessions) if (s.startTs <= now) lastSess = s;
-  const chartStartH = (lastSess.startTs - now) / HOUR_MS;
-  const endH = (lastSess.endTs - now) / HOUR_MS;
-  const tMax = endH > -1 ? Math.max(0.5, endH + 0.5) : endH + 0.5;
+  const last = sessions[sessions.length - 1];
+  const endH = (last.endTs - now) / HOUR_MS;
+  const tMax = endH > -1 ? Math.max(LIVE_TAIL_H, endH + LIVE_TAIL_H) : endH + LIVE_TAIL_H;
   const pts = [];
-  for (let t = chartStartH; t <= tMax + 1e-6; t += 1 / 60) {
+  for (let t = (last.startTs - now) / HOUR_MS; t <= tMax + 1e-6; t += 1 / 60) {
     pts.push({
       t: +t.toFixed(4),
-      bac: bacAtH(t)
+      bac: _interpBac(samples, t, 'h')
     });
   }
   return {
+    nowMs: now,
     points: pts,
-    current: Math.round(bacAtH(0)),
-    drinks: intakes.map(it => it.drink),
-    elimRate: beta,
-    nowT: 0,
-    sobrietyT: endH,
-    firstT,
-    soberInH: soberH != null ? Math.max(0, soberH) : 0,
-    legalInH: legalH != null ? Math.max(0, legalH) : 0
+    current: Math.round(_interpBac(samples, 0, 'h')),
+    drinks: intakes.filter(it => it.start >= Math.min(recentMs, last.startTs)).map(it => it.drink),
+    soberInH: Math.max(0, _lastDropBelow(samples, BAC_SOBER) || 0),
+    legalInH: Math.max(0, _lastDropBelow(samples, BAC_LEGAL_LIMIT) || 0)
   };
 }
 
@@ -760,13 +744,12 @@ function computeBacOverTime(drinks, weight, gender, opts = {}) {
 // pas n − 1 — diviser par le temps écoulé juste après un verre en comptait
 // un de trop. La projection est simulée par le MÊME moteur : boissons de
 // la session (une boisson en cours garde l'enveloppe max a/b, b = finie
-// maintenant) + une ingestion virtuelle uniforme [maintenant, arrêt estimé].
-// Elle est prise au max point par point avec la courbe réalisée
-// `futurePoints` (jamais plus optimiste qu'elle).
+// maintenant) + une ingestion virtuelle uniforme [maintenant, arrêt estimé] :
+// sans verre de plus, elle est identique à la courbe en direct.
 //
 // Retourne aussi le pic moyen historique et l'ETA à laquelle la projection
 // l'atteint (null si jamais : marqueur « ∞ »).
-function computeBacForecast(currentBac, allSessions, weight, gender, nowMs, futurePoints = [], opts = {}) {
+function computeBacForecast(currentBac, allSessions, weight, gender, nowMs, opts = {}) {
   const sessions = (allSessions || []).filter(s => s && s.drinks && s.drinks.length > 0);
   // En cours : contient « maintenant », ou une boisson pas encore finie (une
   // session mémoïsée peut dater d'avant que le scénario b ne l'allonge).
@@ -786,10 +769,8 @@ function computeBacForecast(currentBac, allSessions, weight, gender, nowMs, futu
       meanPeakBac,
       projectedPoints: [],
       etaPeakHours: null,
-      truncated: false,
       hasHistory,
-      hasCurrentSession: false,
-      sessionStartMs: nowMs
+      hasCurrentSession: false
     };
   }
   const sessionStartMs = ongoing.startTs;
@@ -826,39 +807,29 @@ function computeBacForecast(currentBac, allSessions, weight, gender, nowMs, futu
     intakes.sort((a, b) => a.start - b.start);
   }
   const samples = [];
-  if (intakes.length) {
-    simulateBac(intakes, {
-      events: opts.events,
-      beta: opts.beta,
-      t0: sessionStartMs,
-      C0: ongoing.startBac || 0,
-      onSample: (ts, bac) => {
-        if (ts >= nowMs - BAC_STEP_MS) samples.push({
-          h: (ts - nowMs) / HOUR_MS,
-          bac
-        });
-      }
-    });
-  }
-  const fp = (futurePoints || []).filter(p => p && Number.isFinite(p.t));
-  const valueAt = x => Math.max(_interpBac(samples, x, 'h'), fp.length ? _interpBac(fp, x, 't') : 0, x <= 1e-9 ? currentBac : 0);
-
-  // Fin de projection : dernier passage sous BAC_SOBER (simulée ou réalisée).
-  const tEndH = Math.max(_lastDropBelow(samples, BAC_SOBER) || 0, _lastDropBelow(fp.map(p => ({
-    h: p.t,
-    bac: p.bac
-  })), BAC_SOBER) || 0);
-  const truncated = tEndH > FORECAST_HORIZON_H;
-  const tLastH = Math.min(Math.max(tEndH, 1 / 60), FORECAST_HORIZON_H);
+  simulateBac(intakes, {
+    events: opts.events,
+    beta: opts.beta,
+    t0: sessionStartMs,
+    C0: ongoing.startBac || 0,
+    until: nowMs + LIVE_TAIL_H * HOUR_MS,
+    tailMs: LIVE_TAIL_H * HOUR_MS,
+    onSample: (ts, bac) => {
+      if (ts >= nowMs - BAC_STEP_MS) samples.push({
+        h: (ts - nowMs) / HOUR_MS,
+        bac
+      });
+    }
+  });
   const projectedPoints = [];
-  for (let t = 0; t <= tLastH + 1e-6; t += 1 / 60) {
+  for (let t = 0; t <= samples[samples.length - 1].h + 1e-6; t += 1 / 60) {
     projectedPoints.push({
       t: +t.toFixed(4),
-      bac: valueAt(t)
+      bac: _interpBac(samples, t, 'h')
     });
   }
   let etaPeakHours = null;
-  if (meanPeakBac != null && projectedPoints.length > 0) {
+  if (meanPeakBac != null) {
     if (currentBac >= meanPeakBac) {
       etaPeakHours = 0;
     } else {
@@ -877,10 +848,8 @@ function computeBacForecast(currentBac, allSessions, weight, gender, nowMs, futu
     meanPeakBac,
     projectedPoints,
     etaPeakHours,
-    truncated,
     hasHistory,
-    hasCurrentSession,
-    sessionStartMs
+    hasCurrentSession
   };
 }
 
@@ -915,7 +884,8 @@ Object.assign(window, {
   FORECAST_MIN_ELAPSED_H,
   FORECAST_DEFAULT_GAP_H,
   FORECAST_MAX_RATE_GPH,
-  FORECAST_HORIZON_H,
+  LIVE_LOOKBACK_H,
+  CURVE_BEND,
   DEFAULT_WEIGHT_KG,
   WIDMARK_R_MALE,
   WIDMARK_R_FEMALE,
@@ -925,7 +895,6 @@ Object.assign(window, {
   watsonTBW,
   bacUsesWatson,
   bacR,
-  drinkPeakBac,
   bacElimRate,
   eventTs,
   mealWindows,

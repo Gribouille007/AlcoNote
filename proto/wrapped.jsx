@@ -83,9 +83,9 @@ function _firstDrinkDate(drinks) {
 }
 
 // Carte d'ouverture : volume de la période (mêmes agrégats que Stats).
-function buildIntroCard(w, drinks, sessions, allDrinks) {
+function buildIntroCard(w, drinks, sessions) {
   const agg = aggregateGeneral(drinks);
-  const days = alcoholDates(allDrinks, w.range).size;
+  const days = alcoholDates(drinks).size;
   const empty = drinks.length === 0;
   return {
     id: 'intro', kicker: t('alconoteWrapped'), title: w.label,
@@ -431,13 +431,13 @@ function buildWrapped({ allDrinks, period, anchor, allSessions = [], favKeys = [
     : filterDrinksInRange(allDrinks || [], w.range.start, w.range.end);
   const sessions = sessionsForRange(allSessions, w.range);
   w.empty = drinks.length === 0;
-  const cards = [buildIntroCard(w, drinks, sessions, allDrinks)];
+  const cards = [buildIntroCard(w, drinks, sessions)];
   if (!w.empty) {
     cards.push(
       buildFavoriteCard(drinks, favKeys),
       buildDiscoveriesCard(allDrinks, w.range),
       buildHabitsCard(drinks, p, w),
-      buildSoberCard(allDrinks, w),
+      buildSoberCard(drinks, w),
       buildBudgetCard(drinks),
       buildPlacesCard(drinks),
       buildDuoCard(sessions, people),

@@ -20,6 +20,20 @@ const STATS_COLLAPSED_KEY = 'alconote.stats.collapsed';
 function _statsKey(base, scope) {
   return scope ? `${base}.${scope}` : base;
 }
+
+// Minuit du jour courant, re-rendu au passage de minuit : les jours écoulés
+// et les jours sobres d'une page laissée ouverte toute la nuit suivent.
+function useToday() {
+  const [, bump] = React.useReducer(x => x + 1, 0);
+  const day = new Date();
+  day.setHours(0, 0, 0, 0);
+  const next = _addDays(day, 1).getTime();
+  React.useEffect(() => {
+    const h = setTimeout(bump, Math.min(2147483000, next - Date.now() + 1000));
+    return () => clearTimeout(h);
+  }, [next]);
+  return React.useCallback(() => new Date(day), [next]); // eslint-disable-line react-hooks/exhaustive-deps
+}
 function loadCollapsedSections(scope) {
   try {
     return new Set(JSON.parse(localStorage.getItem(_statsKey(STATS_COLLAPSED_KEY, scope)) || '[]'));
@@ -332,31 +346,13 @@ function computeBourreTime(sessions, range, nowMs = Date.now()) {
   return bourreBetween(sessions, range.start.getTime(), Math.min(_addDays(range.end, 1).getTime(), nowMs));
 }
 
-// Jour auquel une boisson appartient pour les séries et les jours sobres : un
-// verre bu avant 6 h prolonge la soirée de la veille. Les autres stats
-// (volumes, dépenses, calendrier) gardent la date saisie.
-const DAY_CUTOFF = '06:00';
-function drinkDay(d) {
-  return d.time && d.time < DAY_CUTOFF ? _fmtIso(_addDays(new Date(`${d.date}T00:00`), -1)) : d.date;
-}
-// « Aujourd'hui » au même sens : à 2 h du matin, on est encore hier soir.
-function currentDrinkDay(now = new Date()) {
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  return localTime(new Date(now)) < DAY_CUTOFF ? _addDays(day, -1) : day;
-}
-
-// Les boissons à 0 % restent dans les volumes, les prix et les sessions.
-// Avec `range`, passer TOUT le journal : un verre bu dans la nuit qui suit la
-// plage appartient à son dernier jour.
-function alcoholDates(drinks, range = null) {
-  const lo = range && _fmtIso(range.start),
-    hi = range && _fmtIso(range.end);
+// Jours (date saisie, donc de minuit à minuit) avec au moins une boisson
+// alcoolisée. Les boissons à 0 % restent dans les volumes, les prix et les
+// sessions.
+function alcoholDates(drinks) {
   const dates = new Set();
   for (const d of drinks || []) {
-    if (!d.date || !(Number(d.alcoholContent) > 0)) continue;
-    const day = drinkDay(d);
-    if (!range || day >= lo && day <= hi) dates.add(day);
+    if (d.date && Number(d.alcoholContent) > 0) dates.add(d.date);
   }
   return dates;
 }
@@ -365,11 +361,12 @@ function alcoholDates(drinks, range = null) {
 // the user drank yesterday but not yet today (avoids resetting at
 // midnight). Returns 0 when the most recent drink is older than
 // yesterday.
-function computeStreak(drinks, now = new Date()) {
+function computeStreak(drinks) {
   if (!drinks || drinks.length === 0) return 0;
   const drinkDays = alcoholDates(drinks);
   if (drinkDays.size === 0) return 0;
-  const today = currentDrinkDay(now);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   const yesterday = _addDays(today, -1);
   let cursor;
   if (drinkDays.has(_fmtIso(today))) cursor = new Date(today);else if (drinkDays.has(_fmtIso(yesterday))) cursor = new Date(yesterday);else return 0;
@@ -419,7 +416,6 @@ function sessionGapStats(sessions) {
 // Nombre de jours SANS alcool enregistré dans [range.start, min(range.end, clampEnd)].
 // `clampEnd` (minuit local) évite de compter les jours futurs de la période
 // courante ; null = couvrir la période entière (période déjà passée).
-// `drinks` = tout le journal (cf. alcoholDates : la nuit qui suit la plage).
 function soberDaysInRange(drinks, range, clampEnd = null) {
   const drinkDays = alcoholDates(drinks);
   let last = range.end;
@@ -583,6 +579,7 @@ function StatsTab({
       localStorage.setItem(_statsKey('alconote.stats.view', storageScope), v);
     } catch {}
   }, [storageScope]);
+  const today = useToday();
   const [anchor, setAnchor] = React.useState(() => new Date());
   const [collapsed, setCollapsed] = React.useState(() => loadCollapsedSections(storageScope));
   const [sectionOrder, saveSectionOrder] = useSectionOrder();
@@ -709,14 +706,20 @@ function StatsTab({
   const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender, bacOpts), [drinks, weight, gender, bacOpts]);
   const sessions = React.useMemo(() => sessionsForRange(allSessions, allRange), [allSessions, allRange]);
   const prevSessions = React.useMemo(() => prevRange ? sessionsForRange(allSessions, prevRange) : null, [allSessions, prevRange]);
+  const nowMs = useSessionEndTick(allSessions, useMinuteTick(allSessions.some(s => isSessionOngoing(s))));
   const streak = React.useMemo(() => computeStreak(drinks), [drinks]);
   const streakRecord = React.useMemo(() => computeStreakRecord(drinks), [drinks]);
   // Temps BAC>0 clampé aux bornes de la période (computeBourreTime clampe).
-  const bourreMs = React.useMemo(() => computeBourreTime(allSessions, allRange), [allSessions, allRange]);
-  const prevBourreMs = React.useMemo(() => prevRange ? computeBourreTime(allSessions, prevRange) : null, [allSessions, prevRange]);
+  // `nowMs` vient du tick minute des sessions : sans lui le compteur restait
+  // figé sur sa valeur du montage pendant toute la soirée.
+  const bourreMs = React.useMemo(() => computeBourreTime(allSessions, allRange, nowMs), [allSessions, allRange, nowMs]);
+  const prevBourreMs = React.useMemo(() => prevRange ? computeBourreTime(allSessions, prevRange, nowMs) : null, [allSessions, prevRange, nowMs]);
 
-  // Jours sobres : lus par Statistiques générales, Bilan et Calendrier.
-  const sober = React.useMemo(() => soberDaysInRange(drinks, allRange, currentDrinkDay()), [drinks, allRange]);
+  // Jours sobres : lus par Statistiques générales, Bilan et Calendrier. Les
+  // jours à venir ne comptent pas (`clampEnd`), et `prevRange` s'arrête déjà
+  // au même nombre de jours écoulés (comparisonRange) : les deux plages
+  // couvrent donc la même durée, sinon le Δ% comparerait 6 jours à 7.
+  const sober = React.useMemo(() => soberDaysInRange(drinks, allRange, today()), [drinks, allRange, today]);
   const prevSober = React.useMemo(() => prevRange ? soberDaysInRange(drinks, prevRange) : null, [drinks, prevRange]);
 
   // Tap sur une case du Calendrier : ouvre ce jour (ou ce mois) et remonte
@@ -764,6 +767,7 @@ function StatsTab({
     prevBourreMs,
     sober,
     prevSober,
+    nowMs,
     weight,
     gender,
     bacOpts,
@@ -2267,7 +2271,7 @@ function HeatmapSection({
       fontStyle: 'italic',
       fontFamily: fontSerif
     }
-  }, model.layout === 'years' || model.layout === 'months' ? t('touchezUnMoisPourLe') : t('touchezUnJourPourLe')), /*#__PURE__*/React.createElement(HeatmapLegend, null))) : /*#__PURE__*/React.createElement(SectionEmpty, null, t('aucuneDonneePourCettePeriode')), period !== 'today' && /*#__PURE__*/React.createElement(SectionNote, null, t('noteSixHeures')));
+  }, model.layout === 'years' || model.layout === 'months' ? t('touchezUnMoisPourLe') : t('touchezUnJourPourLe')), /*#__PURE__*/React.createElement(HeatmapLegend, null))) : /*#__PURE__*/React.createElement(SectionEmpty, null, t('aucuneDonneePourCettePeriode')));
 }
 
 // ── Sessions ──────────────────────────────────────────────────────
@@ -2788,6 +2792,7 @@ function GeneralSection({
   streakRecord,
   bourreMs,
   prevBourreMs,
+  nowMs,
   bacAvailable = true
 }) {
   const [measureId, setMeasureId] = React.useState('grams');
@@ -2797,8 +2802,8 @@ function GeneralSection({
   } = useEvents();
   // Jours ÉCOULÉS : « Boissons/jour » d'un mois entamé ne se divise pas par 30.
   // `prevRange` est déjà la plage de comparaison « à date » (comparisonRange).
-  const days = elapsedDays(range);
-  const prevDays = prevRange ? elapsedDays(prevRange) : 0;
+  const days = elapsedDays(range, nowMs);
+  const prevDays = prevRange ? elapsedDays(prevRange, nowMs) : 0;
   const current = isCurrentPeriod(period, anchor);
 
   // Sessions et temps bourré dérivent du modèle BAC (poids/sexe) : masqués
@@ -2851,7 +2856,7 @@ function GeneralSection({
     if (period === 'all' && bacAvailable) {
       const firstTs = Math.min(...drinks.map(drinkStartMs).filter(Number.isFinite));
       out.push({
-        v: `${fmtDecimal(pctBourreAllTime(sessions, Number.isFinite(firstTs) ? firstTs : null, Date.now()), 1, 1)}%`,
+        v: `${fmtDecimal(pctBourreAllTime(sessions, Number.isFinite(firstTs) ? firstTs : null, nowMs), 1, 1)}%`,
         l: t('bourre'),
         icon: Ic.hourglass
       });
@@ -2866,14 +2871,15 @@ function GeneralSection({
       icon: Ic.vomit
     });
     return out;
-  }, [agg, prevAgg, sober, prevSober, days, prevDays, period, drinks, sessions, bacAvailable, events, range, prevRange]);
+  }, [agg, prevAgg, sober, prevSober, days, prevDays, period, drinks, sessions, bacAvailable, events, range, prevRange, nowMs]);
   const chart = React.useMemo(() => measureBuckets(measure, {
     period,
     range,
     drinks,
     sessions,
-    allSessions
-  }), [measure, period, range, drinks, sessions, allSessions]);
+    allSessions,
+    nowMs
+  }), [measure, period, range, drinks, sessions, allSessions, nowMs]);
   const formatTooltip = React.useCallback(d => [d.fullLabel, measure.fmt(d.v), ...(d.parts && d.parts.length > 1 ? d.parts.map(p => `${p.name} ${measure.fmt(p.v)}`) : [])], [measure]);
   const legend = chart.cats.map(name => ({
     label: name,
@@ -3645,7 +3651,8 @@ function saveForecastEnabled(enabled) {
 const BacContext = React.createContext({
   current: 0,
   points: [],
-  drinks: []
+  drinks: [],
+  nowMs: 0
 });
 function useBacInfo() {
   return React.useContext(BacContext);
@@ -3675,7 +3682,8 @@ function BacProvider({
     if (typeof computeBacOverTime !== 'function') return {
       current: 0,
       points: [],
-      drinks: []
+      drinks: [],
+      nowMs: Date.now()
     };
     return computeBacOverTime(drinks, w, g, bacOpts);
     // bacTick is an intentional dep: it keeps the value decaying live even
@@ -3829,7 +3837,7 @@ function BACSection({
   const hoursToLegal = bacInfo.legalInH != null ? bacInfo.legalInH : Math.max(0, (currentBAC - BAC_LEGAL_LIMIT) / BAC_BETA0);
   // Heure d'horloge cible (« → 23:45 ») à côté de la durée : « 2h16 » seul se
   // lirait aussi comme une heure. null quand déjà sobre / sous la limite.
-  const fmtEtaClock = h => h > 0 ? localTime(new Date(Date.now() + h * 3600_000)) : null;
+  const fmtEtaClock = h => h > 0 ? localTime(new Date(bacInfo.nowMs + h * 3600_000)) : null;
   const eta = (icon, label, hours, clock) => /*#__PURE__*/React.createElement("div", {
     style: {
       background: T.surface2,
@@ -3931,8 +3939,8 @@ function ProjectionSection({
   const [showDrinks, setShowDrinks] = React.useState(false);
   // Amorcée par la courbe FUTURE réelle (t ≥ 0) des boissons déjà notées : la
   // prévision suit l'absorption en cours au lieu de plonger après un verre.
-  const forecast = React.useMemo(() => computeBacForecast(currentBAC, allSessions, weight, gender, Date.now(), (bacInfo.points || []).filter(p => p.t >= -1e-9), bacOpts), [currentBAC, allSessions, weight, gender, bacInfo.points, bacOpts]);
-  const peak = React.useMemo(() => bacCurvePeak(bacInfo.points), [bacInfo.points]);
+  const forecast = React.useMemo(() => computeBacForecast(currentBAC, allSessions, weight, gender, bacInfo.nowMs, bacOpts), [currentBAC, allSessions, weight, gender, bacInfo.nowMs, bacOpts]);
+  const peak = React.useMemo(() => bacCurvePeak(bacInfo.points, bacInfo.nowMs), [bacInfo.points, bacInfo.nowMs]);
   if (!bacInfo.points.length) return null;
   const canForecast = forecast.hasCurrentSession;
   const shown = canForecast && forecastEnabled;
@@ -3954,7 +3962,7 @@ function ProjectionSection({
     points: bacInfo.points,
     width: width,
     height: bacChartHeight(width),
-    nowMs: Date.now(),
+    nowMs: bacInfo.nowMs,
     peakT: peak ? peak.t : null,
     forecast: shown ? forecast.projectedPoints : null
   })), /*#__PURE__*/React.createElement(ChartLegend, {
@@ -4003,7 +4011,7 @@ function ProjectionSection({
     }]
   })), shown && /*#__PURE__*/React.createElement(ForecastMiniStats, {
     forecast: forecast
-  }), shown && /*#__PURE__*/React.createElement(SectionNote, null, forecast.hasHistory ? t('extrapolationAuRythmeActuelJusqu') : t('rythmeActuelPasEncoreDe'))), counted.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, showDrinks && /*#__PURE__*/React.createElement("div", {
+  }), shown && /*#__PURE__*/React.createElement(SectionNote, null, forecast.estStopMs <= bacInfo.nowMs ? t('previsionArretMaintenant') : forecast.hasHistory ? t('extrapolationAuRythmeActuelJusqu') : t('rythmeActuelPasEncoreDe'))), counted.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, showDrinks && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gap: 6,
@@ -4013,7 +4021,7 @@ function ProjectionSection({
     key: d.id || i,
     truncateLabel: true,
     label: d.name,
-    value: `${d.quantity} ${d.unit} · ${fmtDecimal(d.alcoholContent || 0)}% · ${fmtElapsedSince(Date.now() - drinkStartMs(d))}`
+    value: `${d.quantity} ${d.unit} · ${fmtDecimal(d.alcoholContent || 0)}% · ${fmtElapsedSince(bacInfo.nowMs - drinkStartMs(d))}`
   }))), /*#__PURE__*/React.createElement(MoreButton, {
     open: showDrinks,
     onToggle: setShowDrinks,
@@ -4850,8 +4858,6 @@ Object.assign(window, {
   drinkNameKey,
   peakIndex,
   sessionGapStats,
-  drinkDay,
-  currentDrinkDay,
   alcoholDates,
   soberDaysInRange,
   pctBourreAllTime,
@@ -4883,6 +4889,7 @@ Object.assign(window, {
   STATS_TABS,
   STATS_SECTIONS,
   STATS_PERIOD_MATRIX,
+  useToday,
   buildPeriodRecap,
   priceCoverage,
   priceCoverageLabel,

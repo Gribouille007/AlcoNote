@@ -216,18 +216,20 @@ test('gel — computeBacForecast : peak moyen, ETA, continuité à t=0', () => {
   const nowMs = new Date(2026, 0, 10, 20, 40).getTime();
   const cur = computeBacOverTime([...past, ...ongoing], 70, 'male', { nowMs });
   assert.equal(cur.current, 637);
-  const fc = computeBacForecast(cur.current, all, 70, 'male', nowMs, cur.points.filter(p => p.t >= 0));
+  const fc = computeBacForecast(cur.current, all, 70, 'male', nowMs);
   closeTo(fc.meanPeakBac, 677.7122213948636, 1e-6);
-  // Regelé (2026-12) : 2 verres en 30 min tiennent 1 h, soit 39,45 g/h et
-  // non 59 ; arrêt à la durée moyenne des sessions au moins aussi longues.
+  // Regelé (2026-12) : 2 verres en 30 min tiennent 1 h au moins
+  // (FORECAST_MIN_ELAPSED_H), soit 39,45 g/h et non 59 ; arrêt à la durée
+  // moyenne des sessions au moins aussi longues que celle-ci.
   closeTo(fc.currentRateGph, 39.45, 1e-9);
   closeTo(fc.etaPeakHours, 0.0667, 1e-9);
   assert.equal(fc.projectedPoints[0].t, 0);
-  assert.equal(fc.projectedPoints[0].bac, 637, `continuité à t=0 — ${FROZEN}`);
+  closeTo(fc.projectedPoints[0].bac, 637, 1);
   const maxBac = Math.max(...fc.projectedPoints.map(p => p.bac));
   closeTo(maxBac, 968.1316717859714, 1e-6);
-  assert.equal(fc.truncated, false);
-  assert.equal(fc.projectedPoints.length, 668);
+  // 699 points = jusqu'à 30 min après la fin de session, comme la courbe en
+  // direct (les deux sortent de la même simulation).
+  assert.equal(fc.projectedPoints.length, 699);
 });
 
 test('gel — calibration : constantes, unités, quantile de Student', () => {

@@ -85,8 +85,11 @@ function chartTicks(v, ticks = 2) {
 
 // Axis-label formatting for tick values: bare integers, one decimal with a
 // French comma otherwise (steps like 0.5 happen when the data max is ≤ 1).
+// Entiers nus ; sinon assez de décimales pour que deux graduations voisines
+// ne s'affichent jamais pareil (0,04 L ne devient pas « 0 »).
 function fmtTick(v) {
-  return Number.isInteger(v) ? String(v) : fmtDecimal(v, 1);
+  if (Number.isInteger(v)) return String(v);
+  return fmtDecimal(v, Math.abs(v) < 0.1 ? 3 : Math.abs(v) < 1 ? 2 : 1);
 }
 
 // ── CHART : spec unique de la famille de figures ───────────────────
@@ -1025,8 +1028,7 @@ function SvgDonut({
 // partagent jamais un chart (règle dataviz — l'ancien mode double axe a
 // été retiré). Série 0 : trait plein + aire dégradée (T.accent) ; série 1
 // (optionnelle) : pointillée (T.accent2), sur la MÊME échelle. La légende
-// vit HORS du SVG (ChartLegend, ≥ 2 séries seulement). `extraLines(i)`
-// ajoute des lignes de contexte à la tooltip (ex. « N verres »).
+// vit HORS du SVG (ChartLegend, ≥ 2 séries seulement).
 function SvgLineChart({
   series,
   labels,
@@ -1034,7 +1036,6 @@ function SvgLineChart({
   width = 320,
   height = 170,
   tooltipUnits = [],
-  extraLines = null,
   ariaLabel = t('courbeDEvolution')
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
@@ -1162,7 +1163,7 @@ function SvgLineChart({
     const v0 = s0.data[hover];
     const v1 = s1 ? s1.data[hover] : null;
     const value = (v, i) => v == null ? '—' : `${v}${tooltipUnits[i] ? ' ' + tooltipUnits[i] : ''}`;
-    const lines = [`${tooltipLabels[hover]}`, value(v0, 0), ...(s1 ? [value(v1, 1)] : []), ...(extraLines ? extraLines(hover) : [])];
+    const lines = [`${tooltipLabels[hover]}`, value(v0, 0), ...(s1 ? [value(v1, 1)] : [])];
     return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("line", {
       x1: tx,
       x2: tx,
@@ -1474,13 +1475,6 @@ function SvgBACProjection({
   }, l.label)), past.length > 1 && /*#__PURE__*/React.createElement("path", {
     d: areaOf(past),
     fill: `url(#${gradAreaId})`
-  }), forecastPoints && /*#__PURE__*/React.createElement("path", {
-    d: pathOf(forecastPoints),
-    fill: "none",
-    stroke: T.ink2,
-    strokeWidth: CHART.stroke.lineSecondary,
-    strokeDasharray: CHART.dash.forecast,
-    strokeLinejoin: "round"
   }), past.length > 1 && /*#__PURE__*/React.createElement("path", {
     d: pathOf(past),
     fill: "none",
@@ -1497,6 +1491,13 @@ function SvgBACProjection({
     strokeDasharray: CHART.dash.future,
     strokeLinejoin: "round",
     strokeLinecap: "round"
+  }), forecastPoints && /*#__PURE__*/React.createElement("path", {
+    d: pathOf(forecastPoints),
+    fill: "none",
+    stroke: T.ink2,
+    strokeWidth: CHART.stroke.lineSecondary,
+    strokeDasharray: CHART.dash.forecast,
+    strokeLinejoin: "round"
   }), peakT != null && peakT >= minT && peakT <= maxT && (() => {
     const pb = interpAt(peakT).bac;
     return /*#__PURE__*/React.createElement("circle", {
@@ -1589,7 +1590,10 @@ function SvgBACProjection({
     y: yc(focus.bac),
     width: width,
     height: height,
-    lines: [`${Math.round(focus.bac)} mg/L`, fmtStatus(focus.bac), ...(forecastPoints && focus.t > 0 ? [t('prevuMgL', {
+    lines: [`${Math.round(focus.bac)} mg/L`, fmtStatus(focus.bac),
+    // La prévision passe au-dessus de la courbe sans verre de plus :
+    // son taux se lit sur la même infobulle, jamais caché par elle.
+    ...(forecastPoints && focus.t > 0 ? [t('prevuMgL', {
       v: Math.round(interpAt(focus.t, forecastPoints).bac)
     })] : []), showNow ? fmtRel(focus.t) : t('aHeure', {
       clock: fmtClock(focus.t)

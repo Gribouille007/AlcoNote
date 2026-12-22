@@ -336,7 +336,8 @@ Les méthodes de calcul des stats sont **verrouillées par deux verrous**
 et ne changent JAMAIS silencieusement :
 1. `tools/tests/unit-formulas.test.js` — gel des constantes
    (moteur v4 : `BAC_BETA0` 100, `BAC_KA_*` 7/4/2, `BAC_KM` 100,
-   `BAC_SOBER` 50, `DRINK_MAX_OPEN_H` 4, équations de Watson, calibration
+   `BAC_SOBER` 50, `DRINK_MAX_OPEN_H` 4, `FORECAST_MIN_ELAPSED_H` 1 h,
+   `LIVE_*` (traîne 30 min, 48 h affichées, 7 j simulés), équations de Watson, calibration
    `CALIB_*` 45 min / 1 h 30 / 200 mg/L / 3 mesures / 1 h / pente 50–300,
    `BETA_CALIB_*` 80–250, facteurs `BREATH_UNITS` 2000/1000/1055/10000,
    `widmarkR` 0.68/0.55, `BAC_LEGAL_LIMIT` 500, `BAC_RECORD_MIN` 200, `DEFAULT_WEIGHT_KG` 70,
