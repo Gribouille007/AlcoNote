@@ -687,7 +687,8 @@ function AddMenu({ category, closing, onDrink, onEvent, onClose }) {
     const opener = document.activeElement;
     if (!opener || opener === document.body) return undefined;
     firstRef.current.focus({ preventScroll: true });
-    return () => opener.focus({ preventScroll: true });
+    // Fermé par un onglet : le focus y est déjà, on le laisse.
+    return () => { if (document.activeElement === document.body) opener.focus({ preventScroll: true }); };
   }, []);
   const item = (label, aria, icon, type) => (
     <button type="button" role="menuitem" aria-label={aria} onClick={() => onEvent(type)} style={{

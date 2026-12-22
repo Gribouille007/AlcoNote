@@ -317,7 +317,7 @@ partagées via Contexts) :
   même quand on change sa catégorie. La modification d'une *entrée* (un
   drink unique) ne propage pas, alors que `updateFamily` cascade sur tous
   les drinks de la même famille — et, pour le nom et la catégorie, sur les
-  autres contenances de la boisson (`siblingFamilies`).
+  autres contenances passées en `siblings` (`siblingFamilies`).
 
 Déplacer une famille, prix intelligent, recherche tolérante, catégories,
 géolocalisation : `docs/donnees.md`.

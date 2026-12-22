@@ -20,9 +20,9 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
 - Unités cL / L / EcoCup (25 cL).
 - Géolocalisation optionnelle à l'enregistrement.
 - Notes (étoiles 1–5) par nom de boisson.
-- Modification d'une entrée seule, ou de toute la boisson : nom et catégorie
-  pour toutes ses contenances ; quantité, degré et prix contenance par
-  contenance.
+- Modification d'une entrée seule, ou de toute la boisson : catégorie pour
+  toutes ses contenances, nom pour celles de même degré ; quantité, degré et
+  prix contenance par contenance.
 - Glisser vers la gauche pour supprimer (historique, records BAC).
 - **Favoris** : épingle une boisson (étoile de sa fiche) pour l'ajouter en
   un tap depuis l'onglet Catégories ; tout ajout en un tap est annulable.

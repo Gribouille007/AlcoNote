@@ -1482,8 +1482,8 @@ function CategoryIconsProvider({ children }) {
 }
 
 // Apply same updates to every drink that shares (name + qty + unit + abv).
-// `siblings` (cf. siblingFamilies) ne reçoivent que ce qui vaut pour toute la
-// boisson : nom et catégorie. Sinon elle se couperait en deux lignes.
+// `siblings` (contenances choisies par l'appelant, cf. siblingFamilies) ne
+// reçoivent que ce qui se partage : nom et catégorie. Sinon elle se couperait en deux lignes.
 async function updateFamily(family, updates, siblings = []) {
   const db = await waitForDb();
   if (!db) return;

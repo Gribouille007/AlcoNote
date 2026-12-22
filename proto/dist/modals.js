@@ -1245,6 +1245,8 @@ function DrinkDetailSheet({
   // Contenance choisie dans la fiche (l'onglet Catégories n'ouvre qu'une fiche
   // par boisson) : change la variante affichée sans rouvrir la feuille.
   const [picked, setPicked] = React.useState(null);
+  // Dernière version vue en base : sa catégorie est à jour après un déplacement.
+  const lastRef = React.useRef(null);
   React.useEffect(() => {
     seedRef.current = family || entry && entry.family || seedRef.current;
   }, [family, entry]);
@@ -1257,7 +1259,10 @@ function DrinkDetailSheet({
     const seed = picked || seedRef.current;
     if (!seed) return null;
     const match = families.find(x => x.id === seed.id) || families.find(x => x.name === seed.name && x.quantity === seed.quantity && (x.unit || '').toLowerCase() === (seed.unit || '').toLowerCase() && (x.alcohol || 0) === (seed.alcohol || 0));
-    if (match) return match;
+    if (match) {
+      lastRef.current = match;
+      return match;
+    }
     // No match yet: while drinks are still loading, reuse the seed's
     // entries (they came from the caller's already-loaded list) instead
     // of returning an empty array — otherwise the auto-close below would
@@ -1270,7 +1275,7 @@ function DrinkDetailSheet({
     // relais ; s'il n'y en a pas, la fiche se ferme (effet ci-dessous).
     const {
       key
-    } = groupFamilies([seed])[0];
+    } = groupFamilies([lastRef.current || seed])[0];
     const rest = groupFamilies(families).find(g => g.key === key);
     return rest ? rest.main : {
       ...seed,
@@ -2600,7 +2605,8 @@ function EditEntrySheet({
 }
 
 // Edit drink family sheet (change qty/unit/abv across all entries, delete all
-// entries ; name and category apply to EVERY size of the drink). NOTE: no location field here — a
+// entries ; category applies to EVERY size of the drink, name to the sizes with
+// the same degree). NOTE: no location field here — a
 // location is per ENTRY (a family groups entries logged at different places),
 // so the place is edited from EditEntrySheet, not at the family level.
 function EditFamilySheet({
@@ -2675,7 +2681,9 @@ function EditFamilySheet({
       // la cascade d'identité car l'appariement (`sameFamily`) se fait sur
       // l'identité d'origine.
       if (refChanged && applyToExisting) await applyReferenceToFamily(family, newRefVal);
-      const siblings = siblingFamilies(families, family);
+      // Même nom à un autre degré = souvent une autre bière : elle garde son
+      // nom. La catégorie seule, elle, vaut pour toute la boisson.
+      const siblings = siblingFamilies(families, family).filter(s => !renamed || s.alcohol === family.alcohol);
       await updateFamily(family, {
         name: finalName,
         quantity: qtyNum,
@@ -2686,17 +2694,15 @@ function EditFamilySheet({
       // La référence vit en settings : (ré)écrite sous la nouvelle identité de
       // famille ; l'ancienne clé est supprimée si l'identité (nom/qté/unité/
       // degré) a changé, pour ne pas l'orpheliner.
-      const oldKey = familyPriceKey(family);
+      // Même chose pour l'épingle de favori (cf. moveFamilyKeys).
       const newLike = {
         name: finalName,
         quantity: qtyNum,
         unit,
         alcohol: abvNum
       };
-      await setReferencePrice(newLike, hasRef ? refNum : null);
-      if (familyPriceKey(newLike) !== oldKey) await saveSetting(oldKey, null);
-      // Une variante épinglée en favori le reste sous sa nouvelle identité.
-      await renameFavoriteFamily(family, newLike);
+      await moveFamilyKeys(family, newLike);
+      await setReferencePrice(newLike, newRefVal);
       for (const s of siblings) await moveFamilyKeys(s, {
         ...s,
         name: finalName

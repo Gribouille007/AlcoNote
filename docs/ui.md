@@ -93,7 +93,7 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   « Favoris » en tête de « Toutes », dans l'ordre d'épinglage : la boisson y
   figure avec toutes ses contenances, et n'est pas répétée plus bas. Déplacer une
   boisson garde l'épingle (catégorie hors clé) ; `EditFamilySheet` la migre au
-  renommage, pour toutes les contenances. Une épingle orpheline est ignorée, pas effacée.
+  renommage, pour chaque contenance renommée. Une épingle orpheline est ignorée, pas effacée.
 - **Pastilles BAC de l'en-tête tapables** : la mienne → onglet Stats,
   période Jour, section Alcoolémie dépliée et amenée à l'écran (prop
   `focusRequest` de `StatsTab`, sections repérées par `data-stats-section`) ;
@@ -106,7 +106,8 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   (`aria-label` « Ajouter » / « Fermer », `aria-haspopup="menu"`) ouvre
   `AddMenu` : Boisson (« Boisson dans Vin » depuis une catégorie) · Repas ·
   Vomi · Éthylotest. Referment le panneau : le « × », le voile, Échap, Retour,
-  un onglet. Au clavier, le focus entre sur « Boisson » et revient au « + ». Un
+  un onglet. Au clavier, le focus entre sur « Boisson » et revient au « + »
+  (sauf fermeture par un onglet : il y reste). Un
   toast encore affiché monte au-dessus du panneau : « Annuler » reste possible
   (décalage calé sur la hauteur du panneau, `AppShell`). Les zones défilantes
   n'ont donc plus de marge réservée en bas. Les tests passent par `ctx.openAddDrink()`.

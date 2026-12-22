@@ -14,12 +14,14 @@ alcool nécessite un zéro explicite. Les anciens zéros restent inchangés.
   boisson (`groupFamilies` : nom + catégorie), dont chaque famille est une
   contenance. `main` = celle que la fiche ouvre : l'épinglée la plus bue
   (`favorites`), sinon la plus bue.
-- **Déplacer ou renommer** : nom et catégorie valent pour TOUTE la boisson.
+- **Déplacer ou renommer** : la catégorie vaut pour TOUTE la boisson, le nom
+  pour ses contenances de MÊME DEGRÉ (« Chouffe » 8° et 10° sont souvent deux
+  bières : renommer l'une laisse l'autre ; filtre dans `EditFamilySheet`).
   `updateFamily(family, updates, siblingFamilies(families, family))` écrit
   `updates` sur la famille, et seulement `name` / `category` sur ses autres
   contenances (une seule transaction) ; quantité, unité, degré et prix restent
   propres à chacune. Au renommage, `moveFamilyKeys` déplace le prix de référence
-  et l'épingle de chaque contenance. Exposé via « Déplacer vers… »
+  et l'épingle de chaque contenance renommée. Exposé via « Déplacer vers… »
   (`DrinkDetailSheet`) et `EditFamilySheet`. « Supprimer toutes les entrées »
   ne vise que la contenance affichée.
 - **Prix** : le prix d'UNE entrée vit sur le drink (`drink.price`,

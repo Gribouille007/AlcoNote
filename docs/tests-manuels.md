@@ -98,8 +98,9 @@ ci-dessous.
   « Modifier la boisson » : TOUTES ses contenances quittent l'ancienne
   catégorie et apparaissent dans la nouvelle ; la fiche reste ouverte avec la
   nouvelle couleur.
-- **Renommer une boisson** à plusieurs contenances : une seule ligne ensuite ;
-  prix et étoile de chaque contenance gardés.
+- **Renommer une boisson** à plusieurs contenances de même degré : une seule
+  ligne ensuite ; prix et étoile de chaque contenance gardés. Même nom à deux
+  degrés (8° et 10°) : seul le degré ouvert change de nom.
 - Edit d'une entrée : la famille doit rester (autres entrées
   intactes).
 - Edit d'une famille : toutes les entrées migrées d'un coup ; quantité, degré

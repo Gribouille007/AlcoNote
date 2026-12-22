@@ -926,9 +926,12 @@ function AddMenu({
     firstRef.current.focus({
       preventScroll: true
     });
-    return () => opener.focus({
-      preventScroll: true
-    });
+    // Fermé par un onglet : le focus y est déjà, on le laisse.
+    return () => {
+      if (document.activeElement === document.body) opener.focus({
+        preventScroll: true
+      });
+    };
   }, []);
   const item = (label, aria, icon, type) => /*#__PURE__*/React.createElement("button", {
     type: "button",

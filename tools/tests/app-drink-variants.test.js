@@ -89,9 +89,55 @@ test('panneau du « + » : focus sur « Boisson », rendu au « + » par Échap 
     ctx.document.activeElement.dispatchEvent(new ctx.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await ctx.sleep(300);
   });
-  assert.equal(ctx.q('[role="menu"]'), null, 'refermé');
-  assert.equal(ctx.document.activeElement, plus, 'focus rendu');
+  assert.ok(!ctx.q('[role="menu"]'), 'refermé');
+  assert.ok(ctx.document.activeElement === plus, 'focus rendu');
   await ctx.act(async () => { ctx.click(plus); await ctx.sleep(300); });
   await ctx.clickText(/^Annuler$/, 400);
   assert.equal((await db().getAllDrinks()).length, before, 'ajout annulé, panneau ouvert');
+  await ctx.act(async () => { ctx.click(plus); await ctx.sleep(300); });
+});
+
+test('panneau du « + » : changer d’onglet au clavier ne ramène pas le focus au « + »', async () => {
+  const plus = ctx.q('[aria-haspopup="menu"]');
+  plus.focus();
+  await ctx.act(async () => { ctx.click(plus); await ctx.sleep(300); });
+  assert.ok(ctx.q('[role="menu"]'), 'panneau ouvert');
+  const tab = ctx.tabs().find((el) => el.getAttribute('aria-label') === 'Historique');
+  tab.focus();
+  await ctx.act(async () => { ctx.click(tab); await ctx.sleep(300); });
+  assert.ok(!ctx.q('[role="menu"]'), 'refermé');
+  assert.ok(ctx.document.activeElement === tab, 'focus resté sur l’onglet');
+  await ctx.clickAria(/^Catégories$/, 250);
+});
+
+test('même nom, deux degrés : renommer l’une laisse l’autre ; déplacer emporte les deux', async () => {
+  const date = ctx.window.localDate(new Date(Date.now() - 3 * 86_400_000));
+  await ctx.act(async () => {
+    for (const [quantity, alcoholContent, n] of [[33, 8, 1], [33, 10, 2], [75, 10, 1]]) {
+      for (let i = 0; i < n; i++) await ctx.window.addDrink({ name: 'Chouffe', category: 'Bière', quantity, unit: 'cL', alcoholContent, date, time: `2${i}:00` });
+    }
+    await ctx.sleep(350);
+  });
+  await ctx.waitFor(() => ctx.buttons().some((b) => /Voir les détails de Chouffe/.test(b.getAttribute('aria-label') || '')), { label: 'Chouffe listée' });
+  await ctx.clickAria(/Voir les détails de Chouffe/, 300);
+  assert.equal(picked(), '33 cL · 10°');
+  await inSheet((b) => /Déplacer vers une autre catégorie/.test(b.textContent));
+  await inSheet((b) => b.getAttribute('role') === 'radio' && b.textContent === 'Autre', 450);
+  assert.ok((await pils('Chouffe')).every((d) => d.category === 'Autre'), 'catégorie : toute la boisson');
+  await inSheet((b) => /^\s*Modifier$/.test(b.textContent));
+  await ctx.waitFor(() => ctx.findInputByAria(/^Nom$/), { label: 'EditFamilySheet' });
+  await ctx.setInput(ctx.findInputByAria(/^Nom$/), "N'Ice Chouffe");
+  await ctx.clickText(/^Enregistrer$/, 600);
+  assert.deepEqual((await pils('Chouffe')).map((d) => d.alcoholContent), [8], 'la 8° garde son nom');
+  assert.deepEqual((await pils("N'Ice Chouffe")).map((d) => `${d.quantity}:${d.alcoholContent}`).sort(),
+    ['33:10', '33:10', '75:10'], 'la 75 cL de même degré suit');
+});
+
+test('déplacer puis supprimer la dernière entrée sans fermer : la fiche passe à l’autre contenance', async () => {
+  await ctx.clickAria(/Voir les détails de N'Ice Chouffe/, 300);
+  await inSheet((b) => b.textContent === '75 cL', 150);
+  await inSheet((b) => /Déplacer vers une autre catégorie/.test(b.textContent));
+  await inSheet((b) => b.getAttribute('role') === 'radio' && b.textContent === 'Vin', 450);
+  await inSheet((b) => b.getAttribute('aria-label') === 'Supprimer cette entrée', 100);
+  await ctx.waitFor(() => sheet() && /33 cL.*Historique · 2 entrées/.test(sheet().textContent), { label: 'la 33 cL prend le relais' });
 });
