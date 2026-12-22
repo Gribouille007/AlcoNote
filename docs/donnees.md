@@ -10,9 +10,18 @@ alcool nécessite un zéro explicite. Les anciens zéros restent inchangés.
 
 ## Familles : déplacer, prix
 
-- **Déplacer une famille** : `updateFamily(family, { category })` réassigne
-  toutes ses entrées. Exposé via l'action « Déplacer vers… » de
-  `DrinkDetailSheet` et via le sélecteur de catégorie d'`EditFamilySheet`.
+- **Boisson et contenances** : l'onglet Catégories montre une ligne par
+  boisson (`groupFamilies` : nom + catégorie), dont chaque famille est une
+  contenance. `main` = celle que la fiche ouvre : l'épinglée la plus bue
+  (`favorites`), sinon la plus bue.
+- **Déplacer ou renommer** : nom et catégorie valent pour TOUTE la boisson.
+  `updateFamily(family, updates, siblingFamilies(families, family))` écrit
+  `updates` sur la famille, et seulement `name` / `category` sur ses autres
+  contenances (une seule transaction) ; quantité, unité, degré et prix restent
+  propres à chacune. Au renommage, `moveFamilyKeys` déplace le prix de référence
+  et l'épingle de chaque contenance. Exposé via « Déplacer vers… »
+  (`DrinkDetailSheet`) et `EditFamilySheet`. « Supprimer toutes les entrées »
+  ne vise que la contenance affichée.
 - **Prix** : le prix d'UNE entrée vit sur le drink (`drink.price`,
   `priceIsCustom`) ; le prix de **référence** d'une famille vit en setting
   `price.ref.<clé famille>` (repris par le « + » / « Ajouter à nouveau »).

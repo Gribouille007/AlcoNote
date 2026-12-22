@@ -57,8 +57,10 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   Bière » devient une recherche fantôme ailleurs). Une ligne par **boisson**
   (`groupFamilies`, data.jsx : nom + catégorie), une pastille d'ajout par
   variante (`variantLabel` ; le degré n'y figure que s'il distingue deux
-  variantes). Taper le nom ouvre la fiche de la variante la plus bue ; la fiche
-  passe de l'une à l'autre (pastilles « Contenances »). « Toutes » montre les
+  variantes). Taper le nom ouvre la fiche de la variante épinglée, sinon de la
+  plus bue ; la fiche passe de l'une à l'autre (pastilles « Contenances »), et
+  d'elle-même quand la dernière entrée de l'une est supprimée (plus aucune
+  contenance ⇒ elle se ferme). « Toutes » montre les
   favoris puis les `ALL_DRINKS_INITIAL` boissons les plus bues, le reste
   derrière « Voir tout » (budget DOM, cf. § Onglets persistants).
 - **« + » contextuel** : pressé DANS une catégorie, `AddDrinkSheet` reçoit
@@ -89,9 +91,9 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   l'export/import) ; helpers `parseFavorites` / `resolveFavorites` /
   `toggleFavoriteFamily` / `renameFavoriteFamily` (data.jsx). Section
   « Favoris » en tête de « Toutes », dans l'ordre d'épinglage : la boisson y
-  figure avec toutes ses contenances, et n'est pas répétée plus bas. Déplacer une famille
-  garde l'épingle (catégorie hors clé) ; `EditFamilySheet` la migre au
-  renommage. Une épingle orpheline est ignorée, pas effacée.
+  figure avec toutes ses contenances, et n'est pas répétée plus bas. Déplacer une
+  boisson garde l'épingle (catégorie hors clé) ; `EditFamilySheet` la migre au
+  renommage, pour toutes les contenances. Une épingle orpheline est ignorée, pas effacée.
 - **Pastilles BAC de l'en-tête tapables** : la mienne → onglet Stats,
   période Jour, section Alcoolémie dépliée et amenée à l'écran (prop
   `focusRequest` de `StatsTab`, sections repérées par `data-stats-section`) ;
@@ -104,8 +106,10 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   (`aria-label` « Ajouter » / « Fermer », `aria-haspopup="menu"`) ouvre
   `AddMenu` : Boisson (« Boisson dans Vin » depuis une catégorie) · Repas ·
   Vomi · Éthylotest. Referment le panneau : le « × », le voile, Échap, Retour,
-  un onglet. Les zones défilantes n'ont donc plus de marge réservée en bas. Les
-  tests passent par `ctx.openAddDrink()`.
+  un onglet. Au clavier, le focus entre sur « Boisson » et revient au « + ». Un
+  toast encore affiché monte au-dessus du panneau : « Annuler » reste possible
+  (décalage calé sur la hauteur du panneau, `AppShell`). Les zones défilantes
+  n'ont donc plus de marge réservée en bas. Les tests passent par `ctx.openAddDrink()`.
 - **Début / fin d'une boisson** : le bouton principal d'`AddDrinkSheet` est
   « Je commence » (`endedAt: null`) ; « Déjà finie ? » ouvre Début / Fin
   (`drinkEndedAtFor`, fin avant début ⇒ lendemain ; début > 4 h ⇒ bolus) et
@@ -116,8 +120,8 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   « Tu as fini ta X ? » [Oui, à HH:MM (`suggestDrinkEnd`)] [Encore en cours]
   [Choisir l'heure] ; à début + 4 h, clôture automatique avec toast
   « Annuler ». « Tout fini » dès 2 boissons. Pas de repas / vomi /
-  éthylotest ici (retirés à la demande du propriétaire) : le « + » les ouvre. Rafraîchi toutes les 30 s et au retour au premier plan ; pastille
-  d'icône via la Badging API quand elle existe.
+  éthylotest ici (retirés à la demande du propriétaire) : le « + » les ouvre.
+  Rafraîchi toutes les 30 s et au retour au premier plan ; pastille d'icône via la Badging API quand elle existe.
 - **Sélecteurs natifs date / heure** : vides, WebKit (iOS) les écrase à la
   hauteur du padding. Tout `<input type="date|time">` porte `minHeight:
   PICKER_MIN_H` (40, formulaires ; `TimeField` l'inclut) ou

@@ -84,13 +84,15 @@ function CategoriesTab({
     return {
       active: r.active,
       exact: groupFamilies(r.exact, {
-        keepOrder: r.active
+        keepOrder: r.active,
+        favorites
       }),
       approx: groupFamilies(r.approx, {
-        keepOrder: true
+        keepOrder: true,
+        favorites
       })
     };
-  }, [openCat, families, deferredQuery]);
+  }, [openCat, families, favorites, deferredQuery]);
 
   // Changer de catégorie vide la recherche : « dans Bière » n'a plus de sens
   // ailleurs (elle deviendrait une recherche fantôme).

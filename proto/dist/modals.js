@@ -1262,11 +1262,21 @@ function DrinkDetailSheet({
     // entries (they came from the caller's already-loaded list) instead
     // of returning an empty array — otherwise the auto-close below would
     // fire on mount and the sheet would disappear instantly.
-    return {
+    if (loading) return {
       ...seed,
       entries: seed.entries || []
     };
-  }, [families, picked]);
+    // Dernière entrée supprimée : une autre contenance de la boisson prend le
+    // relais ; s'il n'y en a pas, la fiche se ferme (effet ci-dessous).
+    const {
+      key
+    } = groupFamilies([seed])[0];
+    const rest = groupFamilies(families).find(g => g.key === key);
+    return rest ? rest.main : {
+      ...seed,
+      entries: []
+    };
+  }, [families, picked, loading]);
   // Close automatically when the family no longer has any entries — but
   // only once drinks have loaded, so we don't close before the data
   // arrives.
@@ -1667,7 +1677,7 @@ function DrinkDetailSheet({
       try {
         await updateFamily(f, {
           category: nextCat
-        });
+        }, siblingFamilies(families, f));
         Toast.show(t('deplaceVers', {
           nextCat: nextCat
         }));
@@ -2589,8 +2599,8 @@ function EditEntrySheet({
   }, busy ? t('enregistrement') : t('enregistrer')))));
 }
 
-// Edit drink family sheet (rename, change qty/unit/abv across all entries,
-// change category, delete all entries). NOTE: no location field here — a
+// Edit drink family sheet (change qty/unit/abv across all entries, delete all
+// entries ; name and category apply to EVERY size of the drink). NOTE: no location field here — a
 // location is per ENTRY (a family groups entries logged at different places),
 // so the place is edited from EditEntrySheet, not at the family level.
 function EditFamilySheet({
@@ -2601,6 +2611,7 @@ function EditFamilySheet({
     categories
   } = useCategories();
   const ratings = useRatings();
+  const families = useFamilies();
   const [name, setName] = React.useState(family.name);
   const [qty, setQty] = React.useState(family.quantity != null ? String(family.quantity) : '');
   const [unit, setUnit] = React.useState(family.unit);
@@ -2664,13 +2675,14 @@ function EditFamilySheet({
       // la cascade d'identité car l'appariement (`sameFamily`) se fait sur
       // l'identité d'origine.
       if (refChanged && applyToExisting) await applyReferenceToFamily(family, newRefVal);
+      const siblings = siblingFamilies(families, family);
       await updateFamily(family, {
         name: finalName,
         quantity: qtyNum,
         unit,
         alcoholContent: abvNum,
         category: cat
-      });
+      }, siblings);
       // La référence vit en settings : (ré)écrite sous la nouvelle identité de
       // famille ; l'ancienne clé est supprimée si l'identité (nom/qté/unité/
       // degré) a changé, pour ne pas l'orpheliner.
@@ -2685,6 +2697,10 @@ function EditFamilySheet({
       if (familyPriceKey(newLike) !== oldKey) await saveSetting(oldKey, null);
       // Une variante épinglée en favori le reste sous sa nouvelle identité.
       await renameFavoriteFamily(family, newLike);
+      for (const s of siblings) await moveFamilyKeys(s, {
+        ...s,
+        name: finalName
+      });
       // Migrate the rating to the new key when the family is renamed.
       // We previously zeroed `ratings[family.name]` unconditionally to
       // avoid resurrecting the old rating on a future re-add — but that

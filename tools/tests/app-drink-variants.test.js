@@ -1,0 +1,97 @@
+// Une boisson = une ligne, plusieurs contenances : ce qui vaut pour toute la
+// boisson (nom, catégorie), la fiche d'un favori, la suppression de la
+// dernière entrée d'une contenance ; panneau du « + » (focus, « Annuler »).
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { bootApp } = require('./helpers/boot-app');
+
+let ctx;
+test.before(async () => {
+  ctx = await bootApp();
+  await ctx.act(async () => {
+    const day = (n) => ctx.window.localDate(new Date(Date.now() - n * 86_400_000));
+    const add = (name, quantity, n) => ctx.window.addDrink({
+      name, category: 'Bière', quantity, unit: 'cL', alcoholContent: 5, date: day(n), time: '20:00',
+    });
+    await add('Pils', 25, 2); await add('Pils', 25, 3); await add('Pils', 25, 4);
+    await add('Pils', 50, 5);
+    await add('Pils', 25, 6);
+    await add('Rousse', 33, 7);
+    await ctx.window.setReferencePrice({ name: 'Pils', quantity: 50, unit: 'cL', alcohol: 5 }, 6);
+    await ctx.window.toggleFavoriteFamily({ name: 'Pils', quantity: 50, unit: 'cL', alcohol: 5 });
+    await ctx.sleep(350);
+  });
+  await ctx.waitFor(() => ctx.q('[role="list"][aria-label="Favoris"]'), { label: 'favori listé' });
+});
+test.after(() => ctx && ctx.cleanup());
+
+const db = () => ctx.window.dbManager;
+const sheet = () => ctx.q('[role="dialog"]');
+const picked = () => sheet().querySelector('[aria-label="Contenances"] [aria-pressed="true"]').textContent;
+const pils = async (name = 'Pils') => (await db().getAllDrinks()).filter((d) => d.name === name);
+const inSheet = async (pick, ms = 350) => {
+  const el = [...sheet().querySelectorAll('button, [role="radio"]')].find(pick);
+  assert.ok(el, 'contrôle présent dans la fiche');
+  await ctx.act(async () => { ctx.click(el); await ctx.sleep(ms); });
+};
+
+test('favori : la fiche s’ouvre sur la contenance ÉPINGLÉE, pas sur la plus bue', async () => {
+  await ctx.clickAria(/Voir les détails de Pils/, 300);
+  assert.equal(picked(), '50 cL');
+  assert.ok(sheet().querySelector('[aria-label="Retirer Pils des favoris"]'), 'étoile pleine');
+});
+
+test('déplacer une boisson : toutes ses contenances changent de catégorie', async () => {
+  await inSheet((b) => /Déplacer vers une autre catégorie/.test(b.textContent));
+  await inSheet((b) => b.getAttribute('role') === 'radio' && b.textContent === 'Autre', 450);
+  assert.deepEqual([...new Set((await pils()).map((d) => d.category))], ['Autre']);
+  assert.equal((await db().getAllDrinks()).find((d) => d.name === 'Rousse').category, 'Bière', 'les autres boissons restent');
+});
+
+test('renommer une boisson : toutes ses contenances suivent, avec leur prix et leur épingle', async () => {
+  // Depuis la 25 cL : la 50 cL, elle, porte le prix et l'épingle.
+  await inSheet((b) => b.textContent === '25 cL', 150);
+  await inSheet((b) => /^\s*Modifier$/.test(b.textContent));
+  await ctx.waitFor(() => ctx.findInputByAria(/^Nom$/), { label: 'EditFamilySheet' });
+  await ctx.setInput(ctx.findInputByAria(/^Nom$/), 'Pilsner');
+  await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '4.9');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  assert.equal((await pils()).length, 0, 'plus aucune « Pils »');
+  const sizes = (await pils('Pilsner')).map((d) => `${d.quantity}:${d.alcoholContent}`).sort();
+  assert.deepEqual(sizes, ['25:4.9', '25:4.9', '25:4.9', '25:4.9', '50:5'], 'le degré ne change que pour la 25 cL');
+  const key = ctx.window.familyKey('Pilsner', 50, 'cL', 5);
+  assert.deepEqual(JSON.parse(await db().getSetting('fav.families')), [key]);
+  const settings = await db().getAllSettings();
+  assert.equal(settings[`price.ref.${key}`], 6, 'prix de référence de la 50 cL gardé');
+  assert.ok(!(`price.ref.${ctx.window.familyKey('Pils', 50, 'cL', 5)}` in settings), 'ancienne clé effacée');
+});
+
+test('supprimer la dernière entrée d’une contenance : la fiche passe à une autre, puis se ferme', async () => {
+  await ctx.clickAria(/Voir les détails de Pilsner/, 300);
+  assert.match(sheet().textContent, /50 cL.*Historique · 1 entrée/);
+  await inSheet((b) => b.getAttribute('aria-label') === 'Supprimer cette entrée', 450);
+  await ctx.waitFor(() => /Historique · 4 entrées/.test(sheet().textContent), { label: 'la 25 cL prend le relais' });
+  await inSheet((b) => b.getAttribute('aria-label') === 'Fermer', 400);
+  await ctx.clickAria(/Voir les détails de Rousse/, 300);
+  await inSheet((b) => b.getAttribute('aria-label') === 'Supprimer cette entrée', 600);
+  await ctx.waitFor(() => !sheet(), { label: 'plus rien à montrer : fermée' });
+});
+
+test('panneau du « + » : focus sur « Boisson », rendu au « + » par Échap ; « Annuler » reste possible', async () => {
+  const before = (await db().getAllDrinks()).length;
+  await ctx.pointerTap(ctx.buttons().find((b) => /^Ajouter Pilsner \(25 cL/.test(b.getAttribute('aria-label') || '')), 350);
+  const plus = ctx.q('[aria-haspopup="menu"]');
+  plus.focus();
+  await ctx.act(async () => { ctx.click(plus); await ctx.sleep(300); });
+  assert.equal(ctx.document.activeElement.getAttribute('aria-label'), 'Ajouter une boisson');
+  await ctx.act(async () => {
+    ctx.document.activeElement.dispatchEvent(new ctx.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await ctx.sleep(300);
+  });
+  assert.equal(ctx.q('[role="menu"]'), null, 'refermé');
+  assert.equal(ctx.document.activeElement, plus, 'focus rendu');
+  await ctx.act(async () => { ctx.click(plus); await ctx.sleep(300); });
+  await ctx.clickText(/^Annuler$/, 400);
+  assert.equal((await db().getAllDrinks()).length, before, 'ajout annulé, panneau ouvert');
+});

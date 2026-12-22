@@ -70,10 +70,10 @@ function CategoriesTab({ onOpenFamily, onDirectAdd, onAddInCategory, query, setQ
     const r = searchFamilies(families, deferredQuery, { category: openCat });
     return {
       active: r.active,
-      exact: groupFamilies(r.exact, { keepOrder: r.active }),
-      approx: groupFamilies(r.approx, { keepOrder: true }),
+      exact: groupFamilies(r.exact, { keepOrder: r.active, favorites }),
+      approx: groupFamilies(r.approx, { keepOrder: true, favorites }),
     };
-  }, [openCat, families, deferredQuery]);
+  }, [openCat, families, favorites, deferredQuery]);
 
   // Changer de catégorie vide la recherche : « dans Bière » n'a plus de sens
   // ailleurs (elle deviendrait une recherche fantôme).

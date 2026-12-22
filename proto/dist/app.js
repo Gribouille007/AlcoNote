@@ -515,10 +515,7 @@ function AppShell() {
     onChange: onTabPress,
     addOpen: addMenu && !addMenuClosing,
     onAdd: () => {
-      if (addMenu) closeAddMenu();else {
-        setToast(null);
-        setAddMenu(true);
-      }
+      if (addMenu) closeAddMenu();else setAddMenu(true);
     }
   })), adding && /*#__PURE__*/React.createElement(AddDrinkSheet, {
     open: true,
@@ -576,7 +573,9 @@ function AppShell() {
   }), /*#__PURE__*/React.createElement(ConfirmHost, null), /*#__PURE__*/React.createElement(StatusBarEdge, null), toast && /*#__PURE__*/React.createElement("div", {
     style: {
       position: 'fixed',
-      bottom: 'calc(84px + env(safe-area-inset-bottom))',
+      // Au-dessus de la barre (72), ou du panneau du « + » (72 + 173) :
+      // « Annuler » reste possible sans couvrir ses boutons.
+      bottom: `calc(${addMenu ? 257 : 84}px + env(safe-area-inset-bottom))`,
       left: '50%',
       transform: 'translateX(-50%)',
       background: T.ink,
@@ -918,6 +917,19 @@ function AddMenu({
   onClose
 }) {
   const reduced = useReducedMotion();
+  // Clavier : le focus entre dans le panneau et revient au « + ». Rien si le
+  // « + » n'a pas le focus (tap iOS) : pas d'anneau de focus au doigt.
+  const firstRef = React.useRef(null);
+  React.useEffect(() => {
+    const opener = document.activeElement;
+    if (!opener || opener === document.body) return undefined;
+    firstRef.current.focus({
+      preventScroll: true
+    });
+    return () => opener.focus({
+      preventScroll: true
+    });
+  }, []);
   const item = (label, aria, icon, type) => /*#__PURE__*/React.createElement("button", {
     type: "button",
     role: "menuitem",
@@ -975,6 +987,7 @@ function AddMenu({
       animation: reduced ? undefined : closing ? `sheetOutDown ${MOTION.fast}ms ${MOTION.easeIn} forwards` : `sheetInUp ${MOTION.sheet}ms ${MOTION.easeOut}`
     }
   }, /*#__PURE__*/React.createElement("button", {
+    ref: firstRef,
     type: "button",
     role: "menuitem",
     onClick: onDrink,

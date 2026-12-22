@@ -269,6 +269,8 @@ test('groupFamilies / variantLabel — une ligne par nom et catégorie, contenan
   assert.equal(jup.main.quantity, 50, 'fiche de la plus bue');
   assert.deepEqual(chouffe.variants.map((v) => variantLabel(v, chouffe.degrees.length > 1)), ['33 cL · 8°', '33 cL · 10°']);
   assert.deepEqual(groupFamilies(fams, { keepOrder: true })[0].name, 'Orval', 'ordre reçu conservé (recherche)');
+  const cup = jup.variants.find((v) => v.unit === 'EcoCup');
+  assert.equal(groupFamilies(fams, { favorites: [cup] })[0].main, cup, 'la contenance épinglée passe avant la plus bue');
   assert.deepEqual(groupFamilies(null), []);
 });
 

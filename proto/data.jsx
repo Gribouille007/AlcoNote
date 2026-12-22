@@ -346,7 +346,8 @@ function computeCategoryStats(categories, families) {
 // contenances (et degrés) d'un même nom deviennent les boutons d'ajout de la
 // ligne. `families` est déjà filtré par l'appelant ; `keepOrder` garde l'ordre
 // reçu (résultats de recherche triés par pertinence), sinon la plus bue d'abord.
-function groupFamilies(families, { keepOrder = false } = {}) {
+// `favorites` (variantes épinglées) : la fiche s'ouvre sur celle-là.
+function groupFamilies(families, { keepOrder = false, favorites = [] } = {}) {
   const map = new Map();
   for (const f of (families || [])) {
     const key = `${canonicalCat(f.name).toLowerCase()}::${canonicalCat(f.category)}`;
@@ -357,12 +358,19 @@ function groupFamilies(families, { keepOrder = false } = {}) {
   }
   const groups = [...map.values()];
   for (const g of groups) {
-    // Variante la plus bue : celle que la fiche ouvre en premier.
-    g.main = g.variants.reduce((a, b) => (b.entries.length > a.entries.length ? b : a));
+    // Variante que la fiche ouvre en premier : l'épinglée, sinon la plus bue.
+    const pinned = g.variants.filter(v => favorites.includes(v));
+    g.main = (pinned.length ? pinned : g.variants).reduce((a, b) => (b.entries.length > a.entries.length ? b : a));
     g.degrees = [...new Set(g.variants.map(v => v.alcohol || 0))].sort((a, b) => a - b);
     g.variants.sort((a, b) => toCl(a.quantity, a.unit) - toCl(b.quantity, b.unit) || (a.alcohol || 0) - (b.alcohol || 0));
   }
   return keepOrder ? groups : groups.sort((a, b) => b.count - a.count);
+}
+
+// Les AUTRES contenances de la même boisson (même ligne dans Catégories).
+function siblingFamilies(families, family) {
+  const g = groupFamilies(families).find(x => x.variants.some(v => v.id === family.id));
+  return g ? g.variants.filter(v => v.id !== family.id) : [];
 }
 
 // « 25 cL », ou « 33 cL · 8° » quand le même nom existe à plusieurs degrés
@@ -437,6 +445,20 @@ async function setReferencePrice(family, value) {
   const n = Number(value);
   const ok = value != null && value !== '' && Number.isFinite(n);
   await saveSetting(familyPriceKey(family), ok ? n : null);
+}
+
+// Contenance renommée avec sa boisson : son prix de référence ENREGISTRÉ et son
+// épingle suivent (un prix déjà posé sur la nouvelle identité est gardé).
+async function moveFamilyKeys(oldFamily, newLike) {
+  const db = await waitForDb();
+  const oldKey = familyPriceKey(oldFamily), newKey = familyPriceKey(newLike);
+  if (!db || oldKey === newKey) return;
+  const price = await db.getSetting(oldKey);
+  if (price != null) {
+    if (await db.getSetting(newKey) == null) await setReferencePrice(newLike, price);
+    await saveSetting(oldKey, null);
+  }
+  await renameFavoriteFamily(oldFamily, newLike);
 }
 
 // ── Prix intelligent ──────────────────────────────────────────────
@@ -1459,14 +1481,19 @@ function CategoryIconsProvider({ children }) {
   );
 }
 
-// Apply same updates to every drink that shares (name + qty + unit + abv)
-async function updateFamily(family, updates) {
+// Apply same updates to every drink that shares (name + qty + unit + abv).
+// `siblings` (cf. siblingFamilies) ne reçoivent que ce qui vaut pour toute la
+// boisson : nom et catégorie. Sinon elle se couperait en deux lignes.
+async function updateFamily(family, updates, siblings = []) {
   const db = await waitForDb();
   if (!db) return;
+  const shared = {};
+  for (const k of ['name', 'category']) if (updates[k] !== undefined) shared[k] = updates[k];
   await db.runDrinkBatch(async affected => {
     const all = await db.getAllDrinks();
     for (const d of all) {
       if (sameFamily(d, family)) await db.updateDrink(d.id, { ...updates }, affected);
+      else if (siblings.some(s => sameFamily(d, s))) await db.updateDrink(d.id, { ...shared }, affected);
     }
   });
   dataBus.bump('drinks');
@@ -1857,11 +1884,11 @@ Object.assign(window, {
   CalibrationContext, CalibrationProvider, useCalibration, CALIB_EMPTY, fmtBreath,
   EVENT_TYPES, addEvent, updateEvent, deleteEvent, finishDrink,
   CategoryIconsProvider,
-  buildFamilies, sameFamily, computeCategoryStats, groupFamilies, variantLabel, flattenEntries,
+  buildFamilies, sameFamily, computeCategoryStats, groupFamilies, siblingFamilies, variantLabel, flattenEntries,
   familyKey, familyPriceKey, priceRefsFromSettings, setReferencePrice,
   applyReferenceToFamily, suggestPriceForVolume,
   FAVORITES_KEY, parseFavorites, isFavoriteFamily, resolveFavorites,
-  toggleFavoriteFamily, renameFavoriteFamily,
+  toggleFavoriteFamily, renameFavoriteFamily, moveFamilyKeys,
   SESSION_NAMES_KEY, SESSION_NAME_MAX, sessionDrinkKey, normalizeSessionName, parseSessionNames,
   resolveSessionName, applySessionName, setSessionName, useSessionNames,
   lastUsedCategory, suggestFamiliesForName,

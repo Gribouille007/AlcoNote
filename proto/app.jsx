@@ -409,7 +409,7 @@ function AppShell() {
             onEvent={(type) => { setAddMenu(false); setEventSheet({ type }); }} />
         )}
         <BottomNav tab={tab} onChange={onTabPress} addOpen={addMenu && !addMenuClosing}
-          onAdd={() => { if (addMenu) closeAddMenu(); else { setToast(null); setAddMenu(true); } }} />
+          onAdd={() => { if (addMenu) closeAddMenu(); else setAddMenu(true); }} />
       </div>
 
       {adding && <AddDrinkSheet open startScan={startScan} prefill={prefill} lockedCategory={addCategory}
@@ -461,7 +461,9 @@ function AppShell() {
       {toast && (
         <div style={{
           position: 'fixed',
-          bottom: 'calc(84px + env(safe-area-inset-bottom))',
+          // Au-dessus de la barre (72), ou du panneau du « + » (72 + 173) :
+          // « Annuler » reste possible sans couvrir ses boutons.
+          bottom: `calc(${addMenu ? 257 : 84}px + env(safe-area-inset-bottom))`,
           left: '50%', transform: 'translateX(-50%)',
           background: T.ink, color: T.bg, padding: '10px 14px 10px 18px', borderRadius: 99,
           fontSize: 13, fontWeight: 500, letterSpacing: -0.1,
@@ -678,6 +680,15 @@ function BottomNav({ tab, onChange, addOpen = false, onAdd }) {
 // la catégorie ouverte, s'il y en a une) · Repas · Vomi · Éthylotest.
 function AddMenu({ category, closing, onDrink, onEvent, onClose }) {
   const reduced = useReducedMotion();
+  // Clavier : le focus entre dans le panneau et revient au « + ». Rien si le
+  // « + » n'a pas le focus (tap iOS) : pas d'anneau de focus au doigt.
+  const firstRef = React.useRef(null);
+  React.useEffect(() => {
+    const opener = document.activeElement;
+    if (!opener || opener === document.body) return undefined;
+    firstRef.current.focus({ preventScroll: true });
+    return () => opener.focus({ preventScroll: true });
+  }, []);
   const item = (label, aria, icon, type) => (
     <button type="button" role="menuitem" aria-label={aria} onClick={() => onEvent(type)} style={{
       height: 72, padding: 0, borderRadius: 14, border: `1px solid ${T.rule}`, background: T.surface2,
@@ -701,7 +712,7 @@ function AddMenu({ category, closing, onDrink, onEvent, onClose }) {
         animation: reduced ? undefined : closing ? `sheetOutDown ${MOTION.fast}ms ${MOTION.easeIn} forwards`
           : `sheetInUp ${MOTION.sheet}ms ${MOTION.easeOut}`,
       }}>
-        <button type="button" role="menuitem" onClick={onDrink}
+        <button ref={firstRef} type="button" role="menuitem" onClick={onDrink}
           aria-label={category ? t('ajouterUneBoissonDans', { category }) : t('ajouterUneBoisson')} style={{
             height: 54, padding: '0 16px', borderRadius: 14, border: 'none',
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,

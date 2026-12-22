@@ -94,14 +94,19 @@ ci-dessous.
 - **Amis — taux identique** : mon taux sur mon appareil = celui que voit un
   ami (même après un verre noté juste avant de fermer l'app, ≤ 2 min en
   soirée) ; ré-exécuter `supabase/schema.sql` après mise à jour.
-- **Déplacer une famille** via « Déplacer vers… » (fiche détail) et via
-  « Modifier la boisson » : elle quitte l'ancienne catégorie et apparaît
-  dans la nouvelle ; la fiche reste ouverte avec la nouvelle couleur.
+- **Déplacer une boisson** via « Déplacer vers… » (fiche détail) et via
+  « Modifier la boisson » : TOUTES ses contenances quittent l'ancienne
+  catégorie et apparaissent dans la nouvelle ; la fiche reste ouverte avec la
+  nouvelle couleur.
+- **Renommer une boisson** à plusieurs contenances : une seule ligne ensuite ;
+  prix et étoile de chaque contenance gardés.
 - Edit d'une entrée : la famille doit rester (autres entrées
   intactes).
-- Edit d'une famille : toutes les entrées migrées d'un coup.
-- Suppression d'une entrée depuis le détail : si dernière, sheet se
-  ferme ; sinon timeline mise à jour.
+- Edit d'une famille : toutes les entrées migrées d'un coup ; quantité, degré
+  et prix ne changent que pour la contenance ouverte.
+- Suppression d'une entrée depuis le détail : timeline mise à jour ; dernière
+  d'une contenance ⇒ la fiche passe à une autre ; dernière de la boisson ⇒ elle
+  se ferme.
 - Swipe gauche dans Historique → suppression.
 - BAC : ajouter une bière maintenant et vérifier que la pilule
   d'en-tête monte, que la projection se courbe, que le scrubber suit
@@ -254,7 +259,9 @@ ci-dessous.
   fin vide (Modifier l'entrée d'une boisson en cours) gardent la hauteur
   d'un champ rempli.
 - **Favoris** : étoile dans la fiche → la boisson passe dans « Favoris » en
-  tête de « Toutes » ; tap sur une contenance = ajout ; renommer la boisson garde l'épingle.
+  tête de « Toutes » ; tap sur une contenance = ajout ;
+  taper le nom ouvre la contenance épinglée (étoile pleine) ; renommer la
+  boisson garde l'épingle.
 - **Pastille BAC** : tap → Stats › Alcoolémie (période Jour).
 - **Sessions — Historique** : « Par session » sépare l'historique en
   cartes (nom ou date, heures, consos, pic) ; le crayon nomme/renomme ; le
@@ -292,7 +299,8 @@ ci-dessous.
   flotte sur les listes, la dernière ligne de chaque onglet reste visible et
   tapable en bas ; le panneau sort de derrière la barre, le « + » devient « × » ;
   « × », le voile, un onglet et Retour le referment ; depuis Vin, le bouton dit
-  « Boisson dans Vin ».
+  « Boisson dans Vin ». Ouvert juste après un ajout : « Annuler » reste visible
+  au-dessus du panneau, sans couvrir ses boutons.
 - **Catégories — liste** : Bière → Vin en un tap dans le rail ; une boisson à
   plusieurs contenances tient sur une ligne, chaque pastille ajoute la sienne ;
   taper le nom ouvre la fiche, les contenances y basculent l'historique ; même

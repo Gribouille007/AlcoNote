@@ -22,6 +22,14 @@ concernée** (chaque information n'existe qu'à un seul endroit).
 
 `README.md` donne la vue produit.
 
+**Documentation à jour — OBLIGATOIRE.** Tout changement (comportement, écran,
+texte, calcul, donnée, helper ou fichier cité, règle, test) met à jour DANS LE
+MÊME COMMIT chaque document qui en parle : le doc de la zone (tableau
+ci-dessus), `docs/tests-manuels.md` si un parcours change, `README.md` si
+l'utilisateur le voit, ce fichier si une règle ou un nom cité change, et une
+ligne au journal de `docs/AlcoNote-prompts.md`. Avant de pousser : `grep` des
+noms supprimés ou renommés dans `*.md`. Un changement sans sa doc n'est pas fini.
+
 Source de vérité unique de la DA : le code (`proto/shared.jsx` `THEMES`/
 `MOTION`/`CAT_DEFAULT`, `proto/stats-charts.jsx` `CHART`). `DESIGN.md` en est
 une copie commentée, verrouillée par `unit-design-doc.test.js` : changer un
@@ -308,7 +316,8 @@ partagées via Contexts) :
   dans la clé (cf. `buildFamilies`), donc l'`id` de famille est stable
   même quand on change sa catégorie. La modification d'une *entrée* (un
   drink unique) ne propage pas, alors que `updateFamily` cascade sur tous
-  les drinks de la même famille.
+  les drinks de la même famille — et, pour le nom et la catégorie, sur les
+  autres contenances de la boisson (`siblingFamilies`).
 
 Déplacer une famille, prix intelligent, recherche tolérante, catégories,
 géolocalisation : `docs/donnees.md`.
