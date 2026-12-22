@@ -119,7 +119,7 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   du FAB (« Noter une mesure d’éthylotest »), le bandeau « En cours » et la
   page de session (« Ajouter une mesure d’éthylotest ») : valeur obligatoire
   (`NumberField`), 2ᵉ souffle facultatif (moyenne), unité de l'appareil
-  figée sur la mesure, conditions de mesure (`BREATH_TIPS`). L'Historique
+  figée sur la mesure, conditions de mesure (`breathTips()`). L'Historique
   affiche la valeur et « retenue pour la calibration » ou le motif du rejet
   (`breathRowNote`). Unité : Paramètres › Profil (`BreathUnitPicker`).
 - **Anniversaire** : `BirthdayBanner`, une fois par an
@@ -215,7 +215,7 @@ démontés au switch : ils restent dans le DOM avec
 `display: none`. Seul le premier tab actif au lancement est monté
 (le tab persisté en localStorage). Chaque tab visité ensuite reste
 monté pour la session. Cela évite le coût de re-mount du StatsTab
-(10 sections, plusieurs SVG charts) lors des allers-retours.
+(quatre vues, plusieurs SVG charts) lors des allers-retours.
 
 **Revers : chaque retour sur un onglet (display:none → flex) re-layoute TOUT
 son DOM et relance TOUTES ses animations CSS.** La taille du DOM d'un onglet

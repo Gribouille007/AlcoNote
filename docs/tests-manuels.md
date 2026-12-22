@@ -109,7 +109,7 @@ ci-dessous.
 - **BAC — deux épisodes** : une boisson la veille + une maintenant →
   le taux courant et la sobriété ne dépendent QUE de l'épisode en
   cours ; la projection démarre à l'épisode du soir. « Sobriété »
-  juste après une boisson > `taux/150` (montée d'absorption comptée).
+  juste après une boisson > `taux/100` (montée d'absorption comptée).
 - **Profil** — Vider le poids et le sexe, vérifier les valeurs par défaut
   dans les paramètres puis compléter chaque champ.
 - **Alcoolémie** — Vérifier le message du niveau sous la jauge et les deux
@@ -139,7 +139,14 @@ ci-dessous.
   état et une copie « Avant restauration » apparaît en tête de liste.
 - **BAC — prévision de session** : juste après un verre, le pointillé gris
   MONTE d'abord puis redescend, au-dessus de la courbe « Sans nouvelle
-  boisson » ; rien n'est coupé au bord droit. « Masquée » le retire.
+  boisson » ; rien n'est coupé au bord droit. « Masquée » le retire. Glisser
+  le doigt après la fin de la courbe : seul « prévu : … » s'affiche. À la
+  toute première session, la note dit qu'il n'y a pas encore de session passée.
+- **BAC — retour de veille** : Stats › Alcoolémie ouvert, verrouiller le
+  téléphone quelques minutes, revenir : taux, délais et pastille changent
+  aussitôt, sans attendre la minute suivante.
+- **BAC — couleurs** : la courbe passe à l'orange sur la ligne des 200 mg/L et
+  au rouge sur celle des 500, dans les deux thèmes.
 - **Calendrier / Sessions** : le calendrier occupe toute la largeur sur
   chaque période (Semaine = 7 jours, Mois/Jour = mois en 7 colonnes,
   Année = 12 grandes cases mois, Tout = années × 2 lignes de 6 mois) ; 1er tap → infobulle + « Voir … »,
