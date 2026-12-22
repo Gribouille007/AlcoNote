@@ -86,7 +86,8 @@ test('stats événements — comptage par plage, vomis par session, marqueurs de
     { id: 2, type: 'meal', at: at('2026-06-10T19:30') },
     { id: 3, type: 'vomit', at: at('2026-06-01T22:30') },
   ];
-  const range = { start: new Date('2026-06-10T00:00'), end: new Date('2026-06-10T23:59') };
+  // Fin de plage à minuit, comme getPeriodRange : le dernier jour compte en entier.
+  const range = { start: new Date('2026-06-10T00:00'), end: new Date('2026-06-10T00:00') };
   assert.equal(countEventsInRange(events, 'vomit', range), 1);
   assert.equal(countEventsInRange(events, 'meal', range), 1);
   const v = vomitSessionStats(events, sessions);

@@ -27,7 +27,7 @@ function useMeasuredWidth(ref, fallback = 320) {
 // Width-measured container for charts: renders `children(width)` once the
 // content-box width is known so every chart can draw its viewBox at TRUE
 // pixel size (sharp text, no letterbox) instead of a fixed 320 scaled by
-// the browser. Generalises the pattern of BACProjectionResponsive.
+// the browser.
 // `minHeight` reserves the chart's height before the first measurement so
 // the surrounding card never reflows; `maxWidth` caps square charts
 // that would otherwise swallow the whole card.
@@ -46,7 +46,7 @@ function ChartAutoWidth({ minHeight = 0, maxWidth = null, children }) {
 }
 
 // Rounds an axis maximum up to a "nice" value, given a target tick count.
-// The mantissa thresholds round *up* (smallest of 1/2/5/10 ≥ n) so the
+// The mantissa thresholds round *up* (smallest step ≥ n) so the
 // returned max is always ≥ v — otherwise a tall bar/curve overflows the
 // top gridline (e.g. the old `n < 1.5 ? 1 …` rounded to nearest and
 // returned 30 for v=40, ticks=3).
@@ -55,7 +55,9 @@ function chartNiceMax(v, ticks = 4) {
   const raw = v / ticks;
   const mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const n = raw / mag;
-  const step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag;
+  // Pas intermédiaires seulement quand ils tombent sur un nombre rond : un
+  // pic à 46 donne un axe à 50, pas à 100.
+  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(f => f >= n && (mag >= 10 || Number.isInteger(f))) * mag;
   return step * ticks;
 }
 
@@ -69,10 +71,11 @@ function chartTicks(v, ticks = 2) {
   return { max, values: Array.from({ length: ticks + 1 }, (_, i) => i * step) };
 }
 
-// Axis-label formatting for tick values: bare integers, one decimal with a
-// French comma otherwise (steps like 0.5 happen when the data max is ≤ 1).
+// Graduations : entiers nus ; sinon assez de décimales pour que deux graduations voisines
+// ne s'affichent jamais pareil (0,04 L ne devient pas « 0 »).
 function fmtTick(v) {
-  return Number.isInteger(v) ? String(v) : fmtDecimal(v, 1);
+  if (Number.isInteger(v)) return String(v);
+  return fmtDecimal(v, Math.abs(v) < 0.1 ? 3 : Math.abs(v) < 1 ? 2 : 1);
 }
 
 // ── CHART : spec unique de la famille de figures ───────────────────
@@ -87,7 +90,6 @@ const CHART = Object.freeze({
     tooltip: 10,     // lignes de ChartTooltip
     center: 11,      // kicker central du donut
     centerValue: 20, // valeur centrale du donut (fontSerif italique)
-    centerSub: 9,    // ligne secondaire sous la valeur centrale
     charW: 5.4,      // ≈ px/caractère (Geist Mono à 9 px) — mesure des labels
   }),
   pad: Object.freeze({
@@ -101,15 +103,15 @@ const CHART = Object.freeze({
     reference: '4 4',   // ligne de référence (peak moyen)
     marker: '1 3',      // marqueur vertical fin (ETA)
     now: '3 3',         // marqueur « maintenant »
-    truncation: '2 2',  // bord de troncature
     hair: '2 3',        // hairline de scrub
     secondary: '3 2',   // série secondaire d'un line chart
+    forecast: '2 3',    // prévision de session, posée sur la courbe BAC
   }),
   stroke: Object.freeze({
     line: 1.8, lineSecondary: 1.5, bacPast: 2.4, bacFuture: 1.8,
     hair: 0.8, threshold: 0.8, reference: 1,
   }),
-  bar: Object.freeze({ inset: 0.16, widthFrac: 0.68, rx: 2, minH: 2, restOpacity: 0.85 }),
+  bar: Object.freeze({ inset: 0.16, widthFrac: 0.68, rx: 2, minH: 2, restOpacity: 0.85, dimOpacity: 0.45, gap: 1.5 }),
   focus: Object.freeze({ halo: 11, ring: 6, dot: 3.5 }),
   tooltip: Object.freeze({ minW: 72, charW: 5.8, lineH: 14, headH: 16, padX: 8, offset: 8, edgePad: 8 }),
   label: Object.freeze({ minGapX: 8, minGapY: 11 }),
@@ -128,7 +130,7 @@ const CHART = Object.freeze({
     legendSwatch: 10,
   }),
   donut: Object.freeze({ size: 130, thickness: 20 }),
-  gauge: Object.freeze({ size: 140, thickness: 10 }),
+  gauge: Object.freeze({ size: 124, thickness: 10 }),
   anim: Object.freeze({ className: 'alco-chart-in' }),
   touchAction: 'pan-y',
 });
@@ -293,13 +295,10 @@ function ChartLegend({ items }) {
   );
 }
 
-// Adaptive framing for the two BAC curves so they always fill the view
-// ("meilleure vue possible"), shared by SvgBACProjection and SvgBACForecast.
+// Adaptive framing for the BAC curve so it always fills the view
+// ("meilleure vue possible"), used by SvgBACProjection.
 //   points        : [{ t (hours rel. now), bac (mg/L) }]
 //   extras        : values that MUST stay on-screen (e.g. the mean peak line)
-//   keepRiseFocus : trim the X window to [start .. peak + 1.5 h] so a long
-//                   elimination tail can't squeeze the rise into a sliver
-//                   (forecast only; the projection chart shows to sobriety)
 // Returns { minT, maxT, maxB } with a true-zero baseline (BAC is absolute).
 // L'échelle Y suit TOUJOURS le pic réel : l'ancien plafond (`capRunaway`,
 // 1500 mg/L) aplatissait toute courbe au-delà — un taux de 3000 mg/L
@@ -319,7 +318,7 @@ function bacNiceMax(v) {
   return 10 * mag;
 }
 
-function bacChartRange(points, { extras = [], keepRiseFocus = false } = {}) {
+function bacChartRange(points, { extras = [] } = {}) {
   const pts = points && points.length ? points : [];
   const safeExtras = extras.filter(v => v != null && v > 0);
 
@@ -332,14 +331,8 @@ function bacChartRange(points, { extras = [], keepRiseFocus = false } = {}) {
   // cadre 2000) et écraser la courbe dans le bas du graphe.
   const maxB = bacNiceMax(Math.max(80, peak * 1.15));
 
-  // X: full span, or [start .. peak + 1.5 h] when focusing the rise.
-  let minT = pts.length ? pts[0].t : 0;
-  let maxT = pts.length ? pts[pts.length - 1].t : 1;
-  if (keepRiseFocus && pts.length) {
-    let peakT = pts[0].t, peakV = -Infinity;
-    for (const p of pts) if (p.bac > peakV) { peakV = p.bac; peakT = p.t; }
-    maxT = Math.min(maxT, Math.max(peakT + 1.5, 1.5));
-  }
+  const minT = pts.length ? pts[0].t : 0;
+  const maxT = pts.length ? pts[pts.length - 1].t : 1;
   return { minT, maxT, maxB };
 }
 
@@ -532,12 +525,18 @@ function ChartTooltip({ x, y, lines, width = 320, height = null, pad = CHART.too
   );
 }
 
-// ── Bar chart (hourly distribution) ───────────────────────────────
+// ── Bar chart ─────────────────────────────────────────────────────
+// `data[i]` : { label, fullLabel?, v } + `parts: [{ name, v }]` (somme = v)
+// pour une barre EMPILÉE par catégorie (couleur = celle de la catégorie).
+// `mean` trace une ligne de référence ; `strongIndex` estompe les autres
+// barres (ex. le mois en cours face aux mois complets).
 function SvgBarChart({
   data, width = 320, height = 140, color, formatX, formatTooltip, valueLabel,
+  mean = null, strongIndex = null,
   ariaLabel = t('diagrammeEnBarres'),
 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useCatPalette(); // idem sur changement de teinte de catégorie (parts empilées)
   const pad = CHART.pad.bar;
   const w = width - pad.l - pad.r;
   const h = height - pad.t - pad.b;
@@ -578,13 +577,24 @@ function SvgBarChart({
         const bh = d.v > 0 ? Math.max(CHART.bar.minH, (d.v / max) * h) : 0;
         if (bh <= 0) return null;
         const x = pad.l + i * bw + bw * CHART.bar.inset;
-        const y = pad.t + h - bh;
-        return (
-          <rect key={i} x={x} y={y} width={bw * CHART.bar.widthFrac} height={bh}
-            fill={color || T.accent} rx={CHART.bar.rx}
-            opacity={hover === i ? 1 : CHART.bar.restOpacity} />
-        );
+        const opacity = hover === i ? 1
+          : strongIndex != null && strongIndex !== i ? CHART.bar.dimOpacity : CHART.bar.restOpacity;
+        let top = pad.t + h;
+        return (d.parts || [{ v: d.v }]).filter(p => p.v > 0).map((p, j) => {
+          const ph = (p.v / d.v) * bh;
+          top -= ph;
+          return (
+            <rect key={`${i}-${j}`} x={x} y={top} width={bw * CHART.bar.widthFrac}
+              height={Math.max(1, ph - (j ? CHART.bar.gap : 0))}
+              fill={p.name ? catColor(p.name, 65) : color || T.accent} rx={CHART.bar.rx} opacity={opacity} />
+          );
+        });
       })}
+      {mean != null && (
+        <line x1={pad.l} x2={width - pad.r}
+          y1={pad.t + h * (1 - mean / max)} y2={pad.t + h * (1 - mean / max)}
+          stroke={T.ink2} strokeDasharray={CHART.dash.reference} strokeWidth={CHART.stroke.reference} />
+      )}
       {shownLabels.map(({ i, x, anchor }) => (
         <text key={`xl-${i}`} x={x} y={height - 8}
           fontSize={CHART.font.tick} fill={T.muted} textAnchor={anchor} fontFamily={fontNum}>
@@ -635,8 +645,10 @@ function donutSegments(data, cx, cy, r) {
   return { total, segments };
 }
 
+// `activeName` : catégorie choisie dans la légende — mise en avant au repos,
+// avec sa PART au centre (le survol d'un segment la remplace).
 function SvgDonut({
-  data, size = CHART.donut.size, thickness = CHART.donut.thickness,
+  data, activeName = null, size = CHART.donut.size, thickness = CHART.donut.thickness,
   ariaLabel = t('repartitionParCategorie'),
 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
@@ -669,7 +681,9 @@ function SvgDonut({
     }}>{t('aucuneDonnee')}</div>;
   }
 
-  const focused = hover != null ? segments[hover] : null;
+  const activeIdx = activeName == null ? -1 : segments.findIndex(s => s.d.name === activeName);
+  const focusIdx = hover != null ? hover : activeIdx >= 0 ? activeIdx : null;
+  const focused = focusIdx != null ? segments[focusIdx] : null;
   const focusedPct = focused ? Math.round((focused.d.v / total) * 100) : null;
   // Le label central vit dans le TROU du donut : tronqué à son diamètre
   // utile pour ne jamais passer sous l'anneau (fitLabel, anti-collision).
@@ -694,7 +708,7 @@ function SvgDonut({
         // (A 99.9% slice alongside others still draws fine as an arc.)
         const common = {
           stroke: catColor(s.d.name, 65),
-          strokeWidth: thickness * (hover === i ? 1.12 : 1),
+          strokeWidth: thickness * (focusIdx === i ? 1.12 : 1),
           opacity: hover != null && hover !== i ? 0.45 : 1,
         };
         return segments.length === 1
@@ -705,14 +719,8 @@ function SvgDonut({
         textAnchor="middle" letterSpacing="1" fontFamily={fontSans}>{centerLabel}</text>
       <text x={cx} y={cy + 14} fontSize={CHART.font.centerValue} fill={T.ink}
         textAnchor="middle" fontFamily={fontSerif} fontStyle="italic">
-        {focused ? `${focused.d.v}` : Math.round(total)}
+        {focused ? `${focusedPct}%` : Math.round(total)}
       </text>
-      {focused && (
-        <text x={cx} y={cy + 28} fontSize={CHART.font.centerSub} fill={T.muted}
-          textAnchor="middle" fontFamily={fontNum}>
-          {focusedPct}%
-        </text>
-      )}
     </svg>
   );
 }
@@ -722,11 +730,10 @@ function SvgDonut({
 // partagent jamais un chart (règle dataviz — l'ancien mode double axe a
 // été retiré). Série 0 : trait plein + aire dégradée (T.accent) ; série 1
 // (optionnelle) : pointillée (T.accent2), sur la MÊME échelle. La légende
-// vit HORS du SVG (ChartLegend, ≥ 2 séries seulement). `extraLines(i)`
-// ajoute des lignes de contexte à la tooltip (ex. « N verres »).
+// vit HORS du SVG (ChartLegend, ≥ 2 séries seulement).
 function SvgLineChart({
-  series, labels, width = 320, height = 170,
-  tooltipUnits = [], extraLines = null,
+  series, labels, tooltipLabels = labels, width = 320, height = 170,
+  tooltipUnits = [],
   ariaLabel = t('courbeDEvolution'),
 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
@@ -742,11 +749,14 @@ function SvgLineChart({
   const max = yT.max;
   const n = (labels || []).length;
   const xs = i => pad.l + (i / Math.max(1, (n - 1))) * w;
-  const pathFor = (data) => data.map((v, i) =>
+  // Une série peut finir par des `null` (période en cours : pas de futur) :
+  // son trait s'arrête à la dernière valeur.
+  const lived = (data) => data.filter(v => v != null);
+  const pathFor = (data) => lived(data).map((v, i) =>
     `${i === 0 ? 'M' : 'L'}${xs(i)},${pad.t + h * (1 - v / max)}`
   ).join(' ');
   const areaFor = (data) =>
-    pathFor(data) + ` L${xs(n - 1)},${pad.t + h} L${xs(0)},${pad.t + h} Z`;
+    pathFor(data) + ` L${xs(lived(data).length - 1)},${pad.t + h} L${xs(0)},${pad.t + h} Z`;
 
   const svgRef = React.useRef(null);
   const [hover, setHover] = React.useState(null);
@@ -790,7 +800,7 @@ function SvgLineChart({
           </text>
         </g>
       ))}
-      <path d={areaFor(s0.data)} fill={`url(#lg-a-${idSuffix})`} />
+      {lived(s0.data).length > 0 && <path d={areaFor(s0.data)} fill={`url(#lg-a-${idSuffix})`} />}
       <path d={pathFor(s0.data)} fill="none"
         stroke={T.accent} strokeWidth={CHART.stroke.line} strokeLinejoin="round" />
       {s1 && (
@@ -806,26 +816,23 @@ function SvgLineChart({
       ))}
       {hover != null && (() => {
         const tx = xs(hover);
+        const y = (v) => pad.t + h * (1 - v / max);
         const v0 = s0.data[hover];
-        const cy0 = pad.t + h * (1 - v0 / max);
         const v1 = s1 ? s1.data[hover] : null;
-        const cy1 = s1 ? pad.t + h * (1 - v1 / max) : null;
+        const value = (v, i) => (v == null ? '—' : `${v}${tooltipUnits[i] ? ' ' + tooltipUnits[i] : ''}`);
         const lines = [
-          `${labels[hover]}`,
-          `${v0}${tooltipUnits[0] ? ' ' + tooltipUnits[0] : ''}`,
-          ...(s1 ? [`${v1}${tooltipUnits[1] ? ' ' + tooltipUnits[1] : ''}`] : []),
-          ...(extraLines ? extraLines(hover) : []),
+          `${tooltipLabels[hover]}`, value(v0, 0), ...(s1 ? [value(v1, 1)] : []),
         ];
         return (
           <>
             <line x1={tx} x2={tx} y1={pad.t} y2={pad.t + h}
               stroke={T.ink2} strokeDasharray={CHART.dash.hair}
               strokeWidth={CHART.stroke.hair} opacity={0.7} />
-            <circle cx={tx} cy={cy0} r={CHART.focus.dot} fill={T.accent}
-              stroke={T.surface} strokeWidth={1.2} />
-            {s1 && <circle cx={tx} cy={cy1} r={CHART.focus.dot} fill={T.accent2}
+            {v0 != null && <circle cx={tx} cy={y(v0)} r={CHART.focus.dot} fill={T.accent}
               stroke={T.surface} strokeWidth={1.2} />}
-            <ChartTooltip x={tx} y={s1 ? Math.min(cy0, cy1) : cy0} width={width} height={height}
+            {v1 != null && <circle cx={tx} cy={y(v1)} r={CHART.focus.dot} fill={T.accent2}
+              stroke={T.surface} strokeWidth={1.2} />}
+            <ChartTooltip x={tx} y={y(Math.max(v0 || 0, v1 || 0))} width={width} height={height}
               lines={lines} />
           </>
         );
@@ -840,13 +847,15 @@ function SvgLineChart({
 // Past = solid stroke with vertical gradient; future = dashed stroke;
 // the gradient runs green → orange → red so the curve is coloured by
 // its BAC level at every point without splitting into segments.
+// `forecast` ([{ t ≥ 0, bac }]) : prévision de session, posée en pointillé
+// neutre SUR la même courbe et lue dans la même infobulle.
 // Mode « rejeu » (page d'une session passée) : `showNow={false}` retire le
 // marqueur « maintenant » et affiche l'heure d'horloge dans la tooltip au lieu
 // d'un « il y a … » ; `focusDefaultT` place la boule au repos (ex. le pic).
 function SvgBACProjection({
   points, width = 320, height = 200, nowMs = Date.now(),
   showNow = true, focusDefaultT = 0, ariaLabel = t('projectionDAlcoolemieDansLe'),
-  peakT = null, markers = null,
+  peakT = null, markers = null, forecast = null,
 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   useLang();     // idem pour la langue (I18N muté en place)
@@ -862,9 +871,11 @@ function SvgBACProjection({
   // Adaptive framing — full span to sobriety; a small curve still fills the
   // height, a very high one fits entirely (no plateau). Computed before the
   // scrubber, which closes over minT/maxT.
-  const { minT, maxT, maxB } = bacChartRange(safePoints, {
-    extras: (markers || []).filter(m => m.bac != null).map(m => m.bac),
+  const forecastPoints = forecast && forecast.length > 1 ? forecast : null;
+  const { minT, maxT: curveMaxT, maxB } = bacChartRange(safePoints, {
+    extras: (markers || []).filter(m => m.bac != null).concat(forecastPoints || []).map(m => m.bac),
   });
+  const maxT = forecastPoints ? Math.max(curveMaxT, forecastPoints[forecastPoints.length - 1].t) : curveMaxT;
 
   // The scrubber is a hook (uses useState internally), so it must be
   // called every render — even when `safePoints` is null. We close over
@@ -903,9 +914,8 @@ function SvgBACProjection({
   const gradStrokeId = `bac-stroke-${idSuffix}`;
   const gradAreaId = `bac-area-${idSuffix}`;
 
-  // Build a vertical gradient that matches the threshold colors. Stops
-  // are placed exactly at the zone thresholds so the colour transitions
-  // line up with the threshold lines. y goes 0 (top, max BAC) → 1 (bottom, 0).
+  // Dégradé vertical calé sur l'AXE (userSpaceOnUse), pas sur la boîte du
+  // trait : la couleur change exactement sur les lignes de seuil.
   const stopLegal = 1 - Math.min(1, BAC_ZONE_LEGAL / maxB);
   const stopLight = 1 - Math.min(1, BAC_ZONE_LIGHT / maxB);
   const gradStops = (alpha = 1) => (
@@ -946,21 +956,24 @@ function SvgBACProjection({
   );
 
   // Linear interpolation between adjacent samples → smooth ball motion.
-  const interpAt = (t) => {
-    if (t <= safePoints[0].t) return { t, bac: safePoints[0].bac };
-    if (t >= safePoints[safePoints.length - 1].t) return { t, bac: safePoints[safePoints.length - 1].bac };
-    let lo = 0, hi = safePoints.length - 1;
+  const interpAt = (t, pts = safePoints) => {
+    if (t <= pts[0].t) return { t, bac: pts[0].bac };
+    if (t >= pts[pts.length - 1].t) return { t, bac: pts[pts.length - 1].bac };
+    let lo = 0, hi = pts.length - 1;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
-      if (safePoints[mid].t <= t) lo = mid; else hi = mid;
+      if (pts[mid].t <= t) lo = mid; else hi = mid;
     }
-    const a = safePoints[lo], b = safePoints[hi];
+    const a = pts[lo], b = pts[hi];
     const frac = (t - a.t) / Math.max(1e-9, (b.t - a.t));
     return { t, bac: a.bac + (b.bac - a.bac) * frac };
   };
 
   const focusT = scrubT != null ? scrubT : focusDefaultT;
-  const focus = interpAt(focusT);
+  // Au-delà de la courbe sans nouvelle boisson, seule la prévision existe :
+  // c'est elle que le doigt suit, jamais le dernier taux répété.
+  const pastCurveEnd = !!forecastPoints && focusT > safePoints[safePoints.length - 1].t;
+  const focus = interpAt(focusT, pastCurveEnd ? forecastPoints : safePoints);
   const focusColor = bacZoneColor(focus.bac);
 
   const fmtClock = (t) => {
@@ -992,10 +1005,10 @@ function SvgBACProjection({
       style={{ display: 'block', touchAction: CHART.touchAction }} {...scr.handlers}>
       <rect x="0" y="0" width={width} height={height} fill="transparent" />
       <defs>
-        <linearGradient id={gradStrokeId} x1="0" x2="0" y1="0" y2="1">
+        <linearGradient id={gradStrokeId} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={pad.t} y2={baseY}>
           {gradStops(1)}
         </linearGradient>
-        <linearGradient id={gradAreaId} x1="0" x2="0" y1="0" y2="1">
+        <linearGradient id={gradAreaId} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={pad.t} y2={baseY}>
           {gradStops(0.28)}
           <stop offset="100%" stopColor={safe} stopOpacity={0} />
         </linearGradient>
@@ -1033,6 +1046,12 @@ function SvgBACProjection({
         <path d={pathOf(future)} fill="none"
           stroke={`url(#${gradStrokeId})`} strokeWidth={CHART.stroke.bacFuture} strokeOpacity={0.75}
           strokeDasharray={CHART.dash.future} strokeLinejoin="round" strokeLinecap="round" />
+      )}
+      {/* Prévision : posée APRÈS la courbe réalisée, qu'elle domine partout. */}
+      {forecastPoints && (
+        <path d={pathOf(forecastPoints)} fill="none"
+          stroke={T.ink2} strokeWidth={CHART.stroke.lineSecondary}
+          strokeDasharray={CHART.dash.forecast} strokeLinejoin="round" />
       )}
       {/* Marqueur du pic de session (anneau discret, sans texte : le chiffre
           et l'heure vivent dans l'en-tête de la card, hors du graphe). */}
@@ -1091,349 +1110,18 @@ function SvgBACProjection({
           <circle cx={xs(focus.t)} cy={yc(focus.bac)} r={CHART.focus.ring}
             fill={T.bg} stroke={focusColor} strokeWidth={1.5} />
           <circle cx={xs(focus.t)} cy={yc(focus.bac)} r={CHART.focus.dot} fill={focusColor} />
-          <ChartTooltip x={xs(focus.t)} y={yc(focus.bac)} width={width} height={height}
+          {/* En direct, rien au repos : le taux du moment est déjà en grand
+              dans la jauge, et l'infobulle masquerait la courbe. */}
+          {(scrubT != null || !showNow) && <ChartTooltip x={xs(focus.t)} y={yc(focus.bac)} width={width} height={height}
             lines={[
-              `${Math.round(focus.bac)} mg/L`,
-              fmtStatus(focus.bac),
+              ...(pastCurveEnd ? [] : [`${Math.round(focus.bac)} mg/L`, fmtStatus(focus.bac)]),
+              // La prévision passe au-dessus de la courbe sans verre de plus :
+              // son taux se lit sur la même infobulle, jamais caché par elle.
+              ...(forecastPoints && focus.t > 0
+                ? [t('prevuMgL', { v: Math.round(interpAt(focus.t, forecastPoints).bac) })] : []),
               showNow ? fmtRel(focus.t) : t('aHeure', { clock: fmtClock(focus.t) }),
               ...(markers || []).filter(m => Math.abs(m.t - focus.t) < (maxT - minT) / 40).map(m => m.label),
-            ]} />
-        </>
-      )}
-    </svg>
-  );
-}
-// ── BAC forecast (current session projection vs. historical baseline) ──
-// Plots two segments on the same axes:
-//   • realPoints (t ≤ 0)        : the BAC actually realized so far in
-//     the current session (solid stroke, gradient by level).
-//   • projectedPoints (t ≥ 0)   : the BAC if the user keeps drinking
-//     at `currentRateGph` until the estimated session end, then linear
-//     elimination at 150 mg/L/h (dashed stroke, same gradient).
-// On top of that:
-//   • A horizontal reference line at `meanPeakBac` (mean of past peaks).
-//   • A vertical marker at `etaPeakHours` (when the projection crosses
-//     the historical peak). When the projection never reaches the peak,
-//     the marker is anchored at the right edge with an "∞" label so the
-//     "always shown" contract is honored.
-// The scrubber sweeps across the merged real+projected series so the
-// tooltip follows the finger smoothly from past to future.
-function SvgBACForecast({
-  realPoints, projectedPoints, meanPeakBac, etaPeakHours, truncated = false,
-  width = 320, height = 200, nowMs = Date.now(),
-}) {
-  useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
-  useLang();     // idem pour la langue (I18N muté en place)
-  const idSuffix = React.useId().replace(/:/g, '');
-  const svgRef = React.useRef(null);
-  const [scrubT, setScrubT] = React.useState(null);
-
-  const safeReal = realPoints && realPoints.length > 0 ? realPoints : null;
-  const safeProj = projectedPoints && projectedPoints.length > 0 ? projectedPoints : null;
-  const hasAnyCurve = !!(safeReal || safeProj);
-  const merged = React.useMemo(() => {
-    const a = safeReal || [];
-    const b = safeProj || [];
-    // Drop the duplicate t=0 sample if both series carry one.
-    if (a.length && b.length && Math.abs(a[a.length - 1].t - b[0].t) < 1e-6) {
-      return a.concat(b.slice(1));
-    }
-    return a.concat(b);
-  }, [safeReal, safeProj]);
-
-  const pad = CHART.pad.cartesian;
-  const w = width - pad.l - pad.r;
-  // Adaptive framing — show the WHOLE curve down to its return to 0 (no
-  // keepRiseFocus trim: the projected tail must fit, not end mid-air at the
-  // right edge), keep the mean-peak line on-screen, and fit the projected
-  // peak on Y (no plateau). Computed before the scrubber, which closes over
-  // minT/maxT. `computeBacForecast` already bounds the curve length (and
-  // sets `truncated` when its safety horizon clipped the tail) and the pace.
-  const { minT, maxT, maxB } = bacChartRange(merged, { extras: [meanPeakBac] });
-
-  const scr = useChartScrubber(svgRef, null, (p) => {
-    if (!p) { setScrubT(null); return; }
-    const clampedX = Math.max(pad.l, Math.min(pad.l + w, p.x));
-    const t = minT + ((clampedX - pad.l) / Math.max(1, w)) * (maxT - minT);
-    setScrubT(Math.max(minT, Math.min(maxT, t)));
-  });
-
-  if (!hasAnyCurve) {
-    return <div style={{
-      color: T.muted, fontSize: 11, padding: '20px 0', textAlign: 'center',
-    }}>{t('aucuneDonneePourLaPrevision')}</div>;
-  }
-
-  const h = height - pad.t - pad.b;
-  const xs = t => pad.l + ((t - minT) / Math.max(0.001, (maxT - minT))) * w;
-  const ys = b => pad.t + h * (1 - b / maxB);
-  const baseY = pad.t + h;
-
-  // Couleurs de zone : tokens du thème — plus AUCUN littéral oklch ici.
-  const safe = T.good;
-  const warn = T.bacWarn;
-  const danger = T.bacDanger;
-
-  const gradStrokeId = `bacf-stroke-${idSuffix}`;
-  const gradAreaId = `bacf-area-${idSuffix}`;
-  const stopLegal = 1 - Math.min(1, BAC_ZONE_LEGAL / maxB);
-  const stopLight = 1 - Math.min(1, BAC_ZONE_LIGHT / maxB);
-  const gradStops = (alpha = 1) => (
-    <>
-      <stop offset={`${(stopLegal * 100).toFixed(2)}%`} stopColor={danger} stopOpacity={alpha} />
-      <stop offset={`${(stopLegal * 100).toFixed(2)}%`} stopColor={warn} stopOpacity={alpha} />
-      <stop offset={`${(stopLight * 100).toFixed(2)}%`} stopColor={warn} stopOpacity={alpha} />
-      <stop offset={`${(stopLight * 100).toFixed(2)}%`} stopColor={safe} stopOpacity={alpha} />
-      <stop offset="100%" stopColor={safe} stopOpacity={alpha} />
-    </>
-  );
-
-  // Clamp rendered Y to maxB so a runaway projected peak rides the top edge
-  // instead of shooting past the title (the tooltip still shows the true
-  // value). The X window now spans the whole curve (maxT = last point), so
-  // no per-series X trimming is needed — the dashed projection runs to its
-  // own end (its return to 0, or the truncation marker).
-  const yc = b => ys(Math.min(b, maxB));
-  const realR = safeReal;
-  const projR = safeProj;
-  const pathOf = (pts) => pts.map((p, i) =>
-    `${i === 0 ? 'M' : 'L'}${xs(p.t)},${yc(p.bac)}`
-  ).join(' ');
-  const areaOf = (pts) => pathOf(pts) +
-    ` L${xs(pts[pts.length - 1].t)},${baseY} L${xs(pts[0].t)},${baseY} Z`;
-
-  // Lane Y (bord droit) : seuils + « peak moyen » — résolue d'un bloc pour
-  // que trois références proches ne s'écrivent jamais l'une sur l'autre
-  // (priorités : 500 mg/L > peak moyen > 200).
-  const thresh = [
-    { y: BAC_ZONE_LIGHT, label: t('mgL2', { BAC_ZONE_LIGHT: BAC_ZONE_LIGHT }), color: warn, priority: 1 },
-    { y: BAC_ZONE_LEGAL, label: t('mgL3', { BAC_ZONE_LEGAL: BAC_ZONE_LEGAL }), color: danger, priority: 3 },
-  ].filter(l => l.y <= maxB);
-
-  const interpAt = (t) => {
-    if (merged.length === 0) return { t, bac: 0 };
-    if (t <= merged[0].t) return { t, bac: merged[0].bac };
-    if (t >= merged[merged.length - 1].t) return { t, bac: merged[merged.length - 1].bac };
-    let lo = 0, hi = merged.length - 1;
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (merged[mid].t <= t) lo = mid; else hi = mid;
-    }
-    const a = merged[lo], b = merged[hi];
-    const frac = (t - a.t) / Math.max(1e-9, (b.t - a.t));
-    return { t, bac: a.bac + (b.bac - a.bac) * frac };
-  };
-
-  const focusT = scrubT != null ? scrubT : 0;
-  const focus = interpAt(focusT);
-  const focusColor = bacZoneColor(focus.bac);
-
-  const fmtClock = (t) => {
-    const d = new Date(nowMs + t * 3600_000);
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    return `${hh}:${mm}`;
-  };
-  const ticksX = (() => {
-    const out = [];
-    for (let i = 0; i < 4; i++) out.push(minT + (maxT - minT) * (i / 3));
-    return out;
-  })();
-
-  const fmtRel = (t) => {
-    const minutes = Math.round(Math.abs(t) * 60);
-    if (minutes < 1) return I18N.t('maintenant');
-    const hh = Math.floor(minutes / 60);
-    const mm = minutes % 60;
-    const phrase = hh === 0 ? `${mm}min` : (mm === 0 ? `${hh}h` : `${hh}h${String(mm).padStart(2, '0')}`);
-    return t < 0 ? I18N.t('ilYAPhrase', { phrase: phrase }) : I18N.t('dans', { phrase: phrase });
-  };
-  const fmtStatus = (b) => b > BAC_ZONE_LEGAL ? t('auDela') : b > BAC_ZONE_LIGHT ? t('leger') : b > 0 ? I18N.t('faible') : I18N.t('zero');
-
-  // ETA marker, three states (contract: shown even if never reached):
-  //   • etaKnown=false (eta == null) → peak never reached → "∞", pinned right.
-  //   • reached within the framed window → marker at its true x.
-  //   • reached but past the trimmed window → pinned right, but keep the real
-  //     time label (don't lie with "∞").
-  const etaKnown = etaPeakHours != null;
-  const etaWithin = etaKnown && etaPeakHours >= minT && etaPeakHours <= maxT;
-  const etaX = etaWithin ? xs(etaPeakHours) : xs(maxT);
-  // Round to whole minutes FIRST so values like 1.999h don't render as
-  // "1h60" (floor=1, frac×60≈60 → "1h60"). Carry overflow into hours.
-  const etaLabelText = !etaKnown
-    ? 'peak · ∞'
-    : (Math.abs(etaPeakHours) < 1e-3
-        ? I18N.t('peakMaintenant')
-        : (() => {
-            const totalMin = Math.round(etaPeakHours * 60);
-            if (totalMin < 60) return `peak · ${totalMin}min`;
-            const hh = Math.floor(totalMin / 60);
-            const mm = totalMin - hh * 60;
-            return `peak · ${hh}h${String(mm).padStart(2, '0')}`;
-          })());
-  // ── Lanes anti-collision ─────────────────────────────────────────
-  // Lane Y droite : labels de seuils (le « peak moyen » vit à GAUCHE, ses
-  // extents ne croisent jamais ceux des seuils).
-  const threshLabels = resolveLaneLabels(
-    thresh.map(l => ({ ...l, pos: ys(l.y) - 3, size: CHART.font.ref })),
-    { lo: pad.t, hi: baseY }
-  );
-  // Lane haute (y = pad.t + 9) : label ETA + « … » de troncature — les deux
-  // vivaient au même endroit quand l'ETA était épinglé à droite. Résolus en
-  // X (centres) ; l'ETA est prioritaire, le « … » se décale ou saute.
-  const labelW = (s) => String(s).length * CHART.font.charW;
-  const topLaneItems = [];
-  if (meanPeakBac != null && meanPeakBac > 0) {
-    // Centre souhaité : côté du marqueur qui a de la place.
-    const side = etaX > pad.l + w * 0.62 ? -1 : 1;
-    topLaneItems.push({
-      id: 'eta', pos: etaX + side * (4 + labelW(etaLabelText) / 2),
-      size: labelW(etaLabelText), priority: 3,
-    });
-  }
-  if (truncated) {
-    topLaneItems.push({
-      id: 'trunc', pos: pad.l + w - 3 - labelW('…') / 2,
-      size: labelW('…'), priority: 1,
-    });
-  }
-  const topLane = resolveLaneLabels(topLaneItems, {
-    minGap: CHART.label.minGapX, lo: pad.l, hi: pad.l + w,
-  });
-  const etaLane = topLane.find(l => l.id === 'eta');
-  const truncLane = topLane.find(l => l.id === 'trunc');
-  const meanPeakY = meanPeakBac != null ? ys(Math.min(meanPeakBac, maxB)) : null;
-
-  return (
-    <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} width="100%" height={height}
-      role="img" aria-label={t('previsionDAlcoolemieDeLa')}
-      className={CHART.anim.className}
-      style={{ display: 'block', touchAction: CHART.touchAction }} {...scr.handlers}>
-      <rect x="0" y="0" width={width} height={height} fill="transparent" />
-      <defs>
-        <linearGradient id={gradStrokeId} x1="0" x2="0" y1="0" y2="1">
-          {gradStops(1)}
-        </linearGradient>
-        <linearGradient id={gradAreaId} x1="0" x2="0" y1="0" y2="1">
-          {gradStops(0.28)}
-          <stop offset="100%" stopColor={safe} stopOpacity={0} />
-        </linearGradient>
-      </defs>
-      {/* Y-axis grid + labels */}
-      {[0, 0.5, 1].map((f, i) => (
-        <g key={i}>
-          <line x1={pad.l} x2={pad.l + w} y1={pad.t + h * (1 - f)} y2={pad.t + h * (1 - f)}
-            stroke={T.rule} strokeDasharray={CHART.grid.dash} strokeWidth={CHART.grid.width} opacity={0.6} />
-          <text x={pad.l - 4} y={pad.t + h * (1 - f) + 3} fontSize={CHART.font.tick} fill={T.muted}
-            textAnchor="end" fontFamily={fontNum}>{fmtTick(Math.round(maxB * f))}</text>
-        </g>
-      ))}
-      {/* Threshold reference lines — labels résolus par la lane Y */}
-      {thresh.map((l, i) => (
-        <line key={`th-${i}`} x1={pad.l} x2={pad.l + w} y1={ys(l.y)} y2={ys(l.y)}
-          stroke={l.color} strokeDasharray={CHART.dash.threshold}
-          strokeWidth={CHART.stroke.threshold} opacity={0.55} />
-      ))}
-      {threshLabels.map((l, i) => (
-        <text key={`thl-${i}`} x={pad.l + w - 2} y={l.pos} fontSize={CHART.font.ref}
-          fill={l.color} textAnchor="end" fontFamily={fontNum}>{l.label}</text>
-      ))}
-      {/* Mean-peak reference line — always shown when history exists; clamped
-          to the top edge if a runaway projected peak pushed it off-range. */}
-      {meanPeakBac != null && meanPeakBac > 0 && (
-        <g>
-          <line x1={pad.l} x2={pad.l + w} y1={meanPeakY} y2={meanPeakY}
-            stroke={T.ink2} strokeDasharray={CHART.dash.reference}
-            strokeWidth={CHART.stroke.reference} opacity={0.65} />
-          <text x={pad.l + 4} y={meanPeakY - 3} fontSize={CHART.font.ref} fill={T.ink2}
-            textAnchor="start" fontFamily={fontNum}>{t('peakMoyen')}{' '}{Math.round(meanPeakBac)}</text>
-        </g>
-      )}
-      {/* Past area (filled with vertical color gradient) */}
-      {realR && realR.length > 1 && <path d={areaOf(realR)} fill={`url(#${gradAreaId})`} />}
-      {/* Past curve (solid) */}
-      {realR && realR.length > 1 && (
-        <path d={pathOf(realR)} fill="none"
-          stroke={`url(#${gradStrokeId})`} strokeWidth={CHART.stroke.bacPast}
-          strokeLinejoin="round" strokeLinecap="round" />
-      )}
-      {/* Projected curve (dashed) */}
-      {projR && projR.length > 1 && (
-        <path d={pathOf(projR)} fill="none"
-          stroke={`url(#${gradStrokeId})`} strokeWidth={CHART.stroke.bacFuture} strokeOpacity={0.75}
-          strokeDasharray={CHART.dash.future} strokeLinejoin="round" strokeLinecap="round" />
-      )}
-      {/* "Now" vertical marker */}
-      {0 >= minT && 0 <= maxT && (
-        <line x1={xs(0)} x2={xs(0)} y1={pad.t} y2={baseY}
-          stroke={T.ink2} strokeWidth={CHART.stroke.reference}
-          strokeDasharray={CHART.dash.now} opacity={0.5} />
-      )}
-      {/* Truncation marker: the safety horizon clipped the tail before the
-          curve returned to 0. A faded right-edge band + "…" tells the user
-          the curve continues rather than ending here. */}
-      {truncated && (
-        <g>
-          <line x1={pad.l + w} x2={pad.l + w} y1={pad.t} y2={baseY}
-            stroke={T.muted} strokeWidth={CHART.stroke.reference}
-            strokeDasharray={CHART.dash.truncation} opacity={0.5} />
-          {truncLane && (
-            <text x={truncLane.pos} y={pad.t + 9} fontSize={CHART.font.ref} fill={T.muted}
-              textAnchor="middle" fontFamily={fontNum}>…</text>
-          )}
-        </g>
-      )}
-      {/* ETA peak marker (vertical) — always rendered, anchored at right
-          edge when projection never reaches the historical peak. Label
-          position résolue par la lane haute (jamais sur le « … »). */}
-      {meanPeakBac != null && meanPeakBac > 0 && (
-        <g>
-          <line x1={etaX} x2={etaX} y1={pad.t} y2={baseY}
-            stroke={T.ink} strokeWidth={CHART.stroke.reference}
-            strokeDasharray={CHART.dash.marker} opacity={etaWithin ? 0.55 : 0.3} />
-          {etaLane && (
-            <text x={etaLane.pos} y={pad.t + 9} fontSize={CHART.font.ref}
-              fill={etaKnown ? T.ink2 : T.muted}
-              textAnchor="middle" fontFamily={fontNum}>{etaLabelText}</text>
-          )}
-        </g>
-      )}
-      {/* X-axis time labels (clock format); end labels keep their anchor
-          inside the plot so "23:45" never spills past the SVG edge. */}
-      {ticksX.map((t, i) => {
-        const last = ticksX.length - 1;
-        const anchor = i === 0 ? 'start' : i === last ? 'end' : 'middle';
-        const dx = i === 0 ? 1 : i === last ? -1 : 0;
-        return (
-          <text key={i} x={xs(t) + dx} y={height - 10}
-            fontSize={CHART.font.tick} fill={T.muted} textAnchor={anchor} fontFamily={fontNum}>
-            {fmtClock(t)}
-          </text>
-        );
-      })}
-      {/* "maintenant" caption above the now line (when not scrubbing) */}
-      {scrubT == null && 0 >= minT && 0 <= maxT && (
-        <text x={xs(0)} y={pad.t - 6}
-          fontSize={CHART.font.tick} fill={T.ink2} textAnchor="middle" fontFamily={fontNum}>
-          {t('maintenant')}
-        </text>
-      )}
-      {/* Scrubber ball + hair line + tooltip */}
-      {focus && merged.length > 0 && (
-        <>
-          <line x1={xs(focus.t)} x2={xs(focus.t)} y1={yc(focus.bac)} y2={baseY}
-            stroke={focusColor} strokeWidth={1} opacity={0.35} />
-          <circle cx={xs(focus.t)} cy={yc(focus.bac)} r={CHART.focus.halo}
-            fill={focusColor} fillOpacity={0.2} />
-          <circle cx={xs(focus.t)} cy={yc(focus.bac)} r={CHART.focus.ring}
-            fill={T.bg} stroke={focusColor} strokeWidth={1.5} />
-          <circle cx={xs(focus.t)} cy={yc(focus.bac)} r={CHART.focus.dot} fill={focusColor} />
-          <ChartTooltip x={xs(focus.t)} y={yc(focus.bac)} width={width} height={height}
-            lines={[
-              `${Math.round(focus.bac)} mg/L`,
-              fmtStatus(focus.bac),
-              fmtRel(focus.t),
-            ]} />
+            ]} />}
         </>
       )}
     </svg>
@@ -1765,7 +1453,6 @@ SvgBarChart       = React.memo(SvgBarChart);
 SvgDonut          = React.memo(SvgDonut);
 SvgLineChart      = React.memo(SvgLineChart);
 SvgBACProjection  = React.memo(SvgBACProjection);
-SvgBACForecast    = React.memo(SvgBACForecast);
 SvgHistogram      = React.memo(SvgHistogram);
 SvgCalendarHeatmap = React.memo(SvgCalendarHeatmap);
 
@@ -1775,7 +1462,7 @@ Object.assign(window, {
   thinnedAxisLabels, resolveLaneLabels, fitLabel,
   donutSegments, ChartLegend,
   SvgBarChart, SvgDonut, SvgLineChart,
-  SvgBACProjection, SvgBACForecast, SvgHistogram,
+  SvgBACProjection, SvgHistogram,
   SvgCalendarHeatmap, calendarGeometry, HeatmapLegend, heatmapBand, HEATMAP_BAND_ALPHA,
   useChartScrubber, ChartTooltip, useMeasuredWidth, ChartAutoWidth,
 });

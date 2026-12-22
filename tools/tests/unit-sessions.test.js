@@ -14,7 +14,7 @@ global.SHARE_CONFIG = { TRANSPORT: 'mock', PULL_INTERVAL_MS: 600000 };
 loadDist('shared', 'data', 'stats-charts', 'bac-engine', 'stats-map', 'companions', 'stats', 'share', 'compare', 'sessions');
 
 const {
-  computeBACSessions, bacSessionsOnly, buildFamilies, flattenEntries, filterHistoryEntries, searchTokens,
+  computeBACSessions, buildFamilies, flattenEntries, filterHistoryEntries, searchTokens,
   SESSION_NAMES_KEY, SESSION_NAME_MAX, normalizeSessionName, parseSessionNames,
   resolveSessionName, applySessionName, sessionDrinkKey,
   isSessionOngoing, sessionCountsLabel, sessionDateLabel, sessionShortDate, sessionTimeRange, sessionTitle,
@@ -206,7 +206,7 @@ test('groupEntriesBySession — une carte par session, hors-session consécutifs
   const all = sessionsOf(drinks);
   assert.equal(all.length, 4);
   assert.equal(all.filter(x => x.light).length, 2);
-  const sessions = bacSessionsOnly(all);
+  const sessions = all.filter(s => !s.light);
   assert.equal(sessions.length, 2);
   const groups = groupEntriesBySession(entriesOf(drinks), sessions);
   assert.deepEqual(groups.map(g => (g.session ? g.session.id : 'hors')),

@@ -80,6 +80,7 @@ test('sessions de Léa : cliquables, page en lecture seule (ni nom ni carte ni p
   await ctx.waitFor(() => ctx.text().includes('Temps bourré'), { label: 'stats de Léa' });
   const all = ctx.tabs().find((t) => (t.textContent || '').trim() === 'Tout');
   await ctx.act(async () => { ctx.click(all); await ctx.sleep(350); });
+  await ctx.statsView('Alcoolémie');
   const section = await ctx.waitFor(() => ctx.q('[data-stats-section="sessions"]'), { label: 'Sessions de Léa' });
   const row = [...section.querySelectorAll('button')]
     .find((b) => /^Statistiques de la session /.test(b.getAttribute('aria-label') || ''));
@@ -152,7 +153,7 @@ test('historique de Léa : même Historique, par jour ET par session, en lecture
   // Retour aux statistiques : l'onglet est conservé (pas de remontage).
   const statsTab = viewTab('Statistiques');
   await ctx.act(async () => { ctx.click(statsTab); await ctx.sleep(250); });
-  assert.ok(ctx.text().includes('Statistiques générales'));
+  assert.ok(ctx.q('[data-stats-section="sessions"]'), 'la vue choisie est conservée');
   await ctx.clickAria(/^Retour$/, 300);
 });
 
@@ -163,6 +164,8 @@ test('stats de Tom (BAC non partagé) : sections Widmark masquées', async () =>
   const t = ctx.text();
   assert.ok(t.includes('Statistiques partagées'));
   assert.ok(!t.includes('Temps bourré'), 'pas de poids partagé → pas de chiffre inventé');
+  const views = ctx.qa('[role="tablist"][aria-label="Vue des statistiques"]').pop();
+  assert.deepEqual([...views.children].map((b) => b.textContent), ['Général', 'Boissons', 'Tendances'], 'pas de vue Alcoolémie vide');
   // Son historique : par jour seulement (pas de session sans poids partagé).
   const histTab = ctx.qa('[aria-label="Vue de Tom"] [role="tab"]')
     .find((x) => (x.textContent || '').trim() === 'Historique');

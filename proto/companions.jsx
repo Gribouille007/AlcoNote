@@ -362,47 +362,28 @@ function SessionCompanionsRow({ session }) {
 // ── Stats : section « Compagnons » ────────────────────────────────
 function CompanionsSection({ sessions, hidePrice, collapsed, toggleSection }) {
   const { people } = usePeople();
-  const stats = React.useMemo(() => companionStats(sessions, people), [sessions, people]);
-  const sub = t('avecQuiTuBoisSur');
-  if (!stats.rows.length) {
-    return (
-      <StatSection id="companions" title={t('compagnons')} sub={sub} collapsed={collapsed} toggleSection={toggleSection}>
-        <Card><div style={{
-          color: T.muted, fontSize: 12, padding: '8px 0', textAlign: 'center',
-          fontStyle: 'italic', fontFamily: fontSerif,
-        }}>{t('aucunCompagnonSurCettePeriode')}</div></Card>
-      </StatSection>
-    );
-  }
-  const fmtG = (g) => (g == null ? '—' : `${Math.round(g)} g`);
+  const { rows, solo } = React.useMemo(() => companionStats(sessions, people), [sessions, people]);
   return (
-    <StatSection id="companions" title={t('compagnons')} sub={sub} collapsed={collapsed} toggleSection={toggleSection}>
-      <Card style={{ marginBottom: 10 }}>
-        <div style={{ display: 'grid', gap: 10 }}>
-          {stats.rows.slice(0, 5).map(r => (
-            <div key={r.uid}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-                <span style={{ color: T.ink, fontSize: 13, fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
-                <span style={{ color: T.muted, fontSize: 11, fontFamily: fontNum, flexShrink: 0 }}>
-                  {tn('nSessions', r.sessions)}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gap: 4 }}>
-                <StatRow label={t('alcoolPurMoyenSession')} value={fmtG(r.avgGrams)} />
-                {!hidePrice && r.spend != null && <StatRow label={t('depenseEnsemble')} value={fmtPrice(r.spend)} />}
-                {r.place && <StatRow label={t('lieuLePlusFrequent')} value={r.place} truncate />}
-              </div>
-            </div>
-          ))}
+    <StatSection id="companions" title={t('compagnons')} collapsed={collapsed} toggleSection={toggleSection}>
+      {rows.length === 0 && <SectionEmpty>{t('aucunCompagnonSurCettePeriode')}</SectionEmpty>}
+      {rows.slice(0, 5).map(r => (
+        <div key={r.uid} style={{ display: 'grid', gap: 4, padding: '8px 0' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ color: T.ink, fontSize: 13, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
+            <span style={{ color: T.ink, fontSize: 11, fontFamily: fontNum, flexShrink: 0 }}>{tn('nSessions', r.sessions)}</span>
+          </div>
+          <Meter frac={r.sessions / rows[0].sessions} />
+          <div style={{ color: T.muted, fontSize: 10.5, fontFamily: fontNum, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {[t('gParSession', { n: Math.round(r.avgGrams) }), !hidePrice && r.spend != null && fmtPrice(r.spend), r.place]
+              .filter(Boolean).join(' · ')}
+          </div>
         </div>
-      </Card>
-      <Card>
-        <StatRow label={t('sansCompagnonAlcoolPurMoyen')}
-          value={stats.solo.sessions ? fmtG(stats.solo.avgGrams) : '—'} />
-        <div style={{ color: T.muted, fontSize: 10.5, lineHeight: 1.5, marginTop: 8 }}>
-          {t('cEstUneCorrelationOn')}
-        </div>
-      </Card>
+      ))}
+      {rows.length > 0 && (
+        <SectionNote>
+          {solo.sessions > 0 && `${t('sansCompagnon', { grams: t('gParSession', { n: Math.round(solo.avgGrams) }) })} `}{t('cEstUneCorrelationOn')}
+        </SectionNote>
+      )}
     </StatSection>
   );
 }

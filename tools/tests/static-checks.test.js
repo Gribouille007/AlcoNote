@@ -203,6 +203,18 @@ test('conventions : chaque proto/*.jsx expose ses symboles via Object.assign(win
   }
 });
 
+test('conventions : aucun nom global déclaré dans deux fichiers', () => {
+  // Pas de modules : la seconde déclaration écrase la première en silence.
+  const owner = {};
+  for (const f of jsxFiles) {
+    const names = read(path.join('proto', f)).matchAll(/^(?:async )?(?:function|const|let|class) ([A-Za-z_$][\w$]*)/gm);
+    for (const [, name] of names) {
+      assert.ok(!owner[name] || owner[name] === f, `« ${name} » déclaré dans ${owner[name]} et ${f}`);
+      owner[name] = f;
+    }
+  }
+});
+
 test('build : chaque proto/X.jsx a son proto/dist/X.js', () => {
   for (const f of jsxFiles) {
     const dist = path.join(ROOT, 'proto', 'dist', f.replace(/\.jsx$/, '.js'));
@@ -489,7 +501,13 @@ test('gel — déclarations littérales des constantes de formules', () => {
     [engineSrc, 'proto/bac-engine.jsx', /const BAC_LEGAL_LIMIT = 500;/],
     [statsSrc, 'proto/stats.jsx', /const BAC_RECORD_MIN = 200;/],
     [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_MAX_RATE_GPH = 60;/],
-    [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_HORIZON_H = 12;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const LIVE_TAIL_H = 0\.5;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const LIVE_DISPLAY_H = 48;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const LIVE_LOOKBACK_H = 7 \* 24;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const CURVE_BEND = 0\.5;/],
+    // Rythme de la prévision : n verres sur n intervalles (backtest 2026-12).
+    [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_MIN_ELAPSED_H = 1;/],
+    [engineSrc, 'proto/bac-engine.jsx', /const FORECAST_DEFAULT_GAP_H = 1;/],
     // Calibration par éthylotest (cahier v4 § 5).
     [engineSrc, 'proto/bac-engine.jsx', /const CALIB_MIN_AFTER_DRINK_H = 0\.75;/],
     [engineSrc, 'proto/bac-engine.jsx', /const CALIB_MIN_AFTER_MEAL_H = 1\.5;/],
@@ -563,7 +581,7 @@ test('perf : onglets mémoïsés dans AppShell (un overlay ne re-rend pas StatsT
     assert.ok(new RegExp(`const ${el} = React\\.useMemo\\(`).test(src), `${el} mémoïsé`);
     assert.ok(src.includes(`{${el}}`), `${el} rendu tel quel`);
   }
-  assert.ok(!/<StatsTab reorderRef=\{statsReorderRef\} focusRequest=\{statsFocus\} \/>\s*\n\s*<\/div>/.test(src),
+  assert.ok(!/<StatsTab focusRequest=\{statsFocus\} \/>\s*\n\s*<\/div>/.test(src),
     'StatsTab jamais instancié directement dans le JSX du shell');
 });
 

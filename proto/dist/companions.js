@@ -617,56 +617,32 @@ function CompanionsSection({
   const {
     people
   } = usePeople();
-  const stats = React.useMemo(() => companionStats(sessions, people), [sessions, people]);
-  const sub = t('avecQuiTuBoisSur');
-  if (!stats.rows.length) {
-    return /*#__PURE__*/React.createElement(StatSection, {
-      id: "companions",
-      title: t('compagnons'),
-      sub: sub,
-      collapsed: collapsed,
-      toggleSection: toggleSection
-    }, /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
-      style: {
-        color: T.muted,
-        fontSize: 12,
-        padding: '8px 0',
-        textAlign: 'center',
-        fontStyle: 'italic',
-        fontFamily: fontSerif
-      }
-    }, t('aucunCompagnonSurCettePeriode'))));
-  }
-  const fmtG = g => g == null ? '—' : `${Math.round(g)} g`;
+  const {
+    rows,
+    solo
+  } = React.useMemo(() => companionStats(sessions, people), [sessions, people]);
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "companions",
     title: t('compagnons'),
-    sub: sub,
     collapsed: collapsed,
     toggleSection: toggleSection
-  }, /*#__PURE__*/React.createElement(Card, {
-    style: {
-      marginBottom: 10
-    }
-  }, /*#__PURE__*/React.createElement("div", {
+  }, rows.length === 0 && /*#__PURE__*/React.createElement(SectionEmpty, null, t('aucunCompagnonSurCettePeriode')), rows.slice(0, 5).map(r => /*#__PURE__*/React.createElement("div", {
+    key: r.uid,
     style: {
       display: 'grid',
-      gap: 10
+      gap: 4,
+      padding: '8px 0'
     }
-  }, stats.rows.slice(0, 5).map(r => /*#__PURE__*/React.createElement("div", {
-    key: r.uid
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       justifyContent: 'space-between',
-      gap: 8,
-      marginBottom: 4
+      gap: 8
     }
   }, /*#__PURE__*/React.createElement("span", {
     style: {
       color: T.ink,
       fontSize: 13,
-      fontWeight: 500,
       minWidth: 0,
       overflow: 'hidden',
       textOverflow: 'ellipsis',
@@ -674,37 +650,29 @@ function CompanionsSection({
     }
   }, r.name), /*#__PURE__*/React.createElement("span", {
     style: {
-      color: T.muted,
+      color: T.ink,
       fontSize: 11,
       fontFamily: fontNum,
       flexShrink: 0
     }
-  }, tn('nSessions', r.sessions))), /*#__PURE__*/React.createElement("div", {
-    style: {
-      display: 'grid',
-      gap: 4
-    }
-  }, /*#__PURE__*/React.createElement(StatRow, {
-    label: t('alcoolPurMoyenSession'),
-    value: fmtG(r.avgGrams)
-  }), !hidePrice && r.spend != null && /*#__PURE__*/React.createElement(StatRow, {
-    label: t('depenseEnsemble'),
-    value: fmtPrice(r.spend)
-  }), r.place && /*#__PURE__*/React.createElement(StatRow, {
-    label: t('lieuLePlusFrequent'),
-    value: r.place,
-    truncate: true
-  })))))), /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement(StatRow, {
-    label: t('sansCompagnonAlcoolPurMoyen'),
-    value: stats.solo.sessions ? fmtG(stats.solo.avgGrams) : '—'
+  }, tn('nSessions', r.sessions))), /*#__PURE__*/React.createElement(Meter, {
+    frac: r.sessions / rows[0].sessions
   }), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 10.5,
-      lineHeight: 1.5,
-      marginTop: 8
+      fontFamily: fontNum,
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap'
     }
-  }, t('cEstUneCorrelationOn'))));
+  }, [t('gParSession', {
+    n: Math.round(r.avgGrams)
+  }), !hidePrice && r.spend != null && fmtPrice(r.spend), r.place].filter(Boolean).join(' · ')))), rows.length > 0 && /*#__PURE__*/React.createElement(SectionNote, null, solo.sessions > 0 && `${t('sansCompagnon', {
+    grams: t('gParSession', {
+      n: Math.round(solo.avgGrams)
+    })
+  })} `, t('cEstUneCorrelationOn')));
 }
 
 // ── Souvenir dans le bandeau d'accueil (discret, désactivable) ─────

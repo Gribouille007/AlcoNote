@@ -20,6 +20,8 @@ Définies dans `shared.jsx` (chargé en premier, donc disponibles partout) :
   devient la valeur (chip « · nouvelle ») et n'est écrit en base qu'à
   l'enregistrement de la boisson via `ensureCategory(name)` (data.jsx :
   rend l'existante si même nom à la casse/NFC/espaces près).
+  `Segmented({ options: [{ id, label, disabled? }], value, onChange,
+  ariaLabel })` : choix exclusif (radiogroup) ; `UnitToggle` en est la version dense.
   `UnitToggle({ value, onChange, units })`,
   `RatingField({ value, onChange, size })`, `FieldGroup({ label, children })`.
 - `TimeField({ value, onChange, ariaLabel })` : champ « Heure » (state

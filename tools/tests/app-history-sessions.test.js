@@ -113,9 +113,10 @@ test('Stats › Sessions : noms, et un tap ouvre la page de la session', async (
   await ctx.clickAria(/^Stats$/, 350);
   const all = ctx.tabs().find((t) => (t.textContent || '').trim() === 'Tout');
   await ctx.act(async () => { ctx.click(all); await ctx.sleep(350); });
+  await ctx.statsView('Alcoolémie');
   const section = await ctx.waitFor(() => ctx.q('[data-stats-section="sessions"]'), { label: 'section Sessions' });
   assert.ok(section.textContent.includes('Anniv de Lucas'), 'session nommée par son nom');
-  assert.ok(section.textContent.includes('3 sessions'), 'la boisson sans alcool est une session (légère) et n’a rien fusionné');
+  assert.ok(/^Sessions3Sessions/.test(section.textContent), 'la boisson sans alcool est une session (légère) et n’a rien fusionné');
   const row = [...section.querySelectorAll('button')]
     .find((b) => /^Statistiques de la session Anniv de Lucas/.test(b.getAttribute('aria-label') || ''));
   assert.ok(row, 'ligne cliquable');

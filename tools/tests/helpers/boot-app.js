@@ -69,7 +69,8 @@ const TEST_CATEGORIES = ['Bière', 'Vin', 'Spiritueux', 'Cocktail', 'Autre'];
 
 // `account` : compte (mock) déjà connecté au lancement — le partage l'exige.
 // `false` = aucun compte (premier lancement, déconnecté).
-async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url = 'http://localhost/', account = true, languages = ['fr-BE'] } = {}) {
+// `now` (ms) : heure de l'app au lancement ; `ctx.setClock(ms)` la déplace.
+async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url = 'http://localhost/', account = true, languages = ['fr-BE'], now = null } = {}) {
   const Dexie = require('dexie');
   // Pré-seed éventuel (ex. base v4 pour tester la migration v5) AVANT que
   // js/database.js n'ouvre la base.
@@ -86,6 +87,15 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
     }
   );
   const { window } = dom;
+  const RealDate = window.Date;
+  const setClock = (ms) => {
+    const off = ms - RealDate.now();
+    window.Date = class extends RealDate {
+      constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + off); }
+      static now() { return RealDate.now() + off; }
+    };
+  };
+  if (now != null) setClock(now);
   // Node ≥ 21 expose navigator & co en getters natifs : redéfinir proprement.
   const defineGlobal = (name, value) =>
     Object.defineProperty(global, name, { value, configurable: true, writable: true });
@@ -171,6 +181,7 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
     act,
     flush,
     sleep,
+    setClock,
     text: () => window.document.body.textContent || '',
     q: (sel) => window.document.querySelector(sel),
     qa: (sel) => [...window.document.querySelectorAll(sel)],
@@ -196,6 +207,14 @@ async function bootApp({ preSeed, shareConfig, categories = TEST_CATEGORIES, url
       const el = [...window.document.querySelectorAll('button')]
         .find((b) => re.test(b.textContent || ''));
       if (!el) throw new Error(`clickText: aucun bouton avec le texte ${re}`);
+      await act(async () => { ctx.click(el); await sleep(ms); });
+      return el;
+    },
+    // Ouvre une des vues de Stats (Général, Alcoolémie, Boissons, Tendances).
+    async statsView(name, ms = 300) {
+      const el = ctx.qa('[role="tablist"][aria-label="Vue des statistiques"] [role="tab"]')
+        .filter((b) => b.textContent === name).pop();
+      if (!el) throw new Error(`statsView: vue ${name} absente`);
       await act(async () => { ctx.click(el); await sleep(ms); });
       return el;
     },

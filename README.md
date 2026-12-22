@@ -69,37 +69,27 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
   traduits ; une catégorie « Beer » garde l'icône de la bière.
 
 ### Statistiques
-Onze sections, toutes pliables, avec navigation par période
+Quatre vues, avec navigation par période
 (Jour · Semaine · Mois · Année · A. scol. · Tout) :
-- **Général** — boissons, sessions, volume, alcool pur et ses calories
-  estimées (éthanol seul, ≈ 7 kcal/g), jours sobres
-  (calculés du début de la période jusqu'à aujourd'hui), avec un
-  badge Δ% par rapport à la période précédente.
-- **Bilan** — trois phrases calculées sur l’appareil : alcool pur,
-  dépenses et jours sobres comparés à la période précédente de même durée.
-- **Temporel** — heure de pointe, jour de pointe, durée moyenne de
-  session, graphe d'heure (interactif) et radar par jour de la
-  semaine.
-- **Catégorie** — volume, ABV moyen, boisson favorite par catégorie.
-- **Top 10** — boissons les plus consommées avec note et calories.
-- **Alcoolémie (BAC)** — jauge instantanée, projection scrubbable
-  façon Revolut (glissez le doigt pour voir le taux à un moment
-  précis), délais estimés de sobriété et de passage sous 500 mg/L,
-  records (limités au top 3).
+- **Général** — boissons, alcool pur et ses calories estimées (éthanol
+  seul, ≈ 7 kcal/g), volume, sessions, temps bourré, avec un badge Δ% face à
+  la période précédente ; la tuile touchée pilote le graphique. Bilan
+  actuelle / précédente et calendrier avec les jours sobres.
+- **Alcoolémie** — jauge en direct, délais estimés de sobriété et de passage
+  sous 500 mg/L, courbe avec prévision de session (masquable), sessions,
+  records et distribution.
   Calcul prudent (surestime, ne sous-estime jamais) : Watson si date de
   naissance et taille sont renseignées (sinon Widmark), absorption
   gastrique du 1er ordre ralentie par un repas, élimination 100 mg/L/h avec
   ralentissement Michaelis-Menten sous ~500 mg/L, boissons bues
   uniformément du début à la fin.
-- **Carte** — Leaflet + tuiles OpenStreetMap (sans clé d'API, thème
-  sombre par filtre CSS), un marker par consommation géolocalisée (chargé
-  à la demande).
-- **Évolution mensuelle** — courbe verres / grammes sur 6 mois.
-- **Avancées** — moyennes mobiles 7/30 j, horloge polaire 24 h,
-  distribution des sessions.
+- **Boissons** — répartition par catégorie, Top 10, dépenses.
+- **Tendances** — alcool pur par mois sur 12 mois, moyennes mobiles 7/30 j,
+  cumul, heures et jours de pointe, compagnons, carte Leaflet + tuiles
+  OpenStreetMap (sans clé d'API, chargée à la demande).
 
 Tous les graphes sont interactifs (tap/glisser pour révéler valeur et
-contexte). **Personnaliser** (au-dessus de la barre d'onglets) permet de
+contexte). **Personnaliser** (en bas de chaque vue) permet de
 réordonner les sections et d'en **masquer** autant qu'on veut (œil) ; ces
 choix sont conservés et suivent l'export/import.
 

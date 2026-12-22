@@ -29,7 +29,6 @@ const {
   // stats — helpers de sections
   peakIndex, drinkNameKey, meanSessionBac, sessionGapStats,
   soberDaysInRange, pctBourreAllTime, isPricedDrink, computeSpendingSummary,
-  inPeriods,
   // calibration (cahier v4 § 5)
   calibrationFromData, studentT95, breathToBlood, BREATH_UNITS,
   CALIB_MIN_AFTER_DRINK_H, CALIB_MIN_AFTER_MEAL_H, CALIB_MIN_BAC, CALIB_MIN_POINTS, CALIB_MIN_SPAN_H,
@@ -217,16 +216,20 @@ test('gel — computeBacForecast : peak moyen, ETA, continuité à t=0', () => {
   const nowMs = new Date(2026, 0, 10, 20, 40).getTime();
   const cur = computeBacOverTime([...past, ...ongoing], 70, 'male', { nowMs });
   assert.equal(cur.current, 637);
-  const fc = computeBacForecast(cur.current, all, 70, 'male', nowMs, cur.points.filter(p => p.t >= 0));
+  const fc = computeBacForecast(cur.current, all, 70, 'male', nowMs);
   closeTo(fc.meanPeakBac, 677.7122213948636, 1e-6);
-  closeTo(fc.etaPeakHours, 0.05, 1e-9);
+  // Regelé (2026-12) : 2 verres en 30 min tiennent 1 h au moins
+  // (FORECAST_MIN_ELAPSED_H), soit 39,45 g/h et non 59 ; arrêt à la durée
+  // moyenne des sessions au moins aussi longues que celle-ci.
+  closeTo(fc.currentRateGph, 39.45, 1e-9);
+  closeTo(fc.etaPeakHours, 0.0667, 1e-9);
   assert.equal(fc.projectedPoints[0].t, 0);
-  assert.equal(fc.projectedPoints[0].bac, 637, `continuité à t=0 — ${FROZEN}`);
+  closeTo(fc.projectedPoints[0].bac, 637, 1);
   const maxBac = Math.max(...fc.projectedPoints.map(p => p.bac));
-  closeTo(maxBac, 1100.9814161617253, 1e-6);
-  // Rythme maintenu ~3,4 h puis traîne : la courbe dépasse l'horizon de 12 h.
-  assert.equal(fc.truncated, true);
-  assert.equal(fc.projectedPoints.length, 721);
+  closeTo(maxBac, 968.1316717859714, 1e-6);
+  // 699 points = jusqu'à 30 min après la fin de session, comme la courbe en
+  // direct (les deux sortent de la même simulation).
+  assert.equal(fc.projectedPoints.length, 699);
 });
 
 test('gel — calibration : constantes, unités, quantile de Student', () => {
@@ -382,7 +385,3 @@ test('computeSpendingSummary — total / moyenne / par catégorie (prix saisis s
   assert.equal(isPricedDrink({ price: null }), false);
 });
 
-test('inPeriods — gate de pertinence par période', () => {
-  assert.equal(inPeriods('week', ['week', 'month']), true);
-  assert.equal(inPeriods('today', ['week', 'month']), false);
-});
