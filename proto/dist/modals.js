@@ -763,7 +763,7 @@ function AddDrinkSheet({
     onChange: setRating
   })), /*#__PURE__*/React.createElement(FieldGroup, {
     label: t('avec2')
-  }, /*#__PURE__*/React.createElement(CompanionsField, {
+  }, /*#__PURE__*/React.createElement(CompanionPicker, {
     value: companions,
     onChange: setCompanions,
     commitRef: companionsCommitRef
@@ -1204,7 +1204,6 @@ const DETAIL_HEADER_CLOSE_BG = 'rgba(0,0,0,0.25)';
 // « Annuler ») ; `onAddAgain(f)` : formulaire prérempli (« Personnaliser »).
 function DrinkDetailSheet({
   family,
-  entry,
   onClose,
   onAddAgain,
   onAddNow,
@@ -1241,15 +1240,15 @@ function DrinkDetailSheet({
   // Pin the drink-family identity from props once: we want to keep
   // showing the same family even after a single entry inside it gets
   // deleted (so the timeline updates instead of the sheet closing).
-  const seedRef = React.useRef(family || entry && entry.family);
+  const seedRef = React.useRef(family);
   // Contenance choisie dans la fiche (l'onglet Catégories n'ouvre qu'une fiche
   // par boisson) : change la variante affichée sans rouvrir la feuille.
   const [picked, setPicked] = React.useState(null);
   // Dernière version vue en base : sa catégorie est à jour après un déplacement.
   const lastRef = React.useRef(null);
   React.useEffect(() => {
-    seedRef.current = family || entry && entry.family || seedRef.current;
-  }, [family, entry]);
+    seedRef.current = family || seedRef.current;
+  }, [family]);
   // Re-derive the live family from the current drinks list, so deletes
   // and edits propagate without keeping a stale entries[] reference.
   // Fall back to the seed's own entries on initial mount (before the DB
@@ -1291,7 +1290,7 @@ function DrinkDetailSheet({
       close();
     }
   }, [liveFamily, loading, close]);
-  const f = liveFamily || family || entry && entry.family;
+  const f = liveFamily || family;
   const group = React.useMemo(() => f && groupFamilies(families).find(g => g.variants.some(v => v.id === f.id)), [families, f]);
   if (!f) return null;
   const color = catColor(f.category, 70);

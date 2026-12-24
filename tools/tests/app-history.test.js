@@ -1,16 +1,16 @@
-// Onglet Historique : groupement par jour, filtre catégorie canonique,
-// édition d'une ENTRÉE vs édition de FAMILLE, suppression + undo.
+// Onglet Historique, vue « Journal » : groupement par jour, recherche, édition d'une ENTRÉE vs édition de FAMILLE, suppression + undo.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { bootApp } = require('./helpers/boot-app');
 
 let ctx;
-const today = () => ctx.window.localDate(new Date());
-const yesterday = () => ctx.window.localDate(new Date(Date.now() - 24 * 3600_000));
+const NOW = new Date(2026, 5, 17, 18, 0).getTime();
+const today = () => '2026-06-17';
+const yesterday = () => '2026-06-16';
 
 test.before(async () => {
-  ctx = await bootApp();
+  ctx = await bootApp({ now: NOW });
   await ctx.waitFor(() => ctx.text().includes('Bière'), { label: 'seed' });
   await ctx.act(async () => {
     // Famille A : deux entrées (aujourd'hui + hier).
@@ -23,30 +23,43 @@ test.before(async () => {
     await ctx.sleep(350);
   });
   await ctx.clickAria(/^Historique$/, 350);
-  await ctx.waitFor(() => ctx.text().includes('Histo A'), { label: 'historique peuplé' });
+  await ctx.clickText(/^Journal$/, 300);
+  await ctx.waitFor(() => ctx.tabText().includes('Histo A'), { label: 'journal peuplé' });
 });
 test.after(() => ctx && ctx.cleanup());
 
 const db = () => ctx.window.dbManager;
 
-test('groupement par jour : aujourd’hui + hier, toggles repliables', () => {
-  const toggles = ctx.buttons().filter((b) => /^(Replier|Déplier)/.test(b.getAttribute('aria-label') || ''));
-  assert.ok(toggles.length >= 2, 'au moins deux groupes de jours');
-  assert.ok(toggles.every((b) => b.hasAttribute('aria-expanded')), 'état exposé via aria-expanded');
+test('groupement par jour, dans l’ordre des heures ; chaque jour mène à sa session', async () => {
+  const days = ctx.qa('section[data-hist-key]');
+  assert.deepEqual(days.map((d) => d.dataset.histKey), [today(), yesterday()]);
+  const text = days[0].textContent;
+  assert.ok(text.indexOf('12:00') < text.indexOf('14:00') && text.indexOf('14:00') < text.indexOf('15:00'));
+  const link = [...days[1].querySelectorAll('button')].find((b) => /^Statistiques de la session/.test(b.getAttribute('aria-label') || ''));
+  await ctx.act(async () => { ctx.click(link); await ctx.sleep(400); });
+  assert.ok(ctx.qa('[role="dialog"]').some((d) => /^Session /.test(d.getAttribute('aria-label') || '')), 'page de la session');
+  await ctx.clickAria(/^Retour$/, 400);
 });
 
-test('filtre catégorie : « Bière  » (espace legacy) reste visible, Vin masqué', async () => {
-  // Pill « Bière » de la rangée de filtres (préfixée d'un ● coloré).
-  const pill = ctx.buttons().find((b) =>
-    b.hasAttribute('aria-pressed') && !b.closest('nav') && (b.textContent || '').trim().endsWith('Bière'));
-  assert.ok(pill, 'pill de filtre Bière');
-  await ctx.act(async () => { ctx.click(pill); await ctx.sleep(250); });
-  const t = ctx.tabText();
-  assert.ok(t.includes('Histo A'), 'catégorie exacte visible');
-  assert.ok(t.includes('Histo B'), 'catégorie avec espace final visible (canonicalCat)');
-  assert.ok(!t.includes('Histo C'), 'l’autre catégorie est filtrée');
-  await ctx.clickText(/^Tous$/, 250);
-  assert.ok(ctx.tabText().includes('Histo C'), 'filtre levé');
+test('« + » d’une ligne : la boisson est ajoutée maintenant, annulable', async () => {
+  const before = (await db().getAllDrinks()).length;
+  const plus = ctx.buttons().find((b) => b.getAttribute('aria-label') === 'Ajouter Histo C à nouveau');
+  await ctx.pointerTap(plus, 500);
+  assert.equal((await db().getAllDrinks()).length, before + 1);
+  await ctx.clickText(/^Annuler$/, 500);
+  assert.equal((await db().getAllDrinks()).length, before);
+});
+
+test('recherche : une catégorie ou un nom, espace final « Bière  » compris', async () => {
+  await ctx.clickAria(/^Rechercher$/);
+  const search = ctx.document.activeElement;
+  await ctx.setInput(search, 'biere', 400);
+  assert.ok(ctx.tabText().includes('Histo A') && ctx.tabText().includes('Histo B'), 'toute la catégorie');
+  assert.ok(!ctx.tabText().includes('Histo C'), 'le vin est masqué');
+  await ctx.setInput(search, 'Histo C', 400);
+  assert.ok(ctx.tabText().includes('Histo C') && !ctx.tabText().includes('Histo A'));
+  await ctx.clickAria(/^Rechercher$/, 300);
+  assert.ok(ctx.tabText().includes('Histo A'), 'refermée : tout revient');
 });
 
 test('éditer une ENTRÉE ne touche pas le reste de la famille', async () => {
@@ -83,6 +96,15 @@ test('éditer une FAMILLE cascade sur toutes ses entrées (updateFamily)', async
   assert.ok(moved.every((d) => d.category === 'Vin'), 'toutes les entrées déplacées');
 });
 
+test('un événement noté un jour sans boisson (1 h du matin) a quand même sa ligne', async () => {
+  await ctx.act(async () => {
+    await ctx.window.addEvent({ type: 'vomit', at: new Date(2026, 5, 15, 1, 0).toISOString() });
+  });
+  const day = await ctx.waitFor(() => ctx.q('[data-hist-key="2026-06-15"]'), { label: 'jour créé pour l’événement' });
+  assert.match(day.textContent, /Vomi/);
+  assert.equal(ctx.qa('[data-hist-key]').at(-1), day, 'à sa place, après les jours plus récents');
+});
+
 test('suppression (couche danger) + undo via le toast', async () => {
   const before = await db().getAllDrinks();
   const del = ctx.qa('span').find((s) => s.textContent === 'Supprimer');
@@ -100,39 +122,4 @@ test('suppression (couche danger) + undo via le toast', async () => {
   // Mêmes boissons (l'id peut changer, pas l'identité).
   const names = (arr) => arr.map((d) => `${d.name}|${d.date}|${d.time}`).sort();
   assert.deepEqual(names(after), names(before));
-});
-
-test('filtre orphelin : renommer la catégorie filtrée re-bascule sur « Tous »', async () => {
-  // Active le filtre « Vin »…
-  const pill = ctx.buttons().find((b) =>
-    b.hasAttribute('aria-pressed') && !b.closest('nav') && (b.textContent || '').trim().endsWith('Vin'));
-  assert.ok(pill, 'pill de filtre Vin');
-  await ctx.act(async () => { ctx.click(pill); await ctx.sleep(250); });
-  assert.ok(!ctx.tabText().includes('Histo A'), 'filtre Vin actif (Bière masquée)');
-
-  // … puis renomme la catégorie sous le filtre : sans reset, la liste
-  // resterait vide sans aucune pilule active.
-  await ctx.act(async () => {
-    await ctx.window.renameCategory('Vin', 'Vinasse');
-    await ctx.sleep(350);
-  });
-  await ctx.waitFor(() => ctx.tabText().includes('Histo A'), { label: 'retour à « Tous »' });
-  const tous = ctx.buttons().find((b) =>
-    b.hasAttribute('aria-pressed') && !b.closest('nav') && (b.textContent || '').trim() === 'Tous');
-  assert.equal(tous.getAttribute('aria-pressed'), 'true', 'pilule « Tous » redevenue active');
-  // Remet le nom d'origine pour les tests suivants.
-  await ctx.act(async () => {
-    await ctx.window.renameCategory('Vinasse', 'Vin');
-    await ctx.sleep(350);
-  });
-});
-
-test('recherche dans l’historique', async () => {
-  const search = ctx.findInputByAria(/Rechercher dans l/);
-  assert.ok(search);
-  await ctx.setInput(search, 'Histo C', 300);
-  const t = ctx.tabText();
-  assert.ok(t.includes('Histo C'));
-  assert.ok(!t.includes('Histo A'), 'les autres familles sont filtrées');
-  await ctx.setInput(search, '', 250);
 });

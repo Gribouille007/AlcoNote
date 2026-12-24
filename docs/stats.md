@@ -7,6 +7,7 @@ gelées : cf. `CLAUDE.md` § « Formules gelées ».
 
 `proto/stats-charts.jsx` expose des SVG primitives :
 `SvgBarChart`, `SvgDonut`, `SvgLineChart`, `SvgBACProjection`,
+`SvgSessionCurve` / `SvgSessionSpark` (une session, à l'encre),
 `SvgHistogram`, `SvgCalendarHeatmap` (calendrier —
 bandes d'intensité via `heatmapBand` + `withAlpha(T.accent, …)`, légende
 `HeatmapLegend`). Le radar et l'horloge polaire ont été RETIRÉS (lecture
@@ -224,16 +225,16 @@ seulement s'il y en a), carte **Vomis** de la section Sessions
 `curveBacAt`, délai depuis la dernière boisson), **Durée de consommation**
 par catégorie dans Temporel (`drinkDurationByCategory`, boissons finies
 seulement, min et cL/min), marqueurs verticaux sur la courbe d'une session
-(prop `markers` de `SvgBACProjection`, `sessionEventMarkers`).
+(prop `markers` de `SvgSessionCurve`, `sessionEventMarkers`).
 
 **Unité d'affichage : mg/L partout** (repère graphique 500 mg/L = 0,5 g/L).
 Formateur de durée unique pour le BAC : `fmtDurationHM(h)` (« 2h16 »,
 « — » si ≤ 0) — distinct de `fmtH` (TemporalSection) et `fmtBourreTime`
 (jours).
 
-## Sessions (Historique « Par session » + page d'une session)
+## Sessions (Historique + page d'une session)
 
-`proto/sessions.jsx`. Une **session** = un épisode d'alcoolémie, de la sortie
+`proto/sessions.jsx` ; pourquoi : `docs/historique-refonte.md`. Une **session** = un épisode d'alcoolémie, de la sortie
 de 0 au retour à 0 — c'est `computeBACSessions` (moteur UNIQUE, cf. § BAC),
 lu via le cache partagé **`cachedBACSessions(drinks, weight, gender)`**
 (compare.jsx, WeakMap clé = tableau de boissons) : Stats, l'Historique et la
@@ -243,15 +244,16 @@ sur un sous-ensemble de boissons.
   l'élimination) bue à jeun ouvre une session **« légère »** (`light: true`,
   `peakBac` 0) qui couvre la fenêtre d'absorption de ses boissons
   (au moins 30 min après la fin de la dernière, `SESSION_MIN_TAIL_H`) puis se clôt ; `light` = pic < 50 mg/L. Elle COMPTE comme
-  session (liste, Historique « Par session », nombre de sessions, libellé
-  « N consos · sans alcoolémie », page de session avec une phrase au lieu
+  session (liste, Historique, nombre de sessions, libellé
+  « sans alcoolémie », page de session avec une phrase au lieu
   d'une courbe plate) mais JAMAIS dans le temps/% bourré, la session moyenne
   (`sessionBaseline`) ni la prévision (`computeBacForecast`). Bugs historiques :
   (1) elle restait ouverte et avalait la session suivante, même des jours
   plus tard ; (2) elle était écartée (« Hors session ») — signalé comme bug
   par l'utilisateur. Chaque session porte `curve` : la courbe simulée
   `{ ts, bac }` décimée (un point toutes les 5 min, chaque minute dans les
-  pliures, le pic et le dernier point) — la page d'une session la rejoue sans second moteur.
+  pliures, le pic et le dernier point) : la carte et la page d'une session la
+  dessinent sans second moteur.
 - **Nom** : accroché aux BOISSONS, jamais à l'id (`sess::<startTs>` bouge
   quand une boisson s'insère avant). Setting Dexie **`session.names`** = JSON
   `{ uid de boisson → nom }` (suit l'export/import, purement local, jamais
@@ -263,22 +265,19 @@ sur un sous-ensemble de boissons.
   lit `useSettings()` : dans la vue d'un ami (SettingsContext surchargé),
   ses sessions s'affichent par leur date et ne sont pas renommables.
 - **Libellés** : `sessionTitle` = le nom, sinon la date (« Samedi 12
-  octobre », + année hors année courante) ; sous-titre sur DEUX lignes
-  explicites (`[date courte ·] 21:30 → 03:10` puis `N consos · pic X mg/L`)
-  — une ligne unique se tronquait au milieu des chiffres. « → en cours »
-  pour une session non revenue à 0 (`isSessionOngoing` ; badge rafraîchi
-  pile à la fin projetée par `useSessionEndTick`, pas de tick périodique).
-- **Historique** : bascule « Par jour / Par session » (tablist, mode
-  mémorisé en localStorage `alconote.hist.mode`). `groupEntriesBySession`
-  (pur) → une carte `SessionGroup` (React.memo) par session : toute la ligne
-  ouvre la page de la session, le crayon (bouton FRÈRE) ouvre
-  `RenameSessionSheet`. Les boissons hors session forment des groupes
-  consécutifs « Hors session ». Mêmes règles de perf que le mode jour
-  (rendu au défilement, `content-visibility`, références stables via
-  `stabilizeSessionGroups`). La recherche y trouve aussi le NOM de la
-  session (`filterHistoryEntries(…, { extraWords })` ajoute les mots du nom
-  aux mots de chaque boisson) ; l'en-tête garde les chiffres de la session
-  ENTIÈRE même filtrée.
+  octobre », + année hors année courante) ; `sessionTimeRange` = toujours les
+  deux jours (« sam. 12 20:00 → dim. 13 19:39 », une session passe souvent
+  minuit), « → en cours » si elle n'est pas revenue à 0 (`isSessionOngoing` ;
+  rafraîchi pile à la fin projetée par `useSessionEndTick`).
+- **Historique** : vue « Sessions » (mémorisée en localStorage
+  `alconote.hist.mode`), une `SessionCard` par session : la carte ouvre sa page,
+  le crayon et les personnes ouvrent `EditSessionSheet` (nom + `CompanionPicker`,
+  écrits seulement s'ils ont changé). `SvgSessionSpark` : même échelle
+  verticale pour toutes les cartes. La recherche trouve aussi le NOM de la
+  session et les personnes présentes (`filterHistoryEntries(…, { extraWords })`) ;
+  la carte garde les chiffres de la session ENTIÈRE. Calendrier
+  (`HistoryCalendar`) : `sessionsByDay` relie les jours de la 1re à la dernière
+  boisson, `historyMonthSums` fait les totaux du mois (purs).
 - **Stats › Sessions** : TOUTES les sessions de la période (4 puis « Voir
   tout »), chacune par son nom (`SessionListRow`), tap ⇒ page de la session
   (state `openSessionId` de `StatsTab`, donc aussi dans la fiche d'un ami).
@@ -287,23 +286,27 @@ sur un sous-ensemble de boissons.
 - **Page d'une session** (`SessionStatsView`, montée en PORTAIL sur `<body>`
   via `SessionStatsPortal`, zIndex 61 > fiche ami 60 ; transition
   `pageIn`/`pageOut` + `useBackButton`) : registre
-  **`SESSION_PAGE_SECTIONS`** — têtes fixes `SessionSummarySection`
-  (résumé, Δ% vs **la session moyenne** = moyenne des AUTRES sessions
-  terminées, `sessionBaseline` ; session en cours : ligne « Dernière boisson
-  alcoolisée » = heure + temps écoulé, `lastAlcoholTs` ignore les 0 % et les
-  saisies futures, recalculée au tick minute ET au retour au premier plan
-  par `useMinuteTick` — formulation neutre, jamais d’invitation à boire ;
-  ligne « Prix » : `priceCoverageLabel(priceCoverage(drinks))`, boissons
-  sans prix (exclues des totaux, `isPricedDrink`) distinguées des gratuites
-  à 0 € — la section Dépenses rappelle le même nombre sous ses totaux), `SessionBacSection` (courbe de la session
-  via `SvgBACProjection showNow={false}` en rejeu, ou en direct si en
-  cours), `SessionDrinksSection` (boissons ; tap = `EditEntrySheet` pour mes
-  sessions) ; puis les sections de Stats RÉUTILISÉES telles quelles avec un
-  bag `sp` scopé (`period: 'session'`, `session`, `drinks` = ses boissons),
-  dans l'ordre perso de Stats. Les sections réutilisées gèrent
-  `period === 'session'` (TemporalSection : heures chronologiques de la
-  session ; Dépenses : pas de barres temporelles ; Carte : pas de bascule
-  « Tout »). **Toute section de `STATS_SECTIONS` doit être déclarée dans
+  **`SESSION_PAGE_SECTIONS`**, trois vues (`SESSION_TABS`, barre
+  `StatsTabBar`). **Général** : `SessionSummarySection` (tuiles, Δ% vs **la
+  session moyenne** = moyenne des AUTRES sessions terminées,
+  `sessionBaseline` ; la tuile choisie commande la figure : courbe, ou barres
+  heure par heure `sessionHourlyBuckets(s, of)` ; session en cours : ligne
+  « Dernière boisson alcoolisée » = heure + temps écoulé, `lastAlcoholTs`
+  ignore les 0 % et les saisies futures, recalculée au tick minute ET au retour
+  au premier plan par `useMinuteTick` — formulation neutre, jamais d’invitation
+  à boire ; ligne « Prix » : `priceCoverageLabel(priceCoverage(drinks))`,
+  boissons sans prix (exclues des totaux, `isPricedDrink`) distinguées des
+  gratuites à 0 €, le même nombre que sous les totaux de Dépenses), Carte.
+  **Alcoolémie** : `SessionBacSection` (`SvgSessionCurve` ; en cours : plein
+  jusqu'à maintenant, pointillé ensuite), `SessionVersusSection`
+  (`PairedMeters`, comme le Bilan), `SessionPeaksSection` (12 sessions autour,
+  `sessionNeighbours`). **Boissons** : `SessionDrinksSection` (tap =
+  `EditEntrySheet`, « + » = ajout immédiat, mes sessions seulement), puis
+  Catégories, Top et Dépenses. Les sections de Stats sont RÉUTILISÉES telles
+  quelles avec un bag `sp` scopé (`period: 'session'`, `drinks` = ses
+  boissons), dans l'ordre perso de Stats ; Dépenses y perd ses barres
+  temporelles, la Carte sa bascule « Tout ». **Toute section de
+  `STATS_SECTIONS` doit être déclarée dans
   `SESSION_PAGE_SECTIONS` OU `SESSION_EXCLUDED_SECTIONS`** (testé).
 - **Résumé du lendemain** (`LastSessionRecap`, sous l’en-tête d’`AppShell`) :
   `pendingRecapSession` (pur) propose la dernière session TERMINÉE de moins
@@ -313,8 +316,8 @@ sur un sous-ensemble de boissons.
   session) : une correction ultérieure ne la fait pas revenir, mais les
   chiffres affichés suivent les corrections tant qu’elle est visible.
 - Tests : `unit-sessions.test.js` (nom qui suit les boissons, libellés,
-  courbe, moyenne, regroupement, recherche, registre),
-  `app-history-sessions.test.js` (bascule, renommage, recherche, page depuis
+  courbe, moyenne, calendrier, recherche, registre),
+  `app-history-sessions.test.js` (cartes, modification, recherche, calendrier, page depuis
   l'Historique et Stats, session en cours), `app-friends.test.js` (sessions
   d'un ami en lecture seule).
 

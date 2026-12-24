@@ -103,6 +103,7 @@ test('« + » → « Noter un vomi » : consignes de sécurité, ligne dans l’
   assert.equal(evs.length, 1);
   assert.equal(evs[0].type, 'vomit');
   await ctx.clickAria(/^Historique$/, 400);
+  await ctx.clickText(/^Journal$/, 300);
   await ctx.waitFor(() => /Vomi/.test(ctx.text()), { label: 'vomi dans l’historique' });
   await ctx.clickAria(/^Catégories$/, 250);
 });
@@ -124,6 +125,7 @@ test('« + » → « Éthylotest » : valeur obligatoire, moyenne de deux souffl
   assert.equal(b.value, 0.25, 'moyenne des deux souffles');
   assert.equal(b.unit, 'air_mgl', 'unité par défaut : mg/L d’air');
   await ctx.clickAria(/^Historique$/, 400);
+  await ctx.clickText(/^Journal$/, 300);
   await ctx.waitFor(() => /Éthylotest · 0,25 mg\/L d’air/.test(ctx.text()), { label: 'ligne Historique' });
   assert.match(ctx.text(), /non retenue : trop tôt après ta dernière boisson/, 'motif du rejet affiché');
   await ctx.clickAria(/^Catégories$/, 250);

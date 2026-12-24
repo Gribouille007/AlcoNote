@@ -16,6 +16,7 @@ concernée** (chaque information n'existe qu'à un seul endroit).
 | `js/database.js` : schéma Dexie, migrations, import/export, backups | `docs/base-de-donnees.md` |
 | Zoom, barre d'état iOS, orientation portrait | `docs/plateforme.md` |
 | Refonte des Stats en quatre vues (pourquoi, choix, calculs corrigés) | `docs/stats-quatre-vues.md` |
+| Refonte de l'Historique : Sessions, Journal, page d'une session (pourquoi, choix) | `docs/historique-refonte.md` |
 | Fiches de travail validées (backlog) et leurs prompts | `docs/AlcoNote-prompts.md` |
 | Évolutions v4 (alcoolémie, calibration, sauvegarde, anglais, compagnons) et règles qu'elles lèvent | `docs/cahier-des-charges-v4.md` |
 | Avant de pousser | `docs/tests-manuels.md` (parcours de la zone touchée) |
@@ -54,10 +55,10 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/stats.jsx` | Agrégats, sections BAC (jauge, projection), registres `STATS_TABS` / `STATS_SECTIONS`, `StatsTab`, `Card`/`StatCell`/`StatSection`… |
 | `proto/bac-engine.jsx` | Moteur d'alcoolémie unique : constantes du modèle, `simulateBac`, `computeBACSessions` / `computeBacOverTime` / `computeBacForecast`, calibration de β par éthylotest — chargé avant `stats` |
 | `proto/stats-map.jsx` | Section Carte (`MapSection`, Leaflet à la demande, tuiles OSM) — chargée avant `stats` |
-| `proto/companions.jsx` | Compagnons de soirée : helpers purs (`companionStats`, `companionMemory`, `companionSuggestions`…), champ « Avec… », ligne de la page de session, section Stats, bandeau Souvenir, réglages — chargé avant `stats` |
+| `proto/companions.jsx` | Compagnons de soirée : helpers purs (`companionStats`, `companionMemory`, `companionSuggestions`…), `CompanionPicker` (« Avec qui ? »), pastilles d'une session, section Stats, bandeau Souvenir, réglages — chargé avant `stats` |
 | `proto/categories.jsx` | Onglet Catégories (rail de filtres, liste des boissons, favoris, `EditCategorySheet`) |
-| `proto/history.jsx` | Onglet Historique (jours, balayage, rendu au défilement) |
-| `proto/sessions.jsx` | Historique « Par session », noms, page d'une session |
+| `proto/history.jsx` | Onglet Historique : vues Sessions et Journal, recherche, calendrier, balayage, rendu au défilement |
+| `proto/sessions.jsx` | Carte d'une session (Historique), « Modifier la session », page d'une session |
 | `proto/modals.jsx` | `AddDrinkSheet`, `ScannerSheet`, `DrinkDetailSheet`, `EditEntrySheet`, `EditFamilySheet`… |
 | `proto/wrapped.jsx` | Wrapped : `WRAPPED_STYLE` (toute sa DA), cartes pures `build*Card`, vue stories, export image canvas |
 | `proto/share.jsx` | Moteur de partage (`shareEngine`, transports, `sharedPool`) |
@@ -182,7 +183,7 @@ l'utilise — jamais de valeur en dur. Les règles d'implémentation :
   SANS `from`). `haptic()` uniquement aux moments qui comptent.
 - **Charts** : tous via les primitives de `stats-charts.jsx`
   (`SvgBarChart`, `SvgDonut`, `SvgLineChart`, `SvgBACProjection`,
-  `SvgHistogram`, `SvgCalendarHeatmap`). Géométrie/typo/
+  `SvgSessionCurve`, `SvgSessionSpark`, `SvgHistogram`, `SvgCalendarHeatmap`). Géométrie/typo/
   dash exclusivement via le spec **`CHART`** ; labels d'axe via
   `thinnedAxisLabels`, annotations via `resolveLaneLabels` (deux textes
   ne se chevauchent JAMAIS) ; toujours `useChartScrubber` +
@@ -265,7 +266,7 @@ Node ≥ 20, zéro framework) :
   et `CAT_DEFAULT` sont identiques au code.
 
 **Navigateur réel** : `npm run test:e2e` (Playwright, `tools/e2e/`, hors
-`npm test`) — cinq parcours × 320/430 px × deux thèmes, cf.
+`npm test`) — six parcours × 320/430 px × deux thèmes, cf.
 `docs/tests-manuels.md`. À lancer quand on touche à ces parcours.
 Performance : `npm run perf` (banc hors PWA, mesures de référence et
 limites dans `docs/ui.md` § Banc de performance).

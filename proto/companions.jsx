@@ -139,153 +139,149 @@ function parseJsonList(raw) {
   catch (e) { return []; }
 }
 
-// ── Champ « Avec… » ───────────────────────────────────────────────
-// Pastilles : personnes connues, amis du partage pas encore liés, « + Nouveau
-// compagnon ». `commitRef.current()` → liste finale, nom encore en cours de
-// saisie compris : le parent l'attend AVANT d'enregistrer, sinon un nom tapé
-// sans « Ajouter » serait perdu.
-function CompanionsField({ value, onChange, commitRef }) {
+// ── « Avec qui ? » : les personnes qu'on met souvent ──────────────
+// Une personne est désignée par une clé : son uid, 'friend:<userId>' (ami du
+// partage pas encore lié) ou 'new:<nom>' (nom tapé). Rien n'est écrit avant
+// l'enregistrement : `resolveCompanionKeys` crée alors les personnes manquantes.
+const COMPANIONS_SHOWN = 4;
+
+// Tous les choix possibles, les plus souvent présents d'abord (nombre de
+// JOURS avec une boisson en commun). Helper pur : [{ key, name }].
+function companionChoices(drinks, people, members) {
+  const days = new Map();
+  for (const d of drinks || []) {
+    for (const u of drinkCompanions(d)) {
+      if (!days.has(u)) days.set(u, new Set());
+      days.get(u).add(d.date);
+    }
+  }
+  const n = (p) => (days.has(p.uid) ? days.get(p.uid).size : 0);
+  const known = (people || []).slice().sort((x, y) => n(y) - n(x) || x.name.localeCompare(y.name));
+  const linked = new Set(known.map(p => p.friendAuthorId).filter(Boolean));
+  return [
+    ...known.map(p => ({ key: p.uid, name: p.name })),
+    ...(members || []).filter(m => !linked.has(m.userId)).map(m => ({ key: 'friend:' + m.userId, name: m.displayName || t('ami') })),
+  ];
+}
+
+// Clés → uids, en créant les personnes qui n'existent pas encore.
+async function resolveCompanionKeys(keys, people, members) {
+  const out = [];
+  for (const k of keys) {
+    let uid = k;
+    if (k.startsWith('friend:')) {
+      const m = members.find(x => x.userId === k.slice(7));
+      uid = m ? (await ensurePersonForFriend(m, people)).uid : null;
+    } else if (k.startsWith('new:')) {
+      // Déjà créée par un enregistrement qui a échoué ensuite : reprise.
+      const same = people.find(p => foldSearchText(p.name) === foldSearchText(k.slice(4)));
+      uid = (same || await addPerson({ name: k.slice(4) })).uid;
+    }
+    if (uid && !out.includes(uid)) out.push(uid);
+  }
+  return out;
+}
+
+// Ronds à initiale : les 4 personnes les plus fréquentes, celles déjà
+// choisies, puis « Autre » qui ouvre une recherche dans toutes les autres.
+// `commitRef.current()` → uids finaux, nom encore dans la recherche compris :
+// le parent l'attend AVANT d'enregistrer.
+function CompanionPicker({ value, onChange, commitRef }) {
   const { people } = usePeople();
   const members = useGroupMembers();
-  const [creating, setCreating] = React.useState(false);
-  const [draft, setDraft] = React.useState('');
-  const [err, setErr] = React.useState('');
-  const selected = value || [];
-  const friends = members.filter(m => !people.some(p => p.friendAuthorId === m.userId));
-  const toggle = (uid) => onChange(selected.includes(uid) ? selected.filter(u => u !== uid) : [...selected, uid]);
-  const chip = (on) => ({
-    padding: '8px 12px', borderRadius: 10, fontSize: 12, minHeight: 40,
-    border: `1px solid ${on ? T.accent : T.rule}`,
-    background: on ? T.accentSoft : 'transparent',
-    color: on ? T.accent : T.ink2,
-    cursor: 'pointer', letterSpacing: -0.1, fontFamily: 'inherit',
-  });
-  const pickFriend = async (m) => {
-    try { const p = await ensurePersonForFriend(m, people); onChange([...selected, p.uid]); }
-    catch (e) { setErr(e && e.message ? e.message : t('erreur')); }
+  const { drinks } = useDrinks();
+  const [draft, setDraft] = React.useState(null);   // null = recherche fermée
+  const all = React.useMemo(() => companionChoices(drinks, people, members), [drinks, people, members]);
+  const top = all.slice(0, COMPANIONS_SHOWN);
+  // Une personne choisie reste affichée si on la retire (sinon elle disparaît
+  // sous le doigt).
+  const seen = React.useRef(new Set());
+  value.forEach(k => seen.current.add(k));
+  const byKey = new Map(all.map(c => [c.key, c]));
+  const shown = [...top, ...[...seen.current].filter(k => !top.some(c => c.key === k))
+    .map(k => byKey.get(k) || (k.startsWith('new:') ? { key: k, name: k.slice(4) } : null)).filter(Boolean)];
+  const typed = (draft || '').trim();
+  const fold = foldSearchText(typed);
+  const hits = draft == null ? [] : all.filter(c => !value.includes(c.key)
+    && (typed ? foldSearchText(c.name).includes(fold) : !shown.includes(c))).slice(0, COMPANIONS_SHOWN);
+  const exact = typed ? [...all, ...shown].find(c => foldSearchText(c.name) === fold) : null;
+  const toggle = (k) => onChange(value.includes(k) ? value.filter(x => x !== k) : [...value, k]);
+  const add = (k) => { if (!value.includes(k)) onChange([...value, k]); setDraft(null); };
+  // Valider la recherche : la personne de ce nom, sinon un nouveau nom.
+  const addTyped = () => { if (typed) add(exact ? exact.key : 'new:' + typed); };
+  if (commitRef) commitRef.current = () => {
+    // Nom tapé sans être ajouté : gardé s'il est sans ambiguïté.
+    const extra = exact ? exact.key : typed && !hits.length ? 'new:' + typed : null;
+    return resolveCompanionKeys(extra ? [...value, extra] : value, people, members);
   };
-  const commit = async () => {
-    const n = creating ? draft.trim() : '';
-    if (!n) return selected;
-    const p = people.find(x => x.name.trim().toLowerCase() === n.toLowerCase()) || await addPerson({ name: n });
-    const next = selected.includes(p.uid) ? selected : [...selected, p.uid];
-    onChange(next);
-    setDraft(''); setCreating(false);
-    return next;
+  const cell = { ...ghostButton, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '4px 0' };
+  const round = {
+    width: 52, height: 52, borderRadius: 99, position: 'relative', display: 'grid', placeItems: 'center',
+    boxSizing: 'border-box', fontFamily: fontSerif, fontStyle: 'italic', fontSize: 22,
   };
-  if (commitRef) commitRef.current = commit;
-  const confirm = () => {
-    setErr('');
-    return commit().catch(e => setErr(e && e.message ? e.message : t('erreur')));
-  };
+  const nameStyle = { maxWidth: '100%', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
   return (
     <div>
-      <div role="group" aria-label={t('compagnons')} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {people.map(p => {
-          const on = selected.includes(p.uid);
+      <div role="group" aria-label={t('compagnons')} style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', rowGap: 8 }}>
+        {shown.map(c => {
+          const on = value.includes(c.key);
           return (
-            <button key={p.uid} type="button" aria-pressed={on} onClick={() => toggle(p.uid)} style={chip(on)}>
-              {p.name}
+            <button key={c.key} type="button" aria-pressed={on} aria-label={c.name} onClick={() => toggle(c.key)} style={cell}>
+              <span aria-hidden="true" style={{
+                ...round, background: on ? T.ink : T.surface2, color: on ? T.bg : T.ink2,
+                border: `1px solid ${on ? T.ink : T.rule}`,
+              }}>
+                {c.name.trim().charAt(0).toUpperCase()}
+                {on && <span style={{
+                  position: 'absolute', right: -4, bottom: -4, width: 20, height: 20, borderRadius: 99, boxSizing: 'border-box',
+                  background: T.accent, color: T.accentInk, border: `2px solid ${T.bg}`, display: 'grid', placeItems: 'center',
+                }}><SvgIcon icon={Ic.check} size={10} /></span>}
+              </span>
+              <span style={{ ...nameStyle, color: on ? T.ink : T.ink2 }}>{c.name}</span>
             </button>
           );
         })}
-        {friends.map(m => (
-          <button key={m.userId} type="button" aria-pressed={false} onClick={() => pickFriend(m)}
-            aria-label={t('amiDuPartage', { v: m.displayName || t('ami') })} style={chip(false)}>
-            {m.displayName || t('ami')}
-          </button>
-        ))}
-        {!creating && (
-          <button type="button" onClick={() => { setDraft(''); setCreating(true); }}
-            aria-label={t('nouveauCompagnon')} style={{
-              ...chip(false), border: `1px dashed ${T.rule}`,
-              display: 'inline-flex', alignItems: 'center', gap: 4,
-            }}>
-            <SvgIcon icon={Ic.plus} size={12} />{' '}{t('nouveauCompagnon')}
-          </button>
-        )}
+        {/* flushSync : le champ existe avant la fin du tap, le clavier s'ouvre. */}
+        <button type="button" aria-label={t('quelquUnDAutre')} aria-expanded={draft != null}
+          onClick={() => ReactDOM.flushSync(() => setDraft(draft == null ? '' : null))} style={cell}>
+          <span aria-hidden="true" style={{ ...round, border: `1px dashed ${T.muted}`, color: T.ink2 }}><SvgIcon icon={Ic.plus} size={18} /></span>
+          <span style={{ ...nameStyle, color: T.ink2 }}>{t('autrePersonne')}</span>
+        </button>
       </div>
-      {creating && (
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <input value={draft} autoFocus maxLength={40}
-            onChange={e => setDraft(e.target.value)}
+      {draft != null && (
+        <div style={{ marginTop: 12 }}>
+          <input value={draft} autoFocus maxLength={40} onChange={e => setDraft(e.target.value)}
             onKeyDown={e => {
-              if (e.key === 'Enter') { e.preventDefault(); confirm(); }
-              if (e.key === 'Escape') { e.stopPropagation(); setCreating(false); }
+              if (e.key === 'Enter') { e.preventDefault(); addTyped(); }
+              if (e.key === 'Escape') { e.stopPropagation(); setDraft(null); }
             }}
             enterKeyHint="done" autoComplete="off" autoCapitalize="words"
-            aria-label={t('nomDuCompagnon')}
-            style={{ ...inputBaseStyle(), flex: 1, minWidth: 0 }} />
-          <button type="button" onClick={confirm} disabled={!draft.trim()} style={{
-            border: 'none', fontFamily: 'inherit', cursor: draft.trim() ? 'pointer' : 'default',
-            background: T.accent, color: T.accentInk, fontWeight: 600, fontSize: 12.5,
-            padding: '0 14px', borderRadius: 12, flexShrink: 0, minHeight: 40,
-            opacity: draft.trim() ? 1 : 0.5,
-          }}>{t('ajouter')}</button>
+            placeholder={t('chercherOuAjouterUnNom')} aria-label={t('chercherOuAjouterUnNom')} style={inputBaseStyle()} />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+            {hits.map(c => <Pill key={c.key} onClick={() => add(c.key)}>{c.name}</Pill>)}
+            {typed && !exact && <Pill onClick={addTyped}>{t('ajouterCeNom', { name: typed })}</Pill>}
+          </div>
         </div>
       )}
-      {err && <div role="alert" style={{ color: T.accent2, fontSize: 11, marginTop: 6 }}>{err}</div>}
     </div>
   );
 }
 
-// ── Page de session : « Avec : Paul, Léa · modifier » + suggestions ──
-function CompanionsSheet({ session, onClose }) {
-  const [value, setValue] = React.useState(() => sessionCompanionUids(session));
-  const commitRef = React.useRef(null);
-  const [busy, setBusy] = React.useState(false);
-  const [closing, close] = useSheetClose(onClose);
-  const save = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await setDrinksCompanions((session.drinks || []).map(d => d.id), await commitRef.current());
-      Toast.show(t('compagnonsEnregistres'));
-      close();
-    } catch (e) {
-      Toast.show(e && e.message ? e.message : t('erreur'));
-      setBusy(false);
-    }
-  };
+// Ligne « avec qui » d'une session (carte de l'Historique, page) : un nom par
+// pastille, ou l'invitation à en mettre. Un tap ouvre « Modifier la session ».
+function CompanionPills({ names, onEdit, style }) {
+  const pill = { padding: '6px 10px', borderRadius: 99, fontSize: 12, flexShrink: 0 };
   return (
-    <SheetOverlay onClose={close} closing={closing} side="top" label={t('compagnonsDeLaSession')}>
-      <div style={{
-        background: T.bg, color: T.ink, borderRadius: 18, border: `1px solid ${T.rule}`,
-        boxShadow: DIALOG_SHADOW, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+    <button type="button" onClick={onEdit}
+      aria-label={names.length ? t('avecModifier', { v: names.join(', ') }) : t('ajouterDesCompagnons')}
+      style={{
+        ...ghostButton, width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6,
+        textAlign: 'left', ...style,
       }}>
-        <div style={{ padding: '18px 18px 12px', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-          <div style={{
-            flex: 1, minWidth: 0, fontFamily: fontSerif, fontSize: 22, color: T.ink,
-            letterSpacing: -0.3, fontStyle: 'italic', lineHeight: 1.1,
-          }}>{t('avecQui')}</div>
-          <button type="button" onClick={close} aria-label={t('fermer')} style={{
-            width: 30, height: 30, borderRadius: 99, background: T.surface2, flexShrink: 0,
-            display: 'grid', placeItems: 'center', color: T.ink2, cursor: 'pointer',
-            border: 'none', padding: 0, fontFamily: 'inherit',
-          }}><SvgIcon icon={Ic.close} size={14} /></button>
-        </div>
-        <div style={{ overflowY: 'auto', padding: '0 18px 12px' }}>
-          <CompanionsField value={value} onChange={setValue} commitRef={commitRef} />
-          <div style={{ color: T.muted, fontSize: 10.5, lineHeight: 1.5, marginTop: 10 }}>
-            {t('sAppliqueAToutesLes')}
-          </div>
-        </div>
-        <div style={{ padding: '0 18px 18px', display: 'flex', gap: 10 }}>
-          <button type="button" onClick={close} style={{
-            flex: 1, padding: '12px', textAlign: 'center', borderRadius: 12,
-            background: T.surface2, color: T.ink2, fontSize: 13, cursor: 'pointer',
-            border: `1px solid ${T.rule}`, fontFamily: 'inherit',
-          }}>{t('annuler')}</button>
-          <button type="button" onClick={save} disabled={busy} style={{
-            flex: 1.4, padding: '12px', textAlign: 'center', borderRadius: 12,
-            background: T.accent, color: T.accentInk, fontSize: 13, fontWeight: 600,
-            cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.5 : 1,
-            border: 'none', fontFamily: 'inherit',
-            boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
-          }}>{busy ? t('enregistrement') : t('enregistrer')}</button>
-        </div>
-      </div>
-    </SheetOverlay>
+      <span style={{ display: 'flex', color: T.ink2, flexShrink: 0 }}><SvgIcon icon={Ic.users} size={15} /></span>
+      {names.map(n => <span key={n} style={{ ...pill, background: T.surface3, color: T.ink }}>{n}</span>)}
+      {!names.length && <span style={{ ...pill, border: `1px dashed ${T.muted}`, color: T.ink2 }}>{t('avecQui')}</span>}
+    </button>
   );
 }
 
@@ -303,14 +299,12 @@ function useFriendSessions(members) {
   }, [members, byAuthor]);
 }
 
-function SessionCompanionsRow({ session }) {
+function SessionCompanionsRow({ session, onEdit }) {
   const { people } = usePeople();
   const settings = useSettings();
   const members = useGroupMembers();
   const friendSessions = useFriendSessions(members);
-  const [editing, setEditing] = React.useState(false);
   const uids = sessionCompanionUids(session);
-  const names = companionNames(uids, people);
   const dismissed = parseJsonList(settings[COMPANION_DISMISSED_KEY]);
   const suggestions = companionSuggestions(session, members, friendSessions, people, dismissed);
   const accept = async (m) => {
@@ -322,19 +316,8 @@ function SessionCompanionsRow({ session }) {
     JSON.stringify([...dismissed, suggestionKey(session, m.userId)].slice(-200)));
   return (
     <div style={{ marginBottom: 14 }}>
-      <button type="button" onClick={() => setEditing(true)}
-        aria-label={names.length ? t('avecModifier', { v: names.join(', ') }) : t('ajouterDesCompagnons')}
-        style={{
-          ...ghostButton, width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 8,
-          padding: '10px 14px', textAlign: 'left', borderRadius: 14,
-          background: T.surface, border: `1px solid ${T.rule}`, color: T.ink,
-        }}>
-        <SvgIcon icon={Ic.users} size={15} color={T.muted} />
-        <span style={{ flex: 1, minWidth: 0, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {names.length ? <>{t('avec')}{' '}{names.join(', ')}</> : <span style={{ color: T.muted }}>{t('avecQui')}</span>}
-        </span>
-        <span style={{ color: T.accent, fontSize: 12, flexShrink: 0 }}>{names.length ? t('modifier3') : t('ajouter3')}</span>
-      </button>
+      <CompanionPills names={companionNames(uids, people)} onEdit={onEdit}
+        style={{ padding: '4px 14px', borderRadius: 14, background: T.surface, border: `1px solid ${T.rule}` }} />
       {suggestions.map(m => (
         <div key={m.userId} role="group" aria-label={t('suggestion', { v: m.displayName || t('ami') })} style={{
           marginTop: 8, display: 'flex', alignItems: 'center', gap: 8,
@@ -354,7 +337,6 @@ function SessionCompanionsRow({ session }) {
           }}>{t('non')}</button>
         </div>
       ))}
-      {editing && <CompanionsSheet session={session} onClose={() => setEditing(false)} />}
     </div>
   );
 }
@@ -468,6 +450,6 @@ Object.assign(window, {
   drinkCompanions, sessionCompanionUids, companionsCarryOver, peopleByUid, companionNames,
   companionStats, companionMemory, companionDuo, companionSuggestions, suggestionKey,
   COMPANION_DISMISSED_KEY, MEMORIES_ENABLED_KEY, MEMORY_SEEN_KEY,
-  CompanionsField, CompanionsSheet, SessionCompanionsRow, useFriendSessions,
+  companionChoices, resolveCompanionKeys, CompanionPicker, CompanionPills, SessionCompanionsRow, useFriendSessions,
   CompanionsSection, MemoryBanner, CompanionsSettings,
 });

@@ -358,6 +358,10 @@ test('records de la période : un tap ouvre la session du record', async () => {
   await ctx.act(async () => { ctx.click(rec); await ctx.sleep(400); });
   const page = await ctx.waitFor(() => ctx.qa('[role="dialog"]')
     .find((d) => /^Session /.test(d.getAttribute('aria-label') || '')), { label: 'page de la session du record' });
+  await ctx.act(async () => {
+    ctx.click([...page.querySelectorAll('[role="tab"]')].find((b) => b.textContent === 'Boissons'));
+    await ctx.sleep(200);
+  });
   assert.ok(page.textContent.includes('Pic test'), 'la session du record (boisson du pic)');
   await ctx.act(async () => {
     ctx.click([...page.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Retour'));

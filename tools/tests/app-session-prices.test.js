@@ -11,7 +11,17 @@ const dialog = (re) => ctx.qa('[role="dialog"]').find((d) => re.test(d.getAttrib
 const add = (p) => ctx.window.addDrink({ category: 'Bière', quantity: 50, unit: 'cL', alcoholContent: 5, date: daysAgo(1), ...p });
 const mutate = async (fn) => { await ctx.act(async () => { await fn(); await ctx.sleep(350); }); };
 const summary = () => page.querySelector('[data-stats-section="general"]').textContent;
-const spending = () => page.querySelector('[data-stats-section="spending"]').textContent;
+// Une vue à la fois : les chiffres dans Général, les dépenses dans Boissons.
+const show = (name) => ctx.act(async () => {
+  ctx.click([...page.querySelectorAll('[role="tab"]')].find((b) => b.textContent === name));
+  await ctx.sleep(200);
+});
+const spending = async () => {
+  await show('Boissons');
+  const text = page.querySelector('[data-stats-section="spending"]').textContent;
+  await show('Général');
+  return text;
+};
 
 test.before(async () => {
   ctx = await bootApp();
@@ -22,19 +32,17 @@ test.before(async () => {
     await add({ name: 'Sans prix', time: '21:00' });
   });
   await ctx.clickAria(/^Historique$/, 350);
-  const tab = ctx.tabs().find((t) => (t.textContent || '').trim() === 'Par session');
-  await ctx.act(async () => { ctx.click(tab); await ctx.sleep(300); });
   const open = ctx.buttons().find((b) => /^Statistiques de la session/.test(b.getAttribute('aria-label') || ''));
   await ctx.act(async () => { ctx.click(open); await ctx.sleep(400); });
   page = await ctx.waitFor(() => dialog(/^Session /), { label: 'page de session' });
 });
 test.after(() => ctx && ctx.cleanup());
 
-test('prix manquant distingué d’une boisson gratuite, cohérent avec Dépenses', () => {
+test('prix manquant distingué d’une boisson gratuite, cohérent avec Dépenses', async () => {
   assert.match(summary(), /5 €Dépense/);
   assert.match(summary(), /Prix1 boisson sans prix · 1 gratuite/);
-  assert.match(spending(), /5 €Total dépensé/);
-  assert.match(spending(), /1 boisson sans prix n’est pas comptée dans le total/);
+  assert.match(await spending(), /5 €Total dépensé/);
+  assert.match(await spending(), /1 boisson sans prix n’est pas comptée dans le total/);
 });
 
 // Le rendu suit le bus de données en différé : attendre l'état, puis vérifier.
@@ -46,22 +54,22 @@ const until = async (read, re, label) => {
 test('le compte suit ajout, édition, prix de famille et annulation', async () => {
   await mutate(() => add({ name: 'Sans prix', time: '21:30' }));
   await until(summary, /2 boissons sans prix · 1 gratuite/, 'ajout');
-  assert.match(spending(), /2 boissons sans prix ne sont pas comptées/);
+  assert.match(await spending(), /2 boissons sans prix ne sont pas comptées/);
 
   const later = (await ctx.window.dbManager.getAllDrinks()).find(d => d.time === '21:30');
   await mutate(() => ctx.window.updateDrink(later.id, { price: 4, priceIsCustom: true }));
-  await until(summary, /9 €DépensePrix1 boisson sans prix · 1 gratuite/, 'édition');
+  await until(summary, /9 €Dépense.*Prix1 boisson sans prix · 1 gratuite/, 'édition');
 
   const fam = ctx.window.buildFamilies(await ctx.window.dbManager.getAllDrinks())
     .find(f => f.name === 'Sans prix');
   await mutate(() => ctx.window.applyReferenceToFamily(fam, 3));
-  await until(summary, /12 €DépensePrix1 gratuite/, 'prix de référence appliqué à la famille');
-  assert.doesNotMatch(spending(), /sans prix/);
+  await until(summary, /12 €Dépense.*Prix1 gratuite/, 'prix de référence appliqué à la famille');
+  assert.doesNotMatch(await spending(), /sans prix/);
 
   const paid = (await ctx.window.dbManager.getAllDrinks()).find(d => d.name === 'Payée');
   let snap;
   await mutate(async () => { snap = await ctx.window.deleteDrinkWithSnapshot(paid.id); });
   await until(summary, /7 €Dépense/, 'suppression');
   await mutate(() => ctx.window.restoreDrinks([snap]));
-  await until(summary, /12 €DépensePrix1 gratuite/, 'annulation : retour à l’état précédent');
+  await until(summary, /12 €Dépense.*Prix1 gratuite/, 'annulation : retour à l’état précédent');
 });

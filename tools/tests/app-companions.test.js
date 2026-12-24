@@ -13,6 +13,8 @@ test.before(async () => {
 test.after(() => ctx && ctx.cleanup());
 
 const db = () => ctx.window.dbManager;
+const NAME = /^Chercher ou ajouter un nom$/;
+const person = (name) => ctx.buttons().find(b => b.getAttribute('aria-label') === name && b.hasAttribute('aria-pressed'));
 
 async function addDrink(name) {
   await ctx.openAddDrink(250);
@@ -24,29 +26,29 @@ async function addDrink(name) {
 
 test('« Avec… » : nouveau compagnon, stocké sur la boisson, repris tant que la session est ouverte', async () => {
   await addDrink('Pils duo');
-  await ctx.clickAria(/^Nouveau compagnon$/, 150);
-  await ctx.setInput(ctx.findInputByAria(/^Nom du compagnon$/), 'Léa');
-  await ctx.clickText(/^Ajouter$/, 300);
+  await ctx.clickAria(/^Quelqu’un d’autre$/, 150);
+  assert.equal(ctx.document.activeElement, ctx.findInputByAria(NAME), 'curseur déjà dans le champ');
+  await ctx.setInput(ctx.findInputByAria(NAME), 'Léa');
+  await ctx.clickText(/^Ajouter « Léa »$/, 300);
+  assert.equal(person('Léa').getAttribute('aria-pressed'), 'true');
+  assert.equal((await db().getAllPeople()).length, 0, 'rien n’est écrit avant l’enregistrement');
+  await ctx.clickText(/^Je commence$/, 450);
   const [lea] = await db().getAllPeople();
   assert.equal(lea.name, 'Léa');
-  await ctx.waitFor(() => ctx.buttons().some(b => b.textContent === 'Léa' && b.getAttribute('aria-pressed') === 'true'),
-    { label: 'pastille sélectionnée' });
-  await ctx.clickText(/^Je commence$/, 450);
   const d = (await db().getAllDrinks()).find(x => x.name === 'Pils duo');
   assert.deepEqual(d.with, [lea.uid]);
 
   await addDrink('Pils duo 2');
-  const chip = ctx.buttons().find(b => b.textContent === 'Léa');
-  assert.equal(chip.getAttribute('aria-pressed'), 'true', 'repris de la boisson précédente');
+  assert.equal(person('Léa').getAttribute('aria-pressed'), 'true', 'repris de la boisson précédente');
   await ctx.clickText(/^Je commence$/, 450);
   const d2 = (await db().getAllDrinks()).find(x => x.name === 'Pils duo 2');
   assert.deepEqual(d2.with, [lea.uid]);
 });
 
-test('RÉGRESSION : un nom tapé sans « Ajouter » est gardé à l’enregistrement du formulaire', async () => {
+test('RÉGRESSION : un nom tapé sans l’ajouter est gardé à l’enregistrement du formulaire', async () => {
   await addDrink('Pils brouillon');
-  await ctx.clickAria(/^Nouveau compagnon$/, 150);
-  await ctx.setInput(ctx.findInputByAria(/^Nom du compagnon$/), 'Zoé');
+  await ctx.clickAria(/^Quelqu’un d’autre$/, 150);
+  await ctx.setInput(ctx.findInputByAria(NAME), 'Zoé');
   await ctx.clickText(/^Je commence$/, 450);
   const people = await db().getAllPeople();
   const uid = (n) => people.find(p => p.name === n).uid;
@@ -61,12 +63,13 @@ test('RÉGRESSION : page de session, un nom tapé puis « Enregistrer » est ajo
     await ctx.act(() => ctx.window.addDrink({ name: 'Soirée passée', category: 'Bière', quantity: 50, unit: 'cL', alcoholContent: 5, date, time }));
   }
   await ctx.clickText(/^Historique$/, 300);
-  await ctx.clickText(/^Par session$/, 400);
   const past = ctx.buttons().filter(b => /^Statistiques de la session/.test(b.getAttribute('aria-label') || '')).pop();
   await ctx.act(async () => { past.click(); await ctx.sleep(500); });
-  await ctx.clickAria(/^Ajouter des compagnons$/, 300);
-  await ctx.clickAria(/^Nouveau compagnon$/, 150);
-  await ctx.setInput(ctx.findInputByAria(/^Nom du compagnon$/), 'Marc');
+  const page = ctx.qa('[role="dialog"]').find(d => /^Session /.test(d.getAttribute('aria-label') || ''));
+  const row = [...page.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Ajouter des compagnons');
+  await ctx.act(async () => { ctx.click(row); await ctx.sleep(300); });
+  await ctx.clickAria(/^Quelqu’un d’autre$/, 150);
+  await ctx.setInput(ctx.findInputByAria(NAME), 'Marc');
   await ctx.clickText(/^Enregistrer$/, 500);
   const marc = (await db().getAllPeople()).find(p => p.name === 'Marc');
   assert.ok(marc, 'personne créée');
@@ -75,6 +78,14 @@ test('RÉGRESSION : page de session, un nom tapé puis « Enregistrer » est ajo
   await ctx.waitFor(() => ctx.buttons().some(b => /^Avec Marc/.test(b.getAttribute('aria-label') || '')), { label: 'ligne « Avec : Marc »' });
   await db().deletePerson(marc.id);
   await ctx.clickAria(/^Retour$/, 400);
+});
+
+test('un nom déjà connu n’est jamais créé deux fois (enregistrement retenté)', async () => {
+  const marc = await db().addPerson({ name: 'Marc' });
+  const people = await db().getAllPeople();
+  assert.deepEqual([...await ctx.window.resolveCompanionKeys(['new:marc'], people, [])], [marc.uid]);
+  assert.equal((await db().getAllPeople()).length, people.length);
+  await db().deletePerson(marc.id);
 });
 
 test('Paramètres › Compagnons : souvenirs désactivables, suppression qui nettoie les boissons', async () => {

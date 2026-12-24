@@ -6,8 +6,9 @@ Android) quand on touche la zone concernée. Les tests automatisés
 
 ## Navigateur réel (Playwright)
 
-`npm run test:e2e` rejoue cinq parcours dans Chromium (`tools/e2e/`) :
+`npm run test:e2e` rejoue six parcours dans Chromium (`tools/e2e/`) :
 premier lancement et zoom verrouillé, ajout puis édition d'une boisson,
+Historique (recherche, calendrier, session modifiée),
 Catégories et « + » de la barre, Statistiques et Wrapped, export puis import dans un contexte vierge. Chacun
 tourne en contexte isolé, à 320 et 430 px, en thème sombre et clair, avec des
 données fictives ; le réseau est coupé hors serveur local et polices, et le
@@ -27,13 +28,13 @@ ci-dessous.
 - **v4 — « Déjà finie ? »** : Début / Fin saisis, fin avant le début = le
   lendemain ; l'entrée affiche sa fin dans « Modifier l'entrée ».
 - **v4 — repas / vomi** : depuis le « + » ; la
-  ligne apparaît dans l'Historique (filtre Tout), se modifie d'un tap, se
+  ligne apparaît dans l'Historique › Journal, se modifie d'un tap, se
   supprime par balayage avec « Annuler » ; la courbe de la session porte un
   trait vertical ; un vomi montre les consignes 15 / 112 (liens d'appel).
 - **v4 — éthylotest** : 3 mesures ou plus, 45 min après la dernière boisson
   et au-dessus de 0,10 mg/L d'air, sur plus d'1 h ⇒ « Élimination retenue :
   N mg/L/h · 1 soirée, k mesures » dans Paramètres ; une mesure trop tôt
-  affiche son motif dans l'Historique ; les points apparaissent sur la
+  affiche son motif dans l'Historique › Journal ; les points apparaissent sur la
   courbe de la session.
 - **v4 — sauvegarde différentielle** (après avoir ré-exécuté
   `supabase/schema.sql`) : supprimer une boisson, attendre l'envoi, se
@@ -69,7 +70,7 @@ ci-dessous.
   dans une catégorie) ; « jup 50 » trouve la Jupiler 50 cL ; le nom d'un bar
   retrouve les entrées bues là-bas (Historique) ; « vin » ne propose pas le Gin.
 - **Historique rapide** : avec un gros historique, l'onglet s'ouvre sans
-  délai ; en défilant, les jours suivants arrivent avant d'atteindre le bas ;
+  délai ; en défilant, les sessions (ou jours) suivants arrivent avant d'atteindre le bas ;
   une recherche ramène en haut de liste.
 - **Champs numériques** : qty, degré et poids ouvrent le pavé numérique ;
   la virgule **et** le point sont acceptés ; vider le champ ne laisse pas
@@ -112,7 +113,7 @@ ci-dessous.
 - Suppression d'une entrée depuis le détail : timeline mise à jour ; dernière
   d'une contenance ⇒ la fiche passe à une autre ; dernière de la boisson ⇒ elle
   se ferme.
-- Swipe gauche dans Historique → suppression.
+- Swipe gauche dans Historique › Journal → suppression.
 - BAC : ajouter une bière maintenant et vérifier que la pilule
   d'en-tête monte, que la projection se courbe, que le scrubber suit
   le doigt.
@@ -184,7 +185,7 @@ ci-dessous.
   n'apparaît que si quelque chose a changé et ramène couleur ET icône ; la
   couleur persiste au reload et survit à un renommage. **Changer
   UNIQUEMENT la couleur** (sans toucher au nom) : la vignette du rail,
-  les lignes de boissons ET les pilules de l'Historique se recolorent
+  les lignes de boissons ET les points de l'Historique se recolorent
   immédiatement, sans reload ni autre action.
 - **Prix intelligent** : saisir un prix sur Jupiler 25 cL, rouvrir
   l'ajout avec Jupiler 50 cL → champ prérempli au double (hint €/L
@@ -268,25 +269,36 @@ ci-dessous.
   taper le nom ouvre la contenance épinglée (étoile pleine) ; renommer la
   boisson garde l'épingle.
 - **Pastille BAC** : tap → Stats › Alcoolémie (période Jour).
-- **Sessions — Historique** : « Par session » sépare l'historique en
-  cartes (nom ou date, heures, consos, pic) ; le crayon nomme/renomme ; le
-  nom tient après l'ajout d'une boisson (même avant la 1re) ; « anniv »
-  dans la recherche retrouve toute la session « Anniv… » ; une bière sans
-  alcool bue à jeun forme une session « sans alcoolémie » et ne fusionne rien.
+- **Sessions — Historique** : une carte par session (nom ou date, plage avec
+  les deux jours, courbe, verres, pic) ; le nom tient après l'ajout d'une
+  boisson (même avant la 1re) ; une bière sans alcool bue à jeun forme une
+  session « sans alcoolémie » et ne fusionne rien.
+- **Modifier la session** (crayon ou « Avec qui ? ») : taper le nom, toucher
+  des ronds, « Autre » → le clavier s'ouvre, chercher ou ajouter un nom ;
+  fermer sans « Enregistrer » n'écrit rien ; sur iPhone, le bas de la feuille
+  reste visible au-dessus du clavier.
+- **Rechercher** (iPhone) : un tap sur la loupe ouvre le clavier ; « anniv »,
+  un ami, « vin » ou une boisson trouvent leurs sessions, puis le Journal.
+- **Calendrier** : toucher un jour le referme, la session arrive en haut,
+  cernée (blanc en sombre, noir en clair) ; une session sur deux jours forme
+  un seul bloc ; mois précédents accessibles.
+- **Journal** : « + » d'une ligne ajoute la boisson maintenant (« Annuler » la
+  retire) ; un tap modifie ; l'en-tête du jour ouvre sa session.
 - **Sessions — page** : taper une session (Historique ou Stats › Sessions)
-  ouvre sa page : résumé avec écarts vs la session moyenne, courbe de la
-  session (rejouable au doigt), boissons, rythme heure par heure,
-  catégories, top, dépenses, carte ; Retour système la referme ; une
-  session en cours affiche « Écoulé » et la descente prévue en pointillés.
+  ouvre sa page en trois vues : tuiles avec écarts vs la session moyenne (la
+  tuile touchée change la figure) et carte ; courbe à parcourir au doigt,
+  comparaison et pics ; boissons avec « + », catégories, top, dépenses. Retour
+  système la referme ; une session en cours affiche « Écoulé » et la descente
+  prévue en pointillés.
 - **Sessions — amis** : dans la fiche d'un ami qui partage son BAC, ses
-  sessions s'ouvrent aussi (sans crayon, ni carte ni dépenses).
+  sessions s'ouvrent aussi (sans crayon, ni « + », ni carte, ni dépenses).
 - Carte : un drink avec coordonnées doit apparaître ; sans coords,
   message vide. Aucune tuile filigranée « API KEY REQUIRED », en clair
   comme en sombre. Sur téléphone, UN doigt déplace la carte, pinch zoome ;
   la page défile en touchant hors de la carte. Taper un rond de plusieurs
   boissons : la liste défile au doigt jusqu'en bas.
 - **Bière sans alcool / très peu alcoolisée** bue seule : une session
-  « N conso · sans alcoolémie » apparaît (Historique « Par session », Stats ›
+  « sans alcoolémie » apparaît (Historique, Stats ›
   Sessions) ; le temps bourré n'augmente pas.
 - **Correction partagée** : corriger une boisson (ex. 20 EcoCup → 20 cL) ;
   après le prochain pull de l'ami, son appareil affiche le taux corrigé.
@@ -297,8 +309,8 @@ ci-dessous.
 - **Calendrier** : Année = 12 grandes cases mois, Tout = 6 mois par ligne ;
   toutes se tapent facilement au doigt.
 - **Historique d'un ami** : fiche ami › « Historique » : ses jours, ses
-  sessions (si BAC partagé), recherche et filtres ; aucune action
-  d'écriture ; mon propre mode « Par jour / Par session » n'est pas touché.
+  sessions (si BAC partagé), recherche et calendrier ; aucune action
+  d'écriture ; ma propre vue Sessions / Journal n'est pas touchée.
 - Tiroir paramètres : ouvre depuis la gauche, slide animé.
 - **« + » de la barre** : au milieu, entre Historique et Stats ; rien ne
   flotte sur les listes, la dernière ligne de chaque onglet reste visible et

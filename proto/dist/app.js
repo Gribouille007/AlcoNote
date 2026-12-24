@@ -193,7 +193,6 @@ function AppShell() {
   const [addCategory, setAddCategory] = React.useState(null);
   const [settings, setSettings] = React.useState(false);
   const [openFamily, setOpenFamily] = React.useState(null);
-  const [openEntry, setOpenEntry] = React.useState(null);
   const [editFamily, setEditFamily] = React.useState(null);
   const [toast, setToast] = React.useState(null);
   const [catQuery, setCatQuery] = React.useState('');
@@ -349,7 +348,6 @@ function AppShell() {
     setAddCategory(null);
     setAdding(true);
     setOpenFamily(null);
-    setOpenEntry(null);
   }, []);
 
   // « + » de la barre : depuis l'intérieur d'une catégorie, la boisson y va
@@ -389,7 +387,6 @@ function AppShell() {
   const onEdit = React.useCallback(f => {
     setEditFamily(f);
     setOpenFamily(null);
-    setOpenEntry(null);
   }, []);
 
   // Inactive tabs render with display:none so React keeps their subtree
@@ -417,11 +414,11 @@ function AppShell() {
     setOpenCat: setCatOpen
   }), [directAdd, openAdd, catQuery, catOpen, themeName]);
   const historyEl = React.useMemo(() => /*#__PURE__*/React.createElement(HistoryTab, {
-    onOpenEntry: setOpenEntry,
     onDirectAdd: directAdd
   }), [directAdd, themeName]);
   const statsEl = React.useMemo(() => /*#__PURE__*/React.createElement(StatsTab, {
-    focusRequest: statsFocus
+    focusRequest: statsFocus,
+    onDirectAdd: directAdd
   }), [statsFocus, themeName]);
   const friendsEl = React.useMemo(() => /*#__PURE__*/React.createElement(FriendsTab, {
     onOpenFriend: setOpenFriend,
@@ -538,13 +535,6 @@ function AppShell() {
     onAddAgain: onAddAgain,
     onAddNow: directAdd,
     onEdit: onEdit
-  }), openEntry && /*#__PURE__*/React.createElement(DrinkDetailSheet, {
-    key: openEntry.id || openEntry.family && openEntry.family.id,
-    entry: openEntry,
-    onClose: () => setOpenEntry(null),
-    onAddAgain: onAddAgain,
-    onAddNow: directAdd,
-    onEdit: onEdit
   }), editFamily && /*#__PURE__*/React.createElement(EditFamilySheet, {
     key: editFamily.id,
     family: editFamily,
@@ -556,6 +546,7 @@ function AppShell() {
   }), recapSession && /*#__PURE__*/React.createElement(SessionStatsPortal, {
     sessionId: recapSession,
     canEdit: true,
+    onDirectAdd: directAdd,
     onClose: () => setRecapSession(null)
   }), openLeaderboard && /*#__PURE__*/React.createElement(LeaderboardView, {
     onClose: () => setOpenLeaderboard(false),

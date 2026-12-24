@@ -131,10 +131,10 @@ const drinks = [
 const entries = () => flattenEntries(buildFamilies(drinks));
 const ids = (list) => list.map((e) => e.id).sort();
 
-test('filterHistoryEntries — lieu, catégorie canonique, politique « exact d’abord »', () => {
+test('filterHistoryEntries — lieu, catégorie, politique « exact d’abord »', () => {
   assert.deepEqual(ids(filterHistoryEntries(entries(), { query: 'belga' }).entries), [1], 'lieu cherché');
   assert.deepEqual(ids(filterHistoryEntries(entries(), { query: 'delirium' }).entries), [3], 'accents du lieu ignorés');
-  assert.deepEqual(ids(filterHistoryEntries(entries(), { category: 'Bière' }).entries), [1, 2], 'espace legacy');
+  assert.deepEqual(ids(filterHistoryEntries(entries(), { query: 'bière' }).entries), [1, 2], 'catégorie cherchée, espace legacy compris');
   assert.deepEqual(ids(filterHistoryEntries(entries(), { query: 'histo c' }).entries), [4],
     'le « c » ne correspond pas à l’unité cL des autres');
   const exact = filterHistoryEntries(entries(), { query: 'jupiler' });
@@ -149,11 +149,10 @@ test('filterHistoryEntries — lieu, catégorie canonique, politique « exact d�
   assert.deepEqual(filterHistoryEntries(entries(), {}).entries.map((e) => e.id), [4, 3, 2, 1]);
 });
 
-test('groupEntriesByDay — jours décroissants, total cL par jour', () => {
+test('groupEntriesByDay — jours décroissants, de minuit à minuit', () => {
   const g = groupEntriesByDay(entries());
   assert.deepEqual(g.map((x) => x.day), ['2026-03-03', '2026-03-02', '2026-03-01']);
   assert.equal(g[1].entries.length, 2);
-  assert.equal(g[1].totalCl, 37);
   assert.deepEqual(groupEntriesByDay([]), []);
 });
 

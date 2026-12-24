@@ -51,17 +51,16 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
 ### Sessions
 - Une session = de la première boisson qui fait monter l'alcoolémie au
   retour sous 50 mg/L (même modèle que les stats).
-- Historique en deux modes : **Par jour** ou **Par session** (une carte par
-  session : nom ou date, heures, consos, pic).
-- Chaque session se **nomme** d'un tap (crayon) ; le nom suit ses boissons
-  et se retrouve dans la recherche.
+- Historique en deux vues : **Sessions** (une carte par session : nom ou date,
+  courbe, verres, pic, avec qui) ou **Journal** (chaque boisson, avec un « + »
+  pour la reprendre). Recherche et calendrier en un tap.
+- Le crayon ouvre **Modifier la session** : son nom et avec qui tu étais ; tout
+  suit ses boissons et se retrouve dans la recherche.
 - Taper une session (Historique ou Stats › Sessions) ouvre **sa page de
-  statistiques** : résumé comparé à la session moyenne, courbe
-  d'alcoolémie de la soirée, boissons bues, rythme heure par heure,
-  catégories, top, dépenses, carte.
+  statistiques** en trois vues : chiffres comparés à la session moyenne et
+  carte ; courbe d'alcoolémie et pics ; boissons, catégories, top, dépenses.
 - **Compagnons** : champ « Avec… » à l'ajout (contacts ou amis du groupe),
-  repris pour toute la soirée ; « Avec : Paul, Léa · modifier » sur la page
-  de session, suggestion « Tu étais avec Paul ? » quand un ami qui partage
+  repris pour toute la soirée ; modifiables sur chaque session, suggestion « Tu étais avec Paul ? » quand un ami qui partage
   son historique buvait au même moment ; section Stats « Compagnons »,
   souvenir « Il y a un an : soirée avec… », carte Wrapped « Ton binôme ».
 - **Français ou anglais** : Paramètres › Apparence › Automatique (langue du
@@ -116,7 +115,7 @@ AlcoNote/
 │   ├── stats.jsx           # Onglet Statistiques
 │   ├── stats-map.jsx       # Section Carte des Stats
 │   ├── companions.jsx      # Compagnons de soirée (« Avec… », section Stats, Souvenir)
-│   ├── sessions.jsx        # Sessions : historique par session, page d'une session
+│   ├── sessions.jsx        # Sessions : carte, modification, page d'une session
 │   ├── share.jsx           # Moteur de partage entre amis
 │   ├── account.jsx         # Compte et sauvegarde en ligne
 │   ├── friends.jsx         # Onglet Amis

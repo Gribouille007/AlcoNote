@@ -62,7 +62,7 @@ async function timed(page, action, conditionSrc) {
   }, { action, conditionSrc });
 }
 
-const clickTab = (label) => `[...document.querySelectorAll('[role=tab]')].find(b => b.getAttribute('aria-label') === '${label}' || b.textContent.trim() === '${label}').click()`;
+const clickTab = (label) => `[...document.querySelectorAll('[role=tab], [role=radio], [aria-pressed]')].find(b => b.getAttribute('aria-label') === '${label}' || b.textContent.trim() === '${label}').click()`;
 
 async function runOnce(browser, url, drinks, cdpProfile) {
   const { context, page } = await openApp(browser, url, { width: 390, theme: 'dark' });
@@ -81,13 +81,15 @@ async function runOnce(browser, url, drinks, cdpProfile) {
   r.boot = await page.evaluate(() => performance.now()) ;
   r.bootWall = Date.now() - t0;
   if (cdpProfile) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.start'); }
-  r.history = await timed(page, clickTab('Historique'), `document.querySelector('[aria-label^="Modifier Boisson"]')`);
+  r.history = await timed(page, clickTab('Historique'), `document.querySelector('[data-session-card]')`);
+  r.journal = await timed(page, clickTab('Journal'), `document.querySelector('[aria-label^="Modifier Boisson"]')`);
+  await page.evaluate(() => document.querySelector('[aria-label="Rechercher"]').click());
   r.search = await timed(page,
-    `const i = document.querySelector('input[aria-label^="Rechercher dans"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'zzzz introuvable'); i.dispatchEvent(new Event('input', { bubbles: true }));`,
+    `const i = document.querySelector('input[aria-label^="Boisson, session"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'zzzz introuvable'); i.dispatchEvent(new Event('input', { bubbles: true }));`,
     `!document.querySelector('[aria-label^="Modifier Boisson"]')`);
-  await page.evaluate(() => { const i = document.querySelector('input[aria-label^="Rechercher dans"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.evaluate(() => { const i = document.querySelector('input[aria-label^="Boisson, session"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.waitForFunction(() => document.querySelector('[aria-label^="Modifier Boisson"]'));
-  r.sessions = await timed(page, clickTab('Par session'), `document.querySelector('[aria-label^="Statistiques de la session"]')`);
+  r.sessions = await timed(page, clickTab('Sessions'), `document.querySelector('[aria-label^="Statistiques de la session"]')`);
   r.statsOpen = await timed(page, clickTab('Stats'), `document.querySelector('[data-stats-section="general"]')`);
   r.period = await timed(page, clickTab('Année'), `[...document.querySelectorAll('[role=tab]')].some(b => b.textContent.trim() === 'Année' && b.getAttribute('aria-selected') === 'true') && document.querySelector('[data-stats-section="general"]')`);
   r.periodAll = await timed(page, clickTab('Tout'), `[...document.querySelectorAll('[role=tab]')].some(b => b.textContent.trim() === 'Tout' && b.getAttribute('aria-selected') === 'true') && document.querySelector('[data-stats-section="general"]')`);

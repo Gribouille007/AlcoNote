@@ -27,7 +27,7 @@ test.after(() => ctx && ctx.cleanup());
 
 test('session finie après minuit : horaires, boissons, alcool pur et dépense', async () => {
   await until(() => recap(), 'bandeau affiché');
-  assert.match(recap().textContent, /23:00 → 0\d:\d\d2 consos · 39 g d’alcool pur · 12 €/);
+  assert.match(recap().textContent, /23:00 → \w{3}\. \d+ 0\d:\d\d2 consos · 39 g d’alcool pur · 12 €/);
 });
 
 test('correction après l’affichage : les chiffres suivent', async () => {
@@ -49,7 +49,7 @@ test('un toucher ouvre la page de la session ; le résumé ne revient pas', asyn
   const open = recap().querySelector('button');
   await ctx.act(async () => { ctx.click(open); await ctx.sleep(400); });
   const page = await until(() => dialog(/^Session /), 'page de session');
-  assert.match(page.textContent, /Résumé de la session/);
+  assert.match(page.textContent, /Statistiques générales/);
   await until(() => !recap(), 'résumé fermé');
   const seen = JSON.parse(await ctx.window.dbManager.getSetting('session.recapSeen'));
   assert.equal(seen.length, 2, 'mémorisé par les boissons de la session');

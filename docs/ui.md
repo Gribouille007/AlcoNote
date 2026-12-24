@@ -130,14 +130,15 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
 - **Repas / vomi** : `EventSheet` (modals.jsx, ouverte par
   `EventEditor.open(ev?)`) : type, date + heure seulement (pas de
   raccourcis « Il y a 15 min », retirés à la demande du propriétaire) ; ajout annulable, édition, suppression. Un vomi
-  affiche `VomitSafetyCard` (PLS, 15 / 112). L'Historique (filtre « Tout »,
-  sans recherche) intercale les événements entre les boissons
-  (`mergeTimeline`, `EventRow` : tap = modifier, balayage = supprimer).
+  affiche `VomitSafetyCard` (PLS, 15 / 112). Le Journal (Historique, sans
+  recherche) intercale les événements entre les boissons
+  (`mergeTimeline`, `EventRow` : tap = modifier, balayage = supprimer ; un
+  jour qui n'a que des événements a aussi sa place).
 - **Éthylotest** : même `EventSheet` (type `breath`), ouverte depuis le menu
   du « + » (« Noter une mesure d’éthylotest ») et la
   page de session (« Ajouter une mesure d’éthylotest ») : valeur obligatoire
   (`NumberField`), 2ᵉ souffle facultatif (moyenne), unité de l'appareil
-  figée sur la mesure, conditions de mesure (`breathTips()`). L'Historique
+  figée sur la mesure, conditions de mesure (`breathTips()`). Le Journal
   affiche la valeur et « retenue pour la calibration » ou le motif du rejet
   (`breathRowNote`). Unité : Paramètres › Profil (`BreathUnitPicker`).
 - **Anniversaire** : `BirthdayBanner`, une fois par an
@@ -149,23 +150,27 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
 
 ### Compagnons (« Avec… »)
 
-- Formulaire d'ajout : champ **« Avec… »** (`CompanionsField`, companions.jsx)
-  entre Note et Lieu : pastilles des personnes connues (`aria-pressed`), des
-  amis du groupe pas encore liés (un tap crée la personne liée), « + Nouveau
-  compagnon » (saisie + « Ajouter », Entrée valide, Échap annule). Un nom tapé
-  sans « Ajouter » est ajouté à l'enregistrement : le parent attend
-  `commitRef.current()` et enregistre la liste qu'il renvoie. Prérempli par la
-  reprise de la session ouverte (`companionsCarryOver`).
-- Page de MA session : ligne « Avec : Paul, Léa · modifier » (ou « Avec qui ?
-  · ajouter ») → `CompanionsSheet` (dialogue en haut, comme Renommer), qui
-  applique la liste à toutes les boissons ; dessous, les suggestions « Tu
-  étais avec Paul ? [Oui] [Non] » (cf. `docs/partage.md`).
+- **`CompanionPicker`** (companions.jsx), au formulaire d'ajout (« Avec… »,
+  entre Note et Lieu) et dans « Modifier la session » : ronds à initiale des
+  `COMPANIONS_SHOWN` (4) personnes les plus souvent présentes, en jours
+  (`companionChoices`, pur), plus celles déjà choisies. « Autre » ouvre une
+  recherche (4 résultats au plus) qui ajoute aussi un nom nouveau ; les amis du
+  groupe pas encore liés y sont. La valeur est une liste de CLÉS (uid,
+  `friend:<id>`, `new:<nom>`) : aucune personne n'est créée avant
+  l'enregistrement. Le parent attend `commitRef.current()`, qui crée et
+  renvoie les uid, nom encore dans le champ compris. Prérempli par la reprise
+  de la session ouverte (`companionsCarryOver`).
+- MES sessions : ligne `CompanionPills` (« Avec qui ? » en pointillé s'il n'y a
+  personne) sur la carte et en haut de la page ; un tap ouvre
+  `EditSessionSheet`, qui applique la liste à toutes les boissons. Sur la page,
+  dessous, les suggestions « Tu étais avec Paul ? [Oui] [Non] »
+  (cf. `docs/partage.md`).
 - Bandeau **Souvenir** sous « Dernière session » ; Paramètres › Compagnons :
   interrupteur Souvenirs + liste des personnes (suppression confirmée).
 
 ## Sheets / overlays
 
-- `SheetOverlay` accepte `side: 'bottom' | 'left' | 'right' | 'top'` et porte
+- `SheetOverlay` accepte `side: 'bottom' | 'left' | 'right'` et porte
   lui-même l'animation d'ENTRÉE (`sheetInUp`/`sheetInLeft`/`sheetInRight` :
   la surface parcourt TOUTE sa dimension, comme une feuille native) sur le
   wrapper du dialog — **ne plus poser d'`animation:` sur la racine d'une
@@ -190,13 +195,6 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   appelle le vrai `onClose` ; idempotent ; immédiat en
   prefers-reduced-motion. Exception : remplacer une sheet par une autre
   (ex. `onAddAgain`) reste un swap instantané via le parent.
-- **`side="top"` = dialogue de saisie courte** (un seul champ texte :
-  `RenameSessionSheet`) : carte compacte posée dans le HAUT de l'écran
-  (`SHEET_TOP_OFFSET`, en `vh`), entrée `scaleIn` / sortie `dialogOut`. Elle
-  est déjà au-dessus du clavier, donc **rien ne bouge** quand il s'ouvre,
-  change de hauteur ou se ferme. Bug historique : en sheet ancrée en bas, tout
-  le bloc sautait à chaque mouvement du clavier. Tout nouveau « prompt » à un
-  champ prend cette variante — jamais une sheet du bas avec `autoFocus`.
 - **Voile fixe + verrou de défilement** : le scrim reste `inset: 0` ; le
   clavier ne fait que repousser le contenu par `padding`
   (`keyboardInsets`, pur, glissement `MOTION.fast`). Un glisser qui ne peut
@@ -214,7 +212,12 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   { min-height: 0 }`) et le champ actif est ramené à l'écran
   (`scrollIntoView`). Toute sheet en profite sans code : garder une zone
   interne `overflow: auto` + `flex: 1` entre en-tête et pied. Pas de
-  `placeholder` d'exemple dans un champ de nom (confondu avec une valeur).
+  `placeholder` d'exemple dans un champ de nom (confondu avec une valeur) ;
+  le nom d'une session montre son titre actuel, la date.
+- **Champ prêt à écrire** : un bouton qui ouvre un champ (Rechercher de
+  l'Historique, « Autre » de `CompanionPicker`) le monte sous
+  `ReactDOM.flushSync` avec `autoFocus` : iOS n'ouvre le clavier que si le
+  champ prend le focus PENDANT le geste.
 - `FriendStatsView` suit le même hook avec les keyframes `pageIn`/
   `pageOut` (transition de page, pousse depuis la droite) et possède
   son `useBackButton(true, close)` — comme une sheet, montée = piège
@@ -240,18 +243,21 @@ son DOM et relance TOUTES ses animations CSS.** La taille du DOM d'un onglet
 est donc un budget — bug historique : l'Historique pré-monté finissait par
 rendre tous les jours (40 000 nœuds pour 1 500 boissons → ~9 s pour ouvrir
 l'onglet à CPU ×6). Règles :
-- **Historique = rendu au défilement** : `HIST_INITIAL_DAYS` jours au montage,
+- **Historique = rendu au défilement** : `HIST_INITIAL_DAYS` jours (ou
+  sessions) au montage,
   puis `HIST_PAGE_DAYS` de plus quand la sentinelle de fin de liste entre
   dans la marge `HIST_PREFETCH_PX` (IntersectionObserver recréé à chaque
   extension ; extension en `startTransition` → rendu découpé, défilement
-  fluide). Recherche/filtre changé → retour aux premiers jours, en haut.
-  Chaque `DayGroup` porte `content-visibility: auto` (+ `contain-intrinsic-
+  fluide). Recherche ou vue changée → retour au début, en haut.
+  Un jour choisi dans le calendrier monte la liste jusqu'à lui, puis recale
+  le défilement (hauteurs estimées des voisins).
+  Chaque `JournalDay` / `SessionCard` porte `content-visibility: auto` (+ `contain-intrinsic-
   size: auto …`) : les jours hors écran ne sont ni layoutés ni peints.
   Ne JAMAIS revenir à « tout monter en idle ».
 - **Références stables** : `stabilizeEntries` / `stabilizeDayGroups` (data.jsx)
   réutilisent les objets d'entrée / de jour ÉGAUX EN VALEUR d'un rendu à
   l'autre → après un ajout, seules les lignes changées se re-rendent (les
-  `DayGroup`/`EntryRow` sont `React.memo`). L'égalité (`sameHistoryEntry`)
+  `JournalDay`/`EntryRow`/`SessionCard` sont `React.memo`). L'égalité (`sameHistoryEntry`)
   couvre tout ce que la ligne affiche et transmet (famille, prix de réf.,
   note, drink brut entier) : une entrée réutilisée n'est jamais périmée.
 - `staggerStyle` n'anime QUE les `max` premiers items (12) : au-delà, aucune
