@@ -316,7 +316,6 @@ const SessionCard = React.memo(function SessionCard({
   name,
   ongoing = false,
   selected = false,
-  maxBac,
   onOpen,
   onEdit,
   index = 0
@@ -394,7 +393,6 @@ const SessionCard = React.memo(function SessionCard({
     }
   }, range), !s.light && /*#__PURE__*/React.createElement(SvgSessionSpark, {
     curve: s.curve,
-    maxBac: maxBac,
     nowMs: ongoing ? nowMs : null
   }), /*#__PURE__*/React.createElement("div", {
     style: {

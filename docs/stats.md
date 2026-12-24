@@ -272,8 +272,10 @@ sur un sous-ensemble de boissons.
 - **Historique** : vue « Sessions » (mémorisée en localStorage
   `alconote.hist.mode`), une `SessionCard` par session : la carte ouvre sa page,
   le crayon et les personnes ouvrent `EditSessionSheet` (nom + `CompanionPicker`,
-  écrits seulement s'ils ont changé). `SvgSessionSpark` : même échelle
-  verticale pour toutes les cartes. La recherche trouve aussi le NOM de la
+  écrits seulement s'ils ont changé). `SvgSessionSpark` : chaque courbe à
+  sa propre échelle, pic en haut de la carte ; la ligne des 500 mg/L n'est
+  tracée que si la session l'atteint (les hauteurs ne se comparent donc pas
+  d'une carte à l'autre : lire le pic). La recherche trouve aussi le NOM de la
   session et les personnes présentes (`filterHistoryEntries(…, { extraWords })`) ;
   la carte garde les chiffres de la session ENTIÈRE. Calendrier
   (`HistoryCalendar`) : `sessionsByDay` relie les jours de la 1re à la dernière

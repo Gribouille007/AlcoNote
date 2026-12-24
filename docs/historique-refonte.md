@@ -17,8 +17,8 @@ session, et n'avait ni calendrier ni recherche prête à écrire.
 - **En-tête** : `Segmented` Sessions | Journal (mémorisé, Sessions par
   défaut), Rechercher, Calendrier.
 - **Sessions** : une carte par session (`SessionCard`). Titre, plage avec les
-  DEUX jours, courbe à l'encre (échelle commune à toutes les cartes), verres,
-  pic. Un tap ouvre la page de stats de la SESSION, jamais celle d'un jour.
+  DEUX jours, courbe à l'encre (chacune à sa propre échelle, le pic en haut),
+  verres, pic. Un tap ouvre la page de stats de la SESSION, jamais celle d'un jour.
   Le crayon et la ligne « Avec qui ? » ouvrent « Modifier la session ».
 - **Journal** : chaque boisson, jour par jour, dans l'ordre des heures, avec
   un « + » qui la rajoute maintenant ; l'en-tête du jour mène à sa session.
