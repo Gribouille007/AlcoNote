@@ -9,7 +9,7 @@ installStubs();
 loadDist('shared', 'data', 'stats-charts', 'bac-engine', 'stats-map', 'companions', 'stats', 'share', 'compare', 'sessions', 'wrapped');
 
 const {
-  sessionCompanionUids, companionsCarryOver, companionNames, companionStats, companionMemory,
+  companionChoices, sessionCompanionUids, companionsCarryOver, companionNames, companionStats, companionMemory,
   companionSuggestions, suggestionKey, buildDuoCard, defaultExportCards, wrappedIsPrivate,
   computeBACSessions,
 } = global;
@@ -27,6 +27,21 @@ test('sessionCompanionUids / companionNames — union ordonnée, uid inconnus ig
   const s = { drinks: [{ with: ['p-lea'] }, {}, { with: ['p-paul', 'p-lea', 'gone'] }] };
   assert.deepEqual(sessionCompanionUids(s), ['p-lea', 'p-paul', 'gone']);
   assert.deepEqual(companionNames(sessionCompanionUids(s), people), ['Léa', 'Paul']);
+});
+
+test('companionChoices — les plus fréquents d’abord (en jours), puis les amis pas encore liés', () => {
+  const drinks = [
+    ...['20:00', '21:00', '22:00'].map(h => drink('2026-06-01', h, { with: ['p-paul'] })),
+    drink('2026-06-02', '20:00', { with: ['p-lea'] }), drink('2026-06-03', '20:00', { with: ['p-lea', 'gone'] }),
+  ];
+  const members = [{ userId: 'auth-paul', displayName: 'Paulo' }, { userId: 'auth-zoe', displayName: 'Zoé' }];
+  const all = [{ uid: 'p-ana', name: 'Ana' }, ...people];
+  assert.deepEqual(companionChoices(drinks, all, members), [
+    { key: 'p-lea', name: 'Léa' },      // 2 jours, même avec moins de boissons que Paul
+    { key: 'p-paul', name: 'Paul' },
+    { key: 'p-ana', name: 'Ana' },
+    { key: 'friend:auth-zoe', name: 'Zoé' },
+  ]);
 });
 
 test('companionsCarryOver — reprend la dernière boisson tant que la session est ouverte', () => {

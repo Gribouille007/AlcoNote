@@ -1,5 +1,5 @@
 // Parcours dans un vrai navigateur (Chromium via Playwright), en complément
-// des tests Node/jsdom. Cinq parcours × largeurs 320 / 430 px × thèmes
+// des tests Node/jsdom. Six parcours × largeurs 320 / 430 px × thèmes
 // sombre / clair, chacun dans un contexte isolé (stockage vierge).
 // Lancer : npm run test:e2e   (cf. docs/tests-manuels.md § Navigateur réel)
 'use strict';
@@ -64,11 +64,70 @@ for (const { width, theme } of MATRIX) {
 
       // Édition depuis l'Historique.
       await page.getByRole('tab', { name: 'Historique' }).click();
+      await page.getByRole('radio', { name: 'Journal' }).click();
       await page.getByRole('button', { name: /^Modifier Blonde fictive/ }).click();
       const qty = page.getByLabel('Quantité', { exact: true });
       await qty.fill('50');
       await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
       await page.waitForFunction(() => window.dbManager.getAllDrinks().then(d => d[0].quantity === 50));
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  test(`Historique : recherche, calendrier, session modifiée (${tag})`, async () => {
+    const { context, page, errors } = await openApp(browser, server.url, { width, theme });
+    try {
+      const ago = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
+      const iso = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+      await seed(page, { categories: ['Bière'], drinks: Array.from({ length: 24 }, (_, i) =>
+        sample({ name: `Pils ${i}`, date: iso(ago(1 + 2 * i)), time: '20:00' })) });
+      await page.getByRole('tab', { name: 'Historique' }).click();
+      await page.locator('[data-session-card]').first().waitFor();
+      await assertNoHorizontalOverflow(page, assert);
+
+      // Rechercher : on tape sans toucher le champ.
+      await page.getByRole('button', { name: 'Rechercher', exact: true }).click();
+      await page.keyboard.type('Pils 7');
+      await page.waitForFunction(() => document.querySelectorAll('[data-session-card]').length === 1);
+
+      // Calendrier : une session lointaine, pas encore montée, arrive en haut, cernée.
+      await page.getByRole('button', { name: 'Calendrier', exact: true }).click();
+      await assertNoHorizontalOverflow(page, assert);
+      const target = ago(41), today = new Date();
+      for (let m = (today.getFullYear() - target.getFullYear()) * 12 + today.getMonth() - target.getMonth(); m > 0; m--) {
+        await page.getByRole('button', { name: 'Mois précédent' }).click();
+      }
+      const cal = page.getByRole('group', { name: 'Calendrier' });
+      await cal.locator('button:not([disabled])').filter({ hasText: new RegExp(`^${target.getDate()}$`) }).click();
+      await cal.waitFor({ state: 'detached' });
+      await page.waitForTimeout(100);   // hauteurs réelles des cartes voisines, puis recalage
+      const top = await page.evaluate(() => {
+        const zone = [...document.querySelectorAll('[data-tab-scroll]')].find(z => z.offsetParent);
+        const ink = document.createElement('i'); ink.style.color = T.ink; document.body.append(ink);
+        const c = getComputedStyle(ink).color; ink.remove();
+        const card = [...document.querySelectorAll('[data-session-card]')].find(x => getComputedStyle(x).borderTopColor === c);
+        return { dy: card.getBoundingClientRect().top - zone.getBoundingClientRect().top, label: card.textContent };
+      });
+      assert.ok(Math.abs(top.dy - 8) < 2, `carte à ${top.dy}px du haut`);
+      assert.ok(top.label.includes(` ${target.getDate()} `), top.label);
+
+      // Modifier la session : nom + une nouvelle personne.
+      await page.locator('[data-session-card]').first().scrollIntoViewIfNeeded();
+      await page.getByRole('button', { name: /^Modifier la session / }).first().click();
+      await page.getByLabel('Nom de la session').fill('Soirée fictive');
+      await page.getByRole('button', { name: 'Quelqu’un d’autre' }).click();
+      await page.keyboard.type('Ami fictif');
+      await assertNoHorizontalOverflow(page, assert);
+      await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+      await page.getByRole('button', { name: 'Avec Ami fictif, modifier' }).waitFor();
+
+      // Sa page : trois vues, sans débordement.
+      await page.getByRole('button', { name: /^Statistiques de la session Soirée fictive/ }).click();
+      const dlg = page.getByRole('dialog', { name: 'Session Soirée fictive' });
+      for (const tab of ['Général', 'Alcoolémie', 'Boissons']) {
+        await dlg.getByRole('tab', { name: tab }).click();
+        await assertNoHorizontalOverflow(page, assert);
+      }
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

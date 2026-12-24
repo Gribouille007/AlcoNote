@@ -96,7 +96,7 @@ test('stats événements — comptage par plage, vomis par session, marqueurs de
   assert.equal(v.meanDelayH, 1.5);
   assert.ok(v.meanBac > 0);
   assert.equal(vomitSessionStats([], sessions), null);
-  const mk = sessionEventMarkers(sessions[0], events, sessions[0].endTs);
+  const mk = sessionEventMarkers(sessions[0], events);
   assert.deepEqual(mk.map(m => m.label), ['Vomi'], 'le repas de 19 h 30 précède la session');
 });
 

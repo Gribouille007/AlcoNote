@@ -146,7 +146,6 @@ function AppShell() {
   const [addCategory, setAddCategory] = React.useState(null);
   const [settings, setSettings] = React.useState(false);
   const [openFamily, setOpenFamily] = React.useState(null);
-  const [openEntry, setOpenEntry] = React.useState(null);
   const [editFamily, setEditFamily] = React.useState(null);
   const [toast, setToast] = React.useState(null);
   const [catQuery, setCatQuery] = React.useState('');
@@ -283,7 +282,6 @@ function AppShell() {
     setAddCategory(null);
     setAdding(true);
     setOpenFamily(null);
-    setOpenEntry(null);
   }, []);
 
   // « + » de la barre : depuis l'intérieur d'une catégorie, la boisson y va
@@ -315,7 +313,6 @@ function AppShell() {
   const onEdit = React.useCallback((f) => {
     setEditFamily(f);
     setOpenFamily(null);
-    setOpenEntry(null);
   }, []);
 
   // Inactive tabs render with display:none so React keeps their subtree
@@ -343,11 +340,11 @@ function AppShell() {
     />
   ), [directAdd, openAdd, catQuery, catOpen, themeName]);
   const historyEl = React.useMemo(() => (
-    <HistoryTab onOpenEntry={setOpenEntry} onDirectAdd={directAdd} />
+    <HistoryTab onDirectAdd={directAdd} />
   ), [directAdd, themeName]);
   const statsEl = React.useMemo(() => (
-    <StatsTab focusRequest={statsFocus} />
-  ), [statsFocus, themeName]);
+    <StatsTab focusRequest={statsFocus} onDirectAdd={directAdd} />
+  ), [statsFocus, directAdd, themeName]);
   const friendsEl = React.useMemo(() => (
     <FriendsTab onOpenFriend={setOpenFriend} onOpenCompare={setOpenCompare}
       onOpenLeaderboard={setOpenLeaderboard} />
@@ -423,14 +420,6 @@ function AppShell() {
           onEdit={onEdit}
         />
       )}
-      {openEntry && (
-        <DrinkDetailSheet key={openEntry.id || (openEntry.family && openEntry.family.id)} entry={openEntry}
-          onClose={() => setOpenEntry(null)}
-          onAddAgain={onAddAgain}
-          onAddNow={directAdd}
-          onEdit={onEdit}
-        />
-      )}
       {editFamily && (
         <EditFamilySheet key={editFamily.id} family={editFamily} onClose={() => setEditFamily(null)} />
       )}
@@ -439,7 +428,7 @@ function AppShell() {
           initial={eventSheet} onClose={() => setEventSheet(null)} />
       )}
       {recapSession && (
-        <SessionStatsPortal sessionId={recapSession} canEdit onClose={() => setRecapSession(null)} />
+        <SessionStatsPortal sessionId={recapSession} canEdit onDirectAdd={directAdd} onClose={() => setRecapSession(null)} />
       )}
       {openLeaderboard && (
         <LeaderboardView onClose={() => setOpenLeaderboard(false)} onOpenFriend={setOpenFriend} />

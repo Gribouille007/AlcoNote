@@ -28,12 +28,12 @@ pubindex absent du serveur sous MON auteur est republié (`listMyUids`).
 **Fiche d'un ami = son app en lecture seule** : onglets « Statistiques » /
 « Historique » (`FRIEND_VIEWS`, un onglet visité reste monté). L'historique
 est le MÊME `HistoryTab` que le mien (`readOnly`, `storageScope`
-`friend:<id>` pour ses jours repliés/son mode, `allowSessions` = l'ami
+`friend:<id>` pour sa vue, `allowSessions` = l'ami
 partage son BAC) sous ses contextes : `FamiliesContext` =
 `buildFamilies(ses boissons, ses notes)`, `CategoriesContext` =
-`friendCategoriesFromDrinks` (dérivées de ses boissons). Mêmes vues (jour /
-session), recherche, filtres, pages de session ; ni balayage, ni édition, ni
-« + », ni renommage (`EntryRow` sans `onDelete`/`onOpenEntry`/`onDirectAdd`).
+`friendCategoriesFromDrinks` (dérivées de ses boissons). Mêmes vues (Sessions /
+Journal, Journal seul sans son BAC), recherche, calendrier, pages de session ;
+ni balayage, ni édition, ni « + », ni modification de session (`EntryRow` sans `onDelete`/`onOpenEntry`/`onDirectAdd`).
 
 Les stats / le BAC d'un ami sont **recalculés en local** depuis ce pool
 en **réutilisant le `StatsTab` existant** : `FriendStatsView` surcharge

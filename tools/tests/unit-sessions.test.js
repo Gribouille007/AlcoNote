@@ -1,8 +1,8 @@
 // Sessions nommées (proto/sessions.jsx + § Noms de session de data.jsx) :
 // stockage du nom accroché aux boissons (fusion / scission / boisson ajoutée
-// avant), libellés, métriques et « session moyenne », courbe exacte,
-// regroupement de l'Historique « Par session », recherche par nom, registre
-// des sections de la page d'une session.
+// avant), libellés, métriques et « session moyenne », courbe exacte, jours et
+// totaux du calendrier de l'Historique, recherche par nom, registre des
+// sections de la page d'une session.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,17 +11,17 @@ const { installStubs, loadDist } = require('./helpers/stub-globals');
 installStubs();
 global.dbManager = { getSetting: async () => null, getAllSettings: async () => ({}) };
 global.SHARE_CONFIG = { TRANSPORT: 'mock', PULL_INTERVAL_MS: 600000 };
-loadDist('shared', 'data', 'stats-charts', 'bac-engine', 'stats-map', 'companions', 'stats', 'share', 'compare', 'sessions');
+loadDist('shared', 'data', 'stats-charts', 'history', 'bac-engine', 'stats-map', 'companions', 'stats', 'share', 'compare', 'sessions');
 
 const {
   computeBACSessions, buildFamilies, flattenEntries, filterHistoryEntries, searchTokens,
   SESSION_NAMES_KEY, SESSION_NAME_MAX, normalizeSessionName, parseSessionNames,
   resolveSessionName, applySessionName, sessionDrinkKey,
-  isSessionOngoing, sessionCountsLabel, sessionDateLabel, sessionShortDate, sessionTimeRange, sessionTitle,
-  sessionSubtitle, curveTimeAbove, curveLastDropBelow, sessionMetrics, sessionBaseline,
-  pctVsBaseline, sessionCurvePoints, sessionHourlyBuckets, sessionIndexByDrinkId,
-  groupEntriesBySession, stabilizeSessionGroups, findSessionForView,
-  SESSION_PAGE_SECTIONS, SESSION_EXCLUDED_SECTIONS, sessionPageSectionOrder, STATS_SECTIONS,
+  isSessionOngoing, sessionDateLabel, sessionTimeRange, sessionTitle,
+  curveTimeAbove, curveLastDropBelow, sessionMetrics, sessionBaseline,
+  pctVsBaseline, sessionHourlyBuckets, sessionIndexByDrinkId, sessionNeighbours,
+  findSessionForView, sessionsByDay, historyMonthSums, groupEntriesByDay, sessionHourTicks,
+  SESSION_TABS, SESSION_PAGE_SECTIONS, SESSION_EXCLUDED_SECTIONS, sessionPageSectionOrder, STATS_SECTIONS,
   BAC_LEGAL_LIMIT, widmarkParams,
 } = global;
 
@@ -104,20 +104,17 @@ test('le nom SUIT les boissons : ajout avant, suppression, fusion, scission', ()
 
 // ── Libellés ────────────────────────────────────────────────────────
 
-test('libellés — date longue/courte (année hors année courante), plage horaire', () => {
+test('libellés — date longue (année hors année courante), plage avec les deux jours', () => {
   const now = new Date(2026, 9, 24);
   const ts = new Date(2026, 9, 10, 21, 30).getTime(); // samedi 10 octobre 2026
   assert.equal(sessionDateLabel(ts, now), 'Samedi 10 octobre');
-  assert.equal(sessionShortDate(ts, now), 'Sam. 10 oct.');
   assert.equal(sessionDateLabel(new Date(2025, 9, 11, 21).getTime(), now), 'Samedi 11 octobre 2025');
   const s = { startTs: ts, endTs: ts + 5 * HOUR + 40 * 60_000, peakBac: 819.6, drinks: [1, 2, 3] };
-  assert.equal(sessionTimeRange(s), '21:30 → 03:10');
-  assert.equal(sessionTimeRange(s, { ongoing: true }), '21:30 → en cours');
-  assert.equal(sessionTimeRange({ startTs: ts, endTs: ts + 26 * HOUR }), '21:30 → 23:30 (+1 j)');
+  assert.equal(sessionTimeRange(s), 'sam. 10 21:30 → dim. 11 03:10');
+  assert.equal(sessionTimeRange(s, { ongoing: true }), 'sam. 10 21:30 → en cours');
+  assert.equal(sessionTimeRange({ startTs: ts, endTs: ts + 50 * HOUR }), 'sam. 10 21:30 → lun. 12 23:30');
   assert.equal(sessionTitle(s, null, now), 'Samedi 10 octobre');
   assert.equal(sessionTitle(s, 'Anniv', now), 'Anniv');
-  assert.equal(sessionSubtitle(s, null, { now }), '21:30 → 03:10 · 3 consos · pic 820 mg/L');
-  assert.equal(sessionSubtitle(s, 'Anniv', { now }), 'Sam. 10 oct. · 21:30 → 03:10 · 3 consos · pic 820 mg/L');
   assert.ok(isSessionOngoing(s, ts + HOUR));
   assert.ok(!isSessionOngoing(s, s.endTs + 1));
   assert.ok(!isSessionOngoing(s, ts - 1), 'pas encore commencée');
@@ -134,9 +131,6 @@ test('curveTimeAbove / curveLastDropBelow — croisements exacts', () => {
   assert.equal(curveLastDropBelow(c, 2000), null, 'jamais au-dessus');
   assert.equal(curveTimeAbove([], 500), 0);
   assert.ok(Math.abs(curveLastDropBelow(c, 0) - 3 * HOUR) < 1e-6, 'retour à 0 = fin');
-  // Points relatifs pour le chart.
-  const pts = sessionCurvePoints({ curve: c }, 3 * HOUR);
-  assert.deepEqual(pts.map(p => p.t), [-3, -2, 0]);
 });
 
 test('sessionMetrics — mêmes chiffres que Stats, temps au-delà de 0,5 g/L du moteur', () => {
@@ -188,50 +182,51 @@ test('sessionHourlyBuckets — heures DE la session dans l’ordre, minuit conti
   assert.deepEqual(sessionHourlyBuckets({ drinks: [] }), []);
 });
 
-// ── Historique « Par session » ──────────────────────────────────────
+// ── Historique : calendrier et mois ─────────────────────────────────
 
 function entriesOf(drinks) {
   return flattenEntries(buildFamilies(drinks, {}, {}));
 }
 
-test('groupEntriesBySession — une carte par session, hors-session consécutifs', () => {
-  const zeroBefore = beer('2026-06-01', '18:00', { name: 'Sans alcool', alcoholContent: 0 });
-  const s1a = beer('2026-06-01', '20:00'), s1b = beer('2026-06-01', '21:00');
-  const zeroAfter = beer('2026-06-02', '09:00', { name: 'Sans alcool', alcoholContent: 0 });
-  const s2 = beer('2026-06-02', '20:00');
-  const drinks = [zeroBefore, s1a, s1b, zeroAfter, s2];
-  // Les sans-alcool forment des sessions « légères » (cf. unit-stats) ; on
-  // les écarte ici pour exercer le regroupement « Hors session » (boissons
-  // qu'aucune session fournie ne couvre).
-  const all = sessionsOf(drinks);
-  assert.equal(all.length, 4);
-  assert.equal(all.filter(x => x.light).length, 2);
-  const sessions = all.filter(s => !s.light);
-  assert.equal(sessions.length, 2);
-  const groups = groupEntriesBySession(entriesOf(drinks), sessions);
-  assert.deepEqual(groups.map(g => (g.session ? g.session.id : 'hors')),
-    [sessions[1].id, 'hors', sessions[0].id, 'hors'], 'ordre chronologique inverse conservé');
-  assert.equal(groups[2].entries.length, 2);
-  assert.equal(groups[2].totalCl, 100);
-  assert.equal(groups[1].entries[0].id, zeroAfter.id);
-  assert.equal(groups[3].entries[0].id, zeroBefore.id);
-  assert.notEqual(groups[1].key, groups[3].key, 'clés uniques');
-  assert.equal(sessionIndexByDrinkId(sessions).get(s1b.id), sessions[0]);
+test('sessionsByDay — du jour de la 1re boisson à celui de la dernière ; deux sessions le même jour : la dernière', () => {
+  const night = [beer('2026-06-05', '23:00'), beer('2026-06-06', '01:00')], next = beer('2026-06-06', '20:00');
+  const long = [beer('2026-06-12', '20:00', { quantity: 200, alcoholContent: 9 }), beer('2026-06-13', '12:00')];
+  const sessions = sessionsOf([...night, next, ...long]);
+  assert.equal(sessions.length, 3, 'la boisson de midi est dans la session de la veille');
+  const by = sessionsByDay(sessions);
+  assert.deepEqual([...by.keys()], ['2026-06-05', '2026-06-06', '2026-06-12', '2026-06-13']);
+  assert.equal(by.get('2026-06-05'), sessions[0]);
+  assert.equal(by.get('2026-06-06'), sessions[1]);
+  assert.equal(by.get('2026-06-12'), by.get('2026-06-13'), 'jours reliés');
+  assert.equal(sessionsByDay([]).size, 0);
 });
 
-test('stabilizeSessionGroups — références réutilisées tant que rien ne change', () => {
-  const drinks = [beer('2026-06-01', '20:00'), beer('2026-06-02', '20:00')];
-  const entries = entriesOf(drinks);
-  const mk = (sessions, name) => groupEntriesBySession(entries, sessions)
-    .map(g => ({ ...g, name, ongoing: false }));
-  const r1 = stabilizeSessionGroups(mk(sessionsOf(drinks), null), null);
-  // Sessions RECALCULÉES (nouveaux objets, mêmes valeurs) → mêmes groupes.
-  const r2 = stabilizeSessionGroups(mk(sessionsOf(drinks), null), r1.byKey);
-  assert.equal(r2.groups[0], r1.groups[0]);
-  assert.equal(r2.groups[1], r1.groups[1]);
-  // Nom changé → nouveau groupe.
-  const r3 = stabilizeSessionGroups(mk(sessionsOf(drinks), 'Fête'), r2.byKey);
-  assert.notEqual(r3.groups[0], r2.groups[0]);
+test('historyMonthSums — sessions, verres et volume du mois où chacun commence', () => {
+  const drinks = [beer('2026-05-31', '23:00'), beer('2026-06-01', '00:30'), beer('2026-06-10', '20:00')];
+  const sums = historyMonthSums(groupEntriesByDay(entriesOf(drinks)), sessionsOf(drinks));
+  assert.deepEqual(sums.get('2026-05'), { sessions: 1, count: 1, cl: 50 }, 'la session compte là où elle commence');
+  assert.deepEqual(sums.get('2026-06'), { sessions: 1, count: 2, cl: 100 });
+});
+
+test('sessionNeighbours — 12 sessions autour, sans les légères, bornes comprises', () => {
+  const all = Array.from({ length: 20 }, (_, i) => ({ id: 's' + i })).concat({ id: 'zero', light: true });
+  const ids = (id) => sessionNeighbours(all, id).map(s => s.id);
+  assert.deepEqual([ids('s10')[0], ids('s10').length], ['s4', 12]);
+  assert.equal(ids('s0')[0], 's0');
+  assert.deepEqual([ids('s19')[0], ids('s19')[11]], ['s8', 's19']);
+  assert.deepEqual(ids('zero'), [], 'session légère : rien à comparer');
+  assert.equal(sessionNeighbours(all.slice(0, 3), 's1').length, 3);
+});
+
+test('sessionHourTicks — heures rondes locales, 6 repères au plus', () => {
+  const at = (d, h, m = 0) => new Date(2026, 5, d, h, m).getTime();
+  const hours = (a, b) => sessionHourTicks(a, b).map(x => new Date(x).getHours());
+  assert.deepEqual(hours(at(12, 20), at(13, 4, 21)), [20, 22, 0, 2, 4]);
+  assert.deepEqual(hours(at(12, 20, 10), at(12, 22)), [21, 22]);
+  assert.ok(sessionHourTicks(at(12, 20), at(15, 20)).length <= 6);
+  // Moins de deux heures rondes : le début et la fin, jamais un axe vide.
+  assert.deepEqual(sessionHourTicks(at(12, 20, 10), at(12, 20, 47)), [at(12, 20, 10), at(12, 20, 47)]);
+  assert.ok(sessionHourTicks(at(1, 20), at(4, 20)).every(x => new Date(x).getMinutes() === 0));
 });
 
 test('findSessionForView — par id, sinon par une boisson connue', () => {
@@ -248,7 +243,7 @@ test('findSessionForView — par id, sinon par une boisson connue', () => {
   assert.equal(findSessionForView(sessionsOf([beer('2026-07-01', '20:00')]), id, known), null);
 });
 
-test('recherche « Par session » — le nom de la session trouve toutes ses boissons', () => {
+test('recherche — le nom de la session trouve toutes ses boissons', () => {
   const a = beer('2026-06-01', '20:00', { name: 'Jupiler' });
   const b = beer('2026-06-01', '21:00', { name: 'Chimay' });
   const c = beer('2026-06-03', '20:00', { name: 'Jupiler' });
@@ -269,7 +264,7 @@ test('recherche « Par session » — le nom de la session trouve toutes ses boi
   assert.deepEqual(r2.entries.map(e => e.id), [a.id], 'nom + boisson combinés');
   const r3 = filterHistoryEntries(entries, { query: 'aniv', extraWords });
   assert.equal(r3.approx, true, 'faute tolérée → résultats approchants');
-  // Sans extraWords (mode jour) : le nom n'est pas cherché.
+  // Sans extraWords : le nom n'est pas cherché.
   assert.equal(filterHistoryEntries(entries, { query: 'anniv' }).entries.length, 0);
 });
 
@@ -285,28 +280,30 @@ test('registre de la page session — chaque section de Stats est décidée', ()
   for (const id of excluded) assert.ok(STATS_SECTIONS.some(s => s.id === id), `exclusion inconnue ${id}`);
   // Têtes fixes puis l'ordre de Stats ; masquages vue ami.
   const order = sessionPageSectionOrder(['map', 'top', 'general', 'temporal', 'category', 'spending', 'bac']);
-  assert.deepEqual(order.map(s => s.id),
-    ['general', 'bac', 'session-drinks', 'map', 'top', 'temporal', 'category', 'spending']);
+  const inTab = (list, tab) => list.filter(s => s.tab === tab).map(s => s.id);
+  assert.deepEqual(inTab(order, 'general'), ['general', 'map']);
+  assert.deepEqual(inTab(order, 'bac'), ['bac', 'session-versus', 'session-peaks']);
+  assert.deepEqual(inTab(order, 'drinks'), ['session-drinks', 'top', 'category', 'spending']);
+  assert.deepEqual(SESSION_TABS.map(x => x.id), ['general', 'bac', 'drinks']);
+  assert.ok(order.every(s => SESSION_TABS.some(x => x.id === s.tab)), 'chaque section a sa vue');
   const friend = sessionPageSectionOrder([], { hideMap: true, hidePrice: true });
   assert.ok(!friend.some(s => s.id === 'map' || s.id === 'spending'));
   // Sections masquées dans Stats : masquées ici aussi, jamais les têtes fixes
   // (même quand leur id coïncide avec une section de Stats : general, bac).
   const hidden = sessionPageSectionOrder([], {}, ['map', 'top', 'general', 'bac']);
   assert.ok(!hidden.some(s => s.id === 'map' || s.id === 'top'));
-  assert.deepEqual(hidden.slice(0, 3).map(s => s.id), ['general', 'bac', 'session-drinks']);
+  for (const id of ['general', 'bac', 'session-drinks']) assert.ok(hidden.some(s => s.id === id), id);
   assert.ok(Math.abs(BAC_LEGAL_LIMIT - 500) < 1e-9);
   assert.deepEqual(widmarkParams({}), { weight: 70, gender: 'male' });
   assert.deepEqual(widmarkParams({ userWeight: '82', userGender: 'female' }), { weight: 82, gender: 'female' });
 });
 
-test('session légère (sans alcool) : libellé « sans alcoolémie », exclue de la session moyenne', () => {
+test('session légère (sans alcool) : exclue de la session moyenne', () => {
   const zero = beer('2026-06-01', '18:00', { name: 'Sans alcool', alcoholContent: 0 });
   const all = sessionsOf([zero, beer('2026-06-02', '20:00'), beer('2026-06-03', '20:00')]);
   assert.equal(all.length, 3);
   const light = all[0];
   assert.equal(light.light, true);
-  assert.ok(sessionSubtitle(light).endsWith('1 conso · sans alcoolémie'));
-  assert.equal(sessionCountsLabel(light), '1 conso · sans alcoolémie');
   const base = sessionBaseline(all, all[2].id, Date.parse('2026-06-10T00:00'));
   assert.equal(base.n, 1, 'seule l’autre VRAIE session sert de référence');
   assert.ok(base.peakBac > 0);

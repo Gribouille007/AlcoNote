@@ -1,77 +1,105 @@
-// history.jsx — Tab 2: Historique (chronological list grouped by day, or by
-// drinking session — cf. sessions.jsx)
+// history.jsx — Tab 2: Historique. Deux vues d'une même liste : « Sessions »
+// (une carte par soirée, cf. SessionCard dans sessions.jsx) et « Journal »
+// (chaque boisson, jour par jour), plus une recherche et un calendrier.
+// Pourquoi et valeurs : docs/historique-refonte.md.
 
-const HIST_COLLAPSED_KEY = 'alconote.hist.collapsed';
-// Mode d'affichage mémorisé : 'day' (par jour, défaut) | 'session'.
+// Vue mémorisée : 'session' (défaut) | 'day'.
 const HIST_MODE_KEY = 'alconote.hist.mode';
-const HIST_MODES = [
-  { id: 'day', get label() { return t('parJour'); }, icon: 'cal' },
-  { id: 'session', get label() { return t('parSession'); }, icon: 'hourglass' },
-];
 
-// Clés localStorage « scopées » : l'historique d'un ami (storageScope
-// 'friend:<id>') garde ses propres jours repliés / son mode, sans toucher aux
-// miens. Scope vide = mes clés historiques, inchangées.
+// Clé de stockage PAR PORTÉE : l'historique d'un ami (FriendStatsView) garde
+// sa vue séparément de la mienne. Portée vide = ma clé.
 function _histKey(base, scope) { return scope ? `${base}.${scope}` : base; }
 
 function loadHistMode(scope = '') {
-  try { return localStorage.getItem(_histKey(HIST_MODE_KEY, scope)) === 'session' ? t('session') : 'day'; }
-  catch { return 'day'; }
+  try { return localStorage.getItem(_histKey(HIST_MODE_KEY, scope)) === 'day' ? 'day' : 'session'; }
+  catch { return 'session'; }
 }
 
-function loadCollapsedDays(scope = '') {
-  try { return new Set(JSON.parse(localStorage.getItem(_histKey(HIST_COLLAPSED_KEY, scope)) || '[]')); }
-  catch { return new Set(); }
-}
-
-function saveCollapsedDays(set, scope = '') {
-  try { localStorage.setItem(_histKey(HIST_COLLAPSED_KEY, scope), JSON.stringify([...set])); } catch {}
-}
-
-// Rendu au défilement : on ne monte que les jours proches de l'écran. Les
-// suivants arrivent par paquets quand la sentinelle de fin de liste approche
-// du bas de la zone visible (IntersectionObserver, marge d'avance). Monter
-// TOUT l'historique (ancien comportement : extension en idle jusqu'au bout)
-// laissait des dizaines de milliers de nœuds dans le DOM → chaque retour sur
-// l'onglet (display:none → flex) re-layoutait tout : plusieurs secondes sur
-// téléphone.
+// Rendu au défilement : on ne monte que les jours (ou sessions) proches de
+// l'écran. Les suivants arrivent par paquets quand la sentinelle de fin de
+// liste approche du bas de la zone visible (IntersectionObserver, marge
+// d'avance). Monter TOUT l'historique laissait des dizaines de milliers de
+// nœuds dans le DOM → chaque retour sur l'onglet (display:none → flex)
+// re-layoutait tout : plusieurs secondes sur téléphone.
 const HIST_INITIAL_DAYS = 8;
 const HIST_PAGE_DAYS = 12;
 const HIST_PREFETCH_PX = 1200;
 
+// Jour du Journal → session de ce jour (la dernière s'il y en a plusieurs),
+// de la première à la dernière boisson : le calendrier relie ces jours et sait
+// quoi ouvrir. `sessions` par date croissante. Helper pur.
+function sessionsByDay(sessions) {
+  const out = new Map();
+  for (const s of sessions || []) {
+    const last = localDate(new Date(s.lastDrinkTs)), d = new Date(s.startTs);
+    for (d.setHours(12); localDate(d) <= last; d.setDate(d.getDate() + 1)) {
+      out.set(localDate(d), s);
+    }
+  }
+  return out;
+}
+
+// Totaux par mois 'AAAA-MM' → { sessions, count, cl }. Helper pur.
+function historyMonthSums(dayGroups, sessions) {
+  const out = new Map();
+  const of = (day) => {
+    const k = day.slice(0, 7);
+    if (!out.has(k)) out.set(k, { sessions: 0, count: 0, cl: 0 });
+    return out.get(k);
+  };
+  for (const g of dayGroups) {
+    const m = of(g.day);
+    m.count += g.entries.length;
+    for (const e of g.entries) m.cl += toCl(e.family.quantity, e.family.unit);
+  }
+  for (const s of sessions || []) of(localDate(new Date(s.startTs))).sessions++;
+  return out;
+}
+
+function monthSumsLabel(m) {
+  if (!m) return '';
+  return [m.sessions > 0 && tn('nSessions', m.sessions), tn('nVerres', m.count), `${fmtDecimal(m.cl / 100, 1)} L`]
+    .filter(Boolean).join(' · ');
+}
+
+// « Décembre », avec l'année si demandée ou hors année courante.
+function monthTitle(ym, withYear = false) {
+  const [y, m] = ym.split('-').map(Number);
+  const name = _capFirst(FR_MONTHS_LONG[m - 1]);
+  return withYear || y !== new Date().getFullYear() ? `${name} ${y}` : name;
+}
+
 // `readOnly` (historique d'un ami, monté dans FriendStatsView sous ses
-// contextes de données) : mêmes vues, recherche, filtres et sessions, mais
-// aucune écriture — ni suppression (balayage), ni édition, ni ajout rapide,
-// ni renommage de session. `allowSessions={false}` masque « Par session »
+// contextes de données) : mêmes vues, recherche et calendrier, mais aucune
+// écriture — ni suppression (balayage), ni édition, ni ajout rapide, ni
+// modification de session. `allowSessions={false}` ne garde que le Journal
 // (ami qui ne partage pas son BAC : pas de poids → pas de session inventée).
-function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope = '', allowSessions = true }) {
+function HistoryTab({ onDirectAdd, readOnly = false, storageScope = '', allowSessions = true }) {
   const [query, setQuery] = React.useState('');
-  const [filter, setFilter] = React.useState('all');
-  const [collapsed, setCollapsed] = React.useState(() => loadCollapsedDays(storageScope));
+  const [searching, setSearching] = React.useState(false);
+  const [calOpen, setCalOpen] = React.useState(false);
+  // Jour choisi dans le calendrier : { day, sid } — sa carte est cerclée.
+  const [sel, setSel] = React.useState(null);
   const [editEntry, setEditEntry] = React.useState(null);
   const [visibleCount, setVisibleCount] = React.useState(HIST_INITIAL_DAYS);
   const [modeState, setModeState] = React.useState(() => loadHistMode(storageScope));
-  const mode = allowSessions ? modeState : 'day';
-  const bySession = mode === 'session';
-  const setMode = React.useCallback((m) => {
+  const bySession = allowSessions && modeState === 'session';
+  const setMode = (m) => {
     setModeState(m);
+    setSel(null);
     try { localStorage.setItem(_histKey(HIST_MODE_KEY, storageScope), m); } catch {}
-  }, [storageScope]);
-  // Page de stats d'une session / sheet de renommage (mode « Par session »).
+  };
+  // Page de stats d'une session / feuille « Modifier la session ».
   const [openSessionId, setOpenSessionId] = React.useState(null);
-  const [renameTarget, setRenameTarget] = React.useState(null);
+  const [editSession, setEditSession] = React.useState(null);
   const openSession = React.useCallback((sess) => setOpenSessionId(sess.id), []);
-  const renameSession = React.useCallback((sess, name) => setRenameTarget({ session: sess, name }), []);
+  const startEditSession = React.useCallback((sess, name) => setEditSession({ session: sess, name }), []);
   const scrollRef = React.useRef(null);
   const sentinelRef = React.useRef(null);
   // Frappe fluide : le champ se met à jour tout de suite, le filtrage de la
   // liste suit en priorité basse (interruptible par la frappe suivante).
   const deferredQuery = React.useDeferredValue(query);
 
-  const { categories } = useCategories();
-  // Pilules de filtre teintées par catégorie → abonnement palette
-  // (repaint sur changement de couleur, cf. useCatPalette dans shared.jsx).
-  useCatPalette();
   // Single shared families memo from the App-level FamiliesContext —
   // avoids re-building (drinks × ratings) per tab on every bump.
   const families = useFamilies();
@@ -79,23 +107,11 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
   // un ajout, seules les lignes réellement changées se re-rendent.
   const entryCacheRef = React.useRef(null);
   const dayCacheRef = React.useRef(null);
-  const sessCacheRef = React.useRef(null);
   const allEntries = React.useMemo(() => {
     const r = stabilizeEntries(flattenEntries(families), entryCacheRef.current);
     entryCacheRef.current = r.cache;
     return r.entries;
   }, [families]);
-
-  // Un filtre pointant une catégorie renommée/supprimée devient orphelin :
-  // plus aucune pilule active et « Aucune entrée trouvée » sans explication.
-  // On retombe sur « Tous » dès que la catégorie filtrée n'existe plus
-  // (guard sur la liste chargée pour ne pas reset pendant le boot).
-  React.useEffect(() => {
-    if (filter !== 'all' && categories.length > 0 &&
-        !categories.some(c => canonicalCat(c.name) === canonicalCat(filter))) {
-      setFilter('all');
-    }
-  }, [filter, categories]);
 
   // Delete immediately, no modal — surface an "Annuler" toast for 5s
   // so a mistaken swipe is reversible. Mirrors the legacy bar-app UX
@@ -120,106 +136,117 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
     }
   }, []);
 
-  const toggleDay = React.useCallback((day) => {
-    setCollapsed(prev => {
-      const next = new Set(prev);
-      if (next.has(day)) next.delete(day); else next.add(day);
-      saveCollapsedDays(next, storageScope);
-      return next;
-    });
-  }, [storageScope]);
-
-  // Sessions (mode « Par session » uniquement) : moteur Widmark UNIQUE via le
-  // cache partagé avec Stats et la page d'une session (même tableau de
-  // boissons → mêmes objets, aucun recalcul). Rien n'est calculé en mode jour.
+  // Sessions : moteur UNIQUE via le cache partagé avec Stats, le bandeau du
+  // lendemain et la page d'une session (mêmes objets, aucun recalcul).
   const { drinks } = useDrinks();
   const settings = useSettings();
   const { weight, gender } = widmarkParams(settings);
   const bacOpts = useBacOpts();
   const sessions = React.useMemo(
-    () => (bySession ? cachedBACSessions(drinks, weight, gender, bacOpts) : null),
-    [bySession, drinks, weight, gender, bacOpts]
+    () => (allowSessions ? cachedBACSessions(drinks, weight, gender, bacOpts) : []),
+    [allowSessions, drinks, weight, gender, bacOpts]
   );
-  const sessionIndex = React.useMemo(() => (sessions ? sessionIndexByDrinkId(sessions) : null), [sessions]);
+  const sessionIndex = React.useMemo(() => sessionIndexByDrinkId(sessions), [sessions]);
+  const daySessions = React.useMemo(() => sessionsByDay(sessions), [sessions]);
+  // Échelle verticale commune des courbes.
+  const maxBac = React.useMemo(() => sessions.reduce((m, s) => Math.max(m, s.peakBac), 0) * 1.06, [sessions]);
   const names = useSessionNames();
-  // Re-rendu pile au retour à 0 de la session en cours (badge « En cours »).
-  const tickNow = useSessionEndTick(sessions);
-  const ongoingKey = sessions ? sessions.filter(x => isSessionOngoing(x, tickNow)).map(x => x.id).join('|') : '';
-  // Recherche « Par session » : les mots du NOM de la session s'ajoutent aux
+  const { people } = usePeople();
+  // Re-rendu pile au retour à 0 de la session en cours (« en cours »).
+  const now = useSessionEndTick(sessions);
+  // Recherche : le NOM de la session et les personnes présentes s'ajoutent aux
   // mots cherchables de chaque boisson (« anniv » → toute la session).
   const extraWords = React.useMemo(() => {
-    if (!sessionIndex || names.size === 0) return null;
+    const byUid = peopleByUid(people);
     const cache = new Map();
     return (e) => {
       const sess = sessionIndex.get(e.id);
       if (!sess) return null;
-      let w = cache.get(sess.id);
-      if (w === undefined) {
-        const n = resolveSessionName(sess, names);
-        w = n ? searchTokens(n) : null;
-        cache.set(sess.id, w);
+      if (!cache.has(sess.id)) {
+        cache.set(sess.id, searchTokens([resolveSessionName(sess, names) || '',
+          ...companionNames(sessionCompanionUids(sess), byUid)].join(' ')));
       }
-      return w;
+      return cache.get(sess.id);
     };
-  }, [sessionIndex, names]);
+  }, [sessionIndex, names, people]);
 
-  // Filtre (catégorie canonique) + recherche tolérante (casse, accents,
-  // fautes, multi-mots, lieu — cf. filterHistoryEntries, data.jsx) puis
-  // groupement par jour OU par session, mémoïsés : chaque groupe garde sa
-  // référence tant que données/filtre ne bougent pas → les DayGroup /
-  // SessionGroup (React.memo) sautent leur rendu.
+  // Recherche tolérante (casse, accents, fautes, multi-mots, catégorie, lieu —
+  // cf. filterHistoryEntries, data.jsx) puis groupement, mémoïsés : chaque
+  // jour garde sa référence tant que rien ne bouge → JournalDay (React.memo)
+  // saute son rendu.
+  const allDays = React.useMemo(() => groupEntriesByDay(allEntries), [allEntries]);
+  const sums = React.useMemo(() => historyMonthSums(allDays, sessions), [allDays, sessions]);
   const filtered = React.useMemo(
-    () => filterHistoryEntries(allEntries, { query: deferredQuery, category: filter,
-      extraWords: bySession ? extraWords : null }),
-    [allEntries, filter, deferredQuery, bySession, extraWords]
+    () => filterHistoryEntries(allEntries, { query: deferredQuery, extraWords }),
+    [allEntries, deferredQuery, extraWords]
   );
-  const approx = filtered.approx;
-  const dayGroups = React.useMemo(() => {
-    if (bySession) return [];
-    const g = stabilizeDayGroups(groupEntriesByDay(filtered.entries), dayCacheRef.current);
-    dayCacheRef.current = g.byDay;
-    return g.groups;
-  }, [filtered, bySession]);
-  const sessionGroups = React.useMemo(() => {
-    if (!bySession) return [];
-    const nowMs = Date.now();
-    const raw = groupEntriesBySession(filtered.entries, sessions, sessionIndex).map(g => (g.session
-      ? { ...g, name: resolveSessionName(g.session, names), ongoing: isSessionOngoing(g.session, nowMs) }
-      : { ...g, name: null, ongoing: false }));
-    const r = stabilizeSessionGroups(raw, sessCacheRef.current);
-    sessCacheRef.current = r.byKey;
-    return r.groups;
-  }, [filtered, bySession, sessions, sessionIndex, names, ongoingKey]);
-  const groupCount = bySession ? sessionGroups.length : dayGroups.length;
-  // Événements (repas, vomis) mêlés aux boissons, par jour — seulement sans
-  // filtre ni recherche (ils n'ont ni catégorie ni nom à chercher).
+  const active = !!deferredQuery.trim();
+  // Événements (repas, vomis) mêlés aux boissons, par jour — hors recherche
+  // (ils n'ont ni catégorie ni nom à chercher).
   const { events } = useEvents();
-  const showEvents = filter === 'all' && !deferredQuery.trim();
-  const eventsByDay = React.useMemo(() => (showEvents ? groupEventsByDay(events) : null), [events, showEvents]);
-  // Par session : événements de [début, fin] de chaque session (tableaux
-  // stables tant que sessions et événements ne bougent pas → memo intact).
-  const sessionEvents = React.useMemo(() => {
-    const m = new Map();
-    if (!showEvents || !sessions || !(events || []).length) return m;
-    for (const sess of sessions) {
-      const out = events.filter(ev => { const t = eventTs(ev); return t >= sess.startTs && t <= sess.endTs; });
-      if (out.length) m.set(sess.id, out);
+  const eventsByDay = React.useMemo(() => (active || bySession ? null : groupEventsByDay(events)), [events, active, bySession]);
+  // [{ key, month, … }] : jours, ou sessions qui ont au moins une boisson trouvée.
+  const groups = React.useMemo(() => {
+    if (bySession) {
+      const hit = new Set(filtered.entries.map(e => sessionIndex.get(e.id)));
+      return sessions.filter(s => hit.has(s)).reverse()
+        .map(s => ({ key: s.id, month: localDate(new Date(s.startTs)).slice(0, 7), session: s }));
     }
-    return m;
-  }, [events, showEvents, sessions]);
+    // Un vomi à 1 h du matin tombe souvent un jour sans boisson : ce jour existe aussi.
+    const drunk = new Set(allDays.map(d => d.day));
+    const days = active ? groupEntriesByDay(filtered.entries)
+      : [...allDays, ...[...eventsByDay.keys()].filter(d => !drunk.has(d)).map(day => ({ day, entries: [] }))]
+        .sort((a, b) => b.day.localeCompare(a.day));
+    const g = stabilizeDayGroups(days, dayCacheRef.current);
+    dayCacheRef.current = g.byDay;
+    return g.groups.map(d => ({ key: d.day, month: d.day.slice(0, 7), day: d }));
+  }, [filtered, bySession, sessions, sessionIndex, active, allDays, eventsByDay]);
+  const groupCount = groups.length;
 
-  // Recherche/filtre changé → on repart des premiers jours, en haut de liste
-  // (sinon on garderait une grande fenêtre déjà étendue sur un nouveau
-  // résultat, ou une position de défilement au milieu de nulle part).
-  React.useEffect(() => {
+  // Recherche ou vue changée → on repart des premiers groupes, en haut.
+  React.useLayoutEffect(() => {
     setVisibleCount(HIST_INITIAL_DAYS);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [filter, deferredQuery, mode]);
+  }, [deferredQuery, bySession]);
+
+  // Jour touché dans le calendrier : sa carte arrive en haut de l'écran.
+  // shortcut: monte tous les groupes plus récents qu'elle, à fenêtrer si
+  // quelqu'un remonte souvent de plusieurs années.
+  const selKey = sel && (bySession ? sel.sid : sel.day);
+  const scrollTo = React.useRef(null);
+  React.useLayoutEffect(() => {
+    if (!scrollTo.current || active) return;
+    const i = groups.findIndex(g => g.key === scrollTo.current);
+    const el = i >= 0 && [...scrollRef.current.querySelectorAll('[data-hist-key]')].find(x => x.dataset.histKey === scrollTo.current);
+    if (i >= 0 && !el) { setVisibleCount(c => Math.max(c, i + HIST_PAGE_DAYS)); return; }
+    scrollTo.current = null;
+    if (!el) return;
+    setVisibleCount(c => Math.max(c, i + HIST_PAGE_DAYS));
+    const align = () => { scrollRef.current.scrollTop = el.offsetTop - 8; };
+    align();
+    // Les cartes voisines, montées à une hauteur estimée (content-visibility),
+    // prennent leur vraie taille à la frame suivante : on recale.
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (el.isConnected) align(); }));
+  }, [sel, active, groups, visibleCount]);
+  const pickDay = (day) => {
+    const s = daySessions.get(day);
+    // Milieu d'une session, sans boisson ce jour-là : le jour où elle commence.
+    const jour = allDays.some(g => g.day === day) || !s ? day : localDate(new Date(s.startTs));
+    scrollTo.current = bySession ? s && s.id : jour;
+    setSel({ day: jour, sid: s ? s.id : null });
+    setCalOpen(false); setSearching(false); setQuery('');
+  };
+
+  // flushSync : le champ existe (et a le curseur) avant la fin du tap, seule
+  // façon d'ouvrir le clavier d'un iPhone dans la foulée.
+  const toggleSearch = () => ReactDOM.flushSync(() => {
+    setSearching(!searching); setQuery(''); setCalOpen(false); setSel(null);
+  });
 
   // Extension au défilement. L'observer est recréé à chaque extension :
   // observe() livre toujours un premier état, donc si la sentinelle est
-  // ENCORE dans la marge (écran haut, jours repliés), on enchaîne un paquet
-  // de plus sans attendre un nouveau défilement.
+  // ENCORE dans la marge, on enchaîne un paquet de plus sans attendre un
+  // nouveau défilement.
   const hasMore = visibleCount < groupCount;
   React.useEffect(() => {
     if (!hasMore) return;
@@ -245,51 +272,38 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
     };
   }, [hasMore, visibleCount, groupCount]);
 
+  const toolButton = (icon, label, on, onClick) => (
+    <button type="button" aria-label={label} aria-pressed={on} onClick={onClick} style={{
+      width: 44, minHeight: 44, borderRadius: 12, padding: 0, flexShrink: 0, cursor: 'pointer', fontFamily: 'inherit',
+      display: 'grid', placeItems: 'center', background: on ? T.ink : T.surface2,
+      border: `1px solid ${on ? T.ink : T.rule}`, color: on ? T.bg : T.ink2,
+    }}><SvgIcon icon={icon} size={17} /></button>
+  );
+  const canAdd = readOnly ? null : onDirectAdd;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div style={{ padding: '4px 18px 10px' }}>
-        <SearchInput value={query} onChange={setQuery}
-          placeholder={bySession ? t('boissonLieuOuNomDe') : t('rechercherDansLHistorique')} />
+      <div style={{ display: 'flex', gap: 8, padding: '4px 18px 12px', justifyContent: 'flex-end' }}>
+        {allowSessions && <Segmented ariaLabel={t('affichageDeLHistorique')} value={bySession ? 'session' : 'day'}
+          onChange={setMode} style={{ flex: 1 }}
+          options={[{ id: 'session', label: t('sessions') }, { id: 'day', label: t('journal') }]} />}
+        {toolButton(Ic.search, t('rechercher'), searching, toggleSearch)}
+        {toolButton(Ic.cal, t('calendrier'), calOpen, () => { setCalOpen(!calOpen); setSearching(false); setQuery(''); })}
       </div>
-
-      {allowSessions && <div style={{ padding: '0 18px 10px' }}>
-        <div role="tablist" aria-label={t('affichageDeLHistorique')} style={{
-          display: 'flex', gap: 2, padding: 3, background: T.surface2,
-          borderRadius: 12, border: `1px solid ${T.rule}`,
-        }}>
-          {HIST_MODES.map(m => {
-            const on = mode === m.id;
-            return (
-              <button key={m.id} type="button" role="tab" aria-selected={on}
-                onClick={() => setMode(m.id)} style={{
-                  flex: 1, padding: '6px 10px', borderRadius: 9, cursor: 'pointer',
-                  background: on ? T.accent : 'transparent',
-                  color: on ? T.accentInk : T.ink2,
-                  fontSize: 12, fontWeight: on ? 600 : 400, letterSpacing: -0.1,
-                  whiteSpace: 'nowrap', border: 'none', fontFamily: 'inherit',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                  transition: 'background 0.18s ease, color 0.18s ease',
-                }}>
-                <SvgIcon icon={Ic[m.icon]} size={13} />{m.label}
-              </button>
-            );
-          })}
+      {searching && (
+        <div style={{ padding: '0 18px 12px' }}>
+          <SearchInput autoFocus value={query} onChange={setQuery}
+            placeholder={readOnly ? t('rechercherDansLHistorique') : t('boissonSessionOuAmi')} />
         </div>
-      </div>}
+      )}
+      {calOpen && <HistoryCalendar days={allDays} daySessions={daySessions} sums={sums} sel={sel} onPick={pickDay} />}
 
-      <div style={{
-        display: 'flex', gap: 8, padding: '2px 18px 14px',
-        overflowX: 'auto', scrollbarWidth: 'none',
+      <div ref={scrollRef} data-tab-scroll style={{
+        flex: 1, overflow: 'auto', position: 'relative',
+        // Place pour amener en haut même le dernier jour choisi.
+        padding: `0 18px ${sel ? '70vh' : '22px'}`,
       }}>
-        <Pill active={filter === 'all'} onClick={() => setFilter('all')}>{t('tous')}</Pill>
-        {categories.map(c => (
-          <Pill key={c.id} active={filter === c.name} onClick={() => setFilter(c.name)}
-                color={catColor(c.name, 70)}>{c.name}</Pill>
-        ))}
-      </div>
-
-      <div ref={scrollRef} data-tab-scroll style={{ flex: 1, overflow: 'auto', padding: '0 18px 22px' }}>
-        {approx && groupCount > 0 && (
+        {filtered.approx && groupCount > 0 && (
           <div role="status" style={{
             color: T.muted, fontSize: 12, fontFamily: fontSerif, fontStyle: 'italic',
             padding: '0 2px 6px',
@@ -299,38 +313,50 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
         )}
         {groupCount === 0 && (
           <div style={{ color: T.muted, fontSize: 13, padding: '60px 0', textAlign: 'center' }}>
-            {deferredQuery.trim() ? t('aucunResultatPour2', { v: deferredQuery.trim() }) : t('aucuneEntreeTrouvee')}
+            {active ? t('aucunResultatPour2', { v: deferredQuery.trim() }) : t('aucuneEntreeTrouvee')}
           </div>
         )}
-        {bySession ? sessionGroups.slice(0, visibleCount).map((g, i) => (
-          <SessionGroup key={g.key} group={g} name={g.name} ongoing={g.ongoing}
-            events={g.session ? sessionEvents.get(g.session.id) || null : null} readOnly={readOnly}
-            onOpenSession={openSession} onRenameSession={readOnly ? null : renameSession}
-            onOpenEntry={readOnly ? null : setEditEntry}
-            onDirectAdd={readOnly ? null : onDirectAdd}
-            onDelete={readOnly ? null : onDeleteEntry}
-            index={i} first={i === 0} />
-        )) : dayGroups.slice(0, visibleCount).map((g, i) => (
-          <DayGroup key={g.day} day={g.day} entries={g.entries} totalCl={g.totalCl}
-            events={eventsByDay ? eventsByDay.get(g.day) : null} readOnly={readOnly}
-            isCollapsed={collapsed.has(g.day)} onToggle={toggleDay}
-            onOpenEntry={readOnly ? null : setEditEntry}
-            onDirectAdd={readOnly ? null : onDirectAdd}
-            onDelete={readOnly ? null : onDeleteEntry}
-            index={i} first={i === 0} />
+        {groups.slice(0, visibleCount).map((g, i) => (
+          <React.Fragment key={g.key}>
+            {(i === 0 || groups[i - 1].month !== g.month) && (
+              <div style={{
+                display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12,
+                padding: `${i ? 14 : 0}px 0 10px`,
+              }}>
+                <h2 style={{
+                  margin: 0, fontFamily: fontSerif, fontStyle: 'italic', fontWeight: 400, fontSize: 22,
+                  letterSpacing: -0.3, lineHeight: 1.1, color: T.ink,
+                }}>{monthTitle(g.month)}</h2>
+                <span style={{ fontFamily: fontNum, fontSize: 11, color: T.ink2 }}>
+                  {active ? (i === 0 ? tn('nResultats', bySession ? groupCount : filtered.entries.length) : '') : monthSumsLabel(sums.get(g.month))}
+                </span>
+              </div>
+            )}
+            {g.session ? (
+              <SessionCard session={g.session} name={readOnly ? null : resolveSessionName(g.session, names)}
+                ongoing={isSessionOngoing(g.session, now)} selected={g.key === selKey} maxBac={maxBac}
+                onOpen={openSession} onEdit={readOnly ? null : startEditSession} index={i} />
+            ) : (
+              <JournalDay group={g.day} sessionIndex={sessionIndex} names={readOnly ? null : names}
+                events={eventsByDay ? eventsByDay.get(g.key) : null}
+                selected={g.key === selKey} readOnly={readOnly} onOpenSession={openSession}
+                onOpenEntry={readOnly ? null : setEditEntry} onDirectAdd={canAdd}
+                onDelete={readOnly ? null : onDeleteEntry} index={i} />
+            )}
+          </React.Fragment>
         ))}
         {hasMore && <div ref={sentinelRef} aria-hidden="true" style={{ height: 1 }} />}
       </div>
 
-      {editEntry && !readOnly && (
+      {editEntry && (
         <EditEntrySheet key={editEntry.id} entry={editEntry} onClose={() => setEditEntry(null)} />
       )}
-      {renameTarget && !readOnly && (
-        <RenameSessionSheet key={renameTarget.session.id} session={renameTarget.session}
-          name={renameTarget.name} onClose={() => setRenameTarget(null)} />
+      {editSession && (
+        <EditSessionSheet key={editSession.session.id} session={editSession.session}
+          name={editSession.name} onClose={() => setEditSession(null)} />
       )}
       {openSessionId && (
-        <SessionStatsPortal key={openSessionId} sessionId={openSessionId} canEdit={!readOnly}
+        <SessionStatsPortal key={openSessionId} sessionId={openSessionId} canEdit={!readOnly} onDirectAdd={canAdd}
           hideMap={readOnly} hidePrice={readOnly}
           onClose={() => setOpenSessionId(null)} />
       )}
@@ -338,186 +364,206 @@ function HistoryTab({ onOpenEntry, onDirectAdd, readOnly = false, storageScope =
   );
 }
 
-const DayGroup = React.memo(function DayGroup({ day, entries, events = null, readOnly = false, totalCl = 0, isCollapsed, onToggle, onOpenEntry, onDirectAdd, onDelete, first, index = 0 }) {
+// ── Calendrier ────────────────────────────────────────────────────
+// Un mois : un point par boisson (couleur de sa catégorie), les jours d'une
+// même session reliés. Toucher un jour ferme le calendrier et amène sa carte
+// en haut de la liste (`onPick`).
+const CALENDAR_DOTS = 6;
+function HistoryCalendar({ days, daySessions, sums, sel, onPick }) {
+  useCatPalette();
+  const today = localDate(new Date());
+  const [ym, setYm] = React.useState((sel ? sel.day : today).slice(0, 7));
+  const byDay = React.useMemo(() => new Map(days.map(g => [g.day, g.entries])), [days]);
+  const [y, m] = ym.split('-').map(Number);
+  const shift = (n) => setYm(localDate(new Date(y, m - 1 + n, 1)).slice(0, 7));
+  const dayAt = (i) => localDate(new Date(y, m - 1, i));
+  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;   // lundi d'abord
+  const nav = (label, icon, n, disabled) => (
+    <button type="button" aria-label={label} disabled={disabled} onClick={() => shift(n)} style={{
+      ...ghostButton, width: 44, height: 40, display: 'grid', placeItems: 'center',
+      color: T.ink, opacity: disabled ? 0.25 : 1, cursor: disabled ? 'default' : 'pointer',
+    }}><SvgIcon icon={icon} size={16} /></button>
+  );
+  return (
+    <div role="group" aria-label={t('calendrier')} style={{ padding: '0 18px 12px', borderBottom: `1px solid ${T.rule}`, marginBottom: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        {nav(t('moisPrecedent'), Ic.chevL, -1, false)}
+        <div aria-live="polite" style={{ fontFamily: fontSerif, fontStyle: 'italic', fontSize: 22, letterSpacing: -0.3, color: T.ink }}>
+          {monthTitle(ym, true)}
+        </div>
+        {nav(t('moisSuivant'), Ic.chevR, 1, ym >= today.slice(0, 7))}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', rowGap: 2 }}>
+        {[1, 2, 3, 4, 5, 6, 0].map(d => (
+          <div key={d} aria-hidden="true" style={{
+            textAlign: 'center', fontSize: 10, fontWeight: 500, color: T.muted, textTransform: 'uppercase', padding: '4px 0',
+          }}>{FR_DAYS_SHORT[d].charAt(0)}</div>
+        ))}
+        {Array.from({ length: new Date(y, m, 0).getDate() }, (_, k) => {
+          const day = dayAt(k + 1), col = (lead + k) % 7;
+          const s = daySessions.get(day), entries = byDay.get(day) || [];
+          const on = !!s || entries.length > 0;
+          const picked = !!sel && (s ? s.id === sel.sid : day === sel.day);
+          // Même session la veille / le lendemain, sur la même semaine : bloc continu.
+          const from = !!s && col > 0 && k > 0 && daySessions.get(dayAt(k)) === s;
+          const to = !!s && col < 6 && daySessions.get(dayAt(k + 2)) === s && dayAt(k + 2).startsWith(ym);
+          const rL = from ? 0 : 12, rR = to ? 0 : 12, ring = `2px solid ${picked ? T.ink : 'transparent'}`;
+          return (
+            <button key={day} type="button" disabled={!on} onClick={() => onPick(day)}
+              aria-label={`${fmtDayHeader(new Date(y, m - 1, k + 1))}${entries.length ? `, ${tn('nVerres', entries.length)}` : ''}`}
+              style={{
+                gridColumnStart: k === 0 ? lead + 1 : undefined, boxSizing: 'border-box', minWidth: 0, height: 44, padding: 0,
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4,
+                fontFamily: fontNum, fontSize: 13, cursor: on ? 'pointer' : 'default',
+                background: on ? T.surface2 : 'transparent', borderRadius: `${rL}px ${rR}px ${rR}px ${rL}px`,
+                borderTop: ring, borderBottom: ring, borderLeft: from ? 'none' : ring, borderRight: to ? 'none' : ring,
+                marginLeft: from ? 0 : 2, marginRight: to ? 0 : 2,
+                color: day === today ? T.accent : day > today ? T.muted : on ? T.ink : T.ink2,
+                fontWeight: on || day === today ? 600 : 400,
+              }}>
+              {k + 1}
+              <span aria-hidden="true" style={{ display: 'flex', gap: 2, height: 5 }}>
+                {entries.slice(0, CALENDAR_DOTS).map(e => (
+                  <span key={e.id} style={{ width: 5, height: 5, borderRadius: 99, background: catColor(e.family.category, 70) }} />
+                )).reverse()}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ textAlign: 'center', fontFamily: fontNum, fontSize: 11, color: T.ink2, marginTop: 10, minHeight: 14 }}>
+        {monthSumsLabel(sums.get(ym))}
+      </div>
+    </div>
+  );
+}
+
+// ── Journal : un jour ─────────────────────────────────────────────
+// Boissons et événements dans l'ordre où ils sont arrivés ; l'en-tête reste en
+// haut pendant qu'on fait défiler le jour et mène à la session.
+const JournalDay = React.memo(function JournalDay({
+  group, sessionIndex, names, events = null, selected = false, readOnly = false,
+  onOpenSession, onOpenEntry, onDirectAdd, onDelete, index = 0,
+}) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   useLang();     // idem pour la langue (I18N muté en place)
   const reduced = useReducedMotion();
-  const d = new Date(day + 'T00:00');
-  const today = new Date(); today.setHours(0,0,0,0);
-  const diff = Math.round((today - d) / 86400000);
-  let rel = null;
-  if (diff === 0) rel = t('aujourdHui');
-  else if (diff === 1) rel = t('hier');
-  else if (diff >= 2 && diff < 7) rel = t('ilYAJours', { diff: diff });
-
+  const d = new Date(group.day + 'T12:00');
+  const dayName = `${FR_DAYS_LONG[d.getDay()]} ${d.getDate()}`;
+  const items = mergeTimeline(group.entries, events).reverse();
+  const sessions = [...new Set(group.entries.map(e => sessionIndex.get(e.id)).filter(Boolean))].reverse();
   return (
-    <div style={{ marginTop: first ? 4 : 14, marginBottom: 4, position: 'relative',
+    <section data-hist-key={group.day} aria-label={dayName} style={{
+      margin: '0 -11px 10px', padding: '0 10px 2px', borderRadius: 16,
+      border: `1px solid ${selected ? T.ink : 'transparent'}`,
       // Jours hors écran : le navigateur saute leur layout/paint (y compris
       // au retour sur l'onglet) ; `auto` mémorise la hauteur réelle une fois
       // rendue → pas de saut de défilement.
-      contentVisibility: 'auto', containIntrinsicSize: 'auto 180px',
-      ...staggerStyle(index, { reduced }) }}>
-      <button type="button" onClick={() => onToggle(day)}
-        aria-expanded={!isCollapsed}
-        aria-label={t('boissonCl', { v: isCollapsed ? t('deplier') : t('replier'), dayHeader: fmtDayHeader(d), boissons: tn('nBoissons', entries.length), v3: totalCl.toFixed(0), v4: rel ? `, ${rel}` : '' })}
-        style={{
-        width: '100%', textAlign: 'left',
-        display: 'flex', alignItems: 'center', gap: 10,
-        padding: '10px 12px',
-        background: T.surface, borderTopLeftRadius: 12, borderTopRightRadius: 12,
-        borderBottomLeftRadius: isCollapsed ? 12 : 0,
-        borderBottomRightRadius: isCollapsed ? 12 : 0,
-        borderTop: `1px solid ${T.rule}`,
-        borderLeft: `1px solid ${T.rule}`,
-        borderRight: `1px solid ${T.rule}`,
-        borderBottom: isCollapsed ? `1px solid ${T.rule}` : 'none',
-        cursor: 'pointer', position: 'relative', zIndex: 2,
-        fontFamily: 'inherit', color: 'inherit',
+      contentVisibility: 'auto', containIntrinsicSize: `auto ${46 + 45 * items.length}px`,
+      ...staggerStyle(index, { reduced }),
+    }}>
+      <div style={{
+        position: 'sticky', top: 0, zIndex: 2, background: T.bg, minHeight: 44,
+        borderRadius: selected ? 16 : 0,   // épouse le contour ; sinon les lignes passeraient dans les coins
+        display: 'flex', alignItems: 'center', gap: 12,
       }}>
-        <span style={{
-          color: T.muted, transition: 'transform 0.2s ease',
-          transform: isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)',
-          display: 'flex',
-        }}>
-          <SvgIcon icon={Ic.chev} size={12} />
-        </span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{
-            fontFamily: fontSerif, fontSize: 18, color: T.ink,
-            letterSpacing: -0.2, lineHeight: 1.05,
-            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-          }}>{fmtDayHeader(d)}</div>
-          <div style={{
-            fontSize: 10, color: T.muted, letterSpacing: 0.6, marginTop: 3, fontFamily: fontNum,
-          }}>
-            {tn('nBoissons', entries.length)} · {totalCl.toFixed(0)} cL
-            {rel && <span> · {rel}</span>}
-          </div>
-        </div>
-      </button>
-
-      <Collapse open={!isCollapsed}>
-        <div style={{ position: 'relative', paddingLeft: 24 }}>
-          <div style={{
-            position: 'absolute', left: 22, top: 0, bottom: 14,
-            width: 2, background: T.rule,
-          }}/>
-          <div style={{
-            background: T.surface, borderBottomLeftRadius: 12, borderBottomRightRadius: 12,
-            borderLeft: `1px solid ${T.rule}`,
-            borderRight: `1px solid ${T.rule}`,
-            borderBottom: `1px solid ${T.rule}`,
-            marginLeft: -24,
-            // Les fonds (carrés) des lignes ne débordent plus des coins
-            // arrondis du bas de la carte.
-            overflow: 'hidden',
-          }}>
-            <TimelineRows entries={entries} events={events} readOnly={readOnly}
-              onOpenEntry={onOpenEntry} onDirectAdd={onDirectAdd} onDelete={onDelete} />
-          </div>
-        </div>
-      </Collapse>
-    </div>
+        <h3 style={{ margin: 0, flex: '1 0 auto', fontSize: 14, fontWeight: 500, letterSpacing: -0.1, color: T.ink }}>{dayName}</h3>
+        {sessions.map(s => {
+          const name = names && resolveSessionName(s, names);
+          const label = name || (sessions.length > 1 ? `${t('session3')} ${localTime(new Date(s.startTs))}` : t('session3'));
+          return (
+            <button key={s.id} type="button" onClick={() => onOpenSession(s)}
+              aria-label={t('statistiquesDeLaSession2', { title: sessionTitle(s, name), sub: sessionTimeRange(s) })}
+              style={{
+                ...ghostButton, minHeight: 44, minWidth: 0, display: 'flex', alignItems: 'center', gap: 4, color: T.ink2,
+                fontFamily: fontSerif, fontStyle: 'italic', fontSize: 16, letterSpacing: -0.2,
+              }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+              <span style={{ display: 'flex', flexShrink: 0 }}><SvgIcon icon={Ic.chevR} size={12} /></span>
+            </button>
+          );
+        })}
+      </div>
+      {items.map(it => (it.kind === 'drink' ? (
+        <EntryRow key={it.entry.id} entry={it.entry} onOpenEntry={onOpenEntry} onDirectAdd={onDirectAdd} onDelete={onDelete} />
+      ) : (
+        <EventRow key={'ev' + it.event.id} event={it.event} readOnly={readOnly} />
+      )))}
+    </section>
   );
 });
-const EntryRow = React.memo(function EntryRow({ entry: e, onOpenEntry, onDirectAdd, onDelete, first, last }) {
-  useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
-  useLang();     // idem pour la langue (I18N muté en place)
-  // Abonnement palette : repaint sur changement de teinte de catégorie
-  // malgré React.memo (cf. useCatPalette dans shared.jsx).
-  useCatPalette();
-  const color = catColor(e.family.category, 70);
-  const t = e.ts.slice(11, 16);
-  const swipe = useSwipeToDelete(() => onDelete && onDelete(e));
-  // Lecture seule (historique d'un ami) : ni balayage, ni édition, ni « + ».
-  const canDelete = !!onDelete;
-  const label = (
-    <>
-      <div style={{
-        fontSize: 14, color: T.ink, fontWeight: 500, letterSpacing: -0.1,
-        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-      }}>{e.family.name}</div>
-      <div style={{
-        color: T.muted, fontSize: 11.5, marginTop: 2, letterSpacing: 0.1,
-      }}>
-        {e.family.quantity} {e.family.unit} · {e.family.alcohol}°
-        {e.raw && e.raw.endedAt === null && <span>{' '}{I18N.t('enCours4')}</span>}
-        {e.place && <span> · {e.place}</span>}
-      </div>
-    </>
-  );
+
+// Une ligne « heure · repère · nom · détail · + » : boisson du Journal, boisson
+// de la page d'une session, événement.
+const LINE_STYLE = { display: 'flex', alignItems: 'center', gap: 12, minHeight: 44, width: '100%', textAlign: 'left' };
+function TimeLine({ time, timeWidth = 36, mark, name, soft = false, meta, note, onOpen, openLabel, onAdd, addLabel }) {
+  const Tag = onOpen ? 'button' : 'div';
   return (
-    <div style={{
-      position: 'relative', overflow: 'hidden',
-      borderBottom: last ? 'none' : `1px solid ${T.rule}`,
-    }}>
-      {canDelete && <div style={{
+    <div style={{ display: 'flex', alignItems: 'center' }}>
+      <Tag {...(onOpen ? { type: 'button', onClick: onOpen, 'aria-label': openLabel } : null)}
+        style={{ ...(onOpen ? ghostButton : null), ...LINE_STYLE, flex: 1, minWidth: 0 }}>
+        <span style={{ width: timeWidth, flexShrink: 0, fontFamily: fontNum, fontSize: 11, color: T.ink2, whiteSpace: 'nowrap' }}>{time}</span>
+        <span aria-hidden="true" style={{ width: 12, flexShrink: 0, display: 'grid', placeItems: 'center', color: T.ink2 }}>{mark}</span>
+        {/* Écran étroit : le détail passe sous le nom plutôt que de le couper. */}
+        <span style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 }}>
+          <span style={{
+            flex: '1 1 96px', minWidth: 0, fontSize: 14, fontWeight: soft ? 400 : 500, letterSpacing: -0.1, color: soft ? T.ink2 : T.ink,
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          }}>{name}</span>
+          {meta && <span style={{ fontFamily: fontNum, fontSize: 11, color: T.ink2 }}>{meta}</span>}
+          {note && <span style={{ flexBasis: '100%', color: T.muted, fontSize: 11 }}>{note}</span>}
+        </span>
+      </Tag>
+      {onAdd && <QuickAddButton size={30} touch onAdd={onAdd} label={addLabel} />}
+    </div>
+  );
+}
+const drinkMark = (category) => <span style={{ width: 8, height: 8, borderRadius: 99, background: catColor(category, 70) }} />;
+
+// Balayage-suppression sous une ligne (`onDelete` absent = lecture seule).
+function SwipeRow({ onDelete, children }) {
+  const swipe = useSwipeToDelete(onDelete);
+  return (
+    <div style={{ position: 'relative', overflow: 'hidden', borderTop: `1px solid ${T.rule}` }}>
+      {onDelete && <div onClick={onDelete} style={{
         position: 'absolute', inset: 0, background: T.dangerBg,
         display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
-        paddingRight: 18, color: T.dangerBtnInk, fontSize: 12, fontWeight: 500, gap: 8,
-        cursor: 'pointer',
-      }}
-        onClick={() => onDelete && onDelete(e)}>
-        <SvgIcon icon={Ic.trash} size={15} />
-        <span>{I18N.t('supprimer')}</span>
-      </div>}
-      <div {...(canDelete ? swipe.handlers : null)} style={{
-        display: 'flex', alignItems: 'center', gap: 12,
-        padding: '12px 10px 12px 18px',
-        position: 'relative', background: T.surface,
-        touchAction: 'pan-y',
-      }}>
-        <div style={{
-          position: 'absolute', left: -2, top: 0, bottom: 0,
-          width: 20,
-        }}>
-          <div style={{
-            position: 'absolute', left: 0, top: '50%',
-            width: 14, height: 2, background: T.rule,
-          }}/>
-        </div>
-        <div style={{
-          width: 8, height: 8, borderRadius: 99, background: color,
-          flexShrink: 0, boxShadow: `0 0 0 3px ${T.surface}`,
-          zIndex: 1,
-        }}/>
-        {onOpenEntry ? (
-          <button type="button" onClick={() => onOpenEntry(e)} aria-label={I18N.t('modifier4', { name: e.family.name, quantity: e.family.quantity, unit: e.family.unit, alcohol: e.family.alcohol, v: e.place ? `, ${e.place}` : '' })}
-            style={{
-              ...ghostButton,
-              flex: 1, minWidth: 0, cursor: 'pointer',
-              display: 'block', textAlign: 'left',
-            }}>{label}</button>
-        ) : (
-          <div style={{ flex: 1, minWidth: 0 }}>{label}</div>
-        )}
-        <div style={{
-          fontFamily: fontNum, fontSize: 11, color: T.ink2,
-        }}>{t}</div>
-        {onDirectAdd && (
-          <QuickAddButton
-            size={30}
-            onAdd={() => onDirectAdd(e.family)}
-            label={I18N.t('ajouterANouveau2', { name: e.family.name })}
-          />
-        )}
+        paddingRight: 18, color: T.dangerBtnInk, fontSize: 12, fontWeight: 500, gap: 8, cursor: 'pointer',
+      }}><SvgIcon icon={Ic.trash} size={15} /><span>{t('supprimer')}</span></div>}
+      <div {...(onDelete ? swipe.handlers : null)} style={{ position: 'relative', background: T.bg, touchAction: 'pan-y' }}>
+        {children}
       </div>
     </div>
+  );
+}
+
+const EntryRow = React.memo(function EntryRow({ entry: e, onOpenEntry, onDirectAdd, onDelete }) {
+  useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
+  useLang();     // idem pour la langue (I18N muté en place)
+  useCatPalette();   // idem pour la teinte de catégorie
+  const f = e.family;
+  return (
+    <SwipeRow onDelete={onDelete ? () => onDelete(e) : null}>
+      <TimeLine time={e.ts.slice(11, 16)} mark={drinkMark(f.category)} name={f.name}
+        meta={<>{variantLabel(f, true)}{e.raw && e.raw.endedAt === null && ` ${t('enCours4')}`}</>}
+        onOpen={onOpenEntry ? () => onOpenEntry(e) : null}
+        openLabel={t('modifier4', { name: f.name, quantity: f.quantity, unit: f.unit, alcohol: f.alcohol, v: e.place ? `, ${e.place}` : '' })}
+        onAdd={onDirectAdd ? () => onDirectAdd(f) : null} addLabel={t('ajouterANouveau2', { name: f.name })} />
+    </SwipeRow>
   );
 });
 
 // ── Événements dans l'Historique (cahier des charges v4 § 3.3) ──────
 
-// Événements groupés par jour local, chacun avec sa clé `ts` locale
-// 'AAAA-MM-JJTHH:MM' (même format que les entrées). Helper pur.
+// Événements groupés par jour local, chacun avec sa clé `ts` locale (même
+// format que les entrées). Helper pur.
 function groupEventsByDay(events) {
   const byDay = new Map();
   for (const ev of events || []) {
-    const t = eventTs(ev);
-    if (!Number.isFinite(t) || !EVENT_TYPES[ev.type]) continue;
-    const d = new Date(t);
-    const ts = `${localDate(d)}T${localTime(d)}`;
-    const day = ts.slice(0, 10);
+    const ms = eventTs(ev);
+    if (!Number.isFinite(ms) || !EVENT_TYPES[ev.type]) continue;
+    const d = new Date(ms), day = localDate(d);
+    const ts = `${day}T${localTime(d)}`;
     if (!byDay.has(day)) byDay.set(day, []);
     byDay.get(day).push({ ...ev, ts });
   }
@@ -528,73 +574,33 @@ function groupEventsByDay(events) {
 // → [{ kind: 'drink', entry } | { kind: 'event', event }]. Helper pur.
 function mergeTimeline(entries, events) {
   const out = (entries || []).map(e => ({ kind: 'drink', entry: e, ts: e.ts }));
-  for (const ev of events || []) {
-    const ts = ev.ts || (() => { const d = new Date(eventTs(ev)); return `${localDate(d)}T${localTime(d)}`; })();
-    out.push({ kind: 'event', event: ev, ts });
-  }
+  for (const ev of events || []) out.push({ kind: 'event', event: ev, ts: ev.ts });
   return events && events.length ? out.sort((a, b) => b.ts.localeCompare(a.ts)) : out;
 }
 
-function TimelineRows({ entries, events, readOnly, onOpenEntry, onDirectAdd, onDelete }) {
-  const items = mergeTimeline(entries, events);
-  return items.map((it, i) => (it.kind === 'drink' ? (
-    <EntryRow key={it.entry.id || i} entry={it.entry} onOpenEntry={onOpenEntry}
-      onDirectAdd={onDirectAdd} onDelete={onDelete}
-      first={i === 0} last={i === items.length - 1} />
-  ) : (
-    <EventRow key={'ev' + it.event.id} event={it.event} readOnly={readOnly} last={i === items.length - 1} />
-  )));
-}
-
-// Ligne compacte d'un événement : icône, libellé, heure. Tap = modifier,
-// balayage = supprimer (annulable), comme une boisson.
-const EventRow = React.memo(function EventRow({ event: ev, readOnly = false, last }) {
+// Ligne d'un événement : tap = modifier, balayage = supprimer (annulable),
+// comme une boisson.
+const EventRow = React.memo(function EventRow({ event: ev, readOnly = false }) {
   useTheme();
   useLang();     // idem pour la langue (I18N muté en place)
   const calib = useCalibration();
   const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.meal;
-  const t = new Date(eventTs(ev));
+  const time = localTime(new Date(eventTs(ev)));
   // Mesure d'éthylotest : valeur + motif du rejet éventuel (cahier v4 § 5.2).
   const breath = ev.type === 'breath' ? breathRowNote(ev, calib) : null;
   const remove = async () => {
     try {
       const row = await deleteEvent(ev.id);
-      Toast.show(I18N.t('supprime2', { label: meta.label }), row ? { undo: () => addEvent(row) } : undefined);
-    } catch (e) { Toast.show(I18N.t('erreurLorsDeLaSuppression')); }
+      Toast.show(t('supprime2', { label: meta.label }), row ? { undo: () => addEvent(row) } : undefined);
+    } catch (e) { Toast.show(t('erreurLorsDeLaSuppression')); }
   };
-  const swipe = useSwipeToDelete(remove);
-  const body = (
-    <>
-      <span style={{ display: 'flex', color: ev.type === 'vomit' ? T.accent2 : T.ink2 }}>
-        <SvgIcon icon={meta.icon} size={14} />
-      </span>
-      <span style={{ flex: 1, minWidth: 0, color: T.ink2, fontSize: 13 }}>
-        {meta.label}{breath && <> · <span style={{ fontFamily: fontNum }}>{breath.value}</span></>}
-        {breath && breath.note && <span style={{ display: 'block', color: T.muted, fontSize: 11 }}>{breath.note}</span>}
-      </span>
-      <span style={{ fontFamily: fontNum, fontSize: 11, color: T.ink2 }}>{localTime(t)}</span>
-    </>
-  );
   return (
-    <div style={{ position: 'relative', overflow: 'hidden', borderBottom: last ? 'none' : `1px solid ${T.rule}` }}>
-      {!readOnly && <div onClick={remove} style={{
-        position: 'absolute', inset: 0, background: T.dangerBg,
-        display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
-        paddingRight: 18, color: T.dangerBtnInk, fontSize: 12, fontWeight: 500, gap: 8, cursor: 'pointer',
-      }}><SvgIcon icon={Ic.trash} size={15} /><span>{I18N.t('supprimer')}</span></div>}
-      <div {...(readOnly ? null : swipe.handlers)} style={{
-        position: 'relative', background: T.surface, touchAction: 'pan-y',
-      }}>
-        {readOnly ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 10px 10px 18px', minHeight: 40 }}>{body}</div>
-        ) : (
-          <button type="button" onClick={() => EventEditor.open(ev)}
-            aria-label={I18N.t('modifierDe', { v: meta.label.toLowerCase(), localTime: localTime(t) })}
-            style={{ ...ghostButton, width: '100%', display: 'flex', alignItems: 'center', gap: 12,
-              padding: '10px 10px 10px 18px', minHeight: 40, textAlign: 'left' }}>{body}</button>
-        )}
-      </div>
-    </div>
+    <SwipeRow onDelete={readOnly ? null : remove}>
+      <TimeLine soft time={time} name={breath ? `${meta.label} · ${breath.value}` : meta.label} note={breath && breath.note}
+        mark={<span style={{ display: 'flex', color: ev.type === 'vomit' ? T.accent2 : undefined }}><SvgIcon icon={meta.icon} size={12} /></span>}
+        onOpen={readOnly ? null : () => EventEditor.open(ev)}
+        openLabel={t('modifierDe', { v: meta.label.toLowerCase(), localTime: time })} />
+    </SwipeRow>
   );
 });
 
@@ -716,7 +722,7 @@ function useSwipeToDelete(onAction, actionThreshold = 64, tapSlop = 10) {
 }
 
 Object.assign(window, {
-  breathRowNote,
-  HistoryTab, DayGroup, EntryRow, useSwipeToDelete,
-  groupEventsByDay, mergeTimeline, TimelineRows, EventRow,
+  breathRowNote, sessionsByDay, historyMonthSums,
+  HistoryTab, HistoryCalendar, JournalDay, EntryRow, TimeLine, drinkMark, useSwipeToDelete,
+  groupEventsByDay, mergeTimeline, EventRow,
 });

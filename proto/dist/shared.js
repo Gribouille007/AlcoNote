@@ -1560,10 +1560,14 @@ function fmtPrice(v) {
 }
 
 // ── Search input ──────────────────────────────────────────────────
+// `autoFocus` : champ ouvert pour écrire tout de suite (Historique) — contour
+// à l'encre, curseur dedans. À monter sous `flushSync` dans le tap : iOS
+// n'ouvre le clavier que si le champ prend le focus pendant le geste.
 function SearchInput({
   value,
   onChange,
-  placeholder
+  placeholder,
+  autoFocus = false
 }) {
   return /*#__PURE__*/React.createElement("div", {
     style: {
@@ -1573,7 +1577,7 @@ function SearchInput({
       background: T.surface2,
       borderRadius: 14,
       padding: '12px 14px',
-      border: `1px solid ${T.rule}`
+      border: `1px solid ${autoFocus ? T.ink : T.rule}`
     }
   }, /*#__PURE__*/React.createElement("span", {
     style: {
@@ -1587,6 +1591,11 @@ function SearchInput({
     value: value || '',
     onChange: e => onChange(e.target.value),
     placeholder: placeholder,
+    autoFocus: autoFocus,
+    enterKeyHint: "search",
+    onKeyDown: e => {
+      if (e.key === 'Enter') e.currentTarget.blur();
+    },
     "aria-label": placeholder || t('rechercher'),
     style: {
       flex: 1,
@@ -2099,12 +2108,14 @@ const ghostButton = {
 // is swallowed by the recency check so the add never double-fires.
 // A few px of finger travel is treated as a scroll, not a tap.
 // `text` (contenance) : pastille « 25 cL + » de 40 px, une par variante
-// dans les lignes de l'onglet Catégories.
+// dans les lignes de l'onglet Catégories. `touch` : la zone de tap fait 44 px
+// autour du carré (bord transparent), sans grossir la ligne.
 function QuickAddButton({
   onAdd,
   label,
   size = 32,
-  text
+  text,
+  touch = false
 }) {
   const start = React.useRef(null);
   const lastPointerTs = React.useRef(0);
@@ -2184,6 +2195,14 @@ function QuickAddButton({
         gap: 6,
         background: T.surface2,
         border: `1px solid ${T.rule}`
+      } : null),
+      ...(touch ? {
+        width: 44,
+        height: 44,
+        borderRadius: 10 + (44 - size) / 2,
+        backgroundClip: 'padding-box',
+        border: `${(44 - size) / 2}px solid transparent`,
+        boxShadow: `inset 0 0 0 1px ${T.accentSoftBorder}`
       } : null)
     },
     title: t('ajouterANouveau3'),
@@ -2324,12 +2343,6 @@ function useBackButton(active, onClose) {
 // Pile des overlays montés : Échap ne ferme que celui du DESSUS (une fiche
 // d'édition empilée sur la fiche détail ne doit pas emporter les deux).
 const _overlayStack = [];
-
-// Distance entre le haut de l'écran et un dialogue `side="top"` : assez pour
-// respirer, assez peu pour que le dialogue entier reste au-dessus du clavier
-// sur un petit téléphone (≈ 14 px à 568 px de haut, 69 px à 844). En `vh`
-// (insensible au clavier), jamais en %.
-const SHEET_TOP_OFFSET = 'clamp(12px, calc(20vh - 100px), 72px)';
 
 // ── Clavier virtuel ───────────────────────────────────────────────
 // Sur mobile le clavier ne rétrécit PAS le viewport de mise en page (iOS
@@ -2756,20 +2769,18 @@ function SheetOverlay({
   // (Add / Detail / EditEntry / EditFamily / Settings / EditCategory).
   useBackButton(true, onClose);
   // Glisser pour fermer — suspendu clavier ouvert (le doigt vise un champ).
-  // Pas de glisser non plus sur un dialogue `side="top"` (ce n'est pas une feuille).
   useSheetDrag(dialogRef, scrimRef, {
     side,
     onDismiss: onClose,
-    disabled: closing || !!kb || side === 'top'
+    disabled: closing || !!kb
   });
   // Barre d'état iOS : un tiroir latéral couvre le haut de l'écran de son
   // fond (`T.bg`), une feuille / un dialogue y laisse le voile. Relâchée dès
   // le début de la sortie, en même temps que le voile s'efface.
   useStatusBarTint(side === 'left' || side === 'right' ? T.bg : scrimEdgeColor(), !closing);
   const isSide = side === 'left' || side === 'right';
-  const isTop = side === 'top';
-  const enter = side === 'left' ? 'sheetInLeft' : side === 'right' ? 'sheetInRight' : isTop ? 'scaleIn' : 'sheetInUp';
-  const exit = side === 'left' ? 'sheetOutLeft' : side === 'right' ? 'sheetOutRight' : isTop ? 'dialogOut' : 'sheetOutDown';
+  const enter = side === 'left' ? 'sheetInLeft' : side === 'right' ? 'sheetInRight' : 'sheetInUp';
+  const exit = side === 'left' ? 'sheetOutLeft' : side === 'right' ? 'sheetOutRight' : 'sheetOutDown';
   const inset = keyboardInsets(kb, typeof window !== 'undefined' ? window.innerHeight : 0);
   return /*#__PURE__*/React.createElement("div", {
     ref: rootRef,
@@ -2782,17 +2793,13 @@ function SheetOverlay({
       position: 'fixed',
       inset: 0,
       boxSizing: 'border-box',
-      // `side="top"` : dialogue posé dans le HAUT de l'écran, donc déjà
-      // au-dessus du clavier — il ne bouge pas quand celui-ci s'ouvre.
-      paddingTop: isTop ? `calc(${inset.top}px + ${SHEET_TOP_OFFSET})` : inset.top,
+      paddingTop: inset.top,
       paddingBottom: inset.bottom,
-      paddingLeft: isTop ? 16 : 0,
-      paddingRight: isTop ? 16 : 0,
       transition: reduced ? undefined : `padding-bottom ${MOTION.fast}ms ${MOTION.ease}`,
       zIndex: 100,
       display: 'flex',
-      alignItems: side === 'bottom' ? 'flex-end' : isTop ? 'flex-start' : 'stretch',
-      justifyContent: side === 'right' ? 'flex-end' : side === 'left' ? 'flex-start' : isTop ? 'center' : 'stretch',
+      alignItems: side === 'bottom' ? 'flex-end' : 'stretch',
+      justifyContent: side === 'right' ? 'flex-end' : side === 'left' ? 'flex-start' : 'stretch',
       // Plus aucune interaction pendant la sortie (évite un double-tap qui
       // relancerait une action sur une sheet déjà en train de partir).
       pointerEvents: closing ? 'none' : undefined
@@ -2804,7 +2811,7 @@ function SheetOverlay({
       position: 'absolute',
       inset: 0,
       background: T.scrim,
-      animation: reduced ? undefined : closing ? `scrimOut ${MOTION.fast}ms ${MOTION.ease} forwards` : `fade ${isTop ? MOTION.base : MOTION.sheet}ms ${MOTION.ease}`
+      animation: reduced ? undefined : closing ? `scrimOut ${MOTION.fast}ms ${MOTION.ease} forwards` : `fade ${MOTION.sheet}ms ${MOTION.ease}`
     }
   }), /*#__PURE__*/React.createElement("div", {
     ref: dialogRef,
@@ -2817,7 +2824,7 @@ function SheetOverlay({
     style: {
       position: 'relative',
       width: isSide ? 'auto' : '100%',
-      maxWidth: isSide ? '100%' : isTop ? 400 : 'min(560px, 100%)',
+      maxWidth: isSide ? '100%' : 'min(560px, 100%)',
       margin: side === 'bottom' ? '0 auto' : 0,
       height: isSide ? '100%' : 'auto',
       // Jamais plus haut que la zone visible (clavier ouvert compris) : la
@@ -2827,7 +2834,7 @@ function SheetOverlay({
       display: 'flex',
       flexDirection: 'column',
       boxShadow: side === 'bottom' ? SHEET_SHADOW : side === 'left' ? DRAWER_SHADOW : undefined,
-      animation: reduced ? undefined : closing ? `${exit} ${MOTION.fast}ms ${MOTION.easeIn} forwards` : `${enter} ${isTop ? MOTION.base : MOTION.sheet}ms ${MOTION.easeOut}`
+      animation: reduced ? undefined : closing ? `${exit} ${MOTION.fast}ms ${MOTION.easeIn} forwards` : `${enter} ${MOTION.sheet}ms ${MOTION.easeOut}`
     }
   }, children));
 }
@@ -3180,7 +3187,7 @@ function useSWVersion() {
     @keyframes sheetOutLeft { to { transform: translate3d(-100%, 0, 0) } }
     @keyframes sheetOutRight { to { transform: translate3d(100%, 0, 0) } }
     @keyframes scrimOut { to { opacity: 0 } }
-    /* Dialogues (confirmation, sheet \`side="top"\`) : sortie miroir de scaleIn. */
+    /* Dialogue de confirmation : sortie miroir de scaleIn. */
     @keyframes dialogOut { from { transform: scale(1); opacity: 1 } to { transform: scale(.96); opacity: 0 } }
     /* Transition « page » (vue plein écran type fiche ami) : pousse depuis la
        droite à l'ouverture, ressort vers la droite au retour — cohérent avec
@@ -4172,7 +4179,6 @@ Object.assign(window, {
   KEYBOARD_MIN_PX,
   keyboardInsets,
   touchCanScrollWithin,
-  SHEET_TOP_OFFSET,
   DIALOG_SHADOW,
   T,
   THEMES,

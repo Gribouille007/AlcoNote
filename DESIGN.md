@@ -209,8 +209,23 @@ creating a look-alike.
   background, `bg` text) — not amber.
 - **`Segmented`** — exclusive choice between 2–4 views of the same data:
   `surface2` track, radius 12, 40 px segments, active = inverted like `Pill`.
-- **Stats view tabs** — 44 px, 13 px text, active = `ink` 600 with a 2 px
+- **Stats view tabs** (also the session page) — 44 px, 13 px text, active = `ink` 600 with a 2 px
   `accent` underline. The period row below fills the active one in `accent`.
+
+### Historique and session page
+
+- **Ink figures** — a session is drawn in `ink` (white in dark, near-black in
+  light) over a `surface3` area; colour is kept for meaning only: the peak dot
+  (level) and the drinks (category). Stats keeps its own colours.
+- **Session card** — `surface`, radius 16, rule border, serif italic title 20,
+  Mono range 11; **selected** (picked in the calendar) = `ink` border. Same
+  ring for a day of the Journal and for calendar days (2 px).
+- **Selected tile** on the session page (`StatCell ink`) = `surface3` + `ink`
+  border, not amber, to match its figures.
+- **Who with** — 52 px round serif initials, 5 per row; chosen = `ink` fill and
+  a 20 px amber check. « Autre » and « Avec qui ? » are dashed (`muted`).
+- **Editable title** — serif italic 30, underlined, no box; the placeholder is
+  the date the session is currently called.
 
 ### Categories tab
 
@@ -251,9 +266,6 @@ creating a look-alike.
 
 - **Bottom sheet** — `bg`, top radius **22**, slides up its full height,
   drag-to-dismiss, separate fading scrim.
-- **Top dialog** (`side="top"`, single short text field like renaming a
-  session) — compact card near the top, scale-in; doesn't move when the
-  keyboard opens.
 - **Drawer** (Paramètres) — from the left. **Page** (friend, session) —
   pushes from the right.
 - Dialog shadow `0 30px 60px rgba(0,0,0,0.5)` (`DIALOG_SHADOW`).

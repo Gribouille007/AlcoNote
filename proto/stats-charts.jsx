@@ -95,6 +95,8 @@ const CHART = Object.freeze({
   pad: Object.freeze({
     cartesian: Object.freeze({ t: 16, r: 14, b: 24, l: 36 }), // courbes BAC/lignes
     bar: Object.freeze({ t: 14, r: 6, b: 22, l: 28 }),        // barres/histogrammes
+    session: Object.freeze({ t: 20, r: 4, b: 34, l: 4 }),     // courbe d'une session (sans axe Y)
+    spark: Object.freeze({ t: 4, r: 4, b: 1, l: 4 }),         // courbe d'une carte de session
   }),
   grid: Object.freeze({ width: 0.6, dash: '2 3' }),
   dash: Object.freeze({
@@ -112,7 +114,7 @@ const CHART = Object.freeze({
     hair: 0.8, threshold: 0.8, reference: 1,
   }),
   bar: Object.freeze({ inset: 0.16, widthFrac: 0.68, rx: 2, minH: 2, restOpacity: 0.85, dimOpacity: 0.45, gap: 1.5 }),
-  focus: Object.freeze({ halo: 11, ring: 6, dot: 3.5 }),
+  focus: Object.freeze({ halo: 11, ring: 6, dot: 3.5, mark: 2.5 }),
   tooltip: Object.freeze({ minW: 72, charW: 5.8, lineH: 14, headH: 16, padX: 8, offset: 8, edgePad: 8 }),
   label: Object.freeze({ minGapX: 8, minGapY: 11 }),
   heatmap: Object.freeze({
@@ -540,7 +542,7 @@ function SvgBarChart({
   const pad = CHART.pad.bar;
   const w = width - pad.l - pad.r;
   const h = height - pad.t - pad.b;
-  const yT = chartTicks(Math.max(1, ...data.map(d => d.v)), 2);
+  const yT = chartTicks(Math.max(1, mean || 0, ...data.map(d => d.v)), 2);
   const max = yT.max;
   const bw = w / Math.max(1, data.length);
   const svgRef = React.useRef(null);
@@ -840,6 +842,22 @@ function SvgLineChart({
     </svg>
   );
 }
+// Taux à l'instant `x` d'une courbe [{ t, bac }] (interpolation linéaire,
+// bornée aux extrémités).
+function interpBac(pts, x) {
+  if (x <= pts[0].t) return pts[0].bac;
+  let lo = 0, hi = pts.length - 1;
+  if (x >= pts[hi].t) return pts[hi].bac;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (pts[mid].t <= x) lo = mid; else hi = mid;
+  }
+  const a = pts[lo], b = pts[hi];
+  return a.bac + (b.bac - a.bac) * (x - a.t) / Math.max(1e-9, b.t - a.t);
+}
+
+const fmtBacStatus = (b) => (b > BAC_ZONE_LEGAL ? t('auDela') : b > BAC_ZONE_LIGHT ? t('leger') : b > 0 ? t('faible') : t('zero'));
+
 // ── BAC projection curve ──────────────────────────────────────────
 // Scrubbable: dragging the finger across the curve reveals the BAC at
 // any moment. The ball position and tooltip BAC are linearly
@@ -849,13 +867,10 @@ function SvgLineChart({
 // its BAC level at every point without splitting into segments.
 // `forecast` ([{ t ≥ 0, bac }]) : prévision de session, posée en pointillé
 // neutre SUR la même courbe et lue dans la même infobulle.
-// Mode « rejeu » (page d'une session passée) : `showNow={false}` retire le
-// marqueur « maintenant » et affiche l'heure d'horloge dans la tooltip au lieu
-// d'un « il y a … » ; `focusDefaultT` place la boule au repos (ex. le pic).
+// Une session (passée ou en cours) a sa propre courbe : SvgSessionCurve.
 function SvgBACProjection({
   points, width = 320, height = 200, nowMs = Date.now(),
-  showNow = true, focusDefaultT = 0, ariaLabel = t('projectionDAlcoolemieDansLe'),
-  peakT = null, markers = null, forecast = null,
+  ariaLabel = t('projectionDAlcoolemieDansLe'), peakT = null, forecast = null,
 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   useLang();     // idem pour la langue (I18N muté en place)
@@ -873,7 +888,7 @@ function SvgBACProjection({
   // scrubber, which closes over minT/maxT.
   const forecastPoints = forecast && forecast.length > 1 ? forecast : null;
   const { minT, maxT: curveMaxT, maxB } = bacChartRange(safePoints, {
-    extras: (markers || []).filter(m => m.bac != null).concat(forecastPoints || []).map(m => m.bac),
+    extras: (forecastPoints || []).map(m => m.bac),
   });
   const maxT = forecastPoints ? Math.max(curveMaxT, forecastPoints[forecastPoints.length - 1].t) : curveMaxT;
 
@@ -955,25 +970,11 @@ function SvgBACProjection({
     { lo: pad.t, hi: baseY }
   );
 
-  // Linear interpolation between adjacent samples → smooth ball motion.
-  const interpAt = (t, pts = safePoints) => {
-    if (t <= pts[0].t) return { t, bac: pts[0].bac };
-    if (t >= pts[pts.length - 1].t) return { t, bac: pts[pts.length - 1].bac };
-    let lo = 0, hi = pts.length - 1;
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (pts[mid].t <= t) lo = mid; else hi = mid;
-    }
-    const a = pts[lo], b = pts[hi];
-    const frac = (t - a.t) / Math.max(1e-9, (b.t - a.t));
-    return { t, bac: a.bac + (b.bac - a.bac) * frac };
-  };
-
-  const focusT = scrubT != null ? scrubT : focusDefaultT;
+  const focusT = scrubT != null ? scrubT : 0;
   // Au-delà de la courbe sans nouvelle boisson, seule la prévision existe :
   // c'est elle que le doigt suit, jamais le dernier taux répété.
   const pastCurveEnd = !!forecastPoints && focusT > safePoints[safePoints.length - 1].t;
-  const focus = interpAt(focusT, pastCurveEnd ? forecastPoints : safePoints);
+  const focus = { t: focusT, bac: interpBac(pastCurveEnd ? forecastPoints : safePoints, focusT) };
   const focusColor = bacZoneColor(focus.bac);
 
   const fmtClock = (t) => {
@@ -996,7 +997,6 @@ function SvgBACProjection({
     const phrase = hh === 0 ? `${mm}min` : (mm === 0 ? `${hh}h` : `${hh}h${String(mm).padStart(2, '0')}`);
     return t < 0 ? I18N.t('ilYAPhrase', { phrase: phrase }) : I18N.t('dans', { phrase: phrase });
   };
-  const fmtStatus = (b) => b > BAC_ZONE_LEGAL ? t('auDela') : b > BAC_ZONE_LIGHT ? t('leger') : b > 0 ? I18N.t('faible') : I18N.t('zero');
 
   return (
     <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} width="100%" height={height}
@@ -1056,26 +1056,15 @@ function SvgBACProjection({
       {/* Marqueur du pic de session (anneau discret, sans texte : le chiffre
           et l'heure vivent dans l'en-tête de la card, hors du graphe). */}
       {peakT != null && peakT >= minT && peakT <= maxT && (() => {
-        const pb = interpAt(peakT).bac;
+        const pb = interpBac(safePoints, peakT);
         return (
           <circle cx={xs(peakT)} cy={yc(pb)} r={CHART.focus.ring}
             fill="none" stroke={bacZoneColor(pb)} strokeWidth={CHART.stroke.reference}
             strokeDasharray={CHART.dash.marker} />
         );
       })()}
-      {/* Événements (repas / vomi) : traits verticaux fins, sans texte —
-          leur nom vit dans la tooltip, aucun chevauchement possible. */}
-      {(markers || []).filter(m => m.t >= minT && m.t <= maxT).map((m, i) => (m.bac != null ? (
-        // Mesure d'éthylotest : point au taux MESURÉ (plein = retenue).
-        <circle key={`ev-${i}`} cx={xs(m.t)} cy={yc(m.bac)} r={CHART.focus.dot}
-          fill={m.ok ? m.color : T.bg} stroke={m.color} strokeWidth={CHART.stroke.reference} />
-      ) : (
-        <line key={`ev-${i}`} x1={xs(m.t)} x2={xs(m.t)} y1={pad.t} y2={baseY}
-          stroke={m.color} strokeWidth={CHART.stroke.reference}
-          strokeDasharray={CHART.dash.marker} opacity={0.7} />
-      )))}
       {/* "Now" vertical marker */}
-      {showNow && 0 >= minT && 0 <= maxT && (
+      {0 >= minT && 0 <= maxT && (
         <line x1={xs(0)} x2={xs(0)} y1={pad.t} y2={baseY}
           stroke={T.ink2} strokeWidth={CHART.stroke.reference}
           strokeDasharray={CHART.dash.now} opacity={0.5} />
@@ -1094,7 +1083,7 @@ function SvgBACProjection({
         );
       })}
       {/* "maintenant" caption above the now line (when not scrubbing) */}
-      {showNow && scrubT == null && 0 >= minT && 0 <= maxT && (
+      {scrubT == null && 0 >= minT && 0 <= maxT && (
         <text x={xs(0)} y={pad.t - 6}
           fontSize={CHART.font.tick} fill={T.ink2} textAnchor="middle" fontFamily={fontNum}>
           {t('maintenant')}
@@ -1112,21 +1101,165 @@ function SvgBACProjection({
           <circle cx={xs(focus.t)} cy={yc(focus.bac)} r={CHART.focus.dot} fill={focusColor} />
           {/* En direct, rien au repos : le taux du moment est déjà en grand
               dans la jauge, et l'infobulle masquerait la courbe. */}
-          {(scrubT != null || !showNow) && <ChartTooltip x={xs(focus.t)} y={yc(focus.bac)} width={width} height={height}
+          {scrubT != null && <ChartTooltip x={xs(focus.t)} y={yc(focus.bac)} width={width} height={height}
             lines={[
-              ...(pastCurveEnd ? [] : [`${Math.round(focus.bac)} mg/L`, fmtStatus(focus.bac)]),
+              ...(pastCurveEnd ? [] : [`${Math.round(focus.bac)} mg/L`, fmtBacStatus(focus.bac)]),
               // La prévision passe au-dessus de la courbe sans verre de plus :
               // son taux se lit sur la même infobulle, jamais caché par elle.
               ...(forecastPoints && focus.t > 0
-                ? [t('prevuMgL', { v: Math.round(interpAt(focus.t, forecastPoints).bac) })] : []),
-              showNow ? fmtRel(focus.t) : t('aHeure', { clock: fmtClock(focus.t) }),
-              ...(markers || []).filter(m => Math.abs(m.t - focus.t) < (maxT - minT) / 40).map(m => m.label),
+                ? [t('prevuMgL', { v: Math.round(interpBac(forecastPoints, focus.t)) })] : []),
+              fmtRel(focus.t),
             ]} />}
         </>
       )}
     </svg>
   );
 }
+// ── Courbes d'UNE session : à l'encre ─────────────────────────────
+// Blanches en thème sombre, noires en clair : une session se lit comme un
+// tracé, la couleur ne reste que sur le point du pic (niveau atteint) et les
+// boissons (catégorie). `curve` : [{ ts (ms), bac }] du moteur.
+
+const _HOUR_MS = 3600_000;
+
+// Heures rondes de l'axe entre deux instants (ms) : 5 pas au plus, un par jour
+// au-delà de 5 jours. Pur, testé.
+function sessionHourTicks(t0, t1) {
+  const step = [1, 2, 3, 4, 6, 12, 24].find(h => (t1 - t0) / (h * _HOUR_MS) <= 5) || 24;
+  const d = new Date(t0);
+  d.setHours(Math.floor(d.getHours() / step) * step, 0, 0, 0);
+  const out = [];
+  // Pas en heures LOCALES (setHours) : minuit reste minuit au changement d'heure.
+  for (; d.getTime() <= t1; d.setHours(d.getHours() + step)) if (d.getTime() >= t0) out.push(d.getTime());
+  // Session courte, sans deux heures rondes à montrer : son début et sa fin.
+  return out.length > 1 ? out : [t0, t1];
+}
+
+// Courbe d'une carte de session (Historique) : `maxBac` est COMMUN à toutes
+// les cartes, une grosse soirée se voit donc plus haute qu'un verre. La ligne
+// des 500 mg/L sert de repère. Décorative : la carte dit ses chiffres.
+const SvgSessionSpark = React.memo(function SvgSessionSpark({ curve, maxBac, nowMs = null, width = 320, height = 44 }) {
+  useTheme();
+  const { t: pt, r, b, l } = CHART.pad.spark;
+  const t0 = curve[0].ts, span = Math.max(1, curve[curve.length - 1].ts - t0);
+  const base = height - b;
+  const xs = (ts) => l + ((ts - t0) / span) * (width - l - r);
+  const ys = (bac) => base - (bac / Math.max(maxBac, BAC_ZONE_LEGAL)) * (base - pt);
+  const peak = curve.reduce((m, p) => (p.bac > m.bac ? p : m));
+  // Un sommet par pixel suffit ; le pic (point coloré) reste exact.
+  const step = Math.max(1, Math.floor(curve.length / width));
+  const pts = curve.filter((p, i) => i % step === 0 || i === curve.length - 1 || p === peak);
+  const path = (list) => list.map((p, i) => `${i ? 'L' : 'M'}${xs(p.ts).toFixed(1)},${ys(p.bac).toFixed(1)}`).join(' ');
+  const past = nowMs == null ? pts : pts.filter(p => p.ts <= nowMs);
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} aria-hidden="true" style={{ display: 'block' }}>
+      <path d={`${path(pts)} L${xs(t0 + span)},${base} L${xs(t0)},${base} Z`} fill={T.surface3} />
+      <line x1={l} x2={width - r} y1={ys(BAC_ZONE_LEGAL)} y2={ys(BAC_ZONE_LEGAL)}
+        stroke={T.muted} strokeWidth={CHART.grid.width} strokeDasharray={CHART.dash.threshold} />
+      {nowMs != null && <path d={path(pts)} fill="none" stroke={T.muted}
+        strokeWidth={CHART.stroke.lineSecondary} strokeDasharray={CHART.dash.future} />}
+      {past.length > 1 && <path d={path(past)} fill="none" stroke={T.ink2} strokeWidth={CHART.stroke.line} strokeLinejoin="round" />}
+      <circle cx={xs(peak.ts)} cy={ys(peak.bac)} r={CHART.focus.dot} fill={bacZoneColor(peak.bac)} />
+    </svg>
+  );
+});
+
+// Courbe de la page d'une session, à parcourir du doigt.
+//   nowMs   : session EN COURS — plein jusqu'à maintenant, pointillé ensuite
+//   focusTs : où se pose la boule au repos (le pic)
+//   drinks  : [{ ts, color }] pastilles sous l'axe ; markers : événements et
+//             mesures d'éthylotest (cf. sessionEventMarkers)
+//   above   : colore ce qui dépasse 500 mg/L ; refBac : ligne du taux moyen
+function SvgSessionCurve({
+  curve, width = 320, height = 200, nowMs = null, focusTs, drinks = [], markers = [],
+  above = false, refBac = null, ariaLabel = t('alcoolemieAuCoursDeLa'),
+}) {
+  useTheme();
+  useLang();
+  const clipId = `sess-${React.useId().replace(/:/g, '')}`;
+  const svgRef = React.useRef(null);
+  const [scrubT, setScrubT] = React.useState(null);
+  const pts = React.useMemo(() => curve.map(p => ({ t: p.ts, bac: p.bac })), [curve]);
+  const pad = CHART.pad.session;
+  const w = width - pad.l - pad.r, h = height - pad.t - pad.b, baseY = pad.t + h;
+  const { minT, maxT, maxB } = bacChartRange(pts, { extras: markers.map(m => m.bac) });
+  const xs = (x) => pad.l + ((x - minT) / Math.max(1, maxT - minT)) * w;
+  const ys = (b) => pad.t + h * (1 - Math.min(b, maxB) / maxB);
+  const scr = useChartScrubber(svgRef, null, (p) => setScrubT(!p ? null
+    : minT + (Math.max(0, Math.min(w, p.x - pad.l)) / Math.max(1, w)) * (maxT - minT)));
+  const line = (list) => list.map((p, i) => `${i ? 'L' : 'M'}${xs(p.t)},${ys(p.bac)}`).join(' ');
+  const area = `${line(pts)} L${xs(maxT)},${baseY} L${xs(minT)},${baseY} Z`;
+  const past = nowMs == null ? pts : pts.filter(p => p.t <= nowMs);
+  const focusT = scrubT != null ? scrubT : Math.max(minT, Math.min(maxT, focusTs));
+  const focusB = curveBacAt(curve, focusT);
+  const clock = (x) => localTime(new Date(x));
+  const ticks = sessionHourTicks(minT, maxT);
+  const tickLabels = thinnedAxisLabels(ticks.map(clock), ticks.map(xs), { lo: 0, hi: width });
+  // Minuits : une session passe souvent d'un jour à l'autre, l'axe le dit.
+  const midnights = [];
+  for (const d = new Date(minT); ;) {
+    d.setHours(24, 0, 0, 0);
+    if (d.getTime() >= maxT) break;
+    midnights.push(d.getTime());
+  }
+  const days = midnights.map(x => { const d = new Date(x); return `${FR_DAYS_SHORT[d.getDay()]}. ${d.getDate()}`; });
+  const dayLabels = thinnedAxisLabels(days, midnights.map(xs), { lo: 0, hi: width });
+  const legal = BAC_ZONE_LEGAL <= maxB;
+  return (
+    <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} width="100%" height={height}
+      role="img" aria-label={ariaLabel} className={CHART.anim.className}
+      style={{ display: 'block', touchAction: CHART.touchAction }} {...scr.handlers}>
+      <rect x="0" y="0" width={width} height={height} fill="transparent" />
+      <path d={area} fill={T.surface3} />
+      {above && legal && (
+        <>
+          <clipPath id={clipId}><rect x="0" y="0" width={width} height={ys(BAC_ZONE_LEGAL)} /></clipPath>
+          <path d={area} fill={T.ink} opacity={0.45} clipPath={`url(#${clipId})`} />
+        </>
+      )}
+      {midnights.map(x => <line key={x} x1={xs(x)} x2={xs(x)} y1={pad.t - 6} y2={baseY} stroke={T.rule} strokeWidth={CHART.stroke.reference} />)}
+      {dayLabels.map(({ i, x, anchor }) => (
+        <text key={i} x={x} y={pad.t - 10} fontSize={CHART.font.tick} fill={T.muted} textAnchor={anchor} fontFamily={fontNum}>
+          {days[i]}
+        </text>
+      ))}
+      {legal && <line x1={pad.l} x2={width - pad.r} y1={ys(BAC_ZONE_LEGAL)} y2={ys(BAC_ZONE_LEGAL)}
+        stroke={T.muted} strokeWidth={CHART.stroke.threshold} strokeDasharray={CHART.dash.threshold} />}
+      {refBac > 0 && <line x1={pad.l} x2={width - pad.r} y1={ys(refBac)} y2={ys(refBac)}
+        stroke={T.ink2} strokeWidth={CHART.stroke.reference} strokeDasharray={CHART.dash.reference} />}
+      {nowMs != null && <path d={line(pts)} fill="none" stroke={T.ink2} strokeWidth={CHART.stroke.bacFuture}
+        strokeDasharray={CHART.dash.future} strokeLinejoin="round" />}
+      {past.length > 1 && <path d={line(past)} fill="none" stroke={T.ink} strokeWidth={CHART.stroke.bacPast}
+        strokeLinejoin="round" strokeLinecap="round" />}
+      {/* Libellé du seuil : par-dessus la courbe, cerné du fond de la carte. */}
+      {legal && <text x={width - pad.r} y={ys(BAC_ZONE_LEGAL) - 4} fontSize={CHART.font.tick} fill={T.muted}
+        stroke={T.surface} strokeWidth={3} paintOrder="stroke" textAnchor="end" fontFamily={fontNum}>
+        {t('mgL3', { BAC_ZONE_LEGAL })}</text>}
+      {/* Événements : trait fin ; mesure d'éthylotest : point au taux mesuré
+          (plein = retenue). Leur nom se lit dans l'infobulle. */}
+      {markers.map((m, i) => (m.bac != null ? (
+        <circle key={i} cx={xs(m.ts)} cy={ys(m.bac)} r={CHART.focus.dot}
+          fill={m.ok ? m.color : T.bg} stroke={m.color} strokeWidth={CHART.stroke.reference} />
+      ) : (
+        <line key={i} x1={xs(m.ts)} x2={xs(m.ts)} y1={pad.t} y2={baseY} stroke={m.color}
+          strokeWidth={CHART.stroke.reference} strokeDasharray={CHART.dash.marker} opacity={0.7} />
+      )))}
+      {drinks.map((d, i) => <circle key={i} cx={xs(d.ts)} cy={baseY + 8} r={CHART.focus.mark} fill={d.color} />)}
+      {tickLabels.map(({ i, x, anchor }) => (
+        <text key={i} x={x} y={height - 8} fontSize={CHART.font.tick} fill={T.muted} textAnchor={anchor} fontFamily={fontNum}>
+          {clock(ticks[i])}
+        </text>
+      ))}
+      <line x1={xs(focusT)} x2={xs(focusT)} y1={ys(focusB)} y2={baseY} stroke={T.ink2} strokeWidth={CHART.stroke.hair} />
+      <circle cx={xs(focusT)} cy={ys(focusB)} r={CHART.focus.dot + 1} fill={bacZoneColor(focusB)} stroke={T.surface} strokeWidth={CHART.stroke.lineSecondary} />
+      {scrubT != null && <ChartTooltip x={xs(focusT)} y={ys(focusB)} width={width} height={height} lines={[
+        `${Math.round(focusB)} mg/L`, fmtBacStatus(focusB), t('aHeure', { clock: clock(focusT) }),
+        ...markers.filter(m => Math.abs(m.ts - focusT) < (maxT - minT) / 40).map(m => m.label),
+      ]} />}
+    </svg>
+  );
+}
+
 // ── Histogram (session duration / session BAC) ───────────────────
 // Même anatomie que SvgBarChart (axe Y gradué via chartTicks, géométrie de
 // barres CHART.bar) : l'ancienne variante sans axe posait la valeur sur
@@ -1453,6 +1586,7 @@ SvgBarChart       = React.memo(SvgBarChart);
 SvgDonut          = React.memo(SvgDonut);
 SvgLineChart      = React.memo(SvgLineChart);
 SvgBACProjection  = React.memo(SvgBACProjection);
+SvgSessionCurve   = React.memo(SvgSessionCurve);
 SvgHistogram      = React.memo(SvgHistogram);
 SvgCalendarHeatmap = React.memo(SvgCalendarHeatmap);
 
@@ -1462,7 +1596,7 @@ Object.assign(window, {
   thinnedAxisLabels, resolveLaneLabels, fitLabel,
   donutSegments, ChartLegend,
   SvgBarChart, SvgDonut, SvgLineChart,
-  SvgBACProjection, SvgHistogram,
+  SvgBACProjection, SvgSessionCurve, SvgSessionSpark, sessionHourTicks, interpBac, SvgHistogram,
   SvgCalendarHeatmap, calendarGeometry, HeatmapLegend, heatmapBand, HEATMAP_BAND_ALPHA,
   useChartScrubber, ChartTooltip, useMeasuredWidth, ChartAutoWidth,
 });

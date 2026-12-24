@@ -529,7 +529,8 @@ function StatsTab({
   hidePrice = false,
   bacAvailable = true,
   focusRequest,
-  sessionOwnerName = null
+  sessionOwnerName = null,
+  onDirectAdd = null
 } = {}) {
   const {
     drinks,
@@ -686,7 +687,7 @@ function StatsTab({
   // besoin de la continuité : une soirée à cheval sur minuit reste UNE
   // session), puis sélectionnées par période via sessionsForRange.
   // Cache commun (cachedBACSessions, clé = tableau de boissons) : l'Historique
-  // « Par session » et la page d'une session lisent les MÊMES objets.
+  // et la page d'une session lisent les MÊMES objets.
   const allSessions = React.useMemo(() => cachedBACSessions(drinks, weight, gender, bacOpts), [drinks, weight, gender, bacOpts]);
   const sessions = React.useMemo(() => sessionsForRange(allSessions, allRange), [allSessions, allRange]);
   const prevSessions = React.useMemo(() => prevRange ? sessionsForRange(allSessions, prevRange) : null, [allSessions, prevRange]);
@@ -953,6 +954,7 @@ function StatsTab({
     sessionId: openSessionId,
     onClose: () => setOpenSessionId(null),
     canEdit: storageScope === '',
+    onDirectAdd: onDirectAdd,
     hideMap: hideMap,
     hidePrice: hidePrice,
     ownerName: sessionOwnerName || null
@@ -1046,11 +1048,12 @@ function CustomizeButton({
 function StatsTabBar({
   tabs,
   active,
-  onChange
+  onChange,
+  label = t('vueStats')
 }) {
   return /*#__PURE__*/React.createElement("div", {
     role: "tablist",
-    "aria-label": t('vueStats'),
+    "aria-label": label,
     style: {
       display: 'flex',
       padding: '0 16px',
@@ -2488,6 +2491,74 @@ const RECAP_FORMAT = {
     fmt: String
   }
 };
+
+// Deux barres par ligne, « ceci » contre « cela » (période actuelle et
+// précédente, session et session moyenne), et leur légende.
+//   rows : [{ id, label, cur, prev, fmt, delta?, note? }] · names : [ceci, cela]
+function PairedMeters({
+  rows,
+  names,
+  color = T.accent
+}) {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, rows.map((x, i) => {
+    const max = Math.max(x.cur || 0, x.prev || 0) || 1;
+    const line = (v, name, fill, ink) => /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: 'grid',
+        gridTemplateColumns: '1fr 72px',
+        alignItems: 'center',
+        gap: 10
+      },
+      role: "group",
+      "aria-label": `${name} : ${v == null ? '—' : x.fmt(v)}`
+    }, /*#__PURE__*/React.createElement(Meter, {
+      frac: (v || 0) / max,
+      color: fill
+    }), /*#__PURE__*/React.createElement("span", {
+      style: {
+        fontFamily: fontNum,
+        fontSize: 11,
+        color: ink,
+        textAlign: 'right'
+      }
+    }, v == null ? '—' : x.fmt(v)));
+    return /*#__PURE__*/React.createElement("div", {
+      key: x.id,
+      style: {
+        display: 'grid',
+        gap: 6,
+        padding: i ? '12px 0 0' : 0,
+        marginTop: i ? 12 : 0,
+        borderTop: i ? `1px solid ${T.rule}` : 'none'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        minHeight: 16
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      style: {
+        color: T.ink,
+        fontSize: 12.5
+      }
+    }, x.label), /*#__PURE__*/React.createElement(DeltaBadge, {
+      delta: x.delta
+    })), line(x.cur, names[0], color, T.ink), line(x.prev, names[1], T.muted, T.muted), x.note && /*#__PURE__*/React.createElement(SectionNote, null, x.note));
+  }), /*#__PURE__*/React.createElement(ChartLegend, {
+    items: [{
+      label: names[0],
+      color,
+      dot: true
+    }, {
+      label: names[1],
+      color: T.muted,
+      dot: true
+    }]
+  }));
+}
 function RecapSection({
   drinks,
   prevDrinks,
@@ -2519,67 +2590,13 @@ function RecapSection({
     title: t('bilan'),
     collapsed: collapsed,
     toggleSection: toggleSection
-  }, rows.map((x, i) => {
-    const {
-      label,
-      fmt
-    } = RECAP_FORMAT[x.id];
-    const max = Math.max(x.cur || 0, x.prev || 0) || 1;
-    const line = (v, name, color, ink) => /*#__PURE__*/React.createElement("div", {
-      style: {
-        display: 'grid',
-        gridTemplateColumns: '1fr 72px',
-        alignItems: 'center',
-        gap: 10
-      },
-      role: "group",
-      "aria-label": `${name} : ${v == null ? '—' : fmt(v)}`
-    }, /*#__PURE__*/React.createElement(Meter, {
-      frac: (v || 0) / max,
-      color: color
-    }), /*#__PURE__*/React.createElement("span", {
-      style: {
-        fontFamily: fontNum,
-        fontSize: 11,
-        color: ink,
-        textAlign: 'right'
-      }
-    }, v == null ? '—' : fmt(v)));
-    return /*#__PURE__*/React.createElement("div", {
-      key: x.id,
-      style: {
-        display: 'grid',
-        gap: 6,
-        padding: i ? '12px 0 0' : 0,
-        marginTop: i ? 12 : 0,
-        borderTop: i ? `1px solid ${T.rule}` : 'none'
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      style: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        minHeight: 16
-      }
-    }, /*#__PURE__*/React.createElement("span", {
-      style: {
-        color: T.ink,
-        fontSize: 12.5
-      }
-    }, label), /*#__PURE__*/React.createElement(DeltaBadge, {
-      delta: x.delta
-    })), line(x.cur, t('actuelle'), T.accent, T.ink), line(x.prev, t('precedente'), T.muted, T.muted), x.id === 'spend' && missing > 0 && /*#__PURE__*/React.createElement(SectionNote, null, missingPriceNote(missing)));
-  }), /*#__PURE__*/React.createElement(ChartLegend, {
-    items: [{
-      label: t('actuelle'),
-      color: T.accent,
-      dot: true
-    }, {
-      label: t('precedente'),
-      color: T.muted,
-      dot: true
-    }]
+  }, /*#__PURE__*/React.createElement(PairedMeters, {
+    names: [t('actuelle'), t('precedente')],
+    rows: rows.map(x => ({
+      ...x,
+      ...RECAP_FORMAT[x.id],
+      note: x.id === 'spend' && missing > 0 ? missingPriceNote(missing) : null
+    }))
   }));
 }
 
@@ -2948,7 +2965,8 @@ function GeneralSection({
 
 // Stat tile in the headline grid. Optional `icon` prints a small glyph
 // before the label. `onSelect` makes the tile a toggle that drives
-// the chart below it. Memoized so a
+// the chart below it ; `ink` selects it in ink, like the session page's
+// charts, instead of the accent. Memoized so a
 // re-render of the parent doesn't ripple through every tile when only
 // one of them actually changed.
 const StatCell = React.memo(function StatCell({
@@ -2961,7 +2979,8 @@ const StatCell = React.memo(function StatCell({
   period,
   index = 0,
   selected = false,
-  onSelect
+  onSelect,
+  ink = false
 }) {
   useTheme(); // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   const reduced = useReducedMotion();
@@ -2972,10 +2991,10 @@ const StatCell = React.memo(function StatCell({
     'aria-pressed': selected
   } : {}, {
     style: {
-      background: selected ? T.accentSoft : T.surface2,
+      background: !selected ? T.surface2 : ink ? T.surface3 : T.accentSoft,
       borderRadius: 12,
       padding: '12px 10px',
-      border: `1px solid ${selected ? T.accent : T.rule}`,
+      border: `1px solid ${!selected ? T.rule : ink ? T.ink : T.accent}`,
       display: 'flex',
       flexDirection: 'column',
       justifyContent: 'flex-start',
@@ -3060,17 +3079,13 @@ function TemporalSection({
   toggleSection,
   agg,
   sessions,
-  session = null,
   bacAvailable = true
 }) {
   const dayNames = ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.'];
   // Sur « Jour », les métriques multi-jours n'ont pas de sens (un seul jour
   // de données) : jour de pointe, écart entre sessions et radar hebdo sont
   // masqués — restent l'heure de pointe, la durée de session et le bar horaire.
-  // Page d'UNE session (`period: 'session'`) : idem, et le bar horaire suit
-  // les heures DE la session dans l'ordre (22h, 23h, 0h…) au lieu de 0h→23h.
-  const inSession = period === 'session' && !!session;
-  const multiDay = period !== 'today' && period !== 'session';
+  const multiDay = period !== 'today';
   // `peakIndex` renvoie null quand l'histogramme est entièrement à zéro
   // (heures/dates invalides) — la cellule affiche alors « — » au lieu de
   // désigner faussement « 0h » / « Dim. ».
@@ -3112,22 +3127,14 @@ function TemporalSection({
 
   // Pre-shape hourly data so a parent re-render doesn't allocate a
   // fresh array; React.memo on SvgBarChart relies on reference equality.
-  const hourlyData = React.useMemo(() => inSession ? sessionHourlyBuckets(session) : agg.byHour.map((v, h) => ({
+  const hourlyData = React.useMemo(() => agg.byHour.map((v, h) => ({
     v,
     label: `${h}h`
-  })), [agg.byHour, inSession, session]);
-
-  // Session : pointe lue sur les heures CHRONOLOGIQUES de la session (à
-  // égalité, la plus tôt de la soirée — pas « 0h » parce que 0 < 20).
-  const sessionPeakLabel = React.useMemo(() => {
-    if (!inSession) return null;
-    const i = peakIndex(hourlyData.map(d => d.v));
-    return i != null ? hourlyData[i].label : '—';
-  }, [inSession, hourlyData]);
+  })), [agg.byHour]);
   const weekday = multiDay && byWeekday;
-  const hourTitle = inSession ? t('parHeureDeLaSession') : t('parHeure');
+  const hourTitle = t('parHeure');
   const cells = [{
-    v: inSession ? sessionPeakLabel : peakHour != null ? `${peakHour}h` : '—',
+    v: peakHour != null ? `${peakHour}h` : '—',
     l: t('heureDePointe')
   }, ...(multiDay ? [{
     v: peakDow != null ? dayNames[peakDow] : '—',
@@ -3135,12 +3142,9 @@ function TemporalSection({
   }] : []),
   // Durées de session = modèle BAC (poids/sexe) : masquées pour un ami qui
   // ne partage pas son BAC (sinon poids par défaut → valeurs fausses).
-  ...(bacAvailable && !inSession ? [{
+  ...(bacAvailable ? [{
     v: fmtH(avgDuration),
     l: t('dureeMoySession')
-  }] : []), ...(inSession ? [{
-    v: fmtH((session.lastDrinkTs - session.startTs) / 3600_000),
-    l: t('n1reDerniere')
   }] : []), ...(bacAvailable && multiDay ? [{
     v: between > 0 ? t('joursCourt', {
       n: fmtDecimal(between, 1, 1)
@@ -3193,9 +3197,9 @@ function TemporalSection({
     width: w,
     height: 140,
     color: T.accent,
-    formatX: weekday || inSession ? null : hourlyFormatX,
+    formatX: weekday ? null : hourlyFormatX,
     formatTooltip: countTooltip,
-    ariaLabel: weekday ? t('boissonsParJourDeLa') : inSession ? t('boissonsParHeureDeLa') : t('boissonsParHeureDeLa2')
+    ariaLabel: weekday ? t('boissonsParJourDeLa') : t('boissonsParHeureDeLa2')
   })), durationsByCat.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, showDurations && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
@@ -4782,6 +4786,8 @@ function SpendingSection({
 }
 Object.assign(window, {
   StatsTab,
+  StatsTabBar,
+  PairedMeters,
   PeriodSwitcher,
   PeriodNav,
   GeneralSection,

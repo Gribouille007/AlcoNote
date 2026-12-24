@@ -897,21 +897,19 @@ function searchFamilies(families, query, { category = null } = {}) {
   };
 }
 
-// Entrées d'Historique filtrées (catégorie canonique + recherche sur la
-// famille ET le lieu). L'ordre chronologique reçu est conservé. Politique
+// Entrées d'Historique filtrées (recherche sur la famille, sa catégorie ET le
+// lieu). L'ordre chronologique reçu est conservé. Politique
 // « exact d'abord » : dès qu'une entrée correspond sans faute, les entrées
 // seulement approchées sont écartées (elles pollueraient une liste
 // chronologique) ; sinon on renvoie les approchées avec `approx: true`.
 // `extraWords(entry)` (optionnel) ajoute des mots cherchables par entrée —
-// l'Historique « Par session » y passe les mots du NOM de la session de
-// l'entrée (« anniv » → toute la session, « anniv jup » → ses Jupiler).
-function filterHistoryEntries(entries, { query = '', category = 'all', extraWords = null } = {}) {
-  const catKey = category && category !== 'all' ? canonicalCat(category) : null;
+// l'Historique y passe le NOM et les compagnons de la session de l'entrée
+// (« anniv » → toute la session, « anniv jup » → ses Jupiler).
+function filterHistoryEntries(entries, { query = '', extraWords = null } = {}) {
   const match = createSearcher(query);
   const placeWords = new Map();
   const exact = [], approx = [];
   for (const e of (entries || [])) {
-    if (catKey && canonicalCat(e.family.category) !== catKey) continue;
     if (!match) { exact.push(e); continue; }
     let pw = null;
     if (e.place) {
@@ -927,17 +925,14 @@ function filterHistoryEntries(entries, { query = '', category = 'all', extraWord
 }
 
 // Regroupe des entrées (déjà triées, plus récente d'abord) par jour local
-// « YYYY-MM-DD ». → [{ day, entries, totalCl }] du plus récent au plus
-// ancien. Pur : le total cL du bandeau de jour n'est plus recalculé à
-// chaque rendu de DayGroup.
+// « AAAA-MM-JJ » → [{ day, entries }] du plus récent au plus ancien.
 function groupEntriesByDay(entries) {
   const byDay = new Map();
   for (const e of (entries || [])) {
     const day = e.ts.slice(0, 10);
     let g = byDay.get(day);
-    if (!g) { g = { day, entries: [], totalCl: 0 }; byDay.set(day, g); }
+    if (!g) { g = { day, entries: [] }; byDay.set(day, g); }
     g.entries.push(e);
-    g.totalCl += toCl(e.family.quantity, e.family.unit);
   }
   return Array.from(byDay.values()).sort((a, b) => b.day.localeCompare(a.day));
 }
@@ -945,7 +940,7 @@ function groupEntriesByDay(entries) {
 // ── Stabilité des références (Historique) ─────────────────────────
 // buildFamilies recrée TOUS les objets à chaque écriture : sans ce filet,
 // ajouter une boisson re-rendait chaque ligne montée de l'Historique (les
-// DayGroup/EntryRow sont React.memo mais recevaient des objets neufs).
+// JournalDay/EntryRow sont React.memo mais recevaient des objets neufs).
 // On réutilise l'objet d'entrée précédent quand il est ÉGAL EN VALEUR sur
 // tout ce que la ligne affiche ET ce que ses callbacks transmettent (famille
 // dont prix de réf./note, drink brut entier) — une entrée réutilisée n'est

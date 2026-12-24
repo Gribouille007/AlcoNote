@@ -428,7 +428,7 @@ function fmtDurationHM(h) {
 // pour un ami qui ne partage pas son poids/sexe — on masque alors les cellules
 // dérivées du modèle Widmark (Sessions / Temps bourré / % bourré) qui seraient
 // sinon calculées avec un poids par défaut (70 kg) donc fausses.
-function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePrice = false, bacAvailable = true, focusRequest, sessionOwnerName = null } = {}) {
+function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePrice = false, bacAvailable = true, focusRequest, sessionOwnerName = null, onDirectAdd = null } = {}) {
   const { drinks, loading } = useDrinks();
   const settings = useSettings();
   // Plusieurs sections peignent des couleurs de catégorie (donut, sessions,
@@ -570,7 +570,7 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
   // besoin de la continuité : une soirée à cheval sur minuit reste UNE
   // session), puis sélectionnées par période via sessionsForRange.
   // Cache commun (cachedBACSessions, clé = tableau de boissons) : l'Historique
-  // « Par session » et la page d'une session lisent les MÊMES objets.
+  // et la page d'une session lisent les MÊMES objets.
   const allSessions = React.useMemo(
     () => cachedBACSessions(drinks, weight, gender, bacOpts),
     [drinks, weight, gender, bacOpts]
@@ -745,7 +745,7 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
       {openSessionId && (
         <SessionStatsPortal key={openSessionId} sessionId={openSessionId}
           onClose={() => setOpenSessionId(null)}
-          canEdit={storageScope === ''} hideMap={hideMap} hidePrice={hidePrice}
+          canEdit={storageScope === ''} onDirectAdd={onDirectAdd} hideMap={hideMap} hidePrice={hidePrice}
           ownerName={sessionOwnerName || null} />
       )}
     </div>
@@ -799,9 +799,9 @@ function CustomizeButton({ hiddenCount, onOpen }) {
 }
 
 // Les quatre vues de l'onglet, toujours en haut.
-function StatsTabBar({ tabs, active, onChange }) {
+function StatsTabBar({ tabs, active, onChange, label = t('vueStats') }) {
   return (
-    <div role="tablist" aria-label={t('vueStats')} style={{
+    <div role="tablist" aria-label={label} style={{
       display: 'flex', padding: '0 16px', flexShrink: 0, borderBottom: `1px solid ${T.rule}`,
     }}>
       {tabs.map(tb => {
@@ -1676,6 +1676,43 @@ const RECAP_FORMAT = {
   sober: { get label() { return t('joursSobres'); }, fmt: String },
 };
 
+// Deux barres par ligne, « ceci » contre « cela » (période actuelle et
+// précédente, session et session moyenne), et leur légende.
+//   rows : [{ id, label, cur, prev, fmt, delta?, note? }] · names : [ceci, cela]
+function PairedMeters({ rows, names, color = T.accent }) {
+  return (
+    <>
+      {rows.map((x, i) => {
+        const max = Math.max(x.cur || 0, x.prev || 0) || 1;
+        const line = (v, name, fill, ink) => (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 72px', alignItems: 'center', gap: 10 }}
+            role="group" aria-label={`${name} : ${v == null ? '—' : x.fmt(v)}`}>
+            <Meter frac={(v || 0) / max} color={fill} />
+            <span style={{ fontFamily: fontNum, fontSize: 11, color: ink, textAlign: 'right' }}>{v == null ? '—' : x.fmt(v)}</span>
+          </div>
+        );
+        return (
+          <div key={x.id} style={{
+            display: 'grid', gap: 6, padding: i ? '12px 0 0' : 0, marginTop: i ? 12 : 0,
+            borderTop: i ? `1px solid ${T.rule}` : 'none',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 16 }}>
+              <span style={{ color: T.ink, fontSize: 12.5 }}>{x.label}</span>
+              <DeltaBadge delta={x.delta} />
+            </div>
+            {line(x.cur, names[0], color, T.ink)}
+            {line(x.prev, names[1], T.muted, T.muted)}
+            {x.note && <SectionNote>{x.note}</SectionNote>}
+          </div>
+        );
+      })}
+      <ChartLegend items={[
+        { label: names[0], color, dot: true }, { label: names[1], color: T.muted, dot: true },
+      ]} />
+    </>
+  );
+}
+
 function RecapSection({ drinks, prevDrinks, agg, prevAgg, sober, prevSober, hidePrice, collapsed, toggleSection }) {
   const rows = React.useMemo(() => (!prevDrinks || !prevAgg ? [] : buildPeriodRecap({
     cur: { grams: agg.grams, spend: computeSpendingSummary(drinks), sober },
@@ -1686,34 +1723,10 @@ function RecapSection({ drinks, prevDrinks, agg, prevAgg, sober, prevSober, hide
   if (rows.length === 0) return null;
   return (
     <StatSection id="recap" title={t('bilan')} collapsed={collapsed} toggleSection={toggleSection}>
-      {rows.map((x, i) => {
-        const { label, fmt } = RECAP_FORMAT[x.id];
-        const max = Math.max(x.cur || 0, x.prev || 0) || 1;
-        const line = (v, name, color, ink) => (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 72px', alignItems: 'center', gap: 10 }}
-            role="group" aria-label={`${name} : ${v == null ? '—' : fmt(v)}`}>
-            <Meter frac={(v || 0) / max} color={color} />
-            <span style={{ fontFamily: fontNum, fontSize: 11, color: ink, textAlign: 'right' }}>{v == null ? '—' : fmt(v)}</span>
-          </div>
-        );
-        return (
-          <div key={x.id} style={{
-            display: 'grid', gap: 6, padding: i ? '12px 0 0' : 0, marginTop: i ? 12 : 0,
-            borderTop: i ? `1px solid ${T.rule}` : 'none',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 16 }}>
-              <span style={{ color: T.ink, fontSize: 12.5 }}>{label}</span>
-              <DeltaBadge delta={x.delta} />
-            </div>
-            {line(x.cur, t('actuelle'), T.accent, T.ink)}
-            {line(x.prev, t('precedente'), T.muted, T.muted)}
-            {x.id === 'spend' && missing > 0 && <SectionNote>{missingPriceNote(missing)}</SectionNote>}
-          </div>
-        );
-      })}
-      <ChartLegend items={[
-        { label: t('actuelle'), color: T.accent, dot: true }, { label: t('precedente'), color: T.muted, dot: true },
-      ]} />
+      <PairedMeters names={[t('actuelle'), t('precedente')]} rows={rows.map(x => ({
+        ...x, ...RECAP_FORMAT[x.id],
+        note: x.id === 'spend' && missing > 0 ? missingPriceNote(missing) : null,
+      }))} />
     </StatSection>
   );
 }
@@ -1913,17 +1926,18 @@ function GeneralSection({
 
 // Stat tile in the headline grid. Optional `icon` prints a small glyph
 // before the label. `onSelect` makes the tile a toggle that drives
-// the chart below it. Memoized so a
+// the chart below it ; `ink` selects it in ink, like the session page's
+// charts, instead of the accent. Memoized so a
 // re-render of the parent doesn't ripple through every tile when only
 // one of them actually changed.
-const StatCell = React.memo(function StatCell({ value, unit, label, icon, delta, deltaVs, period, index = 0, selected = false, onSelect }) {
+const StatCell = React.memo(function StatCell({ value, unit, label, icon, delta, deltaVs, period, index = 0, selected = false, onSelect, ink = false }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   const reduced = useReducedMotion();
   const Tag = onSelect ? 'button' : 'div';
   return (
     <Tag {...(onSelect ? { type: 'button', onClick: onSelect, 'aria-pressed': selected } : {})} style={{
-      background: selected ? T.accentSoft : T.surface2, borderRadius: 12, padding: '12px 10px',
-      border: `1px solid ${selected ? T.accent : T.rule}`,
+      background: !selected ? T.surface2 : ink ? T.surface3 : T.accentSoft, borderRadius: 12, padding: '12px 10px',
+      border: `1px solid ${!selected ? T.rule : ink ? T.ink : T.accent}`,
       display: 'flex', flexDirection: 'column', justifyContent: 'flex-start',
       minHeight: 64, minWidth: 0,
       ...(onSelect ? { cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' } : null),
@@ -1961,15 +1975,12 @@ const hourlyFormatX = (d, i) => i % 4 === 0 ? d.label : '';
 const countTooltip = (d) => [d.fullLabel || d.label, tn('nBoissons', d.v)];
 
 // ── 2. Analyse temporelle ─────────────────────────────────────────
-function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessions, session = null, bacAvailable = true }) {
+function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessions, bacAvailable = true }) {
   const dayNames = ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.'];
   // Sur « Jour », les métriques multi-jours n'ont pas de sens (un seul jour
   // de données) : jour de pointe, écart entre sessions et radar hebdo sont
   // masqués — restent l'heure de pointe, la durée de session et le bar horaire.
-  // Page d'UNE session (`period: 'session'`) : idem, et le bar horaire suit
-  // les heures DE la session dans l'ordre (22h, 23h, 0h…) au lieu de 0h→23h.
-  const inSession = period === 'session' && !!session;
-  const multiDay = period !== 'today' && period !== 'session';
+  const multiDay = period !== 'today';
   // `peakIndex` renvoie null quand l'histogramme est entièrement à zéro
   // (heures/dates invalides) — la cellule affiche alors « — » au lieu de
   // désigner faussement « 0h » / « Dim. ».
@@ -2005,27 +2016,17 @@ function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessio
   // Pre-shape hourly data so a parent re-render doesn't allocate a
   // fresh array; React.memo on SvgBarChart relies on reference equality.
   const hourlyData = React.useMemo(
-    () => inSession ? sessionHourlyBuckets(session) : agg.byHour.map((v, h) => ({ v, label: `${h}h` })),
-    [agg.byHour, inSession, session]
+    () => agg.byHour.map((v, h) => ({ v, label: `${h}h` })), [agg.byHour]
   );
 
-  // Session : pointe lue sur les heures CHRONOLOGIQUES de la session (à
-  // égalité, la plus tôt de la soirée — pas « 0h » parce que 0 < 20).
-  const sessionPeakLabel = React.useMemo(() => {
-    if (!inSession) return null;
-    const i = peakIndex(hourlyData.map(d => d.v));
-    return i != null ? hourlyData[i].label : '—';
-  }, [inSession, hourlyData]);
-
   const weekday = multiDay && byWeekday;
-  const hourTitle = inSession ? t('parHeureDeLaSession') : t('parHeure');
+  const hourTitle = t('parHeure');
   const cells = [
-    { v: inSession ? sessionPeakLabel : (peakHour != null ? `${peakHour}h` : '—'), l: t('heureDePointe') },
+    { v: peakHour != null ? `${peakHour}h` : '—', l: t('heureDePointe') },
     ...(multiDay ? [{ v: peakDow != null ? dayNames[peakDow] : '—', l: t('jourDePointe') }] : []),
     // Durées de session = modèle BAC (poids/sexe) : masquées pour un ami qui
     // ne partage pas son BAC (sinon poids par défaut → valeurs fausses).
-    ...(bacAvailable && !inSession ? [{ v: fmtH(avgDuration), l: t('dureeMoySession') }] : []),
-    ...(inSession ? [{ v: fmtH((session.lastDrinkTs - session.startTs) / 3600_000), l: t('n1reDerniere') }] : []),
+    ...(bacAvailable ? [{ v: fmtH(avgDuration), l: t('dureeMoySession') }] : []),
     ...(bacAvailable && multiDay ? [{ v: between > 0 ? t('joursCourt', { n: fmtDecimal(between, 1, 1) }) : '—', l: t('entreSessions') }] : []),
   ];
 
@@ -2048,9 +2049,9 @@ function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessio
               <SvgBarChart
                 data={weekday ? dailyData : hourlyData}
                 width={w} height={140} color={T.accent}
-                formatX={weekday || inSession ? null : hourlyFormatX}
+                formatX={weekday ? null : hourlyFormatX}
                 formatTooltip={countTooltip}
-                ariaLabel={weekday ? t('boissonsParJourDeLa') : inSession ? t('boissonsParHeureDeLa') : t('boissonsParHeureDeLa2')}
+                ariaLabel={weekday ? t('boissonsParJourDeLa') : t('boissonsParHeureDeLa2')}
               />
             )}
           </ChartAutoWidth>
@@ -2987,7 +2988,7 @@ function SpendingSection({ drinks, prevDrinks, period, range, collapsed, toggleS
   );
 }
 Object.assign(window, {
-  StatsTab, PeriodSwitcher, PeriodNav,
+  StatsTab, StatsTabBar, PairedMeters, PeriodSwitcher, PeriodNav,
   GeneralSection, TemporalSection, CategorySection,
   TopDrinksSection, topDrinksByName, BACSection, TrendsSection,
   HeatmapSection, SessionsSection,

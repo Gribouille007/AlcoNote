@@ -66,7 +66,8 @@ Source UNIQUE : § « Recherche tolérante » de `data.jsx` — jamais de
   « exact d'abord » : les approchés ne s'affichent QUE s'il n'y a aucun
   exact, avec la mention « Aucune correspondance exacte — résultats
   approchants ». L'Historique cherche AUSSI le lieu (`filterHistoryEntries`)
-  et, en mode « Par session », le NOM de la session (option `extraWords`).
+  et, pour chaque boisson, le NOM et les compagnons de sa session (option
+  `extraWords`) ; la catégorie se cherche comme un mot (« vin »).
 - Saisie via `React.useDeferredValue` : le champ suit la frappe, le filtrage
   de la liste passe en priorité basse.
 - **Alias anglais** (cahier v4 § 7) : les mots d'une famille incluent

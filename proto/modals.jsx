@@ -220,6 +220,8 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
     submittingRef.current = true;
     setBusy(true);
     try {
+      // D'abord : un nom à préciser arrête tout avant la moindre écriture.
+      const companionUids = await companionsCommitRef.current();
       const drinkName = name.trim();
       const priceNum = parseDecimal(price);   // NaN si vide
       const hasPrice = Number.isFinite(priceNum);
@@ -241,7 +243,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
         // « Prix habituel » coché ⇒ au prix de référence (suit les cascades) ;
         // décoché ⇒ prix personnalisé (jamais écrasé par un changement de réf.).
         priceIsCustom: hasPrice && !priceIsReference,
-        with: await companionsCommitRef.current(),
+        with: companionUids,
       });
       if (rating > 0) await saveRating(drinkName, rating);
       // « Prix habituel » coché + valide ⇒ (re)définit la référence de la
@@ -472,7 +474,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
           </FieldGroup>
 
           <FieldGroup label={t('avec2')}>
-            <CompanionsField value={companions} onChange={setCompanions} commitRef={companionsCommitRef} />
+            <CompanionPicker value={companions} onChange={setCompanions} commitRef={companionsCommitRef} />
           </FieldGroup>
 
           <FieldGroup label={t('lieuOptionnel')}>
@@ -751,7 +753,7 @@ const DETAIL_HEADER_CLOSE_BG = 'rgba(0,0,0,0.25)';
 
 // `onAddNow(f)` : ajout DIRECT (même chemin que le « + » des listes, toast avec
 // « Annuler ») ; `onAddAgain(f)` : formulaire prérempli (« Personnaliser »).
-function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit }) {
+function DrinkDetailSheet({ family, onClose, onAddAgain, onAddNow, onEdit }) {
   const ratings = useRatings();
   const settings = useSettings();
   // Entrée précise ouverte en édition (tap sur une ligne de l'historique).
@@ -779,15 +781,15 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
   // Pin the drink-family identity from props once: we want to keep
   // showing the same family even after a single entry inside it gets
   // deleted (so the timeline updates instead of the sheet closing).
-  const seedRef = React.useRef(family || (entry && entry.family));
+  const seedRef = React.useRef(family);
   // Contenance choisie dans la fiche (l'onglet Catégories n'ouvre qu'une fiche
   // par boisson) : change la variante affichée sans rouvrir la feuille.
   const [picked, setPicked] = React.useState(null);
   // Dernière version vue en base : sa catégorie est à jour après un déplacement.
   const lastRef = React.useRef(null);
   React.useEffect(() => {
-    seedRef.current = family || (entry && entry.family) || seedRef.current;
-  }, [family, entry]);
+    seedRef.current = family || seedRef.current;
+  }, [family]);
   // Re-derive the live family from the current drinks list, so deletes
   // and edits propagate without keeping a stale entries[] reference.
   // Fall back to the seed's own entries on initial mount (before the DB
@@ -823,7 +825,7 @@ function DrinkDetailSheet({ family, entry, onClose, onAddAgain, onAddNow, onEdit
       close();
     }
   }, [liveFamily, loading, close]);
-  const f = liveFamily || family || (entry && entry.family);
+  const f = liveFamily || family;
   const group = React.useMemo(() => f && groupFamilies(families)
     .find(g => g.variants.some(v => v.id === f.id)), [families, f]);
   if (!f) return null;
