@@ -1603,12 +1603,12 @@ function sessionHourTicks(t0, t1) {
   return out.length > 1 ? out : [t0, t1];
 }
 
-// Courbe d'une carte de session (Historique) : `maxBac` est COMMUN à toutes
-// les cartes, une grosse soirée se voit donc plus haute qu'un verre. La ligne
-// des 500 mg/L sert de repère. Décorative : la carte dit ses chiffres.
+// Courbe d'une carte de session (Historique) : chaque courbe a SA propre
+// échelle, son pic touche le haut (une échelle commune aplatissait toutes les
+// cartes dès une grosse soirée). La ligne des 500 mg/L n'est tracée que si la
+// session l'atteint. Décorative : la carte dit ses chiffres.
 const SvgSessionSpark = React.memo(function SvgSessionSpark({
   curve,
-  maxBac,
   nowMs = null,
   width = 320,
   height = 44
@@ -1624,8 +1624,8 @@ const SvgSessionSpark = React.memo(function SvgSessionSpark({
     span = Math.max(1, curve[curve.length - 1].ts - t0);
   const base = height - b;
   const xs = ts => l + (ts - t0) / span * (width - l - r);
-  const ys = bac => base - bac / Math.max(maxBac, BAC_ZONE_LEGAL) * (base - pt);
   const peak = curve.reduce((m, p) => p.bac > m.bac ? p : m);
+  const ys = bac => base - bac / Math.max(1, peak.bac) * (base - pt);
   // Un sommet par pixel suffit ; le pic (point coloré) reste exact.
   const step = Math.max(1, Math.floor(curve.length / width));
   const pts = curve.filter((p, i) => i % step === 0 || i === curve.length - 1 || p === peak);
@@ -1642,7 +1642,7 @@ const SvgSessionSpark = React.memo(function SvgSessionSpark({
   }, /*#__PURE__*/React.createElement("path", {
     d: `${path(pts)} L${xs(t0 + span)},${base} L${xs(t0)},${base} Z`,
     fill: T.surface3
-  }), /*#__PURE__*/React.createElement("line", {
+  }), peak.bac >= BAC_ZONE_LEGAL && /*#__PURE__*/React.createElement("line", {
     x1: l,
     x2: width - r,
     y1: ys(BAC_ZONE_LEGAL),

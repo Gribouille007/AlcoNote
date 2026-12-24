@@ -169,8 +169,6 @@ function HistoryTab({
   const sessions = React.useMemo(() => allowSessions ? cachedBACSessions(drinks, weight, gender, bacOpts) : [], [allowSessions, drinks, weight, gender, bacOpts]);
   const sessionIndex = React.useMemo(() => sessionIndexByDrinkId(sessions), [sessions]);
   const daySessions = React.useMemo(() => sessionsByDay(sessions), [sessions]);
-  // Échelle verticale commune des courbes.
-  const maxBac = React.useMemo(() => sessions.reduce((m, s) => Math.max(m, s.peakBac), 0) * 1.06, [sessions]);
   const names = useSessionNames();
   const {
     people
@@ -455,7 +453,6 @@ function HistoryTab({
     name: readOnly ? null : resolveSessionName(g.session, names),
     ongoing: isSessionOngoing(g.session, now),
     selected: g.key === selKey,
-    maxBac: maxBac,
     onOpen: openSession,
     onEdit: readOnly ? null : startEditSession,
     index: i

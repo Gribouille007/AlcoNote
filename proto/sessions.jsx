@@ -281,7 +281,7 @@ function useMinuteTick(active) {
 // « avec qui » ouvrent la feuille « Modifier la session ».
 const CARD_DOTS = 14;
 const SessionCard = React.memo(function SessionCard({
-  session: s, name, ongoing = false, selected = false, maxBac, onOpen, onEdit, index = 0,
+  session: s, name, ongoing = false, selected = false, onOpen, onEdit, index = 0,
 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
   useLang();     // idem pour la langue (I18N muté en place)
@@ -309,7 +309,7 @@ const SessionCard = React.memo(function SessionCard({
           paddingRight: onEdit ? 34 : 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         }}>{title}</div>
         <div style={{ ...small, color: ongoing ? T.accent : T.ink2, marginTop: 4, marginBottom: 10 }}>{range}</div>
-        {!s.light && <SvgSessionSpark curve={s.curve} maxBac={maxBac} nowMs={ongoing ? nowMs : null} />}
+        {!s.light && <SvgSessionSpark curve={s.curve} nowMs={ongoing ? nowMs : null} />}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
           <span style={{ ...small, color: T.ink }}>{count}</span>
           <span aria-hidden="true" style={{ flex: 1, minWidth: 0, display: 'flex', gap: 4, overflow: 'hidden' }}>

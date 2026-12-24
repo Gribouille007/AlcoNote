@@ -53,6 +53,10 @@ test('vue « Sessions » par défaut : une carte par session, sans-alcool compri
   assert.match(b, /1 verre.*pic/);
   assert.match(light, /1 verre.*sans alcoolémie/, 'session légère étiquetée');
   assert.ok(cards()[0].querySelector('svg[viewBox="0 0 320 44"]'), 'courbe de la session');
+  // Deux pics différents, chacun en haut de SA carte (échelle propre).
+  for (const c of cards().slice(0, 2)) {
+    assert.equal(Number(c.querySelector('svg[viewBox="0 0 320 44"] circle').getAttribute('cy')), 4, 'la courbe remplit la hauteur');
+  }
   assert.ok(cards().every((c) => c.textContent.includes('Avec qui ?')), 'de quoi dire avec qui, bien en vue');
 });
 

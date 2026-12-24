@@ -270,7 +270,8 @@ ci-dessous.
   boisson garde l'épingle.
 - **Pastille BAC** : tap → Stats › Alcoolémie (période Jour).
 - **Sessions — Historique** : une carte par session (nom ou date, plage avec
-  les deux jours, courbe, verres, pic) ; le nom tient après l'ajout d'une
+  les deux jours, courbe, verres, pic) ; chaque courbe remplit sa hauteur, même
+  pour un seul verre à côté d'une grosse soirée ; le nom tient après l'ajout d'une
   boisson (même avant la 1re) ; une bière sans alcool bue à jeun forme une
   session « sans alcoolémie » et ne fusionne rien.
 - **Modifier la session** (crayon ou « Avec qui ? ») : taper le nom, toucher

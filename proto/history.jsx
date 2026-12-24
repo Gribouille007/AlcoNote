@@ -148,8 +148,6 @@ function HistoryTab({ onDirectAdd, readOnly = false, storageScope = '', allowSes
   );
   const sessionIndex = React.useMemo(() => sessionIndexByDrinkId(sessions), [sessions]);
   const daySessions = React.useMemo(() => sessionsByDay(sessions), [sessions]);
-  // Échelle verticale commune des courbes.
-  const maxBac = React.useMemo(() => sessions.reduce((m, s) => Math.max(m, s.peakBac), 0) * 1.06, [sessions]);
   const names = useSessionNames();
   const { people } = usePeople();
   // Re-rendu pile au retour à 0 de la session en cours (« en cours »).
@@ -334,7 +332,7 @@ function HistoryTab({ onDirectAdd, readOnly = false, storageScope = '', allowSes
             )}
             {g.session ? (
               <SessionCard session={g.session} name={readOnly ? null : resolveSessionName(g.session, names)}
-                ongoing={isSessionOngoing(g.session, now)} selected={g.key === selKey} maxBac={maxBac}
+                ongoing={isSessionOngoing(g.session, now)} selected={g.key === selKey}
                 onOpen={openSession} onEdit={readOnly ? null : startEditSession} index={i} />
             ) : (
               <JournalDay group={g.day} sessionIndex={sessionIndex} names={readOnly ? null : names}
