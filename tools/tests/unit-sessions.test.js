@@ -224,6 +224,8 @@ test('sessionHourTicks — heures rondes locales, 6 repères au plus', () => {
   assert.deepEqual(hours(at(12, 20), at(13, 4, 21)), [20, 22, 0, 2, 4]);
   assert.deepEqual(hours(at(12, 20, 10), at(12, 22)), [21, 22]);
   assert.ok(sessionHourTicks(at(12, 20), at(15, 20)).length <= 6);
+  // Moins de deux heures rondes : le début et la fin, jamais un axe vide.
+  assert.deepEqual(sessionHourTicks(at(12, 20, 10), at(12, 20, 47)), [at(12, 20, 10), at(12, 20, 47)]);
   assert.ok(sessionHourTicks(at(1, 20), at(4, 20)).every(x => new Date(x).getMinutes() === 0));
 });
 

@@ -1599,7 +1599,8 @@ function sessionHourTicks(t0, t1) {
   const out = [];
   // Pas en heures LOCALES (setHours) : minuit reste minuit au changement d'heure.
   for (; d.getTime() <= t1; d.setHours(d.getHours() + step)) if (d.getTime() >= t0) out.push(d.getTime());
-  return out;
+  // Session courte, sans deux heures rondes à montrer : son début et sa fin.
+  return out.length > 1 ? out : [t0, t1];
 }
 
 // Courbe d'une carte de session (Historique) : `maxBac` est COMMUN à toutes
