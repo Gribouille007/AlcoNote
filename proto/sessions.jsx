@@ -550,18 +550,21 @@ function SessionSummarySection({ session: s, metrics: m, baseline: b, collapsed,
   const [picked, setPicked] = React.useState(null);
   const d = (k) => (b ? pctVsBaseline(m[k], b[k]) : null);
   const dur = (ms) => fmtDurationHM(ms / 3600_000);
+  // En cours : ces chiffres comptent la descente prévue, le titre le dit.
+  const prevu = m.ongoing ? t('prevu') : '';
   const bars = (id, key, extra) => {
     const g = GENERAL_MEASURES.find(x => x.id === id);
     return { id, l: g.label, of: g.of, fmt: g.fmt, delta: d(key), ...extra };
   };
   const cells = [
     ...(s.light ? [] : [
-      { id: 'peak', v: Math.round(m.peakBac), l: t('picMgL'), delta: d('peakBac'), title: t('picAtteint', { v: sessionInstant(s.peakTs) }) },
+      { id: 'peak', v: Math.round(m.peakBac), l: t('picMgL'), delta: d('peakBac'), title: m.ongoing && s.peakTs > m.nowMs
+        ? t('picPrevu', { v: sessionInstant(s.peakTs) }) : t('picAtteint', { v: sessionInstant(s.peakTs) }) },
       m.ongoing
         ? { id: 'duration', v: dur(m.elapsedMs), l: t('ecoule'), title: sessionTimeRange(s, { ongoing: true }) }
         : { id: 'duration', v: dur(m.durationMs), l: t('duree'), delta: d('durationMs'), title: sessionTimeRange(s) },
       { id: 'above', v: m.aboveLegalMs > 0 ? dur(m.aboveLegalMs) : '—', l: t('auDela05G'), delta: d('aboveLegalMs'),
-        title: m.aboveLegalMs > 0 ? t('tempsAuDelaDe05') : t('jamaisAuDela') },
+        title: m.aboveLegalMs > 0 ? t('tempsAuDelaDe05') + prevu : t('jamaisAuDela') },
     ]),
     bars('count', 'count', { v: m.count }),
     bars('grams', 'grams', { v: `${Math.round(m.grams)} g` }),
@@ -570,7 +573,7 @@ function SessionSummarySection({ session: s, metrics: m, baseline: b, collapsed,
     ...(!hidePrice && m.spend != null ? [{ id: 'spend', v: fmtPrice(m.spend), l: t('depense'), delta: d('spend'),
       of: (x) => (isPricedDrink(x) ? Number(x.price) : 0), fmt: fmtPrice }] : []),
     ...(s.light ? [] : [{ id: 'avg', v: Math.round(m.avgBac), l: t('tauxMoyMgL'), delta: d('avgBac'),
-      title: t('tauxMoyenMgL', { v: Math.round(m.avgBac) }) }]),
+      title: t('tauxMoyenMgL', { v: Math.round(m.avgBac) }) + prevu }]),
     bars('kcal', 'grams', { v: Math.round(m.grams * ETHANOL_KCAL_PER_G) }),
   ];
   const sel = cells.find(c => c.id === picked) || cells[0];

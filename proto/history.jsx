@@ -463,7 +463,8 @@ const JournalDay = React.memo(function JournalDay({
       ...staggerStyle(index, { reduced }),
     }}>
       <div style={{
-        position: 'sticky', top: 0, zIndex: 2, background: T.bg, minHeight: 44, borderRadius: 16,
+        position: 'sticky', top: 0, zIndex: 2, background: T.bg, minHeight: 44,
+      borderRadius: selected ? 16 : 0,   // épouse le contour ; sinon les lignes passeraient dans les coins
         display: 'flex', alignItems: 'center', gap: 12,
       }}>
         <h3 style={{ margin: 0, flex: '1 0 auto', fontSize: 14, fontWeight: 500, letterSpacing: -0.1, color: T.ink }}>{dayName}</h3>

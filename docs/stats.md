@@ -290,7 +290,8 @@ sur un sous-ensemble de boissons.
   `StatsTabBar`). **Général** : `SessionSummarySection` (tuiles, Δ% vs **la
   session moyenne** = moyenne des AUTRES sessions terminées,
   `sessionBaseline` ; la tuile choisie commande la figure : courbe, ou barres
-  heure par heure `sessionHourlyBuckets(s, of)` ; session en cours : ligne
+  heure par heure `sessionHourlyBuckets(s, of)` ; en cours, son titre dit
+  « prévu » pour ce qui compte la descente à venir ; session en cours : ligne
   « Dernière boisson alcoolisée » = heure + temps écoulé, `lastAlcoholTs`
   ignore les 0 % et les saisies futures, recalculée au tick minute ET au retour
   au premier plan par `useMinuteTick` — formulation neutre, jamais d’invitation

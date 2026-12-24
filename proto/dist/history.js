@@ -697,7 +697,8 @@ const JournalDay = React.memo(function JournalDay({
       zIndex: 2,
       background: T.bg,
       minHeight: 44,
-      borderRadius: 16,
+      borderRadius: selected ? 16 : 0,
+      // épouse le contour ; sinon les lignes passeraient dans les coins
       display: 'flex',
       alignItems: 'center',
       gap: 12

@@ -211,6 +211,7 @@ test('session EN COURS : temps écoulé, courbe en direct', async () => {
   const t = page.textContent;
   assert.ok(t.includes('Écoulé'), 'durée écoulée au lieu de la durée finale');
   assert.match(t, /→ en cours/i, 'en-tête « → en cours »');
+  assert.match(t, /Pic prévu /, 'un pic à venir n’est pas « atteint »');
   const live = new Date(ctx.window.Date.now() - 20 * 60_000);
   assert.match(t, new RegExp(`Dernière boisson alcoolisée${ctx.window.localTime(live)} · il y a (19|20|21) min`));
   assert.doesNotMatch(t, /prochain|suivant/i, 'aucune incitation');

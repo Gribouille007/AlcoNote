@@ -900,6 +900,8 @@ function SessionSummarySection({
   const [picked, setPicked] = React.useState(null);
   const d = k => b ? pctVsBaseline(m[k], b[k]) : null;
   const dur = ms => fmtDurationHM(ms / 3600_000);
+  // En cours : ces chiffres comptent la descente prévue, le titre le dit.
+  const prevu = m.ongoing ? t('prevu') : '';
   const bars = (id, key, extra) => {
     const g = GENERAL_MEASURES.find(x => x.id === id);
     return {
@@ -916,7 +918,9 @@ function SessionSummarySection({
     v: Math.round(m.peakBac),
     l: t('picMgL'),
     delta: d('peakBac'),
-    title: t('picAtteint', {
+    title: m.ongoing && s.peakTs > m.nowMs ? t('picPrevu', {
+      v: sessionInstant(s.peakTs)
+    }) : t('picAtteint', {
       v: sessionInstant(s.peakTs)
     })
   }, m.ongoing ? {
@@ -937,7 +941,7 @@ function SessionSummarySection({
     v: m.aboveLegalMs > 0 ? dur(m.aboveLegalMs) : '—',
     l: t('auDela05G'),
     delta: d('aboveLegalMs'),
-    title: m.aboveLegalMs > 0 ? t('tempsAuDelaDe05') : t('jamaisAuDela')
+    title: m.aboveLegalMs > 0 ? t('tempsAuDelaDe05') + prevu : t('jamaisAuDela')
   }]), bars('count', 'count', {
     v: m.count
   }), bars('grams', 'grams', {
@@ -960,7 +964,7 @@ function SessionSummarySection({
     delta: d('avgBac'),
     title: t('tauxMoyenMgL', {
       v: Math.round(m.avgBac)
-    })
+    }) + prevu
   }]), bars('kcal', 'grams', {
     v: Math.round(m.grams * ETHANOL_KCAL_PER_G)
   })];
