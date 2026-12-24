@@ -68,7 +68,7 @@ test('tn — comptes affichés : 0, 1, 2 dans les deux langues', () => {
   assert.equal(tn('nBoissons', 1), '1 boisson');
   assert.equal(tn('nBoissons', 2), '2 boissons');
   assert.equal(tn('nGratuites', 2), '2 gratuites');
-  assert.equal(t('conso', { v: 'hier', consos: tn('nConsos', 2) }), 'hier · 2 consos');
+  assert.equal(t('statistiquesDeLaSession2', { title: 'Anniv', sub: tn('nConsos', 2) }), 'Statistiques de la session Anniv — 2 consos');
   setLang('en');
   try {
     assert.equal(tn('nBoissons', 0), '0 drinks', 'anglais : 0 est pluriel');
@@ -76,7 +76,7 @@ test('tn — comptes affichés : 0, 1, 2 dans les deux langues', () => {
     assert.equal(tn('nBoissons', 2), '2 drinks');
     assert.equal(tn('pctPremiersJours', 1), '% compared with the first day of the previous period.');
     assert.equal(tn('pctPremiersJours', 3), '% compared with the first 3 days of the previous period.');
-    assert.equal(t('conso', { v: 'today', consos: tn('nConsos', 1) }), 'today · 1 drink');
+    assert.equal(t('statistiquesDeLaSession2', { title: 'Bday', sub: tn('nConsos', 1) }), 'Session statistics Bday — 1 drink');
   } finally { setLang('fr'); }
 });
 

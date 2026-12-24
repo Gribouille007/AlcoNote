@@ -299,7 +299,8 @@ sur un sous-ensemble de boissons.
   boissons sans prix (exclues des totaux, `isPricedDrink`) distinguées des
   gratuites à 0 €, le même nombre que sous les totaux de Dépenses), Carte.
   **Alcoolémie** : `SessionBacSection` (`SvgSessionCurve` ; en cours : plein
-  jusqu'à maintenant, pointillé ensuite), `SessionVersusSection`
+  jusqu'à maintenant, pointillé ensuite ; « Ajouter une mesure » sur mes
+  sessions seulement), `SessionVersusSection`
   (`PairedMeters`, comme le Bilan), `SessionPeaksSection` (12 sessions autour,
   `sessionNeighbours`). **Boissons** : `SessionDrinksSection` (tap =
   `EditEntrySheet`, « + » = ajout immédiat, mes sessions seulement), puis

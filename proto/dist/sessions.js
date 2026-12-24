@@ -477,9 +477,10 @@ function EditSessionSheet({
     setBusy(true);
     setErr('');
     try {
+      // D'abord : un nom à préciser arrête tout avant la moindre écriture.
+      const next = await commitRef.current();
       const n = normalizeSessionName(name);
       if (n !== (initialName || '')) await setSessionName(session, n);
-      const next = await commitRef.current();
       if (next.length !== uids.length || next.some(u => !uids.includes(u))) {
         await setDrinksCompanions(session.drinks.map(d => d.id), next);
       }
@@ -637,20 +638,17 @@ function SessionListRow({
 }) {
   const lvl = bacLevel(s.peakBac);
   const title = sessionTitle(s, name);
-  const n = (s.drinks || []).length;
-  const sub = t('conso', {
-    v: sessionTimeRange(s, {
+  const range = sessionTimeRange(s, {
       ongoing
     }),
-    consos: tn('nConsos', n)
-  });
+    count = tn('nConsos', s.drinks.length);
   const Tag = onOpen ? 'button' : 'div';
   return /*#__PURE__*/React.createElement(Tag, _extends({}, onOpen ? {
     type: 'button',
     onClick: () => onOpen(s),
     'aria-label': t('statistiquesDeLaSession2', {
-      title: title,
-      sub: sub
+      title,
+      sub: `${range}, ${count}`
     })
   } : {}, {
     style: {
@@ -690,24 +688,20 @@ function SessionListRow({
     }
   }, title), /*#__PURE__*/React.createElement("div", {
     style: {
-      color: T.muted,
+      color: ongoing ? T.accent : T.muted,
       fontSize: 10.5,
+      lineHeight: 1.35,
       fontFamily: fontNum,
       marginTop: 2,
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
-      whiteSpace: 'nowrap'
+      display: 'flex',
+      flexWrap: 'wrap',
+      columnGap: 10
     }
-  }, sub)), ongoing && /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("span", null, range), /*#__PURE__*/React.createElement("span", {
     style: {
-      flexShrink: 0,
-      fontSize: 9.5,
-      letterSpacing: 0.3,
-      textTransform: 'uppercase',
-      fontWeight: 600,
-      color: T.accent
+      color: T.muted
     }
-  }, t('enCours3')), /*#__PURE__*/React.createElement("div", {
+  }, count))), /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: fontSerif,
       fontSize: 17,
@@ -918,7 +912,7 @@ function SessionSummarySection({
     v: Math.round(m.peakBac),
     l: t('picMgL'),
     delta: d('peakBac'),
-    title: m.ongoing && s.peakTs > m.nowMs ? t('picPrevu', {
+    title: s.peakTs > m.nowMs ? t('picPrevu', {
       v: sessionInstant(s.peakTs)
     }) : t('picAtteint', {
       v: sessionInstant(s.peakTs)
@@ -1043,7 +1037,8 @@ function SessionBacSection({
   session: s,
   metrics,
   collapsed,
-  toggleSection
+  toggleSection,
+  onEditDrink
 }) {
   const ongoing = metrics.ongoing;
   const legalTs = React.useMemo(() => curveLastDropBelow(s.curve, BAC_LEGAL_LIMIT), [s]);
@@ -1102,14 +1097,14 @@ function SessionBacSection({
     value: clock(s.startTs)
   }), /*#__PURE__*/React.createElement(StatRow, {
     label: t('pic'),
-    value: `${clock(s.peakTs)}${ongoing && s.peakTs > metrics.nowMs ? t('prevu') : ''}`
+    value: `${clock(s.peakTs)}${s.peakTs > metrics.nowMs ? t('prevu') : ''}`
   }), /*#__PURE__*/React.createElement(StatRow, {
     label: t('sous05GL'),
     value: legalTs == null ? t('jamaisAuDela') : clock(legalTs)
   }), /*#__PURE__*/React.createElement(StatRow, {
     label: t('retourA0'),
     value: `${clock(s.endTs)}${ongoing ? t('prevu') : ''}`
-  }))), /*#__PURE__*/React.createElement("button", {
+  }))), onEditDrink && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => EventEditor.open({
       type: 'breath'
@@ -1142,6 +1137,8 @@ function SessionVersusSection({
   if (!b || session.light) return null;
   const mgl = v => `${Math.round(v)} mg/L`,
     dur = v => v > 0 ? fmtDurationHM(v / 3600_000) : '0h';
+  // En cours : ces chiffres comptent la descente à venir, comme dans Général.
+  const prevu = m.ongoing ? t('prevu') : '';
   return /*#__PURE__*/React.createElement(StatSection, {
     id: "session-versus",
     title: t('compareeALaSessionMoyenne'),
@@ -1152,25 +1149,25 @@ function SessionVersusSection({
     names: [t('cetteSession'), t('sessionMoyenne')],
     rows: [{
       id: 'peak',
-      label: t('pic'),
+      label: t('pic') + (session.peakTs > m.nowMs ? t('prevu') : ''),
       cur: m.peakBac,
       prev: b.peakBac,
       fmt: mgl
     }, {
       id: 'avg',
-      label: t('tauxMoyen'),
+      label: t('tauxMoyen') + prevu,
       cur: m.avgBac,
       prev: b.avgBac,
       fmt: mgl
     }, {
       id: 'duration',
-      label: t('duree'),
+      label: t('duree') + prevu,
       cur: m.durationMs,
       prev: b.durationMs,
       fmt: dur
     }, {
       id: 'above',
-      label: t('auDela05G'),
+      label: t('auDela05G') + prevu,
       cur: m.aboveLegalMs,
       prev: b.aboveLegalMs,
       fmt: dur

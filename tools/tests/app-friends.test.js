@@ -97,6 +97,7 @@ test('sessions de Léa : cliquables, page en lecture seule (ni nom ni carte ni p
       ctx.click([...page.querySelectorAll('[role="tab"]')].find((b) => b.textContent === name));
       await ctx.sleep(200);
     });
+    assert.ok(!page.textContent.includes('Ajouter une mesure'), 'une mesure irait dans MON journal');
     ids.push(...[...page.querySelectorAll('[data-stats-section]')].map((el) => el.getAttribute('data-stats-section')));
   }
   assert.ok(ids.includes('session-drinks') && !ids.includes('map') && !ids.includes('spending'), 'ni carte ni dépenses (non partagées)');

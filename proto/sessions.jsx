@@ -349,9 +349,10 @@ function EditSessionSheet({ session, name: initialName, onClose }) {
     if (busy) return;
     setBusy(true); setErr('');
     try {
+      // D'abord : un nom à préciser arrête tout avant la moindre écriture.
+      const next = await commitRef.current();
       const n = normalizeSessionName(name);
       if (n !== (initialName || '')) await setSessionName(session, n);
-      const next = await commitRef.current();
       if (next.length !== uids.length || next.some(u => !uids.includes(u))) {
         await setDrinksCompanions(session.drinks.map(d => d.id), next);
       }
@@ -410,12 +411,11 @@ function EditSessionSheet({ session, name: initialName, onClose }) {
 function SessionListRow({ session: s, name, ongoing = false, onOpen, last }) {
   const lvl = bacLevel(s.peakBac);
   const title = sessionTitle(s, name);
-  const n = (s.drinks || []).length;
-  const sub = t('conso', { v: sessionTimeRange(s, { ongoing }), consos: tn('nConsos', n) });
+  const range = sessionTimeRange(s, { ongoing }), count = tn('nConsos', s.drinks.length);
   const Tag = onOpen ? 'button' : 'div';
   return (
     <Tag {...(onOpen ? { type: 'button', onClick: () => onOpen(s),
-      'aria-label': t('statistiquesDeLaSession2', { title: title, sub: sub }) } : {})}
+      'aria-label': t('statistiquesDeLaSession2', { title, sub: `${range}, ${count}` }) } : {})}
       style={{
         ...(onOpen ? ghostButton : {}), width: '100%', textAlign: 'left',
         display: 'flex', alignItems: 'center', gap: 12, padding: '12px 12px',
@@ -432,16 +432,10 @@ function SessionListRow({ session: s, name, ongoing = false, onOpen, last }) {
           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         }}>{title}</div>
         <div style={{
-          color: T.muted, fontSize: 10.5, fontFamily: fontNum, marginTop: 2,
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }}>{sub}</div>
+          color: ongoing ? T.accent : T.muted, fontSize: 10.5, lineHeight: 1.35, fontFamily: fontNum, marginTop: 2,
+          display: 'flex', flexWrap: 'wrap', columnGap: 10,
+        }}><span>{range}</span><span style={{ color: T.muted }}>{count}</span></div>
       </div>
-      {ongoing && (
-        <span style={{
-          flexShrink: 0, fontSize: 9.5, letterSpacing: 0.3, textTransform: 'uppercase',
-          fontWeight: 600, color: T.accent,
-        }}>{t('enCours3')}</span>
-      )}
       <div style={{
         fontFamily: fontSerif, fontSize: 17, color: T.ink, letterSpacing: -0.3,
         whiteSpace: 'nowrap', flexShrink: 0,
@@ -558,7 +552,7 @@ function SessionSummarySection({ session: s, metrics: m, baseline: b, collapsed,
   };
   const cells = [
     ...(s.light ? [] : [
-      { id: 'peak', v: Math.round(m.peakBac), l: t('picMgL'), delta: d('peakBac'), title: m.ongoing && s.peakTs > m.nowMs
+      { id: 'peak', v: Math.round(m.peakBac), l: t('picMgL'), delta: d('peakBac'), title: s.peakTs > m.nowMs
         ? t('picPrevu', { v: sessionInstant(s.peakTs) }) : t('picAtteint', { v: sessionInstant(s.peakTs) }) },
       m.ongoing
         ? { id: 'duration', v: dur(m.elapsedMs), l: t('ecoule'), title: sessionTimeRange(s, { ongoing: true }) }
@@ -612,7 +606,7 @@ function SessionSummarySection({ session: s, metrics: m, baseline: b, collapsed,
 
 // Courbe d'alcoolémie DE la session (sommets exacts du moteur), jamais le
 // taux en direct.
-function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
+function SessionBacSection({ session: s, metrics, collapsed, toggleSection, onEditDrink }) {
   const ongoing = metrics.ongoing;
   const legalTs = React.useMemo(() => curveLastDropBelow(s.curve, BAC_LEGAL_LIMIT), [s]);
   const clock = (ts) => localTime(new Date(ts));
@@ -632,16 +626,17 @@ function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
           <SessionCurve session={s} metrics={metrics} height={210} />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px 14px', marginTop: 12 }}>
             <StatRow label={t('debut')} value={clock(s.startTs)} />
-            <StatRow label={t('pic')} value={`${clock(s.peakTs)}${ongoing && s.peakTs > metrics.nowMs ? t('prevu') : ''}`} />
+            <StatRow label={t('pic')} value={`${clock(s.peakTs)}${s.peakTs > metrics.nowMs ? t('prevu') : ''}`} />
             <StatRow label={t('sous05GL')} value={legalTs == null ? t('jamaisAuDela') : clock(legalTs)} />
             <StatRow label={t('retourA0')} value={`${clock(s.endTs)}${ongoing ? t('prevu') : ''}`} />
           </div>
         </>
       )}
-      <button type="button" onClick={() => EventEditor.open({ type: 'breath' })} style={{
+      {/* Mes sessions seulement : la mesure s'écrit dans MON journal. */}
+      {onEditDrink && <button type="button" onClick={() => EventEditor.open({ type: 'breath' })} style={{
         ...ghostButton, marginTop: 12, minHeight: 40, display: 'flex', alignItems: 'center', gap: 6,
         color: T.accent, fontSize: 12, fontWeight: 600,
-      }}><SvgIcon icon={Ic.breath} size={14} />{' '}{t('ajouterUneMesureDEthylotest')}</button>
+      }}><SvgIcon icon={Ic.breath} size={14} />{' '}{t('ajouterUneMesureDEthylotest')}</button>}
     </StatSection>
   );
 }
@@ -650,13 +645,15 @@ function SessionBacSection({ session: s, metrics, collapsed, toggleSection }) {
 function SessionVersusSection({ session, metrics: m, baseline: b, collapsed, toggleSection }) {
   if (!b || session.light) return null;
   const mgl = (v) => `${Math.round(v)} mg/L`, dur = (v) => (v > 0 ? fmtDurationHM(v / 3600_000) : '0h');
+  // En cours : ces chiffres comptent la descente à venir, comme dans Général.
+  const prevu = m.ongoing ? t('prevu') : '';
   return (
     <StatSection id="session-versus" title={t('compareeALaSessionMoyenne')} collapsed={collapsed} toggleSection={toggleSection}>
       <PairedMeters color={T.ink} names={[t('cetteSession'), t('sessionMoyenne')]} rows={[
-        { id: 'peak', label: t('pic'), cur: m.peakBac, prev: b.peakBac, fmt: mgl },
-        { id: 'avg', label: t('tauxMoyen'), cur: m.avgBac, prev: b.avgBac, fmt: mgl },
-        { id: 'duration', label: t('duree'), cur: m.durationMs, prev: b.durationMs, fmt: dur },
-        { id: 'above', label: t('auDela05G'), cur: m.aboveLegalMs, prev: b.aboveLegalMs, fmt: dur },
+        { id: 'peak', label: t('pic') + (session.peakTs > m.nowMs ? t('prevu') : ''), cur: m.peakBac, prev: b.peakBac, fmt: mgl },
+        { id: 'avg', label: t('tauxMoyen') + prevu, cur: m.avgBac, prev: b.avgBac, fmt: mgl },
+        { id: 'duration', label: t('duree') + prevu, cur: m.durationMs, prev: b.durationMs, fmt: dur },
+        { id: 'above', label: t('auDela05G') + prevu, cur: m.aboveLegalMs, prev: b.aboveLegalMs, fmt: dur },
       ]} />
     </StatSection>
   );

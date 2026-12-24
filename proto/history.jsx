@@ -199,8 +199,7 @@ function HistoryTab({ onDirectAdd, readOnly = false, storageScope = '', allowSes
         .sort((a, b) => b.day.localeCompare(a.day));
     const g = stabilizeDayGroups(days, dayCacheRef.current);
     dayCacheRef.current = g.byDay;
-    return g.groups.map(d => ({ key: d.day, month: d.day.slice(0, 7), day: d,
-      sessions: [...new Set(d.entries.map(e => sessionIndex.get(e.id)).filter(Boolean))].reverse() }));
+    return g.groups.map(d => ({ key: d.day, month: d.day.slice(0, 7), day: d }));
   }, [filtered, bySession, sessions, sessionIndex, active, allDays, eventsByDay]);
   const groupCount = groups.length;
 
@@ -338,7 +337,7 @@ function HistoryTab({ onDirectAdd, readOnly = false, storageScope = '', allowSes
                 ongoing={isSessionOngoing(g.session, now)} selected={g.key === selKey} maxBac={maxBac}
                 onOpen={openSession} onEdit={readOnly ? null : startEditSession} index={i} />
             ) : (
-              <JournalDay group={g.day} sessions={g.sessions} names={readOnly ? null : names}
+              <JournalDay group={g.day} sessionIndex={sessionIndex} names={readOnly ? null : names}
                 events={eventsByDay ? eventsByDay.get(g.key) : null}
                 selected={g.key === selKey} readOnly={readOnly} onOpenSession={openSession}
                 onOpenEntry={readOnly ? null : setEditEntry} onDirectAdd={canAdd}
@@ -443,7 +442,7 @@ function HistoryCalendar({ days, daySessions, sums, sel, onPick }) {
 // Boissons et événements dans l'ordre où ils sont arrivés ; l'en-tête reste en
 // haut pendant qu'on fait défiler le jour et mène à la session.
 const JournalDay = React.memo(function JournalDay({
-  group, sessions, names, events = null, selected = false, readOnly = false,
+  group, sessionIndex, names, events = null, selected = false, readOnly = false,
   onOpenSession, onOpenEntry, onDirectAdd, onDelete, index = 0,
 }) {
   useTheme();   // repaint sur bascule de thème malgré React.memo (cf. shared.jsx)
@@ -452,6 +451,7 @@ const JournalDay = React.memo(function JournalDay({
   const d = new Date(group.day + 'T12:00');
   const dayName = `${FR_DAYS_LONG[d.getDay()]} ${d.getDate()}`;
   const items = mergeTimeline(group.entries, events).reverse();
+  const sessions = [...new Set(group.entries.map(e => sessionIndex.get(e.id)).filter(Boolean))].reverse();
   return (
     <section data-hist-key={group.day} aria-label={dayName} style={{
       margin: '0 -11px 10px', padding: '0 10px 2px', borderRadius: 16,
@@ -464,7 +464,7 @@ const JournalDay = React.memo(function JournalDay({
     }}>
       <div style={{
         position: 'sticky', top: 0, zIndex: 2, background: T.bg, minHeight: 44,
-      borderRadius: selected ? 16 : 0,   // épouse le contour ; sinon les lignes passeraient dans les coins
+        borderRadius: selected ? 16 : 0,   // épouse le contour ; sinon les lignes passeraient dans les coins
         display: 'flex', alignItems: 'center', gap: 12,
       }}>
         <h3 style={{ margin: 0, flex: '1 0 auto', fontSize: 14, fontWeight: 500, letterSpacing: -0.1, color: T.ink }}>{dayName}</h3>

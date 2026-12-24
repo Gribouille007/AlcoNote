@@ -344,7 +344,7 @@ function AppShell() {
   ), [directAdd, themeName]);
   const statsEl = React.useMemo(() => (
     <StatsTab focusRequest={statsFocus} onDirectAdd={directAdd} />
-  ), [statsFocus, themeName]);
+  ), [statsFocus, directAdd, themeName]);
   const friendsEl = React.useMemo(() => (
     <FriendsTab onOpenFriend={setOpenFriend} onOpenCompare={setOpenCompare}
       onOpenLeaderboard={setOpenLeaderboard} />

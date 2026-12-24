@@ -224,6 +224,8 @@ test('session EN COURS : temps écoulé, courbe en direct', async () => {
   } finally { ctx.window.Date.now = realNow; }
   await pageTab(page, 'Alcoolémie');
   assert.ok(page.textContent.includes('(prévu)'), 'retour à 0 projeté');
+  const versus = page.querySelector('[data-stats-section="session-versus"]').textContent;
+  assert.match(versus, /Durée \(prévu\)/, 'la comparaison dit ce qui est projeté');
   await ctx.act(async () => {
     ctx.click([...page.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Retour'));
     await ctx.sleep(400);

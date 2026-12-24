@@ -202,16 +202,20 @@ function CompanionPicker({ value, onChange, commitRef }) {
     .map(k => byKey.get(k) || (k.startsWith('new:') ? { key: k, name: k.slice(4) } : null)).filter(Boolean)];
   const typed = (draft || '').trim();
   const fold = foldSearchText(typed);
-  const hits = draft == null ? [] : all.filter(c => !value.includes(c.key)
-    && (typed ? foldSearchText(c.name).includes(fold) : !shown.includes(c))).slice(0, COMPANIONS_SHOWN);
-  const exact = typed ? [...all, ...shown].find(c => foldSearchText(c.name) === fold) : null;
+  const known = [...all, ...shown.filter(c => !byKey.has(c.key))];
+  // Tapé : aussi les personnes déjà choisies (les toucher ferme la recherche).
+  const hits = draft == null ? [] : known.filter(c => (typed
+    ? foldSearchText(c.name).includes(fold) : !shown.includes(c))).slice(0, COMPANIONS_SHOWN);
+  const exact = typed ? known.find(c => foldSearchText(c.name) === fold) : null;
   const toggle = (k) => onChange(value.includes(k) ? value.filter(x => x !== k) : [...value, k]);
   const add = (k) => { if (!value.includes(k)) onChange([...value, k]); setDraft(null); };
   // Valider la recherche : la personne de ce nom, sinon un nouveau nom.
   const addTyped = () => { if (typed) add(exact ? exact.key : 'new:' + typed); };
-  if (commitRef) commitRef.current = () => {
-    // Nom tapé sans être ajouté : gardé s'il est sans ambiguïté.
-    const extra = exact ? exact.key : typed && !hits.length ? 'new:' + typed : null;
+  if (commitRef) commitRef.current = async () => {
+    // Nom tapé sans être ajouté : gardé, sauf s'il ressemble à quelqu'un
+    // (« Max », et Maxime existe). Deviner perdrait un nom ou ferait un doublon.
+    if (typed && !exact && hits.length) throw new Error(t('choisisLaPersonne', { name: typed }));
+    const extra = exact ? exact.key : typed ? 'new:' + typed : null;
     return resolveCompanionKeys(extra ? [...value, extra] : value, people, members);
   };
   const cell = { ...ghostButton, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '4px 0' };

@@ -230,8 +230,7 @@ function HistoryTab({
     return g.groups.map(d => ({
       key: d.day,
       month: d.day.slice(0, 7),
-      day: d,
-      sessions: [...new Set(d.entries.map(e => sessionIndex.get(e.id)).filter(Boolean))].reverse()
+      day: d
     }));
   }, [filtered, bySession, sessions, sessionIndex, active, allDays, eventsByDay]);
   const groupCount = groups.length;
@@ -462,7 +461,7 @@ function HistoryTab({
     index: i
   }) : /*#__PURE__*/React.createElement(JournalDay, {
     group: g.day,
-    sessions: g.sessions,
+    sessionIndex: sessionIndex,
     names: readOnly ? null : names,
     events: eventsByDay ? eventsByDay.get(g.key) : null,
     selected: g.key === selKey,
@@ -656,7 +655,7 @@ function HistoryCalendar({
 // haut pendant qu'on fait défiler le jour et mène à la session.
 const JournalDay = React.memo(function JournalDay({
   group,
-  sessions,
+  sessionIndex,
   names,
   events = null,
   selected = false,
@@ -673,6 +672,7 @@ const JournalDay = React.memo(function JournalDay({
   const d = new Date(group.day + 'T12:00');
   const dayName = `${FR_DAYS_LONG[d.getDay()]} ${d.getDate()}`;
   const items = mergeTimeline(group.entries, events).reverse();
+  const sessions = [...new Set(group.entries.map(e => sessionIndex.get(e.id)).filter(Boolean))].reverse();
   return /*#__PURE__*/React.createElement("section", {
     "data-hist-key": group.day,
     "aria-label": dayName,

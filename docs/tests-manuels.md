@@ -44,11 +44,11 @@ ci-dessous.
 - **v4 — profil** : taille + date de naissance → « Modèle : Watson » dans
   Paramètres ; date future refusée ; le jour J, « Joyeux anniversaire »
   une seule fois.
-- **v4 — compagnons** : « Avec… » → « Nouveau compagnon » → Léa → « Je commence »
+- **v4 — compagnons** : « Avec… » → « Autre » → Léa → « Je commence »
   (sans toucher « Ajouter » : Léa est gardée) ; page d'une session passée →
-  « Avec qui ? » → « Nouveau compagnon » → Marc → « Enregistrer » ;
+  « Avec qui ? » → « Autre » → Marc → « Enregistrer » ;
   la boisson suivante de la même soirée propose Léa d'office, une nouvelle
-  soirée non ; page de session « Avec : Léa · modifier » ; avec un ami du
+  soirée non ; page de session : pastille « Léa » ; avec un ami du
   groupe qui partage son historique et a bu en même temps : « Tu étais avec
   … ? » (Oui ajoute, Non ne revient plus) ; Stats › Compagnons ; Wrapped de
   l'année : carte « Ton binôme » décochée à l'export ; le même jour un an
@@ -275,6 +275,7 @@ ci-dessous.
   session « sans alcoolémie » et ne fusionne rien.
 - **Modifier la session** (crayon ou « Avec qui ? ») : taper le nom, toucher
   des ronds, « Autre » → le clavier s'ouvre, chercher ou ajouter un nom ;
+  « Max » tapé quand Maxime existe → « Enregistrer » demande de préciser ;
   fermer sans « Enregistrer » n'écrit rien ; sur iPhone, le bas de la feuille
   reste visible au-dessus du clavier.
 - **Rechercher** (iPhone) : un tap sur la loupe ouvre le clavier ; « anniv »,

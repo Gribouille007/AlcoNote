@@ -158,7 +158,9 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   groupe pas encore liés y sont. La valeur est une liste de CLÉS (uid,
   `friend:<id>`, `new:<nom>`) : aucune personne n'est créée avant
   l'enregistrement. Le parent attend `commitRef.current()`, qui crée et
-  renvoie les uid, nom encore dans le champ compris. Prérempli par la reprise
+  renvoie les uid, nom encore dans le champ compris ; un nom qui ressemble à
+  une personne (« Max », et Maxime existe) lève une erreur affichée au lieu de
+  deviner. L'attendre AVANT toute autre écriture. Prérempli par la reprise
   de la session ouverte (`companionsCarryOver`).
 - MES sessions : ligne `CompanionPills` (« Avec qui ? » en pointillé s'il n'y a
   personne) sur la carte et en haut de la page ; un tap ouvre

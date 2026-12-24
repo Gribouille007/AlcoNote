@@ -80,6 +80,33 @@ test('RÉGRESSION : page de session, un nom tapé puis « Enregistrer » est ajo
   await ctx.clickAria(/^Retour$/, 400);
 });
 
+test('RÉGRESSION : « Max » tapé quand Maxime existe n’est ni perdu ni deviné', async () => {
+  const maxime = await ctx.act(() => ctx.window.addPerson({ name: 'Maxime' }));
+  const saved = async () => (await db().getAllDrinks()).filter(x => x.name === 'Pils max');
+  await addDrink('Pils max');
+  await ctx.clickAria(/^Quelqu’un d’autre$/, 150);
+  await ctx.setInput(ctx.findInputByAria(NAME), 'Max');
+  await ctx.clickText(/^Je commence$/, 450);
+  assert.match(ctx.text(), /Choisis la personne, ou touche Ajouter « Max »/);
+  assert.equal((await saved()).length, 0, 'rien n’est écrit tant que le nom est ambigu');
+  // Déjà choisi, puis retapé en partie : pas de « maxi » créé.
+  await ctx.act(async () => { ctx.click(ctx.buttons().find(b => b.textContent === 'Maxime')); await ctx.sleep(150); });
+  await ctx.clickAria(/^Quelqu’un d’autre$/, 150);
+  await ctx.setInput(ctx.findInputByAria(NAME), 'maxi');
+  await ctx.clickText(/^Je commence$/, 450);
+  assert.equal((await saved()).length, 0);
+  assert.ok(ctx.buttons().some(b => b.textContent === 'Maxime'), 'déjà choisi, mais proposé : le message a une réponse');
+  // Ajouté exprès : une autre personne.
+  await ctx.setInput(ctx.findInputByAria(NAME), 'Max');
+  await ctx.clickText(/^Ajouter « Max »$/, 300);
+  await ctx.clickText(/^Je commence$/, 450);
+  const max = (await db().getAllPeople()).filter(p => /^max/i.test(p.name));
+  assert.deepEqual(max.map(p => p.name).sort(), ['Max', 'Maxime']);
+  const [d] = await saved();
+  assert.ok(d.with.includes(maxime.uid) && d.with.includes(max.find(p => p.name === 'Max').uid));
+  for (const p of max) await db().deletePerson(p.id);
+});
+
 test('un nom déjà connu n’est jamais créé deux fois (enregistrement retenté)', async () => {
   const marc = await db().addPerson({ name: 'Marc' });
   const people = await db().getAllPeople();

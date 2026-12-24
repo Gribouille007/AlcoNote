@@ -1715,7 +1715,7 @@ function SvgSessionCurve({
   const area = `${line(pts)} L${xs(maxT)},${baseY} L${xs(minT)},${baseY} Z`;
   const past = nowMs == null ? pts : pts.filter(p => p.t <= nowMs);
   const focusT = scrubT != null ? scrubT : Math.max(minT, Math.min(maxT, focusTs));
-  const focusB = interpBac(pts, focusT);
+  const focusB = curveBacAt(curve, focusT);
   const clock = x => localTime(new Date(x));
   const ticks = sessionHourTicks(minT, maxT);
   const tickLabels = thinnedAxisLabels(ticks.map(clock), ticks.map(xs), {

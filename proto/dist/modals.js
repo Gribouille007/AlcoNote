@@ -276,6 +276,8 @@ function AddDrinkSheet({
     submittingRef.current = true;
     setBusy(true);
     try {
+      // D'abord : un nom à préciser arrête tout avant la moindre écriture.
+      const companionUids = await companionsCommitRef.current();
       const drinkName = name.trim();
       const priceNum = parseDecimal(price); // NaN si vide
       const hasPrice = Number.isFinite(priceNum);
@@ -303,7 +305,7 @@ function AddDrinkSheet({
         // « Prix habituel » coché ⇒ au prix de référence (suit les cascades) ;
         // décoché ⇒ prix personnalisé (jamais écrasé par un changement de réf.).
         priceIsCustom: hasPrice && !priceIsReference,
-        with: await companionsCommitRef.current()
+        with: companionUids
       });
       if (rating > 0) await saveRating(drinkName, rating);
       // « Prix habituel » coché + valide ⇒ (re)définit la référence de la

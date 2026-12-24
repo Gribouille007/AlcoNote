@@ -419,7 +419,7 @@ function AppShell() {
   const statsEl = React.useMemo(() => /*#__PURE__*/React.createElement(StatsTab, {
     focusRequest: statsFocus,
     onDirectAdd: directAdd
-  }), [statsFocus, themeName]);
+  }), [statsFocus, directAdd, themeName]);
   const friendsEl = React.useMemo(() => /*#__PURE__*/React.createElement(FriendsTab, {
     onOpenFriend: setOpenFriend,
     onOpenCompare: setOpenCompare,
