@@ -10,7 +10,7 @@ loadDist('shared', 'data', 'stats-charts', 'bac-engine', 'stats-map', 'companion
 
 const {
   companionChoices, sessionCompanionUids, companionsCarryOver, companionNames, companionStats, companionMemory,
-  companionSuggestions, suggestionKey, buildDuoCard, defaultExportCards, wrappedIsPrivate,
+  companionSuggestions, suggestionKey, nearbySession, buildDuoCard, defaultExportCards, wrappedIsPrivate,
   computeBACSessions,
 } = global;
 
@@ -114,4 +114,14 @@ test('Wrapped — carte Binôme privée, hors export par défaut', () => {
   assert.ok(wrappedIsPrivate(card));
   assert.equal(buildDuoCard(sessions, []), null);
   assert.deepEqual(defaultExportCards({ cards: [{ id: 'intro' }, card] }), ['intro']);
+});
+
+test('nearbySession : la session en cours au moment de la rencontre, sinon rien', () => {
+  const H = 3600e3, ss = [{ id: 'a', startTs: 0, endTs: 5 * H }, { id: 'b', startTs: 20 * H, endTs: 24 * H }];
+  assert.equal(nearbySession(ss, 21 * H).id, 'b');
+  assert.equal(nearbySession(ss, 20 * H - 60e3).id, 'b', 'horloge du serveur un peu en retard');
+  assert.equal(nearbySession(ss, 24.5 * H).id, 'b', 'une heure de marge après la fin');
+  assert.equal(nearbySession(ss, 4 * H).id, 'a');
+  assert.equal(nearbySession(ss, 12 * H), null);
+  assert.equal(nearbySession([], 0), null);
 });

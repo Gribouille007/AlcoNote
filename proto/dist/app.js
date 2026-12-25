@@ -298,9 +298,12 @@ function AppShell() {
   // Android Back leaves the open category for « Toutes » instead of
   // leaving the app.
   useBackButton(!!catOpen, React.useCallback(() => setCatOpen(null), []));
+  const manualEnd = userSettings[MANUAL_END_KEY] !== false;
   const directAdd = React.useCallback(async family => {
     try {
       const n = new Date();
+      const date = localDate(n),
+        time = localTime(n);
       const created = await addDrink({
         name: family.name,
         category: family.category,
@@ -315,17 +318,19 @@ function AppShell() {
         // Local date/time pair so BAC's 24h window stays consistent
         // (UTC date + local time used to drop drinks added late at
         // night in positive-UTC zones).
-        date: localDate(n),
-        time: localTime(n),
+        date,
+        time,
         // Comme « Je commence » : la boisson est EN COURS jusqu'au bouton
-        // « Fini » du bandeau (cahier v4 § 3.1) — l'ajout rapide est le geste
-        // le plus courant, il ne doit pas court-circuiter la durée.
-        endedAt: null
+        // « Fini » du bandeau (cahier v4 § 3.1) — sauf si l'on a choisi de ne
+        // pas terminer ses boissons soi-même (MANUAL_END_KEY).
+        endedAt: manualEnd ? null : drinkEndedAtFor(date, time, time)
       });
       // Ajout en UN tap (« + », favori, « Ajouter » de la fiche) : un tap
       // accidentel doit rester réversible → toast avec « Annuler ».
-      Toast.show(t('enCours2', {
+      Toast.show(manualEnd ? t('enCours2', {
         name: family.name
+      }) : t('ajoutee', {
+        drinkName: family.name
       }), created && created.id != null ? {
         undo: async () => {
           try {
@@ -342,7 +347,7 @@ function AppShell() {
     } catch (e) {
       Toast.show(t('erreurLorsDeLAjout'));
     }
-  }, []);
+  }, [manualEnd]);
   const onAddAgain = React.useCallback(f => {
     setPrefill(f);
     setAddCategory(null);
@@ -453,7 +458,7 @@ function AppShell() {
     onMenu: () => setSettings(true),
     onOpenBac: openBacStats,
     onOpenFriend: setOpenFriend
-  }), /*#__PURE__*/React.createElement(BirthdayBanner, null), /*#__PURE__*/React.createElement(InProgressBanner, null), /*#__PURE__*/React.createElement(LastSessionRecap, {
+  }), /*#__PURE__*/React.createElement(BirthdayBanner, null), /*#__PURE__*/React.createElement(InProgressBanner, null), /*#__PURE__*/React.createElement(BacConsentBanner, null), /*#__PURE__*/React.createElement(NearbyBanner, null), /*#__PURE__*/React.createElement(LastSessionRecap, {
     onOpen: setRecapSession
   }), /*#__PURE__*/React.createElement(MemoryBanner, {
     onOpen: setRecapSession

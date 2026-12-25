@@ -35,7 +35,8 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
 - **Début et fin** : « Je commence » ouvre la boisson ; un bandeau « En
   cours » en haut de l'app propose « Fini » (relance après 1 h 30, clôture
   automatique annulable à 4 h). « Déjà finie ? » saisit début et fin après
-  coup.
+  coup. Paramètres › « Terminer mes boissons moi-même » se coupe : une boisson
+  ajoutée est alors finie tout de suite.
 - **Repas et vomis** : le bouton + ouvre Boisson · Repas · Vomi · Éthylotest. Un
   repas ralentit l'absorption ; un vomi n'agit pas sur le taux mais compte
   dans l'Historique et les Stats (avec les consignes de sécurité 15 / 112).
@@ -46,7 +47,8 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
 - **Sauvegarde en ligne différentielle** : seules les modifications partent,
   par lots, avec reprise hors ligne.
 - **Profil** : poids, sexe, taille et date de naissance (message
-  d'anniversaire le jour J) ; ne quittent jamais l'appareil.
+  d'anniversaire le jour J) ; partagés avec le groupe seulement avec
+  « Partager mon alcoolémie ».
 
 ### Sessions
 - Une session = de la première boisson qui fait monter l'alcoolémie au
@@ -175,7 +177,13 @@ clé `cat.icon.<nom>`.
 ## Confidentialité
 
 - Le partage facultatif envoie au groupe les boissons sans localisation et
-  les notes. Les compagnons de soirée ne sont jamais publiés. Le partage de l’alcoolémie ajoute le poids et le sexe.
+  les notes. Les compagnons de soirée ne sont jamais publiés. Le partage de
+  l’alcoolémie ajoute le profil (poids, sexe, taille, date de naissance,
+  élimination calibrée), l’heure de fin des boissons et les repas proches : tes
+  amis voient exactement ta courbe. Jamais les vomis ni les mesures d’éthylotest.
+- Option « Proposer les amis à moins d’1 km » (éteinte par défaut) : ta position
+  arrondie à ~100 m est comparée sur le serveur à l’ajout d’une boisson, puis
+  ignorée au bout d’une heure. Aucun ami ne la voit, ni la distance.
 - APIs externes : OpenFoodFacts (scan), Nominatim (géocodage inverse),
   tiles.openstreetmap.org (carte). Aucun tracking.
 - Paramètres › Données › Exporter télécharge un JSON en clair (profil et

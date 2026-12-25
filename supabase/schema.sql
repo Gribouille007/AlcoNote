@@ -54,6 +54,14 @@ create table if not exists public.shared_drinks (
   updated_at      bigint not null,
   deleted         boolean not null default false
 );
+-- Ce qui façonne la courbe d'alcoolémie en plus de la boisson, publié
+-- seulement par qui partage son alcoolémie : heure de fin (ms ; 0 = boisson en
+-- cours, NULL = inconnue ou non partagée) et repas proches
+-- ([{type: 'meal'|'snack', at: ms}]). Sans eux, les amis calculaient une autre
+-- courbe que celle de l'intéressé.
+alter table public.shared_drinks
+  add column if not exists ended_at bigint,
+  add column if not exists meals    jsonb;
 -- Pagination « keyset » du pull : (updated_at, uid) croissants. Couvre aussi
 -- les requêtes sur (group_id, updated_at) : l'ancien index sur ces deux seules
 -- colonnes faisait doublon.
@@ -103,6 +111,9 @@ begin
   new.quantity_in_cl  := public.clamp(new.quantity_in_cl, 0, 100000);
   new.alcohol_content := public.clamp(new.alcohol_content, 0, 100);
   new.rating          := public.clamp(new.rating, 0, 5);
+  -- Hors bornes = inconnue (et surtout pas 0 : « en cours »).
+  if new.ended_at not between 0 and 4102444800000 then new.ended_at := null; end if;
+  if jsonb_typeof(new.meals) is distinct from 'array' or length(new.meals::text) > 4000 then new.meals := null; end if;
   return new;
 end;
 $$;
@@ -127,6 +138,13 @@ create table if not exists public.shared_profiles (
 -- Les clients tolèrent un backend où la colonne manque encore.
 alter table public.shared_profiles
   add column if not exists share_history boolean not null default true;
+-- Reste du profil utilisé par le calcul (équation de Watson, élimination
+-- calibrée), publié seulement par qui partage son alcoolémie. `bac_beta`
+-- renseigné = profil complet : la courbe des amis est exactement la sienne.
+alter table public.shared_profiles
+  add column if not exists bac_height     numeric,
+  add column if not exists bac_birth_date text,
+  add column if not exists bac_beta       numeric;
 create index if not exists shared_profiles_group_idx
   on public.shared_profiles (group_id);
 
@@ -140,6 +158,9 @@ begin
   new.display_name := left(new.display_name, 100);
   new.bac_gender   := left(new.bac_gender, 20);
   new.bac_weight   := public.clamp(new.bac_weight, 0, 1000);
+  new.bac_height   := public.clamp(new.bac_height, 0, 1000);
+  new.bac_beta     := public.clamp(new.bac_beta, 0, 1000);
+  new.bac_birth_date := left(new.bac_birth_date, 10);
   return new;
 end;
 $$;
@@ -653,6 +674,90 @@ as $$
      and (last_seen_at is null or last_seen_at < now() - interval '1 hour');
 $$;
 
+-- ── Proximité : « Tu es avec Paul ? » ───────────────────────────────────────
+-- Option désactivée par défaut. À l'ajout d'une boisson, le téléphone dépose
+-- sa position ARRONDIE (3 décimales, ~100 m) ; à moins d'1 km d'un membre qui a
+-- fait de même dans l'heure, les DEUX reçoivent la même question. Les tables
+-- n'ont ni policy ni privilège client : aucune requête de l'app ne peut lire
+-- une position, la fonction ne renvoie que « qui » et « quand ».
+create table if not exists public.proximity_positions (
+  group_id uuid not null,
+  user_id  uuid not null,
+  lat      numeric(6, 3),   -- NULL : option coupée (la ligne garde la limite de débit)
+  lng      numeric(6, 3),
+  at       timestamptz not null default now(),
+  primary key (group_id, user_id),
+  foreign key (group_id, user_id) references public.group_members (group_id, user_id) on delete cascade
+);
+create table if not exists public.proximity_pairs (   -- deux lignes par rencontre
+  group_id  uuid not null,
+  user_id   uuid not null,
+  friend_id uuid not null,
+  met_at    timestamptz not null,
+  primary key (group_id, user_id, friend_id),
+  foreign key (group_id, user_id)   references public.group_members (group_id, user_id) on delete cascade,
+  foreign key (group_id, friend_id) references public.group_members (group_id, user_id) on delete cascade
+);
+alter table public.proximity_positions enable row level security;
+alter table public.proximity_pairs     enable row level security;
+revoke all on public.proximity_positions, public.proximity_pairs from anon, authenticated;
+
+-- Sans position : seulement les rencontres en attente (appel de chaque pull).
+-- Une position par 10 min au plus : sonder de faux points pour situer
+-- quelqu'un est lent, et chaque réussite pose aussi la question à l'autre.
+create or replace function public.nearby_friends(p_group_id uuid, p_lat numeric default null, p_lng numeric default null)
+returns json
+language plpgsql security definer
+set search_path = public
+as $$
+declare me public.proximity_positions;
+begin
+  if not public.is_member(p_group_id) then raise exception 'not a member'; end if;
+  delete from public.proximity_positions where at < now() - interval '1 hour';
+  delete from public.proximity_pairs     where met_at < now() - interval '12 hours';
+  if p_lat between -90 and 90 and p_lng between -180 and 180 then
+    insert into public.proximity_positions (group_id, user_id, lat, lng)
+      values (p_group_id, auth.uid(), p_lat, p_lng)
+      on conflict (group_id, user_id) do update
+        set lat = excluded.lat, lng = excluded.lng, at = now()
+        where proximity_positions.at < now() - interval '10 minutes';
+  end if;
+  select * into me from public.proximity_positions where group_id = p_group_id and user_id = auth.uid();
+  if me.lat is not null then
+    with near as (
+      select o.user_id as friend, greatest(o.at, me.at) as met
+        from public.proximity_positions o
+       where o.group_id = p_group_id and o.user_id <> me.user_id and o.lat is not null
+         and 12742000 * asin(least(1, sqrt(                       -- haversine, mètres
+               power(sin(radians((o.lat - me.lat)::float8) / 2), 2)
+               + cos(radians(o.lat::float8)) * cos(radians(me.lat::float8))
+               * power(sin(radians((o.lng - me.lng)::float8) / 2), 2)))) < 1000)
+    insert into public.proximity_pairs (group_id, user_id, friend_id, met_at)
+      select p_group_id, me.user_id, friend, met from near
+      union all
+      select p_group_id, friend, me.user_id, met from near
+      order by 2, 3                                               -- même ordre de verrous pour tous
+      on conflict (group_id, user_id, friend_id) do update set met_at = excluded.met_at;
+  end if;
+  return coalesce((select json_agg(json_build_object('user_id', friend_id,
+                                                     'met_at', (extract(epoch from met_at) * 1000)::bigint))
+                     from public.proximity_pairs
+                    where group_id = p_group_id and user_id = auth.uid()), '[]'::json);
+end;
+$$;
+
+-- Option coupée : position et rencontres effacées tout de suite.
+create or replace function public.nearby_stop(p_group_id uuid)
+returns void
+language sql security definer
+set search_path = public
+as $$
+  update public.proximity_positions set lat = null, lng = null
+   where group_id = p_group_id and user_id = auth.uid();
+  delete from public.proximity_pairs
+   where group_id = p_group_id and auth.uid() in (user_id, friend_id);
+$$;
+
 -- ── RPC : créer / rejoindre / quitter un groupe ────────────────────────────
 
 create or replace function public.create_group()
@@ -864,6 +969,8 @@ grant execute on function public.finish_account_link(text)  to authenticated;
 grant execute on function public.delete_my_account()        to authenticated;
 grant execute on function public.account_is_permanent()     to authenticated;
 grant execute on function public.touch_member(uuid)          to anon, authenticated;
+grant execute on function public.nearby_friends(uuid, numeric, numeric) to authenticated;
+grant execute on function public.nearby_stop(uuid)          to authenticated;
 grant execute on function public.ban_member(uuid, uuid)      to anon, authenticated;
 grant execute on function public.unban_member(uuid, uuid)    to anon, authenticated;
 grant execute on function public.list_bans(uuid)             to anon, authenticated;

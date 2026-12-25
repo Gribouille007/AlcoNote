@@ -68,6 +68,16 @@ function drinkEndedAtFor(date, time, endTime, nowMs = Date.now()) {
   if (end < start) end += 86400_000;
   return new Date(end).toISOString();
 }
+
+// Fin d'une entrée dont on corrige le début sans toucher à la fin (helper pur,
+// testé) : la durée ne change pas. Sinon un début passé après la fin voulait
+// dire « finie le lendemain » : 23 h 30 de dégustation et un taux presque nul.
+function shiftedEndedAt(raw, date, time) {
+  const from = new Date(`${raw.date}T${raw.time}`).getTime(),
+    to = new Date(`${date}T${time}`).getTime();
+  if (!raw.endedAt || !Number.isFinite(from) || !Number.isFinite(to)) return raw.endedAt;
+  return new Date(to + drinkEndTs(raw, from) - from).toISOString();
+}
 function AddDrinkSheet({
   open,
   prefill,
@@ -102,6 +112,7 @@ function AddDrinkSheet({
   const [time, setTime] = React.useState(() => _now().time);
   // « Déjà finie » : saisie après coup avec une heure de fin. Sinon la boisson
   // est EN COURS (endedAt = null) jusqu'au bouton « Fini » du bandeau.
+  // Option « Terminer mes boissons moi-même » coupée : finie à son début.
   const [already, setAlready] = React.useState(false);
   const [endTime, setEndTime] = React.useState(() => _now().time);
   const [rating, setRating] = React.useState(0);
@@ -111,6 +122,7 @@ function AddDrinkSheet({
   const companionsCommitRef = React.useRef(null);
   const settingsForBac = useSettings();
   const bacOptsForCarry = useBacOpts();
+  const manualEnd = settingsForBac[MANUAL_END_KEY] !== false;
   // Prix de CETTE entrée (string, parsé au submit). `priceIsReference` coché ⇒
   // ce prix devient/maj le prix de référence de la famille (repris par le
   // « + »). Décoché ⇒ prix exceptionnel, la référence ne bouge pas.
@@ -286,7 +298,7 @@ function AddDrinkSheet({
       const category = await ensureCategory(cat);
       const startDate = date || _now().date,
         startTime = time || _now().time;
-      const endedAt = drinkEndedAtFor(startDate, startTime, already ? endTime || startTime : null);
+      const endedAt = drinkEndedAtFor(startDate, startTime, already ? endTime || startTime : manualEnd ? null : startTime);
       const created = await addDrink({
         endedAt,
         name: drinkName,
@@ -747,7 +759,7 @@ function AddDrinkSheet({
     value: endTime,
     onChange: setEndTime,
     ariaLabel: t('heureDeFin')
-  })), /*#__PURE__*/React.createElement("button", {
+  })), manualEnd && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setAlready(v => !v),
     "aria-pressed": already,
@@ -848,7 +860,7 @@ function AddDrinkSheet({
       fontFamily: 'inherit',
       boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`
     }
-  }, busy ? t('enregistrement') : already ? t('enregistrer') : t('jeCommence')))), scan && /*#__PURE__*/React.createElement(ScannerSheet, {
+  }, busy ? t('enregistrement') : already || !manualEnd ? t('enregistrer') : t('jeCommence')))), scan && /*#__PURE__*/React.createElement(ScannerSheet, {
     onClose: () => setScan(false),
     onScanned: product => {
       setScan(false);
@@ -2235,11 +2247,12 @@ function EditEntrySheet({
   const [cat, setCat] = React.useState(raw.category || '');
   const [date, setDate] = React.useState(raw.date || _now().date);
   const [time, setTime] = React.useState(raw.time || _now().time);
-  // Heure de fin (v6) : '' = en cours (endedAt null) ou ancienne entrée sans fin.
-  const [endTime, setEndTime] = React.useState(() => {
-    const e = raw.endedAt ? new Date(raw.endedAt) : null;
-    return e && Number.isFinite(e.getTime()) ? localTime(e) : '';
-  });
+  // Heure de fin (v6) : '' = en cours (endedAt null) ou ancienne entrée sans
+  // fin. `endEdit` null = pas touchée : elle suit le début (shiftedEndedAt).
+  const [endEdit, setEndTime] = React.useState(null);
+  const shifted = shiftedEndedAt(raw, date || raw.date, time || raw.time);
+  const shiftedEnd = shifted ? new Date(shifted) : null;
+  const endTime = endEdit != null ? endEdit : shiftedEnd && Number.isFinite(shiftedEnd.getTime()) ? localTime(shiftedEnd) : '';
   // Ratings are keyed by the canonical drink name; editing an entry's
   // rating moves the value to whatever name the user saves under.
   const [initialRating] = React.useState(ratings[ratingKey(raw.name)] || 0);
@@ -2296,9 +2309,10 @@ function EditEntrySheet({
         // l'entrée plutôt que d'écrire une date/heure fantôme.
         date: date || raw.date,
         time: time || raw.time,
-        // Fin saisie → recalculée sur le (nouveau) début ; vide → inchangée.
+        // Fin saisie → recalculée sur le (nouveau) début ; pas touchée → elle
+        // le suit ; vide → inchangée.
         ...(endTime ? {
-          endedAt: drinkEndedAtFor(date || raw.date, time || raw.time, endTime)
+          endedAt: endEdit != null ? drinkEndedAtFor(date || raw.date, time || raw.time, endTime) : shifted
         } : null),
         location: loc,
         price: hasPrice ? priceNum : null,
@@ -3429,7 +3443,15 @@ function SettingsDrawer({
       lineHeight: 1.5,
       padding: '0 14px 12px'
     }
-  }, bacModelLine(settings, calib.calibration), defaults.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, ' ', t('leCalculDAlcoolemieUtilise'), ' ', defaults.join(t('et')), "."))), /*#__PURE__*/React.createElement(CompanionsSettings, null), /*#__PURE__*/React.createElement(DataSettings, {
+  }, bacModelLine(settings, calib.calibration), defaults.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, ' ', t('leCalculDAlcoolemieUtilise'), ' ', defaults.join(t('et')), "."))), /*#__PURE__*/React.createElement(SettingsGroup, {
+    label: t('boissons')
+  }, /*#__PURE__*/React.createElement(ToggleRow, {
+    label: t('terminerMesBoissonsMoiMeme'),
+    sub: t('terminerMesBoissonsMoiMemeSub'),
+    on: settings[MANUAL_END_KEY] !== false,
+    last: true,
+    onToggle: () => saveSetting(MANUAL_END_KEY, settings[MANUAL_END_KEY] === false)
+  })), /*#__PURE__*/React.createElement(CompanionsSettings, null), /*#__PURE__*/React.createElement(DataSettings, {
     close: close
   }), /*#__PURE__*/React.createElement(SharingSection, null), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -3549,7 +3571,7 @@ function bacModelLine(settings, calibration = null) {
 }
 
 // Date de naissance : sélecteur natif, sans limite d'âge ; seule une date
-// future est refusée. Reste sur l'appareil (jamais publiée dans le partage).
+// future est refusée. Publiée au groupe seulement avec le partage de l'alcoolémie.
 function BirthDateRow({
   value,
   onSave,
@@ -3972,6 +3994,21 @@ function SharingSection() {
     }
     await shareEngine.setShareBac(!s.shareBac);
   };
+  const onToggleProximity = async () => {
+    if (!s.proximity) {
+      const ok = await Confirm.ask({
+        title: t('activerLaProximite'),
+        message: t('proximiteExplication'),
+        confirmText: t('activer')
+      });
+      if (!ok) return;
+      if (!(await ensureGeoConsent())) {
+        Toast.show(t('proximiteSansLocalisation'));
+        return;
+      }
+    }
+    await shareEngine.setProximity(!s.proximity);
+  };
   const onToggleHistory = async () => {
     if (s.shareHistory) {
       const ok = await Confirm.ask({
@@ -4072,10 +4109,15 @@ function SharingSection() {
     onToggle: () => shareEngine.setShareRatings(!s.shareRatings)
   }), /*#__PURE__*/React.createElement(ToggleRow, {
     label: t('partagerMonAlcoolemie'),
-    sub: t('partagePoidsSexeModeleWidmark'),
+    sub: t('partageToutLeCalcul'),
     on: s.shareBac,
     onToggle: onToggleBac
-  })), !s.groupId ? /*#__PURE__*/React.createElement(SettingRow, {
+  })), s.groupId && s.bacColumns && /*#__PURE__*/React.createElement(ToggleRow, {
+    label: t('proposerLesAmisProches'),
+    sub: t('proposerLesAmisProchesSub'),
+    on: s.proximity,
+    onToggle: onToggleProximity
+  }), !s.groupId ? /*#__PURE__*/React.createElement(SettingRow, {
     label: t('creerUnGroupe'),
     icon: Ic.users,
     onClick: onCreate,
@@ -4104,6 +4146,7 @@ Object.assign(window, {
   ImpactStat,
   FactCell,
   drinkEndedAtFor,
+  shiftedEndedAt,
   bacModelLine,
   BirthDateRow,
   EventSheet,

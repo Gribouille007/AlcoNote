@@ -13,9 +13,6 @@
 // stopPropagation : un clic/Entrée sur l'étoile ne remonte pas au bouton voisin.
 // `favorite`/`onToggleFav` viennent de FriendsTab (piloté par props → aucun
 // abonnement share par ligne).
-// Contexte d'événements d'un ami : vide (repas et vomis jamais publiés).
-const FRIEND_NO_EVENTS = { events: [], loading: false };
-
 function FriendRow({ member, bac, onOpen, favorite, onToggleFav, index = 0 }) {
   const press = usePressScale();
   const reduced = useReducedMotion();
@@ -720,10 +717,15 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
   const [view, setView] = React.useState('stats');
   const [historyMounted, setHistoryMounted] = React.useState(false);
   const pickView = (v) => { setView(v); if (v === 'history') setHistoryMounted(true); };
-  const settingsValue = React.useMemo(() => ({
-    userWeight: friend.bacWeight != null ? friend.bacWeight : undefined,
-    userGender: friend.bacGender || undefined,
-  }), [friend.bacWeight, friend.bacGender]);
+  // Le même calcul que sur SON téléphone : profil, β et repas reçus. Aucun
+  // événement à afficher : `meals` ne sert qu'au moteur (useBacOpts).
+  const settingsValue = React.useMemo(() => memberSettings(friend),
+    [friend.bacWeight, friend.bacGender, friend.bacHeight, friend.bacBirthDate]);
+  const eventsValue = React.useMemo(
+    () => ({ events: [], meals: sharedMeals(friendDrinks), loading: false }), [friendDrinks]);
+  const calibrationValue = React.useMemo(() => (
+    { ...CALIB_EMPTY, calibration: friend.bacBeta ? { beta: friend.bacBeta } : null }), [friend.bacBeta]);
+  React.useEffect(() => { shareEngine.refreshIfStale(); }, []);
 
   return (
     <div style={{
@@ -844,14 +846,19 @@ function FriendStatsView({ friend: initialFriend, onClose, onCompare }) {
           fontStyle: 'italic', fontFamily: fontSerif, textAlign: 'center',
         }}>{name}{' '}{t('nePartagePasSonHistorique2')}</div>
       )}
+      {friend.shareBac && !friend.bacBeta && (
+        <div role="note" style={{
+          margin: '10px 16px 0', color: T.muted, fontSize: 12, lineHeight: 1.5,
+          fontStyle: 'italic', fontFamily: fontSerif, textAlign: 'center',
+        }}>{t('courbeApprochee', { name })}</div>
+      )}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <DrinksContext.Provider value={drinksValue}>
           <SettingsContext.Provider value={settingsValue}>
             <RatingsContext.Provider value={friendRatings}>
               <CategoriesContext.Provider value={categoriesValue}>
                 <FamiliesContext.Provider value={friendFamilies}>
-                  {/* Repas et vomis ne sont jamais publiés (D6) : aucun événement chez un ami. */}
-                  <EventsContext.Provider value={FRIEND_NO_EVENTS}><CalibrationContext.Provider value={CALIB_EMPTY}>
+                  <EventsContext.Provider value={eventsValue}><CalibrationContext.Provider value={calibrationValue}>
                   <BacProvider>
                     <div style={{
                       flex: 1, minHeight: 0, flexDirection: 'column',

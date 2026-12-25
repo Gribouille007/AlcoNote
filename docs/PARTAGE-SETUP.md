@@ -101,7 +101,10 @@ Le SDK Supabase est chargé automatiquement à la demande (rien à ajouter).
    `supabase/schema.sql` en entier (il dépérime les invitations existantes et
    ajoute la fonction `ensure_invite`).
 4. (Optionnel) Active **Partager mon alcoolémie** pour que tes amis voient ton
-   BAC en direct (partage poids + sexe).
+   BAC en direct : partage poids, sexe, taille, date de naissance, heure de fin
+   des boissons, repas proches et élimination calibrée, pour que chacun voie
+   exactement la même courbe. **Ré-exécute `supabase/schema.sql`** pour créer
+   ces colonnes (l'app fonctionne sans, avec une courbe approchée chez les amis).
 5. **Historique détaillé** et **Notes** (activés par défaut) se coupent
    séparément. Pour que les autres voient « Historique non partagé », la
    colonne `shared_profiles.share_history` doit exister : ré-exécute
@@ -176,8 +179,14 @@ Ils sont aussi listés dans **Authentication › Users** (filtre *Anonymous*),
 d'où on peut les supprimer.
 
 ## Sécurité & vie privée
-- Jamais de **GPS** ni de code-barres partagés.
-- Le **poids/sexe** ne partent que si tu actives explicitement le BAC.
+- Jamais de **GPS** ni de code-barres partagés avec le groupe.
+- Le **profil** (poids, sexe, taille, date de naissance, élimination calibrée),
+  l'heure de fin des boissons et les repas proches ne partent que si tu actives
+  explicitement le BAC. Les vomis et les mesures d'éthylotest, jamais.
+- **Proximité** (option éteinte par défaut) : la position arrondie à ~100 m est
+  déposée à l'ajout d'une boisson, ne sert plus après une heure et n'est lisible
+  par aucun membre (`nearby_friends` ne renvoie que qui et quand). Toi, qui
+  administres la base, peux techniquement lire `proximity_positions`.
 - **Quitter le groupe** efface tes données partagées côté serveur et purge le
   cache local des amis.
 - Les données des amis vivent dans une table locale **séparée et en lecture

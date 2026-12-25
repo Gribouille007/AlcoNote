@@ -677,9 +677,11 @@ function StatsTab({
   // never recompute the same sum/session in three places. The Widmark
   // params come from settings and feed `computeBACSessions` so a
   // session reflects the user's real elimination rate.
-  const weight = Number(settings.userWeight) || DEFAULT_WEIGHT_KG;
-  const gender = settings.userGender || 'male';
-  // Profil Watson + repas (vide pour la fiche d'un ami : EventsContext neutre).
+  const {
+    weight,
+    gender
+  } = widmarkParams(settings);
+  // Profil Watson + repas (fiche d'un ami : ceux qu'il a publiés).
   const bacOpts = useBacOpts();
   const agg = React.useMemo(() => aggregateGeneral(inRange), [inRange]);
   const prevAgg = React.useMemo(() => inPrevRange ? aggregateGeneral(inPrevRange) : null, [inPrevRange]);
@@ -3694,10 +3696,11 @@ function bacCurvePeak(points, nowMs = Date.now()) {
     if (!best || p.bac > best.bac) best = p;
   }
   if (!best) return null;
+  // Arrondi : 17:10:59,999… s'afficherait « 17:10 » au lieu de « 17:11 ».
   return {
     bac: best.bac,
     t: best.t,
-    ms: nowMs + best.t * 3600_000,
+    ms: Math.round(nowMs + best.t * 3600_000),
     future: best.t > 1 / 120
   };
 }

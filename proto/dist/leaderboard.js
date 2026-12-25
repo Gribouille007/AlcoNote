@@ -588,6 +588,7 @@ function LeaderboardView({
   const rawMembers = useGroupMembers();
   const members = React.useMemo(() => sortGroupMembers(rawMembers), [rawMembers]);
   const mySettings = useSettings();
+  const myBacOpts = useBacOpts();
   const myDrinks = useDrinks();
   const pool = usePoolByAuthor();
   const [period, setPeriod] = React.useState(() => storedPeriod(LEADERBOARD_PERIOD_KEY));
@@ -607,7 +608,7 @@ function LeaderboardView({
 
   // Personnes à évaluer : moi + chaque membre, avec ses boissons.
   const people = React.useMemo(() => {
-    const me = resolveComparePerson(COMPARE_ME, members, mySettings);
+    const me = resolveComparePerson(COMPARE_ME, members, mySettings, myBacOpts);
     return [{
       ...me,
       drinks: myDrinks.drinks || CMP_NO_DRINKS,
@@ -617,7 +618,7 @@ function LeaderboardView({
       drinks: pool.byAuthor.get(m.userId) || CMP_NO_DRINKS,
       member: m
     }))];
-  }, [members, mySettings, myDrinks.drinks, pool.byAuthor]);
+  }, [members, mySettings, myBacOpts, myDrinks.drinks, pool.byAuthor]);
   const loading = pool.loading || !!myDrinks.loading;
   // Même stratégie que Comparer : la page est peinte seule à la 1re image,
   // le classement (profils en général déjà préchauffés) à la suivante.
@@ -629,7 +630,7 @@ function LeaderboardView({
     bacAvailable: p.bacAvailable,
     historyHidden: p.historyHidden,
     member: p.member,
-    profile: cachedCompareProfile(p.drinks, compareProfileOpts(p), period, anchor)
+    profile: cachedCompareProfile(p.drinks, compareProfileOpts(p, null, p.drinks), period, anchor)
   })) : null, [warm, loading, people, period, anchor]);
   const board = React.useMemo(() => entries ? rankLeaderboard(entries, stat) : null, [entries, stat]);
   const note = entries ? leaderboardAllNote(period, stat, entries) : null;

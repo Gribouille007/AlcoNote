@@ -978,7 +978,7 @@ function SvgBACProjection({
   const focusColor = bacZoneColor(focus.bac);
 
   const fmtClock = (t) => {
-    const d = new Date(nowMs + t * 3600_000);
+    const d = new Date(Math.round(nowMs + t * 3600_000));
     const hh = String(d.getHours()).padStart(2, '0');
     const mm = String(d.getMinutes()).padStart(2, '0');
     return `${hh}:${mm}`;

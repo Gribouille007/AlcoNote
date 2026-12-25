@@ -60,7 +60,8 @@ utilisateur.**
   finie (`addDrink` le recopie dès qu'il n'est pas `undefined`). CRUD
   `getAllEvents` (trié par `at`), `addEvent`, `updateEvent`, `deleteEvent`
   (renvoie la ligne, pour l'« Annuler »). Testé dans `db-migration-v6.test.js`.
-  Les événements ne sont JAMAIS publiés au partage.
+  Au partage, seuls l'heure et le type des repas proches d'une boisson partent,
+  avec l'alcoolémie ; vomis et éthylotests jamais.
 - **v7 (cahier v4, lot 6)** : deux tables additives propres à l'appareil,
   hors export et hors tables perso : **`backupOutbox`** (`++id, &key, kind` ;
   `key` = `kind|uid`, `op` upsert/delete, ordre FIFO, une clé re-mise en file

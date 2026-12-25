@@ -190,6 +190,7 @@ re-demander une permission ailleurs :
 - **Suppression** (Paramètres › Compagnons) : la personne disparaît de toutes
   les boissons, les boissons restent.
 - **Confidentialité** : tout est local (export, sauvegarde du compte) ;
-  jamais publié au partage. Un nom saisi pour un nouveau compagnon qui existe
+  jamais publié au partage. La proximité (option, `docs/partage.md`) ne fait que
+  proposer un compagnon. Un nom saisi pour un nouveau compagnon qui existe
   déjà (casse ignorée) sélectionne l'existant.
 

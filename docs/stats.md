@@ -168,9 +168,13 @@ Modèle (cahier v4, lots 2-4 — `proto/bac-engine.jsx`, moteur UNIQUE) :
   l'Historique et les Stats seulement.
 - Profil passé par `bacOptsFromSettings(settings, events)` / `useBacOpts()`
   (data.jsx) à `computeBACSessions`, `computeBacOverTime`,
-  `computeBacForecast`. **Comparer / Classement / vue ami** gardent la base
-  commune (poids/sexe Widmark, sans repas) : date de naissance, taille et
-  événements ne sont JAMAIS publiés.
+  `computeBacForecast`. **Comparer / Classement / vue ami** : les mêmes
+  options, reçues de l'ami (`memberBac`, cf. `docs/partage.md` § Tout le monde
+  voit la même courbe).
+- La courbe en direct est faite des **minutes exactes** de la simulation
+  (`t` non arrondi) : l'heure du pic ne dépend pas de la seconde du calcul. À
+  heure égale, `timedDrinks` départage par `uid` ; poids et taille hors de
+  ]0 ; 1000] sont ramenés aux bornes du serveur.
 
 **Calibration de β par éthylotest** (cahier v4 § 5, lot 5) : événements
 `breath` (`value` dans l'unité de l'appareil `bac.breathUnit`, convertie par
