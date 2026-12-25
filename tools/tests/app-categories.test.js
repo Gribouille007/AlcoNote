@@ -104,6 +104,39 @@ test('supprimer avec réassignation : boissons migrées, icône purgée', async 
   assert.equal(await db().getSetting(`cat.icon.id.${mead.id}`), null, 'icône override purgée');
 });
 
+test('RÉGRESSION : taper une autre catégorie juste après la suppression de celle ouverte garde ce choix', async (t) => {
+  await ctx.act(async () => { await ctx.window.addCategory('Cidre'); await ctx.sleep(300); });
+  await ctx.waitFor(() => tile('Cidre'), { label: 'vignette Cidre' });
+  await ctx.act(async () => { ctx.click(tile('Cidre')); await ctx.sleep(100); });
+  const { id } = await db().getCategoryByName('Cidre');
+  // Hors act() : le tap doit tomber entre le rendu de la nouvelle liste et ses
+  // effets (MutationObserver = microtâche), ce qu'act() rejouerait d'un bloc.
+  // React n'y rend la main que si le rendu dépasse 5 ms (téléphone lent) :
+  // l'horloge avance de 6 ms par lecture pour que ce soit toujours le cas.
+  const realNow = performance.now.bind(performance);
+  let extra = 0;
+  t.mock.method(performance, 'now', () => realNow() + (extra += 6));
+  ctx.window.IS_REACT_ACT_ENVIRONMENT = global.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    const tapped = new Promise((resolve) => {
+      const obs = new ctx.window.MutationObserver(() => {
+        if (tile('Cidre')) return;
+        obs.disconnect();
+        ctx.click(tile());
+        resolve();
+      });
+      obs.observe(ctx.document.body, { childList: true, subtree: true });
+    });
+    await ctx.window.deleteCategory(id);
+    await tapped;
+    await ctx.sleep(200);
+  } finally {
+    ctx.window.IS_REACT_ACT_ENVIRONMENT = global.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+  assert.equal(tile().getAttribute('aria-pressed'), 'true', 'Bière reste ouverte');
+  await ctx.clickAria(/^Toutes les catégories$/, 100);
+});
+
 test('couleur : pastille → setting cat.color.id.<id> + vignette recolorée', async () => {
   const biere = await db().getCategoryByName('Bière');
   assert.ok(biere, 'catégorie Bière présente');
