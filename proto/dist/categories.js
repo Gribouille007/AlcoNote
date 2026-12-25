@@ -41,7 +41,9 @@ function CategoriesTab({
   React.useEffect(() => {
     const o = openCatRef.current;
     if (o && categories.length > 0 && !categories.some(c => canonicalCat(c.name) === canonicalCat(o))) {
-      setOpenCat(null);
+      // Compare à l'état courant : un tap arrivé avant cet effet a pu choisir
+      // une autre catégorie, que la ref ne connaît pas encore.
+      setOpenCat(cur => cur === o ? null : cur);
     }
   }, [categories, setOpenCat]);
 
@@ -60,7 +62,7 @@ function CategoriesTab({
   React.useEffect(() => {
     const e = editCatRef.current;
     if (e && categories.length > 0 && !categories.some(c => canonicalCat(c.name) === canonicalCat(e))) {
-      setEditCat(null);
+      setEditCat(cur => cur === e ? null : cur);
     }
   }, [categories]);
   const cats = React.useMemo(() => computeCategoryStats(categories, families), [categories, families]);
