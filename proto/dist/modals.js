@@ -68,6 +68,16 @@ function drinkEndedAtFor(date, time, endTime, nowMs = Date.now()) {
   if (end < start) end += 86400_000;
   return new Date(end).toISOString();
 }
+
+// Fin d'une entrée dont on corrige le début sans toucher à la fin (helper pur,
+// testé) : la durée ne change pas. Sinon un début passé après la fin voulait
+// dire « finie le lendemain » : 23 h 30 de dégustation et un taux presque nul.
+function shiftedEndedAt(raw, date, time) {
+  const from = new Date(`${raw.date}T${raw.time}`).getTime(),
+    to = new Date(`${date}T${time}`).getTime();
+  if (!raw.endedAt || !Number.isFinite(from) || !Number.isFinite(to)) return raw.endedAt;
+  return new Date(to + drinkEndTs(raw, from) - from).toISOString();
+}
 function AddDrinkSheet({
   open,
   prefill,
@@ -2237,11 +2247,12 @@ function EditEntrySheet({
   const [cat, setCat] = React.useState(raw.category || '');
   const [date, setDate] = React.useState(raw.date || _now().date);
   const [time, setTime] = React.useState(raw.time || _now().time);
-  // Heure de fin (v6) : '' = en cours (endedAt null) ou ancienne entrée sans fin.
-  const [endTime, setEndTime] = React.useState(() => {
-    const e = raw.endedAt ? new Date(raw.endedAt) : null;
-    return e && Number.isFinite(e.getTime()) ? localTime(e) : '';
-  });
+  // Heure de fin (v6) : '' = en cours (endedAt null) ou ancienne entrée sans
+  // fin. `endEdit` null = pas touchée : elle suit le début (shiftedEndedAt).
+  const [endEdit, setEndTime] = React.useState(null);
+  const shifted = shiftedEndedAt(raw, date || raw.date, time || raw.time);
+  const shiftedEnd = shifted ? new Date(shifted) : null;
+  const endTime = endEdit != null ? endEdit : shiftedEnd && Number.isFinite(shiftedEnd.getTime()) ? localTime(shiftedEnd) : '';
   // Ratings are keyed by the canonical drink name; editing an entry's
   // rating moves the value to whatever name the user saves under.
   const [initialRating] = React.useState(ratings[ratingKey(raw.name)] || 0);
@@ -2298,9 +2309,10 @@ function EditEntrySheet({
         // l'entrée plutôt que d'écrire une date/heure fantôme.
         date: date || raw.date,
         time: time || raw.time,
-        // Fin saisie → recalculée sur le (nouveau) début ; vide → inchangée.
+        // Fin saisie → recalculée sur le (nouveau) début ; pas touchée → elle
+        // le suit ; vide → inchangée.
         ...(endTime ? {
-          endedAt: drinkEndedAtFor(date || raw.date, time || raw.time, endTime)
+          endedAt: endEdit != null ? drinkEndedAtFor(date || raw.date, time || raw.time, endTime) : shifted
         } : null),
         location: loc,
         price: hasPrice ? priceNum : null,
@@ -4134,6 +4146,7 @@ Object.assign(window, {
   ImpactStat,
   FactCell,
   drinkEndedAtFor,
+  shiftedEndedAt,
   bacModelLine,
   BirthDateRow,
   EventSheet,

@@ -67,6 +67,11 @@ plus haut et plus tôt (512 à 17:10 au lieu de 393 à 17:49). Désormais :
   voit la colonne `bac_beta` ; avant, aucune requête ne nomme les nouvelles
   colonnes (PostgREST refuserait tout le lot). À la bascule, `reconcile` et le
   profil repartent seuls.
+- *Ami qui met l'app à jour après moi* : son ancienne app a reçu mes boissons en
+  ignorant fins et repas. À la première lecture des colonnes, `_pullOnce` remet
+  le curseur à zéro (avant le drapeau `share.bacColumns` : une coupure reprend)
+  et relit tout le pool, une fois. `_samePoolList` compare aussi fin et repas :
+  à `updatedAt` égal, le cache aurait gardé les anciennes lignes.
 - *Même arrondi partout* : instants tirés de `tsUtc`, boissons de même heure
   départagées par `uid`, courbe échantillonnée sur les minutes de la
   simulation (l'heure du pic sautait d'une minute selon la seconde).

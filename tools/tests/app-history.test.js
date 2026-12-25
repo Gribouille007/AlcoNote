@@ -62,6 +62,34 @@ test('recherche : une catégorie ou un nom, espace final « Bière  » compris',
   assert.ok(ctx.tabText().includes('Histo A'), 'refermée : tout revient');
 });
 
+test('corriger le début d’une boisson finie à l’ajout : la fin suit (pas 23 h 30 de dégustation)', async () => {
+  const day = yesterday();
+  let id;
+  await ctx.act(async () => {
+    ({ id } = await ctx.window.addDrink({ name: 'Finie direct', category: 'Bière', quantity: 50, unit: 'cL', alcoholContent: 6,
+      date: day, time: '20:00', endedAt: new Date(`${day}T20:00`).toISOString() }));
+    await ctx.sleep(300);
+  });
+  const open = async () => {
+    await ctx.waitFor(() => ctx.buttons().some((b) => /^Modifier Finie direct/.test(b.getAttribute('aria-label') || '')), { label: 'ligne du Journal' });
+    await ctx.clickAria(/^Modifier Finie direct/, 300);
+    await ctx.waitFor(() => ctx.findInputByAria(/^Heure de fin$/), { label: 'EditEntrySheet' });
+  };
+  const saved = async () => (await db().getAllDrinks()).find((d) => d.id === id);
+  await open();
+  await ctx.setInput(ctx.findInputByAria(/^Heure$/), '20:30');
+  assert.equal(ctx.findInputByAria(/^Heure de fin$/).value, '20:30', 'la fin affichée suit');
+  await ctx.clickText(/^Enregistrer$/, 400);
+  assert.equal((await saved()).time, '20:30');
+  assert.equal((await saved()).endedAt, new Date(`${day}T20:30`).toISOString());
+  await open();
+  await ctx.setInput(ctx.findInputByAria(/^Heure de fin$/), '20:50');
+  await ctx.setInput(ctx.findInputByAria(/^Heure$/), '20:40');
+  await ctx.clickText(/^Enregistrer$/, 400);
+  assert.equal((await saved()).endedAt, new Date(`${day}T20:50`).toISOString(), 'fin choisie à la main : gardée');
+  await ctx.act(async () => { await ctx.window.deleteDrink(id); await ctx.sleep(300); });
+});
+
 test('éditer une ENTRÉE ne touche pas le reste de la famille', async () => {
   const entryBtn = ctx.buttons().find((b) => /^Modifier Histo A/.test(b.getAttribute('aria-label') || ''));
   assert.ok(entryBtn, 'entrée cliquable');

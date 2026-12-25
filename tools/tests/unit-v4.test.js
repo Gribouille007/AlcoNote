@@ -12,11 +12,24 @@ loadDist('shared', 'data', 'stats-charts', 'categories', 'history', 'bac-engine'
   'stats', 'sessions', 'share', 'account', 'friends', 'compare', 'leaderboard', 'modals', 'wrapped', 'app');
 
 const {
-  drinkEndedAtFor, suggestDrinkEnd, liveDrinks, groupEventsByDay, mergeTimeline, bacModelLine,
+  drinkEndedAtFor, shiftedEndedAt, suggestDrinkEnd, liveDrinks, groupEventsByDay, mergeTimeline, bacModelLine,
   countEventsInRange, vomitSessionStats, drinkDurationByCategory, sessionEventMarkers,
   computeBACSessions, DRINK_MAX_OPEN_H,
 } = global;
 const H = 3600_000;
+
+test('shiftedEndedAt — début corrigé : la fin suit, la durée ne change pas', () => {
+  const iso = (s) => new Date(s).toISOString();
+  const raw = { date: '2026-06-10', time: '20:00', endedAt: iso('2026-06-10T20:00') };
+  assert.equal(shiftedEndedAt(raw, '2026-06-10', '20:30'), iso('2026-06-10T20:30'), 'finie à l’ajout : le reste');
+  assert.equal(shiftedEndedAt(raw, '2026-06-10', '19:00'), iso('2026-06-10T19:00'));
+  const pint = { ...raw, time: '23:40', endedAt: iso('2026-06-11T00:10') };
+  assert.equal(shiftedEndedAt(pint, '2026-06-10', '23:40'), pint.endedAt, 'rien changé');
+  assert.equal(shiftedEndedAt(pint, '2026-06-10', '21:00'), iso('2026-06-10T21:30'));
+  assert.equal(shiftedEndedAt(pint, '2026-06-12', '23:50'), iso('2026-06-13T00:20'), 'autre jour, après minuit');
+  assert.equal(shiftedEndedAt({ ...raw, endedAt: null }, '2026-06-10', '20:30'), null, 'en cours : le reste');
+  assert.equal(shiftedEndedAt({ ...raw, endedAt: undefined }, '2026-06-10', '20:30'), undefined, 'ancienne entrée');
+});
 
 test('drinkEndedAtFor — en cours, fin saisie, passage de minuit, ouverture > 4 h', () => {
   const now = new Date('2026-06-10T22:00').getTime();

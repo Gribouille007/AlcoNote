@@ -1148,7 +1148,8 @@ let _pullPromise = null, _pullRerun = false;
 // quelques écritures bien identifiées (pull, retrait, reset) : elles
 // incrémentent `_poolVersion`, et la lecture est mise en cache par version,
 // groupée par auteur. Les tableaux par auteur sont RÉUTILISÉS tant que leur
-// contenu (uid + updatedAt) n'a pas bougé → références stables → les useMemo
+// contenu n'a pas bougé (uid + updatedAt ; fin et repas aussi, qu'une relecture
+// peut compléter à updatedAt égal) → références stables → les useMemo
 // de StatsTab / comparaison ne recalculent rien pour un ami inchangé.
 let _poolVersion = 0;
 let _poolCache = null;     // { version, byAuthor: Map<authorId, drink[]> }
@@ -1160,7 +1161,8 @@ function _samePoolList(a, b) {
   if (a === b) return true;
   if (!a || !b || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
-    if (a[i].uid !== b[i].uid || a[i].updatedAt !== b[i].updatedAt) return false;
+    if (a[i].uid !== b[i].uid || a[i].updatedAt !== b[i].updatedAt
+      || a[i].endedAt !== b[i].endedAt || !a[i].meals !== !b[i].meals) return false;
   }
   return true;
 }
@@ -1475,12 +1477,17 @@ async function _pullOnce(attempt) {
       if (res.creatorId !== undefined) creatorId = res.creatorId;
       if (res.inviteCode) inviteCode = formatInviteCode(res.inviteCode);
       if (res.authUserId) authUserId = res.authUserId;
-      // Serveur migré depuis le dernier passage : fins de boisson, repas et
-      // profil complet peuvent partir (le profil est réparé plus bas).
-      if (res.bacColumns && !shareState.bacColumns) {
+      // Colonnes du calcul vues pour la 1re fois (serveur migré ou app mise à
+      // jour) : fins de boisson, repas et profil complet peuvent partir (le
+      // profil est réparé plus bas). Et tout le pool est relu, une fois :
+      // l'ancienne app a pu recevoir ces boissons en ignorant fins et repas.
+      // Curseur remis à zéro AVANT le drapeau : une coupure ne fait rien perdre.
+      if (res.bacColumns && !res.error && !shareState.bacColumns) {
+        await _sset(`share.cursor.${gid}`, 0);
         shareState.bacColumns = true;
         await _sset('share.bacColumns', true);
         scheduleReconcile();
+        if (since > 0) { since = 0; maxSeen = 0; pages++; continue; }
       }
       const rows = res.drinks || [];
       for (const r of rows) if ((r.updatedAt || 0) > maxSeen) maxSeen = r.updatedAt || 0;

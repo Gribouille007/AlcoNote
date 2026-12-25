@@ -29,7 +29,8 @@ ci-dessous.
   lendemain ; l'entrée affiche sa fin dans « Modifier l'entrée ».
 - **Terminer soi-même** : Paramètres › Boissons › couper « Terminer mes boissons
   moi-même » → « + » et formulaire (« Enregistrer ») ajoutent sans bandeau « En
-  cours » ; réactiver → « Je commence » revient.
+  cours » ; réactiver → « Je commence » revient. Corriger le début d'une boisson
+  ajoutée ainsi : la fin affichée suit.
 - **v4 — repas / vomi** : depuis le « + » ; la
   ligne apparaît dans l'Historique › Journal, se modifie d'un tap, se
   supprime par balayage avec « Annuler » ; la courbe de la session porte un
@@ -342,7 +343,8 @@ ci-dessous.
   son alcoolémie, note un repas et des boissons avec une fin → chez B, la fiche
   de A donne le même pic, à la même heure, et les mêmes sessions. Mettre à jour
   un téléphone qui partageait déjà : bandeau « Tes amis voient une courbe
-  différente » ; avant « Partager », la fiche dit « Courbe approchée ».
+  différente » ; avant « Partager », la fiche dit « Courbe approchée ». B qui
+  met l'app à jour après A voit quand même la bonne courbe.
 - **Amis — proximité** (deux téléphones, option activée sur les deux) : chacun
   ajoute une boisson au même endroit → « Tu es avec … ? » chez les deux (après
   rafraîchissement chez le premier) ; Oui ajoute le compagnon à la session, Non

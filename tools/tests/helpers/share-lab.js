@@ -112,9 +112,9 @@ function fakeServer({ migrated = true, latency = () => 0 } = {}) {
 }
 
 // Base locale d'un téléphone (mémoire) : la surface de dbManager lue par le moteur.
-function memoryDb({ drinks = [], settings = {}, events = [] } = {}) {
+function memoryDb({ drinks = [], settings = {}, events = [], pool = [] } = {}) {
   let seq = 0;
-  const st = { drinks: drinks.slice(), settings: { ...settings }, events: events.slice(), outbox: [], pool: new Map() };
+  const st = { drinks: drinks.slice(), settings: { ...settings }, events: events.slice(), outbox: [], pool: new Map(pool.map(r => [r.uid, r])) };
   const copy = (v) => JSON.parse(JSON.stringify(v));
   return {
     st,

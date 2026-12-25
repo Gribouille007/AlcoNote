@@ -120,7 +120,8 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   « Je commence » (`endedAt: null`) ; « Déjà finie ? » ouvre Début / Fin
   (`drinkEndedAtFor`, fin avant début ⇒ lendemain ; début > 4 h ⇒ bolus) et
   le bouton redevient « Enregistrer ». `EditEntrySheet` montre la fin
-  (« Fin (en cours) »).
+  (« Fin (en cours) ») ; tant qu'on n'y touche pas, elle suit le début
+  (`shiftedEndedAt`, même durée).
 - **Bandeau « En cours »** (`InProgressBanner`, app.jsx) : une ligne par
   boisson en cours (« depuis HH:MM · durée ») avec « Fini » ; après 1 h 30,
   « Tu as fini ta X ? » [Oui, à HH:MM (`suggestDrinkEnd`)] [Encore en cours]

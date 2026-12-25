@@ -241,6 +241,54 @@ test('mise à jour de l’app : seules les boissons avec une fin ou un repas rep
   assert.equal(rows(srv, 'girad').filter(r => r.updated_at !== stamps.get(r.uid)).length, 7);
 });
 
+// Téléphone de `p` tel que l'ANCIENNE app l'a laissé : boissons déjà reçues,
+// sans fins ni repas, et curseur au-delà (reçues il y a plus de 10 min).
+function leftByOldApp(srv, p) {
+  for (const r of srv.tables.shared_drinks.values()) r.updated_at -= H;
+  const { 'share.bacColumns': _, ...settings } = p.db.st.settings;
+  return {
+    settings: { ...settings, 'share.cursor.g1': Date.now() - MIN },
+    pool: [...p.db.st.pool.values()].map(({ endedAt, meals, ...r }) => ({ ...r, updatedAt: r.updatedAt - H })),
+  };
+}
+
+test('ami qui met l’app à jour APRÈS moi : il relit tout une fois et voit ma courbe', async () => {
+  const srv = fakeServer();
+  const [me, old] = [await owner(srv), await phone(srv, 'a')];
+  await group([me, old]);
+  const a = await phone(srv, 'a', leftByOldApp(srv, old));
+  await a.sync();
+  await assertSame(me, [a]);
+  const reads = () => srv.requests.filter(r => r.userId === 'a' && r.label === 'select shared_drinks').length;
+  const before = reads(), kept = await a.pool('girad');
+  await a.sync();
+  assert.equal(await a.pool('girad'), kept, 'une seule fois : ensuite, plus rien ne change');
+  assert.ok(reads() - before <= 2, 'retour au téléchargement incrémental');
+});
+
+test('même mise à jour, réseau coupé en plein milieu : la suite est relue au retour', async () => {
+  const srv = fakeServer();
+  const many = Array.from({ length: 1500 }, (_, i) => drink(at(20, 0, 1) - i * 3 * H, 33, 5, 30));
+  const [me, old] = [await owner(srv, { drinks: many, events: [] }), await phone(srv, 'a')];
+  await group([me, old]);
+  const state = leftByOldApp(srv, old);
+  const known = srv.requests.length;
+  let pages = 0;
+  const push = srv.requests.push.bind(srv.requests);
+  srv.requests.push = (r) => {   // coupe après la première page relue depuis zéro
+    if (r.userId === 'a' && r.label === 'select shared_drinks' && ++pages === 3) srv.offline.add('a');
+    return push(r);
+  };
+  const a = await phone(srv, 'a', state);
+  await a.sync();
+  const ended = async () => (await a.pool('girad')).filter(d => d.endedAt).length;
+  assert.ok(srv.requests.length > known && srv.offline.has('a'), 'coupure bien provoquée');
+  assert.ok(await ended() < 1500, 'incomplet');
+  srv.offline.clear();
+  await settle([a], 2);
+  assert.equal(await ended(), 1500);
+});
+
 test('ami dans un autre fuseau horaire, soirée du changement d’heure', async () => {
   const tz = process.env.TZ;
   try {
