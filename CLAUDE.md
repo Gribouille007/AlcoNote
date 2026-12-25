@@ -23,9 +23,9 @@ concernée** (chaque information n'existe qu'à un seul endroit).
 
 `README.md` donne la vue produit.
 
-**Documentation à jour — OBLIGATOIRE.** Tout changement (comportement, écran,
-texte, calcul, donnée, helper ou fichier cité, règle, test) met à jour DANS LE
-MÊME COMMIT chaque document qui en parle : le doc de la zone (tableau
+**Documentation à jour.** Tout changement (comportement, écran,
+texte, calcul, donnée, helper ou fichier cité, règle, test) met à jour dans le
+même commit chaque document qui en parle : le doc de la zone (tableau
 ci-dessus), `docs/tests-manuels.md` si un parcours change, `README.md` si
 l'utilisateur le voit, ce fichier si une règle ou un nom cité change, et une
 ligne au journal de `docs/AlcoNote-prompts.md`. Avant de pousser : `grep` des
@@ -66,7 +66,7 @@ token ⇒ mettre `DESIGN.md` à jour dans le même commit (sinon le test casse).
 | `proto/friends.jsx` / `compare.jsx` / `leaderboard.jsx` | Onglet Amis, Comparer, Classement |
 | `proto/app.jsx` | `AppShell` (en-tête, barre d'onglets et « + », tiroir Paramètres), boot |
 | `js/database.js` | Dexie : schéma, migrations, import/export, backups |
-| `js/scanner/` | Scan code-barres (Quagga injecté à la demande) + lookup produit (OpenFoodFacts) |
+| `js/scanner/` | Scan code-barres (`BarcodeDetector`, sinon décodeur EAN/UPC local) + lookup produit (OpenFoodFacts) |
 | `js/share-config.js` | Choix du transport de partage (mock / Supabase) |
 | `supabase/schema.sql` | Tables, RLS et RPC du partage (idempotent) |
 | `sw.js` | Service worker (cache versionné) |
@@ -90,9 +90,9 @@ non — ne pas l'oublier.
 en network-first par le SW, passer par `fetchWithTimeout` (cf. § Service
 worker).
 
-## Direction artistique (DA) — règle absolue
+## Direction artistique (DA)
 
-**Tout ce qui est implémenté DOIT respecter la DA existante** (valeurs et
+**Tout ce qui est implémenté respecte la DA existante** (valeurs et
 intention : `DESIGN.md`). Aucun nouveau composant, écran, card ou bouton ne
 doit s'en écarter. Si une teinte, un token ou une primitive manque, on
 l'ajoute au système (`shared.jsx`, + sa ligne dans `DESIGN.md`) puis on
@@ -108,7 +108,7 @@ l'utilise — jamais de valeur en dur. Les règles d'implémentation :
   par `applyCatHueOverrides`), invisible pour React : **tout composant
   qui appelle `catColor()`/`catBg()` appelle AUSSI `useCatPalette()`**.
   OBLIGATOIRE pour un composant `React.memo` (sinon le memo bloque le
-  repaint quand l'utilisateur change une teinte — bug historique) ;
+  repaint quand l'utilisateur change une teinte) ;
   vérifié par static-checks.
 - **Bascule de thème** : `T` est un objet **muté en place** par `setTheme()`
   — invisible pour React, exactement comme le registre `CAT`. **Tout
@@ -155,7 +155,7 @@ l'utilise — jamais de valeur en dur. Les règles d'implémentation :
   la virgule. Son state reste une *string* ; convertir avec
   `parseDecimal(str)` (virgule→point, `NaN` si vide/invalide) au submit.
 - **Animations** : uniquement les keyframes déjà injectées dans `shared.jsx`
-  (`fade`, `slideRight`, `slideLeft`, `scaleIn`/`dialogOut`, `pulse`,
+  (`fade`/`fadeOut`, `alcoChartIn`, `slideRight`, `slideLeft`, `scaleIn`/`dialogOut`, `pulse`,
   `alcoRise`, les trajets de sheet `sheetInUp`/`sheetInLeft`/`sheetInRight`
   et `sheetOutDown`/`sheetOutLeft`/`sheetOutRight`, le voile `scrimOut`,
   les pages `pageIn`/`pageOut`, `toastIn`/`toastOut`), et durées/courbes
@@ -164,7 +164,7 @@ l'utilise — jamais de valeur en dur. Les règles d'implémentation :
   ARRIVE, `easeIn` pour ce qui PART) — jamais une durée en dur. Jamais de
   rebond. Seuls `transform` et `opacity` s'animent (compositeur) — pas de
   `left`/`width`/`height` pour un mouvement. Entrée de liste en cascade via
-  `staggerStyle(index)` — n'anime que les 12 premiers items (cf. `docs/ui.md`
+  `staggerStyle(index)` — n'anime que les 13 premiers items (cf. `docs/ui.md`
   § Onglets persistants). Toute fermeture de sheet/vue passe par `useSheetClose`
   (cf. `docs/ui.md` § Sheets) — jamais de démontage sec d'un overlay. Vue « page » :
   `pageAnimation(closing, reduced)`, jamais la chaîne recomposée à la main.
@@ -293,8 +293,8 @@ Toute nouvelle feature doit arriver avec ses tests ; `npm test` doit
 - Aucune dépendance externe nouvelle : les seules sont React/ReactDOM/Dexie
   et Leaflet (+ markercluster, leaflet.heat ; chargé à la demande par
   `MapSection`) hébergés dans `assets/vendor/`, les polices Geist, Geist Mono
-  et Instrument Serif hébergées dans `assets/fonts/` (OFL), Quagga
-  injecté à la demande par `js/scanner/camera-scanner.js`, le SDK Supabase
+  et Instrument Serif hébergées dans `assets/fonts/` (OFL),
+  le SDK Supabase
   (partage). Pas de framework CSS : styles inline + tokens.
 
 
@@ -327,10 +327,10 @@ géolocalisation : `docs/donnees.md`.
 
 Pour éviter que chaque tab refasse son propre `db.getAll*()` à
 chaque `dataBus.bump()`, les hooks de données sont **hoistés** au
-niveau racine de `<App/>` via 4 providers (`DrinksProvider`,
-`RatingsProvider`, `CategoriesProvider`, `SettingsProvider` dans
-`data.jsx`). Les hooks `useDrinks() / useRatings() / useCategories()
-/ useSettings()` sont devenus de simples `React.useContext(...)`.
+niveau racine de `<App/>`, un provider par canal (`DrinksProvider`,
+`RatingsProvider`, `CategoriesProvider`, `SettingsProvider`,
+`EventsProvider`, `PeopleProvider`… dans `data.jsx`). Les hooks
+(`useDrinks()`, `useEvents()`…) ne font que `React.useContext(...)`.
 Conséquence : un nouveau composant qui consomme ces données ne
 déclenche **pas** de fetch IndexedDB supplémentaire — il lit la même
 référence que le reste de l'arbre.
@@ -382,13 +382,13 @@ constante `CACHE_NAME / STATIC_CACHE / DYNAMIC_CACHE` et la liste
 pendre 30-60 s. Le **lancement** (navigation vers `/` ou `/index.html`)
 est servi depuis le shell en CACHE (`shellFirst`) : le shell est versionné
 avec le SW, donc cohérent avec les scripts en cache, et la mise à jour
-passe par le cycle du SW — plus jamais d'attente réseau au démarrage
-(avant : network-first, jusqu'à 3,5 s perdues à chaque lancement en wifi
-faible). Polices et Leaflet sont locaux et précachés (`STATIC_FILES`). Toute stratégie network-first
+passe par le cycle du SW : aucune attente réseau au démarrage,
+même en wifi faible. Polices et Leaflet sont locaux et précachés (`STATIC_FILES`). Toute stratégie network-first
 restante passe par `fetchWithTimeout` — navigations hors shell (ou 1re
 visite sans cache) bornées à `NAVIGATION_TIMEOUT_MS` (3,5 s),
-APIs tierces (OpenFoodFacts / Nominatim) à `API_TIMEOUT_MS` (8 s →
-repli cache puis fallback JSON). Ne jamais ajouter un `fetch()` nu
+API tierce (OpenFoodFacts seule, `productFirst`) à 4,5 s → repli cache puis
+réponse 503 JSON ; géocodage, tuiles et Supabase restent hors du cache.
+Ne jamais ajouter un `fetch()` nu
 dans un chemin network-first.
 
 ### Version affichée dans Paramètres

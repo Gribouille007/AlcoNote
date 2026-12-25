@@ -262,7 +262,7 @@ l'onglet à CPU ×6). Règles :
   `JournalDay`/`EntryRow`/`SessionCard` sont `React.memo`). L'égalité (`sameHistoryEntry`)
   couvre tout ce que la ligne affiche et transmet (famille, prix de réf.,
   note, drink brut entier) : une entrée réutilisée n'est jamais périmée.
-- `staggerStyle` n'anime QUE les `max` premiers items (12) : au-delà, aucune
+- `staggerStyle` n'anime QUE les items d’index 0 à `max` (12), soit 13 : au-delà, aucune
   animation (hors écran de toute façon, et relancée à chaque bascule).
 - Mesures de référence (Chromium, CPU ×6, 1 500 boissons ; script de bench
   Playwright hors dépôt) : ouvrir l'Historique 9,4 s → ~0,1 s ; revenir aux

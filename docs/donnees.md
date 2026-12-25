@@ -171,7 +171,7 @@ re-demander une permission ailleurs :
   (5 min) — plusieurs ajouts au même endroit réutilisent le fix sans
   nouvelle acquisition ; la dernière position est persistée
   (`alconote.lastPos`) et sert de repli 15 min sur timeout GPS.
-- **Caméra** : la SEULE demande de permission part de `Quagga.init()`
+- **Caméra** : la SEULE demande de permission part de `getUserMedia()` (`camera-scanner.js`)
   quand l'utilisateur ouvre le scanner. `checkCameraPermission()`
   n'utilise QUE la Permissions API (jamais un `getUserMedia` « pour
   vérifier » — c'est une invite + un flash de caméra).
