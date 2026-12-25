@@ -73,6 +73,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   const [time, setTime] = React.useState(() => _now().time);
   // « Déjà finie » : saisie après coup avec une heure de fin. Sinon la boisson
   // est EN COURS (endedAt = null) jusqu'au bouton « Fini » du bandeau.
+  // Option « Terminer mes boissons moi-même » coupée : finie à son début.
   const [already, setAlready] = React.useState(false);
   const [endTime, setEndTime] = React.useState(() => _now().time);
   const [rating, setRating] = React.useState(0);
@@ -82,6 +83,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   const companionsCommitRef = React.useRef(null);
   const settingsForBac = useSettings();
   const bacOptsForCarry = useBacOpts();
+  const manualEnd = settingsForBac[MANUAL_END_KEY] !== false;
   // Prix de CETTE entrée (string, parsé au submit). `priceIsReference` coché ⇒
   // ce prix devient/maj le prix de référence de la famille (repris par le
   // « + »). Décoché ⇒ prix exceptionnel, la référence ne bouge pas.
@@ -229,7 +231,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
       // le scan) : créée maintenant, au moment où l'utilisateur enregistre.
       const category = await ensureCategory(cat);
       const startDate = date || _now().date, startTime = time || _now().time;
-      const endedAt = drinkEndedAtFor(startDate, startTime, already ? (endTime || startTime) : null);
+      const endedAt = drinkEndedAtFor(startDate, startTime, already ? (endTime || startTime) : manualEnd ? null : startTime);
       const created = await addDrink({
         endedAt,
         name: drinkName, category, quantity: qtyNum, barcode,
@@ -465,9 +467,11 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
               <TimeField value={endTime} onChange={setEndTime} ariaLabel={t('heureDeFin')} />
             </FieldGroup>
           )}
-          <button type="button" onClick={() => setAlready(v => !v)} aria-pressed={already} style={{
-            ...ghostButton, color: T.accent, fontSize: 13, minHeight: 40, marginBottom: 8,
-          }}>{already ? t('jeLaBoisEncore') : t('dejaFinie')}</button>
+          {manualEnd && (
+            <button type="button" onClick={() => setAlready(v => !v)} aria-pressed={already} style={{
+              ...ghostButton, color: T.accent, fontSize: 13, minHeight: 40, marginBottom: 8,
+            }}>{already ? t('jeLaBoisEncore') : t('dejaFinie')}</button>
+          )}
 
           <FieldGroup label={t('noteOptionnelle')}>
             <RatingField value={rating} onChange={setRating} />
@@ -514,7 +518,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
             cursor: busy ? 'wait' : 'pointer', letterSpacing: 0.1, opacity: busy ? 0.5 : 1,
             border: 'none', fontFamily: 'inherit',
             boxShadow: `0 4px 18px ${withAlpha(T.accent, 0.4)}`,
-          }}>{busy ? t('enregistrement') : already ? t('enregistrer') : t('jeCommence')}</button>
+          }}>{busy ? t('enregistrement') : already || !manualEnd ? t('enregistrer') : t('jeCommence')}</button>
         </div>
       </div>
 
@@ -2074,6 +2078,12 @@ function SettingsDrawer({ open, onClose }) {
             </div>
           </SettingsGroup>
 
+          <SettingsGroup label={t('boissons')}>
+            <ToggleRow label={t('terminerMesBoissonsMoiMeme')} sub={t('terminerMesBoissonsMoiMemeSub')}
+              on={settings[MANUAL_END_KEY] !== false} last
+              onToggle={() => saveSetting(MANUAL_END_KEY, settings[MANUAL_END_KEY] === false)} />
+          </SettingsGroup>
+
           <CompanionsSettings />
 
           <DataSettings close={close} />
@@ -2157,7 +2167,7 @@ function bacModelLine(settings, calibration = null) {
 }
 
 // Date de naissance : sélecteur natif, sans limite d'âge ; seule une date
-// future est refusée. Reste sur l'appareil (jamais publiée dans le partage).
+// future est refusée. Publiée au groupe seulement avec le partage de l'alcoolémie.
 function BirthDateRow({ value, onSave, last }) {
   const [v, setV] = React.useState(value);
   const [err, setErr] = React.useState('');
@@ -2370,6 +2380,16 @@ function SharingSection() {
     }
     await shareEngine.setShareBac(!s.shareBac);
   };
+  const onToggleProximity = async () => {
+    if (!s.proximity) {
+      const ok = await Confirm.ask({
+        title: t('activerLaProximite'), message: t('proximiteExplication'), confirmText: t('activer'),
+      });
+      if (!ok) return;
+      if (!(await ensureGeoConsent())) { Toast.show(t('proximiteSansLocalisation')); return; }
+    }
+    await shareEngine.setProximity(!s.proximity);
+  };
   const onToggleHistory = async () => {
     if (s.shareHistory) {
       const ok = await Confirm.ask({
@@ -2434,9 +2454,13 @@ function SharingSection() {
           {s.shareHistory && <>
             <ToggleRow label={t('notes')} sub={t('tesEtoilesSurChaqueBoisson')}
               on={s.shareRatings} onToggle={() => shareEngine.setShareRatings(!s.shareRatings)} />
-            <ToggleRow label={t('partagerMonAlcoolemie')} sub={t('partagePoidsSexeModeleWidmark')}
+            <ToggleRow label={t('partagerMonAlcoolemie')} sub={t('partageToutLeCalcul')}
               on={s.shareBac} onToggle={onToggleBac} />
           </>}
+          {s.groupId && s.bacColumns && (
+            <ToggleRow label={t('proposerLesAmisProches')} sub={t('proposerLesAmisProchesSub')}
+              on={s.proximity} onToggle={onToggleProximity} />
+          )}
           {!s.groupId ? (
             <SettingRow label={t('creerUnGroupe')} icon={Ic.users} onClick={onCreate} last />
           ) : (

@@ -311,6 +311,7 @@ function LeaderboardView({ onClose, onOpenFriend }) {
   const rawMembers = useGroupMembers();
   const members = React.useMemo(() => sortGroupMembers(rawMembers), [rawMembers]);
   const mySettings = useSettings();
+  const myBacOpts = useBacOpts();
   const myDrinks = useDrinks();
   const pool = usePoolByAuthor();
 
@@ -323,7 +324,7 @@ function LeaderboardView({ onClose, onOpenFriend }) {
 
   // Personnes à évaluer : moi + chaque membre, avec ses boissons.
   const people = React.useMemo(() => {
-    const me = resolveComparePerson(COMPARE_ME, members, mySettings);
+    const me = resolveComparePerson(COMPARE_ME, members, mySettings, myBacOpts);
     return [
       { ...me, drinks: myDrinks.drinks || CMP_NO_DRINKS, member: null },
       ...members.map(m => ({
@@ -332,7 +333,7 @@ function LeaderboardView({ onClose, onOpenFriend }) {
         member: m,
       })),
     ];
-  }, [members, mySettings, myDrinks.drinks, pool.byAuthor]);
+  }, [members, mySettings, myBacOpts, myDrinks.drinks, pool.byAuthor]);
 
   const loading = pool.loading || !!myDrinks.loading;
   // Même stratégie que Comparer : la page est peinte seule à la 1re image,
@@ -340,7 +341,7 @@ function LeaderboardView({ onClose, onOpenFriend }) {
   const warm = useProgressiveStages(1) >= 1;
   const entries = React.useMemo(() => (warm && !loading ? people.map(p => ({
     id: p.id, name: p.name, isMe: p.isMe, bacAvailable: p.bacAvailable, historyHidden: p.historyHidden, member: p.member,
-    profile: cachedCompareProfile(p.drinks, compareProfileOpts(p), period, anchor),
+    profile: cachedCompareProfile(p.drinks, compareProfileOpts(p, null, p.drinks), period, anchor),
   })) : null), [warm, loading, people, period, anchor]);
   const board = React.useMemo(() => (entries ? rankLeaderboard(entries, stat) : null), [entries, stat]);
   const note = entries ? leaderboardAllNote(period, stat, entries) : null;

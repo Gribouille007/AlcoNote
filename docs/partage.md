@@ -42,6 +42,57 @@ de l'ami) puis monte `<StatsTab>`. **Aucune fonction de calcul n'est
 dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
 `computeBACSessions`, `computeBacOverTime`, etc.
 
+**Tout le monde voit la même courbe** (3.60.0). La courbe dépend du poids, du
+sexe, de la taille, de la date de naissance, de la fin de chaque boisson, des
+repas et de β. Avant, seuls le poids et le sexe partaient : les amis
+calculaient en Widmark, boissons bues d'un trait, à jeun, β par défaut — un pic
+plus haut et plus tôt (512 à 17:10 au lieu de 393 à 17:49). Désormais :
+- *Ce qui part*, seulement avec « Partager mon alcoolémie » : profil
+  (`bac_height`, `bac_birth_date`, `bac_beta`) et, sur chaque boisson,
+  `ended_at` (ms ; 0 = en cours, NULL = inconnue) et `meals`
+  (`[{type, at}]`, `drinkBacExtras` : seuls les repas pris de 3 h avant à 12 h
+  après la boisson). **Jamais** les vomis ni les mesures d'éthylotest : β seul.
+- *Une seule façon de calculer le taux d'un ami* : `memberBac(membre,
+  boissons)` → `{ weight, gender, opts }` (pastilles, compagnons, Comparer,
+  Classement) ; la fiche passe `memberSettings` à `SettingsContext`, les repas
+  reçus à `EventsContext.meals` (comptés, jamais affichés) et β à
+  `CalibrationContext`. Lire `bacWeight` ailleurs casse un static-check. MOI
+  aussi, dans Comparer et Classement, je passe par `useBacOpts()`.
+- *`bacBeta` renseigné = profil complet* (β par défaut sans calibration).
+  Sinon la fiche affiche « Courbe approchée ».
+- *Accord* : `share.bacConsent`. Qui partageait déjà n'avait accepté que
+  « poids et sexe » : rien de plus ne part avant sa réponse au bandeau
+  `BacConsentBanner` (« Partager » / « Ne plus partager mon taux »).
+- *Serveur pas encore migré* : `share.bacColumns` passe à vrai quand le pull
+  voit la colonne `bac_beta` ; avant, aucune requête ne nomme les nouvelles
+  colonnes (PostgREST refuserait tout le lot). À la bascule, `reconcile` et le
+  profil repartent seuls.
+- *Même arrondi partout* : instants tirés de `tsUtc`, boissons de même heure
+  départagées par `uid`, courbe échantillonnée sur les minutes de la
+  simulation (l'heure du pic sautait d'une minute selon la seconde).
+- *Limite* : l'auteur qui change de fuseau PENDANT une soirée (ses boissons
+  locales gardent l'heure murale) peut voir une courbe décalée de la leur.
+
+Tests : `unit-share-curve` (plusieurs téléphones, faux serveur Supabase,
+`helpers/share-lab.js`, comparaison au bit près) et `app-share-curve`.
+
+**Proximité : « Tu es avec Paul ? »** (option, éteinte par défaut,
+`share.proximity`). À l'ajout d'une boisson de moins d'une heure,
+`attachLocationToDrink` donne la position à `shareEngine.reportPosition`, qui
+l'ignore si elle est précise à plus de 1 km, l'arrondit à 3 décimales (~100 m)
+et l'envoie à la RPC `nearby_friends`. Le serveur la compare aux positions de
+moins d'une heure des membres du groupe qui ont eux aussi activé l'option ;
+sous 1 000 m, il note la rencontre pour les DEUX. La RPC ne renvoie que
+`user_id` et `met_at` ; les tables `proximity_*` n'ont ni policy ni privilège
+client. Chaque pull relit les rencontres (`_refreshNearby`) ; `NearbyBanner`
+pose la question pour la session en cours à cet instant (`nearbySession`), Oui
+ajoute le compagnon, Non est retenu comme les autres refus. Éteindre appelle
+`nearby_stop` (position et rencontres effacées). Une position par 10 min et par
+membre : situer quelqu'un en sondant de faux points est lent, et chaque
+réussite lui pose aussi la question. *Limites* : une PWA n'a pas de position en
+arrière-plan, il faut donc que chacun ajoute une boisson dans l'heure ; les
+lignes périmées sont effacées au prochain appel de n'importe quel membre.
+
 - Bus dédié `shareBus` (distinct de `dataBus`). Hooks : `useShare`,
   `useGroupMembers`, `useFavoriteFriend`, `useSharedDrinks`,
   `useSharedRatings`, `useFriendsBac`.
@@ -64,12 +115,15 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
   trigger `shared_drinks_stamp` (schema.sql) pose `updated_at` à l'horloge
   du SERVEUR ; (4) `localizeSharedDrink` ré-exprime date/heure depuis
   `tsUtc` si l'ami est dans un autre fuseau ; (5) mon profil vu par le
-  groupe (poids/sexe = paramètres de MON taux chez eux) est comparé au mien
+  groupe (paramètres de MON taux chez eux) est comparé au mien
   à chaque pull et republié s'il diffère (`profileNeedsRepublish`) — une
-  publication échouée hors-ligne n'était jamais retentée. Le SDK Supabase
+  publication échouée hors-ligne n'était jamais retentée ; publications en
+  file (`publishMyProfile`), la dernière valeur gagne. `reconcile()` est lui
+  aussi **sérialisé** : deux passes parallèles pouvaient laisser l'ancienne
+  version d'une boisson sur le serveur. Le SDK Supabase
   passe par `_timedFetch` (20 s).
 - **Delta d'envoi = empreinte du CONTENU** : `reconcile()` republie une
-  boisson quand `sharedFingerprint(d)` (tous les champs publiés) diffère de
+  boisson quand `sharedFingerprint(d, extras)` (tous les champs publiés) diffère de
   celle mémorisée dans `share.pubindex` (`{ u, h, r }`, `sharedNeedsPublish`)
   — pas sur `updatedAt` seul. Bug historique : le hook Dexie `updating` ne
   posait jamais `updatedAt` (cf. `docs/base-de-donnees.md`), une correction (« 20
@@ -263,7 +317,7 @@ dupliquée** — un ami passe par les mêmes `aggregateGeneral`,
     plus aucune note chez les autres après leur pull.
   - *Historique coupé* : `reconcile` ne « voit » plus aucune boisson ⇒ une
     tombstone par uid publié, et plus rien de nouveau ne part. Le profil publie
-    `share_history: false` et `share_bac: false` sans poids ni sexe
+    `share_history: false` et `share_bac: false` sans aucune donnée du calcul
     (`effectiveShareBac`) : sans boissons, le taux est incalculable. Le réglage
     BAC est conservé et revient avec l’historique. Réactiver = index vide ⇒
     tout le catalogue repart.

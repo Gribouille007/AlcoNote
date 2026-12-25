@@ -12,7 +12,7 @@ concernée** (chaque information n'existe qu'à un seul endroit).
 | Formulaires, navigation entre onglets, ajout de boisson, sheets/overlays, clavier, Retour système, perf des onglets (Historique) | `docs/ui.md` |
 | Familles, prix, recherche, catégories (création, renommage, icônes, couleurs), géolocalisation, caméra | `docs/donnees.md` |
 | Charts, BAC (modèle, prévision), sessions, sections de l'onglet Stats, calendrier, carte, Wrapped | `docs/stats.md` (+ `DESIGN.md` § 11 pour la DA du Wrapped) |
-| Partage entre amis : moteur, pull/push, groupes, invitations, comptes et sauvegarde en ligne, Comparer, Classement, pastille favori | `docs/partage.md` (+ `docs/PARTAGE-SETUP.md` pour le backend Supabase) |
+| Partage entre amis : moteur, pull/push, même courbe chez tous, proximité, groupes, invitations, comptes et sauvegarde en ligne, Comparer, Classement, pastille favori | `docs/partage.md` (+ `docs/PARTAGE-SETUP.md` pour le backend Supabase) |
 | `js/database.js` : schéma Dexie, migrations, import/export, backups | `docs/base-de-donnees.md` |
 | Zoom, barre d'état iOS, orientation portrait | `docs/plateforme.md` |
 | Refonte des Stats en quatre vues (pourquoi, choix, calculs corrigés) | `docs/stats-quatre-vues.md` |
@@ -259,7 +259,7 @@ Node ≥ 20, zéro framework) :
 - **Backend SQL** (`sql-scenarios.test.js` → `supabase/tests/run.sh`,
   aussi `npm run test:sql`) : rejoue `supabase/schema.sql` deux fois
   (idempotence) sur un PostgreSQL jetable puis `scenarios.sql` (expulser,
-  bannir, RLS, bornage, sauvegarde différentielle et `backup_summary`). Ignoré si PostgreSQL n'est pas installé — à lancer
+  bannir, RLS, bornage, proximité, sauvegarde différentielle et `backup_summary`). Ignoré si PostgreSQL n'est pas installé — à lancer
   avant tout changement de `schema.sql` appliqué en prod.
 - **DA documentée** (`unit-design-doc.test.js`) : `DESIGN.md` documente
   chaque token de `THEMES` et ses valeurs complètes, `MOTION`, les polices
@@ -414,6 +414,9 @@ nouveau SW. Sans SW (preview `file://`), le footer affiche `—`.
   Supabase `anon` est l'exception publique ; **jamais** `service_role`).
 - Faire écrire le moteur de partage dans les tables perso
   (`drinks/categories/ratings/settings/events/people`) : il n'écrit QUE dans
-  `sharedPool` / `shareOutbox`. Il ne publie jamais `drinks.with` (compagnons).
+  `sharedPool` / `shareOutbox`. Il ne publie jamais `drinks.with` (compagnons),
+  les vomis ni les mesures d'éthylotest.
+- Calculer le taux d'un ami sans `memberBac` (`share.jsx`), ou ajouter un
+  paramètre au modèle sans le publier : chacun verrait une autre courbe.
 - Baisser / réutiliser un numéro de version Dexie, ou drop une table
   pleine sans snapshot `backups` préalable (= risque de perte de données).

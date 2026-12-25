@@ -17,15 +17,6 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 
 // ── Helpers purs (testables sous stub-globals) ────────────────────
 
-// Paramètres Widmark du profil courant (mêmes défauts que StatsTab).
-function widmarkParams(settings) {
-  const s = settings || {};
-  return {
-    weight: Number(s.userWeight) || DEFAULT_WEIGHT_KG,
-    gender: s.userGender || 'male'
-  };
-}
-
 // Session « en cours » : commencée et pas encore revenue à 0 (sa fin est
 // alors une PROJECTION sans nouvelle boisson).
 function isSessionOngoing(s, nowMs = Date.now()) {
@@ -1607,7 +1598,6 @@ function SessionStatsPortal(props) {
   return ReactDOM.createPortal(/*#__PURE__*/React.createElement(SessionStatsView, props), document.body);
 }
 Object.assign(window, {
-  widmarkParams,
   isSessionOngoing,
   _capFirst,
   sessionDateLabel,

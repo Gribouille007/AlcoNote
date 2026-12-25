@@ -27,6 +27,9 @@ ci-dessous.
   système depuis le panneau du « + » le referme sans quitter l'app.
 - **v4 — « Déjà finie ? »** : Début / Fin saisis, fin avant le début = le
   lendemain ; l'entrée affiche sa fin dans « Modifier l'entrée ».
+- **Terminer soi-même** : Paramètres › Boissons › couper « Terminer mes boissons
+  moi-même » → « + » et formulaire (« Enregistrer ») ajoutent sans bandeau « En
+  cours » ; réactiver → « Je commence » revient.
 - **v4 — repas / vomi** : depuis le « + » ; la
   ligne apparaît dans l'Historique › Journal, se modifie d'un tap, se
   supprime par balayage avec « Annuler » ; la courbe de la session porte un
@@ -335,6 +338,16 @@ ci-dessous.
   détaillé » en mode avion, revenir en ligne → les boissons disparaissent
   chez l’autre, qui voit « Historique non partagé » (liste, fiche, Comparer,
   classement) ; réactiver → tout revient, le choix BAC aussi.
+- **Amis — même courbe** (deux téléphones, `schema.sql` ré-exécuté) : A partage
+  son alcoolémie, note un repas et des boissons avec une fin → chez B, la fiche
+  de A donne le même pic, à la même heure, et les mêmes sessions. Mettre à jour
+  un téléphone qui partageait déjà : bandeau « Tes amis voient une courbe
+  différente » ; avant « Partager », la fiche dit « Courbe approchée ».
+- **Amis — proximité** (deux téléphones, option activée sur les deux) : chacun
+  ajoute une boisson au même endroit → « Tu es avec … ? » chez les deux (après
+  rafraîchissement chez le premier) ; Oui ajoute le compagnon à la session, Non
+  ne revient plus ; aucune position ni distance affichée ; option coupée d'un
+  côté → plus de question.
 - **Amis — stats** : ouvrir un ami recalcule ses stats via le même
   `StatsTab` ; un ami qui ne partage pas son BAC masque Sessions / Temps
   bourré / % bourré (pas de poids → pas de chiffre inventé).

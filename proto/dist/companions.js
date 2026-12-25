@@ -164,6 +164,12 @@ function suggestionKey(session, authorId) {
   const first = (session && session.drinks || [])[0];
   return `${first && (first.uid || first.id) || session && session.id}|${authorId}`;
 }
+
+// Ma session à laquelle rattacher une rencontre signalée par la proximité :
+// celle en cours à cet instant (une heure de marge après sa fin).
+function nearbySession(sessions, at) {
+  return [...(sessions || [])].reverse().find(s => s.startTs <= at + 5 * 60_000 && at <= s.endTs + 3600_000) || null;
+}
 const COMPANION_DISMISSED_KEY = 'companions.dismissed';
 const MEMORIES_ENABLED_KEY = 'companions.memories';
 const MEMORY_SEEN_KEY = 'companions.memorySeen';
@@ -481,7 +487,12 @@ function useFriendSessions(members) {
     for (const m of members || []) {
       const ds = byAuthor.get(m.userId);
       if (!ds || !ds.length || m.shareHistory === false) continue;
-      out.set(m.userId, cachedBACSessions(ds, Number(m.bacWeight) || DEFAULT_WEIGHT_KG, m.bacGender || 'male'));
+      const {
+        weight,
+        gender,
+        opts
+      } = memberBac(m, ds);
+      out.set(m.userId, cachedBACSessions(ds, weight, gender, opts));
     }
     return out;
   }, [members, byAuthor]);
@@ -733,6 +744,160 @@ function MemoryBanner({
   })));
 }
 
+// ── Bandeau-question (accueil) : deux réponses, aucune par défaut ──
+function AskBanner({
+  label,
+  text,
+  yes,
+  no,
+  onYes,
+  onNo
+}) {
+  const reduced = useReducedMotion();
+  const small = {
+    ...ghostButton,
+    minHeight: 40,
+    padding: '0 12px',
+    borderRadius: 10,
+    fontSize: 12.5,
+    background: T.surface,
+    border: `1px solid ${T.rule}`,
+    color: T.ink,
+    fontWeight: 500
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    role: "region",
+    "aria-label": label,
+    style: {
+      margin: '0 18px 10px',
+      padding: '10px 14px',
+      background: T.surface2,
+      border: `1px solid ${T.rule}`,
+      borderRadius: 14,
+      animation: reduced ? undefined : `fade ${MOTION.base}ms ${MOTION.easeOut}`
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      letterSpacing: 0.3,
+      textTransform: 'uppercase',
+      color: T.muted,
+      fontWeight: 500
+    }
+  }, label), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 12.5,
+      color: T.ink2,
+      marginTop: 3,
+      lineHeight: 1.5
+    }
+  }, text), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 6,
+      flexWrap: 'wrap',
+      marginTop: 8
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onYes,
+    style: {
+      ...small,
+      background: T.accent,
+      color: T.accentInk,
+      border: 'none',
+      fontWeight: 600
+    }
+  }, yes), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onNo,
+    style: small
+  }, no)));
+}
+
+// Qui partageait déjà son taux n'avait accepté que « poids et sexe » : le reste
+// du calcul ne part qu'après cette réponse.
+function BacConsentBanner() {
+  const s = useShare();
+  if (!s.enabled || !s.groupId || !s.shareBac || !s.shareHistory || s.bacConsent) return null;
+  return /*#__PURE__*/React.createElement(AskBanner, {
+    label: t('partagerMonAlcoolemie'),
+    text: t('courbeExacteQuestion'),
+    yes: t('toutPartager'),
+    no: t('nePlusPartagerMonTaux'),
+    onYes: () => shareEngine.setShareBac(true),
+    onNo: () => shareEngine.setShareBac(false)
+  });
+}
+
+// « Tu es avec Paul ? » : proximité signalée par le serveur (option).
+function NearbyBanner() {
+  const s = useShare();
+  if (!s.enabled || !s.proximity || !s.nearby.length) return null;
+  return /*#__PURE__*/React.createElement(NearbyQuestion, {
+    nearby: s.nearby
+  });
+}
+function NearbyQuestion({
+  nearby
+}) {
+  const {
+    drinks
+  } = useDrinks();
+  const {
+    people
+  } = usePeople();
+  const settings = useSettings();
+  const members = useGroupMembers();
+  const bacOpts = useBacOpts();
+  const {
+    weight,
+    gender
+  } = widmarkParams(settings);
+  const sessions = cachedBACSessions(drinks, weight, gender, bacOpts);
+  const dismissed = parseJsonList(settings[COMPANION_DISMISSED_KEY]);
+  let ask = null;
+  for (const n of nearby) {
+    const member = members.find(m => m.userId === n.userId);
+    const session = member && nearbySession(sessions, n.at);
+    if (!session || dismissed.includes(suggestionKey(session, n.userId))) continue;
+    const linked = people.find(p => p.friendAuthorId === n.userId);
+    const uids = sessionCompanionUids(session);
+    if (!linked || !uids.includes(linked.uid)) {
+      ask = {
+        member,
+        session,
+        uids
+      };
+      break;
+    }
+  }
+  if (!ask) return null;
+  const {
+    member,
+    session,
+    uids
+  } = ask;
+  const name = member.displayName || t('cetAmi');
+  const yes = async () => {
+    const p = await ensurePersonForFriend(member, people);
+    await setDrinksCompanions((session.drinks || []).map(d => d.id), [...uids, p.uid]);
+    Toast.show(t('ajouteALaSession', {
+      v: name
+    }));
+  };
+  return /*#__PURE__*/React.createElement(AskBanner, {
+    label: t('proximite'),
+    text: t('tuEsAvec', {
+      v: name
+    }),
+    yes: t('oui'),
+    no: t('non'),
+    onYes: yes,
+    onNo: () => saveSetting(COMPANION_DISMISSED_KEY, JSON.stringify([...dismissed, suggestionKey(session, member.userId)].slice(-200)))
+  });
+}
+
 // ── Paramètres : souvenirs + liste des compagnons ─────────────────
 function CompanionsSettings() {
   const {
@@ -828,5 +993,9 @@ Object.assign(window, {
   useFriendSessions,
   CompanionsSection,
   MemoryBanner,
-  CompanionsSettings
+  CompanionsSettings,
+  nearbySession,
+  AskBanner,
+  BacConsentBanner,
+  NearbyBanner
 });

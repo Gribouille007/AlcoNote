@@ -63,8 +63,9 @@ test('Historique retiré hors ligne : en file, puis appliqué au retour du rése
   for (const k of ['name', 'date', 'time', 'quantity', 'alcoholContent', 'category', 'rating', 'tsUtc']) {
     assert.equal(tomb[k], null, `serveur : ${k} effacé`);
   }
-  assert.deepEqual(server().myProfile, { shareBac: false, shareHistory: false, bacWeight: null, bacGender: null },
-    'profil : ni historique, ni poids/sexe');
+  assert.deepEqual(server().myProfile, { shareBac: false, shareHistory: false, bacWeight: null, bacGender: null,
+    bacHeight: null, bacBirthDate: null, bacBeta: null },
+    'profil : ni historique, ni aucune donnée du calcul');
   // Une nouvelle boisson n'est pas publiée non plus.
   await act(() => ctx.window.addDrink({ name: 'Rouge', category: 'Vin', quantity: 12, unit: 'cL',
     alcoholContent: 13, date: ctx.window.localDate(), time: '13:00' }), 1000);

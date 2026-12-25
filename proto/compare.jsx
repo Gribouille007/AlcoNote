@@ -38,12 +38,12 @@ function defaultCompareTarget(members, favoriteId = null) {
 }
 
 // Personne résolue pour la comparaison, ou null si l'id n'est plus membre.
-function resolveComparePerson(id, members, mySettings = {}) {
+// `myBacOpts` (useBacOpts) : mes repas, mon profil Watson et mon β.
+function resolveComparePerson(id, members, mySettings = {}, myBacOpts = null) {
   if (id === COMPARE_ME) {
     return {
       id, isMe: true, name: t('toiNom'), bacAvailable: true,
-      weight: Number(mySettings.userWeight) || DEFAULT_WEIGHT_KG,
-      gender: mySettings.userGender || 'male',
+      ...widmarkParams(mySettings), bacOpts: myBacOpts,
     };
   }
   const m = (members || []).find(x => x.userId === id);
@@ -55,8 +55,7 @@ function resolveComparePerson(id, members, mySettings = {}) {
     bacAvailable: !!m.shareBac,
     // Historique non partagé : aucune boisson publiée, rien à comparer ni à classer.
     historyHidden: m.shareHistory === false,
-    weight: Number(m.bacWeight) || DEFAULT_WEIGHT_KG,
-    gender: m.bacGender || 'male',
+    ...widmarkParams(memberSettings(m)), member: m,
   };
 }
 
@@ -72,11 +71,11 @@ function compareRangeFor(drinks, period, anchor) {
 }
 
 // Profil chiffré d'une personne sur une période. `allSessions` (optionnel)
-// évite de recalculer les sessions Widmark à chaque changement de période.
+// évite de recalculer les sessions d'alcoolémie à chaque changement de période.
 function buildCompareProfile(drinks, opts = {}, period = 'month', anchor = new Date(), now = new Date()) {
   const {
     weight = DEFAULT_WEIGHT_KG, gender = 'male', bacAvailable = true,
-    ratings = null, allSessions = null,
+    ratings = null, allSessions = null, bacOpts = null,
   } = opts;
   const all = drinks || [];
   const range = compareRangeFor(all, period, anchor);
@@ -117,7 +116,7 @@ function buildCompareProfile(drinks, opts = {}, period = 'month', anchor = new D
 
   let bac = null;
   if (bacAvailable) {
-    const sessAll = allSessions || computeBACSessions(all, weight, gender);
+    const sessAll = allSessions || computeBACSessions(all, weight, gender, bacOpts || {});
     const sessions = range ? sessionsForRange(sessAll, range) : [];
     bac = {
       sessions: sessions.length,
@@ -779,13 +778,15 @@ function _cmpOptsKey(opts) {
   return `${opts.birthDate || ''}|${opts.height || ''}|${ev}|${opts.beta || ''}`;
 }
 
+// Une boisson en cours rend le résultat dépendant de « maintenant » : sa clé
+// de cache porte la minute. '' sinon.
+const _cmpLiveKey = (drinks) => ((drinks || CMP_NO_DRINKS).some(isDrinkInProgress) ? Math.floor(Date.now() / 60000) : '');
+
 // Sessions d'une personne (tout l'historique), mémoïsées. `opts` : profil
-// Watson + repas (moi seulement ; Comparer et Classement passent sans, même
-// base pour tous : ces données ne sont jamais publiées). Une boisson en cours
-// rend le résultat dépendant de « maintenant » : clé à la minute.
+// Watson, repas et β — les miens (useBacOpts) ou ceux d'un ami (memberBac).
 function cachedBACSessions(drinks, weight, gender, opts = null) {
   const b = _cmpBucket(drinks);
-  const live = (drinks || CMP_NO_DRINKS).some(isDrinkInProgress) ? Math.floor(Date.now() / 60000) : '';
+  const live = _cmpLiveKey(drinks);
   const k = `${weight}|${gender}|${_cmpOptsKey(opts)}|${live}`;
   let v = b.sessions.get(k);
   if (!v) {
@@ -803,16 +804,16 @@ function cachedSharedRatings(drinks) {
   return b.ratings;
 }
 
-function _cmpProfileKey(opts, period, anchor, now) {
+function _cmpProfileKey(drinks, opts, period, anchor, now) {
   const r = getPeriodRange(period, anchor);
   return [period, +r.start, +r.end, _cmpDayKey(now), opts.weight, opts.gender,
-    opts.bacAvailable ? 1 : 0, opts.ratings ? 1 : 0].join('|');
+    opts.bacAvailable ? 1 : 0, opts.ratings ? 1 : 0, _cmpOptsKey(opts.bacOpts), _cmpLiveKey(drinks)].join('|');
 }
 
 // Profil déjà calculé ? (lecture seule — sert à décider si la vue peut
 // s'afficher d'emblée ou doit différer le calcul d'une image).
 function peekCompareProfile(drinks, opts, period, anchor, now = new Date()) {
-  const e = _cmpBucket(drinks).profiles.get(_cmpProfileKey(opts, period, anchor, now));
+  const e = _cmpBucket(drinks).profiles.get(_cmpProfileKey(drinks, opts, period, anchor, now));
   return e && e.ratings === (opts.ratings || null) ? e.profile : null;
 }
 
@@ -820,13 +821,13 @@ function peekCompareProfile(drinks, opts, period, anchor, now = new Date()) {
 // viennent de cachedBACSessions. Taille bornée (FIFO) par tableau.
 function cachedCompareProfile(drinks, opts, period, anchor, now = new Date()) {
   const b = _cmpBucket(drinks);
-  const key = _cmpProfileKey(opts, period, anchor, now);
+  const key = _cmpProfileKey(drinks, opts, period, anchor, now);
   const ratings = opts.ratings || null;
   const hit = b.profiles.get(key);
   if (hit && hit.ratings === ratings) return hit.profile;
   const profile = buildCompareProfile(drinks || CMP_NO_DRINKS, {
     ...opts,
-    allSessions: opts.bacAvailable ? cachedBACSessions(drinks, opts.weight, opts.gender) : null,
+    allSessions: opts.bacAvailable ? cachedBACSessions(drinks, opts.weight, opts.gender, opts.bacOpts) : null,
   }, period, anchor, now);
   if (b.profiles.size >= _CMP_MAX_PROFILES) b.profiles.delete(b.profiles.keys().next().value);
   b.profiles.set(key, { ratings, profile });
@@ -834,22 +835,24 @@ function cachedCompareProfile(drinks, opts, period, anchor, now = new Date()) {
 }
 
 // Taux courant (mg/L) mémoïsé à la MINUTE (le taux décroît avec le temps).
-function cachedLiveBac(drinks, weight, gender, nowMs = Date.now()) {
+function cachedLiveBac(drinks, weight, gender, nowMs = Date.now(), opts = null) {
   const b = _cmpBucket(drinks);
-  const k = `${weight}|${gender}|${Math.floor(nowMs / 60000)}`;
+  const k = `${weight}|${gender}|${_cmpOptsKey(opts)}|${Math.floor(nowMs / 60000)}`;
   if (b.live.has(k)) return b.live.get(k);
-  const v = computeBacOverTime(drinks || CMP_NO_DRINKS, weight, gender).current || 0;
+  const v = computeBacOverTime(drinks || CMP_NO_DRINKS, weight, gender, { ...opts, nowMs }).current || 0;
   b.live.clear();
   b.live.set(k, v);
   return v;
 }
 
-// Options de profil d'une personne résolue (resolveComparePerson).
-function compareProfileOpts(person, ratings = null) {
+// Options de profil d'une personne résolue (resolveComparePerson). `drinks` :
+// ses boissons — les repas d'un ami voyagent avec elles.
+function compareProfileOpts(person, ratings = null, drinks = null) {
   return {
     weight: person ? person.weight : DEFAULT_WEIGHT_KG,
     gender: person ? person.gender : 'male',
     bacAvailable: !!(person && person.bacAvailable),
+    bacOpts: !person ? null : person.isMe ? person.bacOpts : memberBac(person.member, drinks).opts,
     ratings: ratings || null,
   };
 }
@@ -864,23 +867,23 @@ function useComparePersonData(id, myDrinks, myRatings) {
     : { drinks: pool.drinks, loading: pool.loading, ratings: pool.loading ? null : cachedSharedRatings(pool.drinks) };
 }
 
-// Profil mémoïsé (cache module) ; null tant que `enabled` est faux.
-function useCompareProfile(person, data, period, anchor, enabled = true) {
-  const opts = compareProfileOpts(person, data.ratings);
+// Profil mémoïsé (cache module) ; null tant que `enabled` est faux. `minute` :
+// une boisson en cours fait bouger le profil avec l'heure.
+function useCompareProfile(person, data, period, anchor, enabled = true, minute = 0) {
+  const opts = compareProfileOpts(person, data.ratings, data.drinks);
   return React.useMemo(
     () => (enabled ? cachedCompareProfile(data.drinks, opts, period, anchor) : null),
-    [enabled, data.drinks, data.ratings, opts.weight, opts.gender, opts.bacAvailable, period, anchor]
+    [enabled, data.drinks, data.ratings, opts.weight, opts.gender, opts.bacAvailable, _cmpOptsKey(opts.bacOpts), period, anchor, minute]
   );
 }
 
 // Taux courant (mg/L), recalculé chaque minute (le taux décroît avec le temps).
 function useCompareLiveBac(person, drinks, minute, enabled = true) {
   const on = enabled && !!(person && person.bacAvailable);
-  const weight = person ? person.weight : DEFAULT_WEIGHT_KG;
-  const gender = person ? person.gender : 'male';
+  const { weight, gender, bacOpts } = compareProfileOpts(person, null, drinks);
   return React.useMemo(
-    () => (on ? cachedLiveBac(drinks, weight, gender) : null),
-    [on, drinks, weight, gender, minute]
+    () => (on ? cachedLiveBac(drinks, weight, gender, Date.now(), bacOpts) : null),
+    [on, drinks, weight, gender, _cmpOptsKey(bacOpts), minute]
   );
 }
 
@@ -952,7 +955,8 @@ function useFriendsPrewarm(members, favoriteId) {
   const myDrinks = useDrinks();
   const myRatings = useRatings();
   const mySettings = useSettings();
-  const key = (members || []).map(m => `${m.userId}:${m.shareBac ? 1 : 0}:${m.bacWeight || ''}:${m.bacGender || ''}`).join(',');
+  const myBacOpts = useBacOpts();
+  const key = (members || []).map(memberBacKey).join(',');
   const membersRef = React.useRef(members);
   membersRef.current = members;
   React.useEffect(() => {
@@ -964,7 +968,7 @@ function useFriendsPrewarm(members, favoriteId) {
       const anchor = new Date();
       const cmpPeriod = storedPeriod(COMPARE_PERIOD_KEY);
       const lbPeriod = storedPeriod(LEADERBOARD_PERIOD_KEY);
-      const me = resolveComparePerson(COMPARE_ME, list, mySettings);
+      const me = resolveComparePerson(COMPARE_ME, list, mySettings, myBacOpts);
       const target = defaultCompareTarget(list, favoriteId);
       const jobs = [
         () => cachedCompareProfile(myDrinks.drinks, compareProfileOpts(me, myRatings), cmpPeriod, anchor),
@@ -973,16 +977,16 @@ function useFriendsPrewarm(members, favoriteId) {
         const P = resolveComparePerson(m.userId, list, mySettings);
         const drinks = byAuthor.get(m.userId) || CMP_NO_DRINKS;
         if (m.userId === target) {
-          jobs.push(() => cachedCompareProfile(drinks, compareProfileOpts(P, cachedSharedRatings(drinks)), cmpPeriod, anchor));
+          jobs.push(() => cachedCompareProfile(drinks, compareProfileOpts(P, cachedSharedRatings(drinks), drinks), cmpPeriod, anchor));
         }
-        jobs.push(() => cachedCompareProfile(drinks, compareProfileOpts(P), lbPeriod, anchor));
+        jobs.push(() => cachedCompareProfile(drinks, compareProfileOpts(P, null, drinks), lbPeriod, anchor));
       }
       jobs.push(() => cachedCompareProfile(myDrinks.drinks, compareProfileOpts(me), lbPeriod, anchor));
       stop = runIdleJobs(jobs);
     }).catch(() => {});
     return () => { alive = false; if (stop) stop(); };
   }, [s.groupId, key, favoriteId, myDrinks.drinks, myDrinks.loading, myRatings,
-    mySettings.userWeight, mySettings.userGender]);
+    mySettings.userWeight, mySettings.userGender, myBacOpts]);
 }
 
 // Vue plein écran « Comparer » (même transition « page » que la fiche ami).
@@ -996,6 +1000,7 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
   const members = React.useMemo(
     () => sortGroupMembers(rawMembers, s.favoriteId), [rawMembers, s.favoriteId]);
   const mySettings = useSettings();
+  const myBacOpts = useBacOpts();
   const myDrinks = useDrinks();
   const myRatings = useRatings();
 
@@ -1018,8 +1023,8 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
     try { localStorage.setItem(COMPARE_PERIOD_KEY, period); } catch (e) {}
   }, [period]);
 
-  const A = resolveComparePerson(pair.a, members, mySettings);
-  const B = resolveComparePerson(pair.b, members, mySettings);
+  const A = resolveComparePerson(pair.a, members, mySettings, myBacOpts);
+  const B = resolveComparePerson(pair.b, members, mySettings, myBacOpts);
 
   // Une personne a quitté le groupe (ou moi) : repli sur quelqu'un d'autre,
   // sinon fermeture. Une liste vide transitoire est ignorée (le moteur ne la
@@ -1045,8 +1050,8 @@ function CompareView({ initialA = COMPARE_ME, initialB = null, onClose }) {
   const loadingData = dataA.loading || dataB.loading;
   const stage = useProgressiveStages(2);
   const warm = stage >= 1;
-  const profA = useCompareProfile(A, dataA, period, anchor, warm);
-  const profB = useCompareProfile(B, dataB, period, anchor, warm);
+  const profA = useCompareProfile(A, dataA, period, anchor, warm, minute);
+  const profB = useCompareProfile(B, dataB, period, anchor, warm, minute);
   const liveA = useCompareLiveBac(A, dataA.drinks, minute, warm);
   const liveB = useCompareLiveBac(B, dataB.drinks, minute, warm);
   const sections = React.useMemo(

@@ -81,6 +81,11 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   d'ajout instantané qui n'y passe pas. La boisson y naît **en cours**
   (`endedAt: null`, comme « Je commence ») : le bandeau « En cours » propose
   « Fini ».
+- **« Terminer mes boissons moi-même »** (Paramètres › Boissons, réglage
+  `MANUAL_END_KEY` = `drinks.manualEnd`, `false` = coupé) : coupé, toute
+  boisson ajoutée est finie à son début (`directAdd` et formulaire), sans « Je
+  commence », « Déjà finie ? » ni bandeau. Les boissons déjà en cours gardent
+  leur bandeau. La fin se règle toujours dans « Modifier l'entrée ».
 - **Fiche détail** : « Ajouter » = ajout direct (la fiche reste ouverte, la
   timeline se met à jour) ; « Personnaliser l'ajout » = formulaire
   prérempli (`onAddAgain`). Taper une ligne de l'historique de la fiche ouvre

@@ -301,7 +301,8 @@ Export/import JSON : les nouvelles tables sont incluses. Un import ancien
   « une pinte te dure 24 min »), vitesse en cL/min.
 - **Wrapped** : carte « Vomis » **désactivée par défaut** (option).
 - **Partage** : les vomissements et les repas ne sont **jamais publiés**
-  par défaut ; un réglage séparé permet de les publier.
+  par défaut ; un réglage séparé permet de les publier. *(Levé en 3.60.0 pour
+  les repas : ils partent avec « Partager mon alcoolémie », cf. D6.)*
 
 ### 3.5 Profil
 
@@ -313,7 +314,8 @@ un lien vers la calibration.
 - **Date de naissance** : un sélecteur de date natif, sans limite d'âge
   (seule une date dans le futur est refusée). La
   date reste sur l'appareil, suit l'export/import et la sauvegarde du
-  compte, et n'est **jamais publiée** dans le partage.
+  compte, et n'est **jamais publiée** dans le partage. *(Levé en 3.60.0 :
+  publiée avec « Partager mon alcoolémie », sinon jamais.)*
 - **Anniversaire** : le jour J, à la première ouverture de l'app, un message
   « Joyeux anniversaire, 27 ans ! 🎂 » s'affiche une fois (bandeau sous
   l'en-tête, refermable), avec l'entrée `alcoRise` existante. Il est noté
@@ -633,7 +635,7 @@ Priorité proposée : **V1** = 1, 2, 3, 4 ; **V2** = 5 à 9.
 | D3 | L'historique (sessions, records, classement) est-il recalculé avec le modèle pessimiste ? | **Tranché : oui.** Un seul chiffre partout. Les pics deviennent plus hauts, les sessions plus longues, et certaines peuvent fusionner. |
 | D4 | Traîne de Michaelis-Menten (O1), « sobre » = < 50 mg/L ? | **Tranché : oui.** O1 fait partie du lot 2. |
 | D5 | Garder le choix Widmark / Watson dans les Paramètres ? | **Tranché : non**, bascule automatique selon le profil. |
-| D6 | Publier repas et vomis dans le partage ? | **Tranché :** jamais par défaut, réglage séparé. |
+| D6 | Publier repas et vomis dans le partage ? | **Tranché :** jamais par défaut, réglage séparé. **Révisé en 3.60.0 :** les repas proches d'une boisson partent avec « Partager mon alcoolémie », sans quoi les amis voient une autre courbe ; les vomis jamais. |
 | D7 | Messages anglais de `BAC_LEVELS` | Rédigés et gelés en 3.56.0 ; à faire valider |
 | D8 | Calibration | **Tranché :** mesures saisies pendant les soirées, croisées avec l'historique (§ 5), sans test dédié. |
 | D9 | Compagnons | **Tranché :** les 9 idées du § 8.2 sont validées, dans l'ordre V1 puis V2. |

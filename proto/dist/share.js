@@ -117,12 +117,21 @@ const shareState = {
   // et classement n'ont plus de données pour moi chez les autres.
   shareRatings: true,
   shareHistory: true,
+  // Partage de l'alcoolémie : `bacConsent` = liste complète des données
+  // acceptée (taille, naissance, fins de boisson, repas, β) ; `bacColumns` =
+  // le serveur a les colonnes correspondantes (schema.sql ré-exécuté).
+  bacConsent: false,
+  bacColumns: false,
+  // Proximité (désactivée par défaut) : `nearby` = rencontres signalées par le
+  // serveur, [{ userId, at }] — jamais une position. En mémoire seulement.
+  proximity: false,
+  nearby: [],
   groupId: null,
   inviteCode: null,
   creatorId: null,
   // créateur du groupe (groups.created_by) | null = inconnu → tout membre peut retirer
   members: [],
-  // [{ userId, displayName, shareBac, shareHistory, bacWeight, bacGender }]
+  // [{ userId, displayName, shareBac, shareHistory, bacWeight, bacGender, bacHeight, bacBirthDate, bacBeta }]
   favoriteId: null,
   // userId de l'ami favori (pastille verte du header) | null
   lastPullAt: 0,
@@ -230,9 +239,33 @@ async function _ratingsMap(db) {
   return flat;
 }
 
-// Boisson locale → enregistrement partagé minimisé (sans GPS / barcode).
-function localDrinkToShared(d, rating) {
+// Ce qui façonne la courbe d'alcoolémie en plus de la boisson : son heure de
+// fin (null = en cours, absente = ancienne entrée) et les repas qui peuvent
+// ralentir son absorption (heure et type, rien d'autre ; un repas pris loin de
+// toute boisson ne part jamais). `meals` : [{ type, at (ms) }].
+// Estomac vide au bout de 8 h même après un repas ; 12 h couvrent aussi la
+// prévision d'une longue soirée encore en cours.
+const MEALS_AFTER_DRINK_H = 12;
+function drinkBacExtras(d, meals) {
+  const start = new Date(`${d.date}T${d.time}`).getTime();
+  const end = isDrinkInProgress(d) ? start + DRINK_MAX_OPEN_H * 3600_000 : drinkEndTs(d, start);
   return {
+    endedAt: d.endedAt,
+    meals: (meals || []).filter(m => m.at + MEAL_EFFECT_H * 3600_000 > start && m.at < end + MEALS_AFTER_DRINK_H * 3600_000)
+  };
+}
+function publishableMeals(events) {
+  return (events || []).filter(e => e && (e.type === 'meal' || e.type === 'snack')).map(e => ({
+    type: e.type,
+    at: eventTs(e)
+  })).filter(m => Number.isFinite(m.at)).sort((a, b) => a.at - b.at || (a.type < b.type ? -1 : 1));
+}
+
+// Boisson locale → enregistrement partagé minimisé (sans GPS / barcode).
+// `extras` (drinkBacExtras) : seulement si je partage mon alcoolémie.
+function localDrinkToShared(d, rating, extras = null) {
+  return {
+    ...extras,
     uid: d.uid,
     groupId: shareState.groupId,
     authorId: shareState.userId,
@@ -266,9 +299,13 @@ function localDrinkToShared(d, rating) {
 // Comparer le contenu rend le moteur auto-réparateur : toute boisson dont la
 // version publiée diffère (ou dont l'index ne connaît pas l'empreinte) part
 // au prochain reconcile.
-function sharedFingerprint(d) {
+// Sans fin ni repas, l'empreinte est celle d'avant leur publication : une mise
+// à jour de l'app ne republie que les boissons concernées, pas tout le journal.
+function sharedFingerprint(d, extras = null) {
   if (!d) return '';
-  return [d.date, d.time, d.name, d.quantity, d.unit, d.quantityInCL, d.alcoholContent || 0, d.category || 'Autre'].map(v => v == null ? '' : String(v)).join('\u001f');
+  const base = [d.date, d.time, d.name, d.quantity, d.unit, d.quantityInCL, d.alcoholContent || 0, d.category || 'Autre'].map(v => v == null ? '' : String(v)).join('\u001f');
+  if (!extras || extras.endedAt === undefined && !extras.meals.length) return base;
+  return base + '\u001f' + JSON.stringify([extras.endedAt === undefined ? '' : extras.endedAt, extras.meals.map(m => [m.type, m.at])]);
 }
 
 // Faut-il (re)publier cette boisson ? (pur) — `prev` = entrée de pubindex.
@@ -280,7 +317,7 @@ function sharedNeedsPublish(prev, fingerprint, rating) {
 // groupe, auteur) et le drapeau `deleted` — ni nom, ni quantité, ni date, ni
 // note. Une suppression ou un retrait d'historique ne laisse donc aucun
 // contenu côté serveur.
-const TOMBSTONE_CLEARED = ['tsUtc', 'date', 'time', 'name', 'quantity', 'unit', 'quantityInCL', 'alcoholContent', 'category', 'rating'];
+const TOMBSTONE_CLEARED = ['tsUtc', 'date', 'time', 'name', 'quantity', 'unit', 'quantityInCL', 'alcoholContent', 'category', 'rating', 'endedAt', 'meals'];
 function scrubTombstone(r, now = Date.now()) {
   const out = {
     ...r,
@@ -290,7 +327,7 @@ function scrubTombstone(r, now = Date.now()) {
   for (const k of TOMBSTONE_CLEARED) out[k] = null;
   return out;
 }
-function scrubTombstoneRow(now) {
+function scrubTombstoneRow(now, bacColumns = false) {
   return {
     deleted: true,
     updated_at: now,
@@ -303,8 +340,113 @@ function scrubTombstoneRow(now) {
     quantity_in_cl: null,
     alcohol_content: null,
     category: null,
-    rating: null
+    rating: null,
+    ...(bacColumns ? {
+      ended_at: null,
+      meals: null
+    } : null)
   };
+}
+
+// ── Lignes Supabase ↔ enregistrements (purs) ──────────────────────────────
+// `ended_at` : ms ; 0 = boisson en cours ; NULL = heure de fin inconnue ou non
+// partagée. `bacColumns` faux : le serveur n'a pas ces colonnes, on ne les
+// nomme pas (PostgREST refuserait tout le lot).
+function sharedDrinkToRow(r, bacColumns = false) {
+  return {
+    uid: r.uid,
+    group_id: r.groupId,
+    author_id: r.authorId,
+    ts_utc: r.tsUtc,
+    date: r.date,
+    time: r.time,
+    name: r.name,
+    quantity: r.quantity,
+    unit: r.unit,
+    quantity_in_cl: r.quantityInCL,
+    alcohol_content: r.alcoholContent,
+    category: r.category,
+    rating: r.rating,
+    updated_at: r.updatedAt,
+    deleted: false,
+    ...(bacColumns ? {
+      ended_at: r.endedAt === undefined ? null : r.endedAt === null ? 0 : Date.parse(r.endedAt) || null,
+      meals: r.meals && r.meals.length ? r.meals : null
+    } : null)
+  };
+}
+function rowToSharedDrink(r) {
+  const out = {
+    uid: r.uid,
+    groupId: r.group_id,
+    authorId: r.author_id,
+    tsUtc: r.ts_utc,
+    date: r.date,
+    time: r.time,
+    name: r.name,
+    quantity: r.quantity,
+    unit: r.unit,
+    quantityInCL: r.quantity_in_cl,
+    alcoholContent: r.alcohol_content,
+    category: r.category,
+    rating: r.rating,
+    updatedAt: r.updated_at,
+    deleted: !!r.deleted
+  };
+  if (r.ended_at === 0) out.endedAt = null;else {
+    const end = new Date(Number(r.ended_at));
+    if (end > 0) out.endedAt = end.toISOString(); // aberrante (Invalid Date) : inconnue
+  }
+  if (Array.isArray(r.meals)) out.meals = r.meals;
+  return out;
+}
+
+// ── Alcoolémie d'un ami ───────────────────────────────────────────────────
+// Repas reçus avec les boissons, sans doublon. Même référence tant que le
+// tableau de boissons ne change pas (clé du cache des sessions).
+const _mealsOf = new WeakMap();
+function sharedMeals(drinks) {
+  if (!drinks || !drinks.length) return EMPTY_POOL;
+  let out = _mealsOf.get(drinks);
+  if (!out) {
+    const seen = new Map();
+    for (const d of drinks) {
+      for (const m of Array.isArray(d.meals) ? d.meals : []) {
+        if (m && (m.type === 'meal' || m.type === 'snack') && Number.isFinite(m.at)) seen.set(`${m.type}|${m.at}`, {
+          type: m.type,
+          at: m.at
+        });
+      }
+    }
+    out = [...seen.values()];
+    _mealsOf.set(drinks, out);
+  }
+  return out;
+}
+// Profil publié → réglages lus par le moteur (mêmes clés que les miens).
+function memberSettings(m) {
+  const s = m || {};
+  return {
+    userWeight: s.bacWeight != null ? s.bacWeight : undefined,
+    userGender: s.bacGender || undefined,
+    userHeight: s.bacHeight != null ? s.bacHeight : undefined,
+    userBirthDate: s.bacBirthDate || undefined
+  };
+}
+// SEULE façon de calculer le taux d'un ami : { weight, gender, opts } avec
+// tout ce que son propre téléphone utilise.
+function memberBac(m, drinks) {
+  const s = memberSettings(m);
+  return {
+    ...widmarkParams(s),
+    opts: bacOptsFromSettings(s, sharedMeals(drinks), m && m.bacBeta ? {
+      beta: m.bacBeta
+    } : null)
+  };
+}
+// Clé d'un membre pour les mémos : change dès que son taux peut changer.
+function memberBacKey(m) {
+  return [m.userId, m.shareBac ? 1 : 0, m.bacWeight, m.bacGender, m.bacHeight, m.bacBirthDate, m.bacBeta].map(v => v || '').join(':');
 }
 
 // ── Pagination du pull ────────────────────────────────────────────────────
@@ -785,7 +927,8 @@ function MockShareTransport() {
         displayName: 'Léa',
         shareBac: true,
         bacWeight: 62,
-        bacGender: 'female'
+        bacGender: 'female',
+        bacBeta: 100
       }, {
         userId: 'mock-tom',
         displayName: 'Tom',
@@ -827,8 +970,11 @@ function MockShareTransport() {
       srv.myProfile = {
         shareBac: !!p.shareBac,
         shareHistory: p.shareHistory !== false,
-        bacWeight: p.shareBac ? p.bacWeight : null,
-        bacGender: p.shareBac ? p.bacGender : null
+        bacWeight: p.bacWeight,
+        bacGender: p.bacGender,
+        bacHeight: p.bacHeight,
+        bacBirthDate: p.bacBirthDate,
+        bacBeta: p.bacBeta
       };
       write(srv);
     },
@@ -988,11 +1134,32 @@ function MockShareTransport() {
         inviteCode: withMeta ? srv.inviteCode || null : undefined,
         authUserId: shareState.userId,
         cursor: newCursor,
+        bacColumns: true,
         error: null
       };
     },
     ...mockAccountApi(read, write),
-    async touchMember() {/* no-op en mock */}
+    async touchMember() {/* no-op en mock */},
+    // Mock : Léa est toujours au même endroit que moi.
+    async nearby(_groupId, pos) {
+      const srv = read();
+      if (!srv) return [];
+      if (pos) {
+        srv.nearby = [{
+          userId: 'mock-lea',
+          at: Date.now()
+        }];
+        write(srv);
+      }
+      return srv.nearby || [];
+    },
+    async nearbyStop() {
+      const srv = read();
+      if (srv) {
+        srv.nearby = [];
+        write(srv);
+      }
+    }
   };
 }
 
@@ -1050,6 +1217,8 @@ function _timedFetch(input, init = {}) {
     outer?.removeEventListener('abort', abort);
   });
 }
+const PUSH_BATCH = 500,
+  TOMB_BATCH = 100;
 function SupabaseShareTransport(cfg) {
   let client = null;
   async function ensureClient() {
@@ -1092,10 +1261,15 @@ function SupabaseShareTransport(cfg) {
         display_name: p.displayName,
         share_enabled: p.shareEnabled,
         share_bac: p.shareBac,
-        bac_weight: p.shareBac ? p.bacWeight : null,
-        bac_gender: p.shareBac ? p.bacGender : null,
+        bac_weight: p.bacWeight,
+        bac_gender: p.bacGender,
         share_history: p.shareHistory !== false,
-        updated_at: Date.now()
+        updated_at: Date.now(),
+        ...(shareState.bacColumns ? {
+          bac_height: p.bacHeight,
+          bac_birth_date: p.bacBirthDate,
+          bac_beta: p.bacBeta
+        } : null)
       };
       let {
         error
@@ -1226,29 +1400,16 @@ function SupabaseShareTransport(cfg) {
     },
     async pushUpserts(records) {
       const sb = await ensureClient();
-      const rows = records.map(r => ({
-        uid: r.uid,
-        group_id: r.groupId,
-        author_id: r.authorId,
-        ts_utc: r.tsUtc,
-        date: r.date,
-        time: r.time,
-        name: r.name,
-        quantity: r.quantity,
-        unit: r.unit,
-        quantity_in_cl: r.quantityInCL,
-        alcohol_content: r.alcoholContent,
-        category: r.category,
-        rating: r.rating,
-        updated_at: r.updatedAt,
-        deleted: false
-      }));
-      const {
-        error
-      } = await sb.from('shared_drinks').upsert(rows, {
-        onConflict: 'uid'
-      });
-      if (error) throw error;
+      const rows = records.map(r => sharedDrinkToRow(r, shareState.bacColumns));
+      // Par lots : un gros journal d'un coup dépasserait le délai du réseau.
+      for (let i = 0; i < rows.length; i += PUSH_BATCH) {
+        const {
+          error
+        } = await sb.from('shared_drinks').upsert(rows.slice(i, i + PUSH_BATCH), {
+          onConflict: 'uid'
+        });
+        if (error) throw error;
+      }
     },
     async listMyUids(groupId) {
       const sb = await ensureClient();
@@ -1265,10 +1426,14 @@ function SupabaseShareTransport(cfg) {
     },
     async pushTombstones(uids) {
       const sb = await ensureClient();
-      const {
-        error
-      } = await sb.from('shared_drinks').update(scrubTombstoneRow(Date.now())).in('uid', uids);
-      if (error) throw error;
+      // Les uid voyagent dans l'URL : au-delà de ~8 Ko la requête est refusée
+      // et le retrait d'un gros historique bloquait la file pour toujours.
+      for (let i = 0; i < uids.length; i += TOMB_BATCH) {
+        const {
+          error
+        } = await sb.from('shared_drinks').update(scrubTombstoneRow(Date.now(), shareState.bacColumns)).in('uid', uids.slice(i, i + TOMB_BATCH));
+        if (error) throw error;
+      }
     },
     async pullSince(cursor, {
       withMeta = true,
@@ -1300,23 +1465,7 @@ function SupabaseShareTransport(cfg) {
       if (p && p.error) console.warn('[AlcoNote partage] lecture shared_profiles', p.error);
       if (m && m.error) console.warn('[AlcoNote partage] lecture group_members', m.error);
       if (g && g.error) console.warn('[AlcoNote partage] lecture groups', g.error);
-      const drinks = (d.data || []).map(r => ({
-        uid: r.uid,
-        groupId: r.group_id,
-        authorId: r.author_id,
-        tsUtc: r.ts_utc,
-        date: r.date,
-        time: r.time,
-        name: r.name,
-        quantity: r.quantity,
-        unit: r.unit,
-        quantityInCL: r.quantity_in_cl,
-        alcoholContent: r.alcohol_content,
-        category: r.category,
-        rating: r.rating,
-        updatedAt: r.updated_at,
-        deleted: !!r.deleted
-      }));
+      const drinks = (d.data || []).map(rowToSharedDrink);
       const profById = {};
       for (const pr of p && p.data || []) profById[pr.user_id] = pr;
       // `members: null` quand la requête membres a ÉCHOUÉ : le moteur doit
@@ -1332,7 +1481,10 @@ function SupabaseShareTransport(cfg) {
           shareBac: !!pr.share_bac,
           shareHistory: pr.share_history !== false,
           bacWeight: pr.bac_weight,
-          bacGender: pr.bac_gender
+          bacGender: pr.bac_gender,
+          bacHeight: pr.bac_height,
+          bacBirthDate: pr.bac_birth_date,
+          bacBeta: pr.bac_beta
         };
       }) : null;
       // uid de la session locale (aucun appel réseau) : garde-fou du moteur
@@ -1353,12 +1505,39 @@ function SupabaseShareTransport(cfg) {
         // undefined = inconnu (requête échouée / page suivante) : on garde le
         // code en cache, jamais effacé sur une erreur.
         inviteCode: withMeta && inv && !inv.error && inv.data ? inv.data.token : undefined,
+        // `select *` : la présence de la clé dit si le serveur est migré.
+        bacColumns: !!(p && p.data && p.data.some(r => 'bac_beta' in r)),
         authUserId,
         cursor: newCursor,
         error: d.error || m && m.error || p && p.error || null
       };
     },
     ...supabaseAccountApi(ensureClient),
+    async nearby(groupId, pos) {
+      const sb = await ensureClient();
+      const {
+        data,
+        error
+      } = await sb.rpc('nearby_friends', {
+        p_group_id: groupId,
+        p_lat: pos ? pos.lat : null,
+        p_lng: pos ? pos.lng : null
+      });
+      if (error) throw error;
+      return (data || []).map(x => ({
+        userId: x.user_id,
+        at: x.met_at
+      }));
+    },
+    async nearbyStop(groupId) {
+      const sb = await ensureClient();
+      const {
+        error
+      } = await sb.rpc('nearby_stop', {
+        p_group_id: groupId
+      });
+      if (error) throw error;
+    },
     async touchMember(groupId) {
       const sb = await ensureClient();
       const {
@@ -1384,7 +1563,8 @@ let _recTimer = null,
   _flushTimer = null,
   _pullRetry = null,
   _timer = null;
-let _flushing = false;
+let _flushing = false,
+  _flushAgain = false;
 // Pull SÉRIALISÉ : un seul pull en vol (`_pullPromise`). Un appel pendant ce
 // temps ne repart pas en parallèle ni ne rend la main à vide : il demande une
 // passe de plus (`_pullRerun`) et attend la même promesse. Avant, un
@@ -1427,8 +1607,9 @@ function _samePoolList(a, b) {
 // fuseau local. Même fuseau ⇒ objet rendu tel quel.
 function localizeSharedDrink(d) {
   const ts = Number(d && d.tsUtc);
-  if (!Number.isFinite(ts) || ts <= 0 || !d.date) return d;
-  const wall = new Date(`${d.date}T${d.time || '00:00'}`).getTime();
+  // Sans heure, elle ne compte pas dans le taux de son auteur : ici non plus.
+  if (!Number.isFinite(ts) || ts <= 0 || !d.date || !d.time) return d;
+  const wall = new Date(`${d.date}T${d.time}`).getTime();
   if (!Number.isFinite(wall) || wall === ts) return d;
   const at = new Date(ts);
   return {
@@ -1501,9 +1682,31 @@ function scheduleReconcile() {
   _recTimer = setTimeout(reconcile, 600);
 }
 
-// Calcule le sortant depuis la DB locale (déclenché par dataBus 'drinks'/'ratings').
-// Aucune mutation locale n'est modifiée : on lit l'état et on enfile les deltas.
-async function reconcile() {
+// Calcule le sortant depuis la DB locale (déclenché par dataBus 'drinks' /
+// 'ratings' / 'events'). Aucune mutation locale n'est modifiée : on lit l'état
+// et on enfile les deltas. SÉRIALISÉ comme pull() : deux passes en parallèle
+// pouvaient envoyer l'ancienne version d'une boisson APRÈS la nouvelle tout en
+// notant la nouvelle comme publiée — les amis gardaient l'ancienne.
+let _recPromise = null,
+  _recRerun = false;
+function reconcile() {
+  if (_recPromise) {
+    _recRerun = true;
+    return _recPromise;
+  }
+  _recPromise = (async () => {
+    try {
+      do {
+        _recRerun = false;
+        await _reconcileOnce();
+      } while (_recRerun);
+    } finally {
+      _recPromise = null;
+    }
+  })();
+  return _recPromise;
+}
+async function _reconcileOnce() {
   if (!shareState.enabled || !shareState.groupId) return;
   try {
     const db = await waitForDb();
@@ -1528,6 +1731,8 @@ async function reconcile() {
       }
     }
     if (remapped) await _saveUidMap(map);
+    // Fins de boisson et repas : publiés avec l'alcoolémie, sinon jamais.
+    const meals = fullBacShare() ? publishableMeals(await db.getAllEvents()) : null;
     const upserts = [];
     const seen = new Set();
     let lastTs = 0;
@@ -1541,11 +1746,12 @@ async function reconcile() {
       seen.add(d.uid);
       const rating = shareState.shareRatings ? ratings[ratingKey(d.name)] || 0 : 0;
       const u = +new Date(d.updatedAt || d.createdAt || 0) || 0;
-      const h = sharedFingerprint(d);
+      const extras = meals ? drinkBacExtras(d, meals) : null;
+      const h = sharedFingerprint(d, extras);
       const prev = idx[d.uid];
       if (sharedNeedsPublish(prev, h, rating)) {
         upserts.push({
-          ...localDrinkToShared(d, rating),
+          ...localDrinkToShared(d, rating, extras),
           uid: _sharedUid(map, d.uid)
         });
         idx[d.uid] = {
@@ -1573,6 +1779,8 @@ async function reconcile() {
     });
     await _savePubIndex(idx);
     if (upserts.length || tombs.length) await flushOutbox();
+    // β calibré : il suit les mesures d'éthylotest et les boissons.
+    if (_publishedSig && JSON.stringify(await _expectedProfile(db)) !== _publishedSig) await publishMyProfile();
   } catch (e) {
     try {
       console.error('[AlcoNote partage] reconcile', e);
@@ -1656,15 +1864,18 @@ async function _verifyPublished(idx, map) {
 }
 async function flushOutbox(attempt) {
   attempt = attempt || 0;
-  if (_flushing || !shareState.enabled || !shareState.groupId) return;
+  // Un envoi est en vol : il refera un tour, sinon le verre enfilé à l'instant
+  // attendrait le prochain pull (jusqu'à 10 min).
+  if (_flushing) {
+    _flushAgain = true;
+    return;
+  }
+  if (!shareState.enabled || !shareState.groupId) return;
   _flushing = true;
+  _flushAgain = false;
   try {
     const db = await waitForDb();
     const items = await db.getOutbox();
-    if (!items.length) {
-      _flushing = false;
-      return;
-    }
     const done = [];
     for (const it of items) {
       // Enregistrements préparés pour un AUTRE groupe (file restée d'avant un
@@ -1681,9 +1892,11 @@ async function flushOutbox(attempt) {
       }
       done.push(it.id);
     }
-    await db.clearOutbox(done);
-    shareState.error = null;
-    shareState.errorDetail = null;
+    if (done.length) {
+      await db.clearOutbox(done);
+      shareState.error = null;
+      shareState.errorDetail = null;
+    }
   } catch (e) {
     try {
       console.error('[AlcoNote partage] envoi (push) échoué', e);
@@ -1701,6 +1914,7 @@ async function flushOutbox(attempt) {
     return;
   }
   _flushing = false;
+  if (_flushAgain) await flushOutbox();
 }
 function pull(attempt) {
   if (_pullPromise) {
@@ -1796,6 +2010,13 @@ async function _pullOnce(attempt) {
       if (res.creatorId !== undefined) creatorId = res.creatorId;
       if (res.inviteCode) inviteCode = formatInviteCode(res.inviteCode);
       if (res.authUserId) authUserId = res.authUserId;
+      // Serveur migré depuis le dernier passage : fins de boisson, repas et
+      // profil complet peuvent partir (le profil est réparé plus bas).
+      if (res.bacColumns && !shareState.bacColumns) {
+        shareState.bacColumns = true;
+        await _sset('share.bacColumns', true);
+        scheduleReconcile();
+      }
       const rows = res.drinks || [];
       for (const r of rows) if ((r.updatedAt || 0) > maxSeen) maxSeen = r.updatedAt || 0;
       if (stale()) return;
@@ -1858,7 +2079,10 @@ async function _pullOnce(attempt) {
       // échouée hors-ligne, jamais retentée —, on le republie.
       const selfRow = members.find(mm => mm.userId === me);
       if (selfRow) await _healMyProfile(selfRow);
-      if (selfRow) _touchMembership(gid);
+      if (selfRow) {
+        _touchMembership(gid);
+        _refreshNearby();
+      }
     }
     shareState.lastPullAt = Date.now();
     shareState.online = true;
@@ -2023,6 +2247,7 @@ async function _resetGroupLocal() {
   shareState.members = [];
   shareState.favoriteId = null;
   shareState.creatorId = null;
+  shareState.nearby = [];
   stopTimer();
   _emit();
 }
@@ -2107,6 +2332,24 @@ async function _adoptRestored(groups) {
 // par appareil, sans jamais bloquer le pull.
 const TOUCH_INTERVAL_MS = 6 * 3600 * 1000;
 let _touchedAt = 0;
+// Rencontres en attente ; avec `pos`, dépose d'abord ma position arrondie.
+// Best-effort : un échec est rattrapé au pull suivant.
+async function _refreshNearby(pos = null) {
+  const gid = shareState.groupId;
+  if (!shareState.enabled || !shareState.proximity || !gid) return;
+  try {
+    const list = await getTransport().nearby(gid, pos);
+    if (shareState.groupId !== gid || !shareState.proximity) return;
+    if (JSON.stringify(list) !== JSON.stringify(shareState.nearby)) {
+      shareState.nearby = list;
+      _emit();
+    }
+  } catch (e) {
+    try {
+      console.warn('[AlcoNote partage] proximité', e);
+    } catch (_) {}
+  }
+}
 function _touchMembership(gid) {
   const t = getTransport();
   if (typeof t.touchMember !== 'function' || !gid) return;
@@ -2152,26 +2395,62 @@ async function ensureInviteCode({
 function effectiveShareBac() {
   return !!(shareState.shareBac && shareState.shareHistory);
 }
-async function publishMyProfile() {
+// Toutes les données du calcul peuvent-elles partir ? (accord + serveur migré)
+function fullBacShare() {
+  return effectiveShareBac() && shareState.bacConsent && shareState.bacColumns;
+}
+
+// Mon profil tel que le groupe doit le voir. Sans historique ou sans partage
+// du taux, aucun paramètre du calcul ne part. `bacBeta` est TOUJOURS renseigné
+// quand le profil est complet (β par défaut sans calibration) : c'est ce qui
+// dit aux amis que leur courbe est exactement la mienne.
+async function _expectedProfile(db) {
+  const s = await db.getAllSettings();
+  const on = effectiveShareBac(),
+    full = fullBacShare();
+  let beta = null;
+  if (full) {
+    const events = await db.getAllEvents();
+    const calib = events.some(e => e.type === 'breath') ? calibrationFromData(events, await db.getAllDrinks()).calibration : null;
+    beta = calib ? calib.beta : BAC_BETA0;
+  }
+  return {
+    displayName: shareState.displayName,
+    shareBac: on,
+    shareHistory: shareState.shareHistory,
+    bacWeight: on ? Number(s.userWeight) || null : null,
+    bacGender: on ? s.userGender || null : null,
+    ...(shareState.bacColumns ? {
+      bacHeight: full ? Number(s.userHeight) || null : null,
+      bacBirthDate: full ? s.userBirthDate || null : null,
+      bacBeta: beta
+    } : null)
+  };
+}
+
+// Dernier profil que le serveur connaît (JSON) ; null = inconnu ou échec.
+let _publishedSig = null;
+// Publications en file : deux réglages changés coup sur coup partaient en
+// parallèle, et l'ancien pouvait arriver en dernier.
+let _profileJob = Promise.resolve();
+function publishMyProfile() {
+  return _profileJob = _profileJob.then(_publishProfileNow);
+}
+async function _publishProfileNow() {
   if (!shareState.enabled || !shareState.groupId) return;
   try {
-    const db = await waitForDb();
-    const settings = await db.getAllSettings();
+    const expected = await _expectedProfile(await waitForDb());
     await getTransport().setProfile({
+      ...expected,
       userId: shareState.userId,
       groupId: shareState.groupId,
-      displayName: shareState.displayName,
-      shareEnabled: shareState.enabled,
-      // Sans historique, mon taux est incalculable chez les autres : poids et
-      // sexe ne sont pas publiés non plus.
-      shareBac: effectiveShareBac(),
-      shareHistory: shareState.shareHistory,
-      bacWeight: effectiveShareBac() ? Number(settings.userWeight) || null : null,
-      bacGender: effectiveShareBac() ? settings.userGender || null : null
+      shareEnabled: shareState.enabled
     });
+    _publishedSig = JSON.stringify(expected);
   } catch (e) {
     // best-effort, mais on trace : un échec ici = pseudo/BAC non publiés
-    // (les amis te verraient « Anonyme »).
+    // (les amis te verraient « Anonyme »). Réessayé au prochain pull.
+    _publishedSig = null;
     try {
       console.warn('[AlcoNote partage] publication du profil échouée', e);
     } catch (_) {}
@@ -2187,27 +2466,19 @@ function profileNeedsRepublish(serverRow, expected) {
   if ((serverRow.displayName || '') !== (expected.displayName || '')) return true;
   if (!expected.shareBac) return false;
   const w = v => Number(v) > 0 ? Number(v) : null;
-  return w(serverRow.bacWeight) !== w(expected.bacWeight) || (serverRow.bacGender || null) !== (expected.bacGender || null);
+  return ['bacWeight', 'bacHeight', 'bacBeta'].some(k => k in expected && w(serverRow[k]) !== w(expected[k])) || ['bacGender', 'bacBirthDate'].some(k => k in expected && (serverRow[k] || null) !== (expected[k] || null));
 }
-// Une seule tentative de réparation par profil attendu et par lancement :
-// un serveur qui refuserait l'écriture ne déclenche pas une boucle d'envois.
-let _healedSig = null;
+// Un profil déjà publié avec succès n'est pas renvoyé en boucle (serveur qui
+// borne une valeur) ; après un échec, si.
 async function _healMyProfile(serverRow) {
   try {
-    const db = await waitForDb();
-    const settings = db ? await db.getAllSettings() : {};
-    const expected = {
-      shareBac: effectiveShareBac(),
-      shareHistory: shareState.shareHistory,
-      displayName: shareState.displayName,
-      bacWeight: Number(settings.userWeight) || null,
-      bacGender: settings.userGender || null
-    };
-    if (!profileNeedsRepublish(serverRow, expected)) return;
+    const expected = await _expectedProfile(await waitForDb());
     const sig = JSON.stringify(expected);
-    if (sig === _healedSig) return;
-    _healedSig = sig;
-    await publishMyProfile();
+    if (!profileNeedsRepublish(serverRow, expected)) {
+      _publishedSig = sig;
+      return;
+    }
+    if (sig !== _publishedSig) await publishMyProfile();
   } catch (e) {/* best-effort */}
 }
 
@@ -2233,6 +2504,10 @@ const shareEngine = {
     await reconcile();
     await pull();
     return shareState.errorDetail;
+  },
+  // Ouverture de la fiche d'un ami : ses derniers verres, sans attendre le minuteur.
+  refreshIfStale: () => {
+    if (Date.now() - (shareState.lastPullAt || 0) > 30_000) pull();
   },
   // Re-télécharge TOUT l'historique partagé du groupe depuis zéro : on remet le
   // curseur à 0 puis on relance le pull (la boucle de drainage récupère toutes
@@ -2283,13 +2558,39 @@ const shareEngine = {
       pull();
     } else {
       stopTimer();
+      if (shareState.proximity) await this._stopNearby();
     }
   },
+  // Proximité : position ARRONDIE (~100 m) déposée à l'ajout d'une boisson,
+  // jamais en continu. Éteindre l'efface du serveur tout de suite.
+  async setProximity(on) {
+    shareState.proximity = !!on;
+    await _sset('share.proximity', on ? true : null);
+    if (!on) await this._stopNearby();
+    _emit();
+  },
+  async _stopNearby() {
+    shareState.nearby = [];
+    try {
+      if (shareState.groupId) await getTransport().nearbyStop(shareState.groupId);
+    } catch (e) {/* hors ligne : la position ne sert plus au bout d'une heure */}
+  },
+  // `loc` : { latitude, longitude, accuracy (m) } au moment de l'ajout.
+  reportPosition: loc => {
+    if (loc.accuracy != null && loc.accuracy > 1000) return undefined; // trop flou pour « moins d'1 km »
+    return _refreshNearby({
+      lat: Number(loc.latitude.toFixed(3)),
+      lng: Number(loc.longitude.toFixed(3))
+    });
+  },
+  // Activer vaut accord sur la liste complète (affichée avant par l'UI).
   async setShareBac(on) {
-    shareState.shareBac = !!on;
+    shareState.shareBac = shareState.bacConsent = !!on;
     await _sset('share.shareBac', shareState.shareBac);
+    await _sset('share.bacConsent', shareState.bacConsent);
     _emit();
     publishMyProfile();
+    await reconcile(); // fins de boisson et repas : ajoutés ou retirés
   },
   // Notes / historique détaillé : `false` stocké, `true` = clé supprimée (défaut).
   // Le retrait passe par reconcile → file d'envoi persistante : appliqué au
@@ -2488,6 +2789,9 @@ async function initShare() {
     shareState.displayName = (await db.getSetting('share.displayName')) || '';
     shareState.enabled = !!(await db.getSetting('share.enabled'));
     shareState.shareBac = !!(await db.getSetting('share.shareBac'));
+    shareState.bacConsent = !!(await db.getSetting('share.bacConsent'));
+    shareState.bacColumns = !!(await db.getSetting('share.bacColumns'));
+    shareState.proximity = !!(await db.getSetting('share.proximity'));
     shareState.shareRatings = (await db.getSetting('share.shareRatings')) !== false;
     shareState.shareHistory = (await db.getSetting('share.shareHistory')) !== false;
     shareState.groupId = await db.getSetting('share.groupId');
@@ -2507,11 +2811,11 @@ async function initShare() {
     shareState.ready = true;
     _emit();
 
-    // Re-pousse les paramètres BAC si le poids/sexe local change.
+    // Re-pousse les paramètres du taux dès que l'un d'eux change ici.
     if (window.dataBus && window.dataBus.sub && !_busSubscribed) {
       _busSubscribed = true;
       window.dataBus.sub(ch => {
-        if (ch === 'drinks' || ch === 'ratings' || ch == null) scheduleReconcile();
+        if (ch === 'drinks' || ch === 'ratings' || ch === 'events' || ch == null) scheduleReconcile();
         if (ch === 'settings' && shareState.enabled && shareState.shareBac) publishMyProfile();
       });
     }
@@ -2685,7 +2989,12 @@ function friendsBacMap(members, byAuthor) {
       out[m.userId] = 0;
       continue;
     }
-    const info = computeBacOverTime(ds, Number(m.bacWeight) || undefined, m.bacGender || 'male');
+    const {
+      weight,
+      gender,
+      opts
+    } = memberBac(m, ds);
+    const info = computeBacOverTime(ds, weight, gender, opts);
     out[m.userId] = info.current || 0;
   }
   return out;
@@ -2704,9 +3013,9 @@ function _sameBacMap(a, b) {
 // Initialisé de façon synchrone depuis le cache : la pastille n'affiche plus
 // « — » une frame avant son taux.
 function useFriendsBac(members) {
-  // La clé encode aussi poids/sexe : un ami qui change son profil (republié au
-  // pull) doit recalculer son BAC, pas rester figé sur l'ancienne closure.
-  const key = (members || []).map(m => `${m.userId}:${m.shareBac ? 1 : 0}:${m.bacWeight || ''}:${m.bacGender || ''}`).join(',');
+  // La clé encode aussi le profil : un ami qui le change (republié au pull)
+  // doit recalculer son BAC, pas rester figé sur l'ancienne closure.
+  const key = (members || []).map(memberBacKey).join(',');
   const membersRef = React.useRef(members);
   membersRef.current = members;
   const [map, setMap] = React.useState(() => {
@@ -2790,6 +3099,14 @@ Object.assign(window, {
   localDrinkToShared,
   tsFromDateTime,
   shareErrorMessage,
+  drinkBacExtras,
+  publishableMeals,
+  sharedDrinkToRow,
+  rowToSharedDrink,
+  sharedMeals,
+  memberSettings,
+  memberBac,
+  memberBacKey,
   normalizeInviteCode,
   formatInviteCode,
   INVITE_ALPHABET,

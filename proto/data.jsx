@@ -230,7 +230,7 @@ function usePeople() { return React.useContext(PeopleContext); }
 
 // Calibration de β (cahier v4 § 5) : mesures d'éthylotest croisées avec le
 // journal, calculée UNE fois ici. { points, series, calibration } ; la vue
-// d'un ami n'a ni événements ni calibration.
+// d'un ami n'a que son β retenu ({ beta }), jamais ses mesures.
 const CALIB_EMPTY = Object.freeze({ points: [], series: [], calibration: null });
 const CalibrationContext = React.createContext(CALIB_EMPTY);
 function CalibrationProvider({ children }) {
@@ -244,9 +244,11 @@ function useCalibration() { return React.useContext(CalibrationContext); }
 
 // Options du moteur d'alcoolémie de l'utilisateur (profil Watson + repas),
 // mémoïsées : la même référence tant que profil et événements ne bougent pas.
+// `meals` (fiche d'un ami) : repas reçus, comptés dans le taux, jamais affichés.
 function useBacOpts() {
   const settings = useSettings();
-  const { events } = useEvents();
+  const { events: mine, meals } = useEvents();
+  const events = meals || mine;
   const { calibration } = useCalibration();
   const beta = calibration ? calibration.beta : null;
   return React.useMemo(
@@ -516,6 +518,10 @@ function suggestPriceForVolume(families, name, volCl, alcohol) {
 }
 
 function useSettings() { return React.useContext(SettingsContext); }
+
+// « Terminer mes boissons moi-même » (Paramètres, actif par défaut). `false` :
+// une boisson ajoutée est finie tout de suite (fin = début), rien à fermer.
+const MANUAL_END_KEY = 'drinks.manualEnd';
 
 // ── Favoris (variantes épinglées) ─────────────────────────────────
 // L'utilisateur épingle une VARIANTE précise (« Jupiler 25 cL 5,2° ») depuis
@@ -1818,7 +1824,10 @@ async function attachLocationToDrink(drinkId, uid) {
     const loc = await captureLocationForDrink();
     if (!loc) return;
     const db = await waitForDb();
-    if (uid == null) uid = (await db.getDrinkById(drinkId))?.uid;
+    const drink = await db.getDrinkById(drinkId);
+    if (uid == null) uid = drink?.uid;
+    // Proximité entre amis (option) : seulement pour une boisson bue maintenant.
+    if (drink && Date.now() - new Date(`${drink.date}T${drink.time}`) < 3600_000) shareEngine.reportPosition(loc);
     if (uid && await db.updateLocationIfUnchanged(drinkId, uid, null, loc)) dataBus.bump('drinks');
   } catch {}
 }
@@ -1885,7 +1894,7 @@ Object.assign(window, {
   // data (see proto/friends.jsx › FriendStatsView).
   DrinksContext, RatingsContext, SettingsContext, CategoriesContext,
   DrinksProvider, RatingsProvider, CategoriesProvider, SettingsProvider,
-  EventsContext, EventsProvider, useEvents, useBacOpts,
+  EventsContext, EventsProvider, useEvents, useBacOpts, MANUAL_END_KEY, ensureGeoConsent,
   PeopleContext, PeopleProvider, usePeople, addPerson, ensurePersonForFriend, deletePerson, setDrinksCompanions,
   CalibrationContext, CalibrationProvider, useCalibration, CALIB_EMPTY, fmtBreath,
   EVENT_TYPES, addEvent, updateEvent, deleteEvent, finishDrink,

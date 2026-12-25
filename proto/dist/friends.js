@@ -15,11 +15,6 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 // stopPropagation : un clic/Entrée sur l'étoile ne remonte pas au bouton voisin.
 // `favorite`/`onToggleFav` viennent de FriendsTab (piloté par props → aucun
 // abonnement share par ligne).
-// Contexte d'événements d'un ami : vide (repas et vomis jamais publiés).
-const FRIEND_NO_EVENTS = {
-  events: [],
-  loading: false
-};
 function FriendRow({
   member,
   bac,
@@ -1168,10 +1163,23 @@ function FriendStatsView({
     setView(v);
     if (v === 'history') setHistoryMounted(true);
   };
-  const settingsValue = React.useMemo(() => ({
-    userWeight: friend.bacWeight != null ? friend.bacWeight : undefined,
-    userGender: friend.bacGender || undefined
-  }), [friend.bacWeight, friend.bacGender]);
+  // Le même calcul que sur SON téléphone : profil, β et repas reçus. Aucun
+  // événement à afficher : `meals` ne sert qu'au moteur (useBacOpts).
+  const settingsValue = React.useMemo(() => memberSettings(friend), [friend.bacWeight, friend.bacGender, friend.bacHeight, friend.bacBirthDate]);
+  const eventsValue = React.useMemo(() => ({
+    events: [],
+    meals: sharedMeals(friendDrinks),
+    loading: false
+  }), [friendDrinks]);
+  const calibrationValue = React.useMemo(() => ({
+    ...CALIB_EMPTY,
+    calibration: friend.bacBeta ? {
+      beta: friend.bacBeta
+    } : null
+  }), [friend.bacBeta]);
+  React.useEffect(() => {
+    shareEngine.refreshIfStale();
+  }, []);
   return /*#__PURE__*/React.createElement("div", {
     style: {
       position: 'fixed',
@@ -1400,7 +1408,20 @@ function FriendStatsView({
       fontFamily: fontSerif,
       textAlign: 'center'
     }
-  }, name, ' ', t('nePartagePasSonHistorique2')), /*#__PURE__*/React.createElement("div", {
+  }, name, ' ', t('nePartagePasSonHistorique2')), friend.shareBac && !friend.bacBeta && /*#__PURE__*/React.createElement("div", {
+    role: "note",
+    style: {
+      margin: '10px 16px 0',
+      color: T.muted,
+      fontSize: 12,
+      lineHeight: 1.5,
+      fontStyle: 'italic',
+      fontFamily: fontSerif,
+      textAlign: 'center'
+    }
+  }, t('courbeApprochee', {
+    name
+  })), /*#__PURE__*/React.createElement("div", {
     style: {
       flex: 1,
       minHeight: 0,
@@ -1418,9 +1439,9 @@ function FriendStatsView({
   }, /*#__PURE__*/React.createElement(FamiliesContext.Provider, {
     value: friendFamilies
   }, /*#__PURE__*/React.createElement(EventsContext.Provider, {
-    value: FRIEND_NO_EVENTS
+    value: eventsValue
   }, /*#__PURE__*/React.createElement(CalibrationContext.Provider, {
-    value: CALIB_EMPTY
+    value: calibrationValue
   }, /*#__PURE__*/React.createElement(BacProvider, null, /*#__PURE__*/React.createElement("div", {
     style: {
       flex: 1,

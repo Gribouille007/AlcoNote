@@ -73,6 +73,39 @@ test('« Déjà finie ? » : saisie début / fin, enregistrée terminée', async
   assert.ok(d && typeof d.endedAt === 'string', 'endedAt ISO');
 });
 
+test('« Terminer mes boissons moi-même » coupé : ajoutée = finie, plus rien à fermer', async () => {
+  await ctx.clickAria(/Ouvrir les paramètres/, 350);
+  await ctx.clickAria(/^Terminer mes boissons moi-même$/, 300);
+  await ctx.waitFor(() => ctx.q('[aria-label="Terminer mes boissons moi-même"]').getAttribute('aria-checked') === 'false', { label: 'interrupteur' });
+  assert.equal(await db().getSetting('drinks.manualEnd'), false);
+  await ctx.clickAria(/Fermer les paramètres/, 350);
+  const start = (d) => new Date(`${d.date}T${d.time}`).toISOString();
+  await addDrink('Pils directe');
+  assert.ok(!ctx.buttons().some((b) => /^(Je commence|Déjà finie \?)$/.test(b.textContent)), 'ni « Je commence » ni « Déjà finie »');
+  await ctx.clickText(/^Enregistrer$/, 450);
+  assert.match(ctx.text(), /« Pils directe » ajoutée/);
+  const d = (await db().getAllDrinks()).find((x) => x.name === 'Pils directe');
+  assert.equal(d.endedAt, start(d));
+  // Ajout en un tap : même règle.
+  await ctx.clickAria(/^Catégories$/, 250);
+  const plus = () => ctx.buttons().find((b) => /^Ajouter Pils directe.*à nouveau$/.test(b.getAttribute('aria-label') || ''));
+  await ctx.waitFor(plus, { label: '« + » de la famille' });
+  await ctx.pointerTap(plus(), 450);
+  const two = (await db().getAllDrinks()).filter((x) => x.name === 'Pils directe');
+  assert.equal(two.length, 2);
+  assert.ok(two.every((x) => x.endedAt === start(x)));
+  assert.equal(ctx.q('[aria-label="Boissons en cours"]'), null, 'aucun bandeau « En cours »');
+  // Réactivé : retour au fonctionnement par défaut.
+  await ctx.clickAria(/Ouvrir les paramètres/, 350);
+  await ctx.clickAria(/^Terminer mes boissons moi-même$/, 300);
+  await ctx.clickAria(/Fermer les paramètres/, 350);
+  await addDrink('Pils suivie');
+  await ctx.clickText(/^Je commence$/, 450);
+  assert.equal((await db().getAllDrinks()).find((x) => x.name === 'Pils suivie').endedAt, null);
+  await ctx.waitFor(() => ctx.buttons().some((b) => b.textContent === 'Fini'), { label: 'bandeau de retour' });
+  await ctx.clickText(/^Fini$/, 400);
+});
+
 test('« + » → « Noter un repas » : événement créé, « Annuler » le retire', async () => {
   await ctx.clickAria(/^Ajouter$/, 150);
   await ctx.clickAria(/^Noter un repas$/, 300);

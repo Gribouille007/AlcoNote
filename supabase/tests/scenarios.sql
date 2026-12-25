@@ -64,7 +64,26 @@ select pg_temp.ok(length(name) = 200 and quantity = 0 and alcohol_content = 100 
   from public.shared_drinks where uid = 'd-big';
 insert into public.shared_profiles (user_id, group_id, display_name, bac_weight, updated_at)
   values (auth.uid(), pg_temp.v('gid')::uuid, repeat('y', 300), null, 0);
-select pg_temp.ok(length(display_name) = 100 and bac_weight is null, 'profil : pseudo borné, poids NULL intact')
+select pg_temp.ok(length(display_name) = 100 and bac_weight is null and bac_height is null and bac_beta is null,
+                  'profil : pseudo borné, poids, taille et β NULL intacts')
+  from public.shared_profiles where user_id = auth.uid();
+
+-- ── Fin de boisson, repas, profil complet ───────────────────────────────
+insert into public.shared_drinks (uid, group_id, author_id, updated_at, ended_at, meals)
+  values ('e-fin',   pg_temp.v('gid')::uuid, auth.uid(), 0, 1790000000000, '[{"type":"meal","at":1789990000000}]'),
+         ('e-cours', pg_temp.v('gid')::uuid, auth.uid(), 0, 0, null),
+         ('e-neg',   pg_temp.v('gid')::uuid, auth.uid(), 0, -5, '{"type":"meal"}'),
+         ('e-loin',  pg_temp.v('gid')::uuid, auth.uid(), 0, 9000000000000000000,
+          (select jsonb_agg(jsonb_build_object('type', 'meal', 'at', i)) from generate_series(1, 5000) i));
+select pg_temp.ok((select ended_at = 1790000000000 and meals->0->>'type' = 'meal' from public.shared_drinks where uid = 'e-fin'),
+                  'fin et repas gardés tels quels');
+select pg_temp.ok((select ended_at = 0 and meals is null from public.shared_drinks where uid = 'e-cours'), 'boisson en cours = 0');
+select pg_temp.ok((select bool_and(ended_at is null and meals is null) from public.shared_drinks where uid in ('e-neg', 'e-loin')),
+                  'fin ou repas aberrants : inconnus, jamais « en cours »');
+delete from public.shared_drinks where uid like 'e-%';
+update public.shared_profiles set bac_weight = 72, bac_height = 99999, bac_birth_date = '1998-05-04T00:00:00Z', bac_beta = -3
+ where user_id = auth.uid();
+select pg_temp.ok(bac_weight = 72 and bac_height = 1000 and bac_birth_date = '1998-05-04' and bac_beta = 0, 'profil complet borné')
   from public.shared_profiles where user_id = auth.uid();
 update public.shared_profiles set display_name = 'Bob' where user_id = auth.uid();
 
@@ -78,6 +97,47 @@ select pg_temp.ok((select count(*) from public.group_members) = 2, 'pas de DELET
 select pg_temp.fails('select * from public.group_bans', 'permission denied');
 select pg_temp.fails('select * from public.account_links', 'permission denied');
 
+-- ── Proximité : deux volontaires, moins d'1 km, jamais une position ──────
+create function pg_temp.near(who text, lat numeric default null, lng numeric default null) returns text language plpgsql as $$
+begin
+  perform pg_temp.as_user(pg_temp.v(who));
+  return coalesce((select string_agg(x->>'user_id', ',') from json_array_elements(public.nearby_friends(pg_temp.v('gid')::uuid, lat, lng)) x), '');
+end $$;
+select pg_temp.fails('select * from public.proximity_positions', 'permission denied');
+select pg_temp.fails('select * from public.proximity_pairs', 'permission denied');
+select pg_temp.ok(pg_temp.near('B', 50.8466, 4.3528) = '', 'proximité : seul volontaire, rien');
+select pg_temp.ok(pg_temp.near('A') = '', 'proximité : sans déposer de position, rien');
+select pg_temp.ok(pg_temp.near('A', 50.8556, 4.3528) = '', 'proximité : 1,001 km = trop loin');
+reset role; update public.proximity_positions set at = at - interval '11 minutes'; set role authenticated;
+select pg_temp.ok(pg_temp.near('A', 50.8546, 4.3528) = pg_temp.v('B'), 'proximité : 900 m = ensemble');
+select pg_temp.ok(pg_temp.near('B') = pg_temp.v('A'), 'proximité : les deux sont prévenus');
+select pg_temp.ok((select string_agg(k, ',' order by k) from json_object_keys(public.nearby_friends(pg_temp.v('gid')::uuid)->0) k) = 'met_at,user_id',
+                  'proximité : ni position ni distance renvoyées');
+-- Limite de débit : sonder d'autres points n'avance à rien avant 10 min.
+select pg_temp.near('A', 10, 10);
+reset role;
+select pg_temp.ok((select lat = 50.855 and lng = 4.353 from public.proximity_positions where user_id = pg_temp.v('A')::uuid),
+                  'proximité : arrondie à 3 décimales, une position par 10 min');
+set role authenticated;
+select pg_temp.near('A', 'NaN', 4), pg_temp.near('A', 95, 4), pg_temp.near('A', 50, 999);   -- hors bornes : ignorées
+select pg_temp.as_user(pg_temp.v('B'));
+select public.nearby_stop(pg_temp.v('gid')::uuid);
+select pg_temp.ok(pg_temp.near('A') = '' and pg_temp.near('B') = '', 'proximité coupée : plus rien pour personne');
+reset role;
+select pg_temp.ok((select lat is null from public.proximity_positions where user_id = pg_temp.v('B')::uuid), 'proximité coupée : position effacée');
+update public.proximity_positions set at = now() - interval '61 minutes';
+set role authenticated;
+select pg_temp.ok(pg_temp.near('B', 50.8546, 4.3528) = '', 'proximité : une position de plus d''une heure ne compte plus');
+reset role;
+select pg_temp.ok((select count(*) from public.proximity_positions) = 1, 'proximité : positions périmées effacées');
+-- Antiméridien : 179,999 et -179,999 sont voisins.
+update public.proximity_positions set lat = 0, lng = 179.999, at = now();
+set role authenticated;
+select pg_temp.ok(pg_temp.near('A', 0, -179.999) = pg_temp.v('B'), 'proximité : de part et d''autre de l''antiméridien');
+select pg_temp.as_user(pg_temp.v('C'));
+select pg_temp.fails(format('select public.nearby_friends(%L, 50, 4)', pg_temp.v('gid')), 'not a member');
+select pg_temp.as_user(pg_temp.v('B'));
+
 -- ── Droits d'administration ─────────────────────────────────────────────
 select pg_temp.fails(format('select public.ban_member(%L, %L)', pg_temp.v('gid'), pg_temp.v('A')), 'only the group creator');
 select pg_temp.fails(format('select public.list_bans(%L)', pg_temp.v('gid')), 'only the group creator');
@@ -89,6 +149,8 @@ select public.remove_member(pg_temp.v('gid')::uuid, pg_temp.v('B')::uuid);
 reset role;
 select pg_temp.ok(not exists (select 1 from public.group_members where user_id = pg_temp.v('B')::uuid), 'expulsé : plus membre');
 select pg_temp.ok(not exists (select 1 from public.shared_drinks where author_id = pg_temp.v('B')::uuid), 'expulsé : boissons purgées');
+select pg_temp.ok(not exists (select 1 from public.proximity_positions where user_id = pg_temp.v('B')::uuid)
+                  and not exists (select 1 from public.proximity_pairs), 'expulsé : position et rencontres purgées');
 set role authenticated;
 select pg_temp.as_user(pg_temp.v('B'));
 select pg_temp.ok((public.join_group(pg_temp.v('code')))->>'group_id' = pg_temp.v('gid'), 'expulsé : peut revenir');
@@ -178,6 +240,7 @@ set role authenticated;
 select pg_temp.as_user('');
 select pg_temp.fails(format('select public.join_group(%L)', pg_temp.v('code2')), 'not authenticated');
 select pg_temp.fails(format('select public.list_bans(%L)', pg_temp.v('gid')), 'not authenticated');
+select pg_temp.fails(format('select public.nearby_friends(%L, 50, 4)', pg_temp.v('gid')), 'not a member');
 
 \o
 \echo 'scenarios SQL : OK'

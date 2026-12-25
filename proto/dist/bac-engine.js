@@ -134,12 +134,18 @@ function kaAt(meals, t, cursor = {
   return k;
 }
 
-// Boissons datées valides, avec `_ts` (ms), triées.
+// Boissons datées valides, avec `_ts` (ms), triées. `tsUtc` (boisson reçue d'un
+// ami) est l'instant exact calculé sur SON téléphone : il prime sur l'heure
+// murale, ambiguë dans un autre fuseau au changement d'heure. À heure égale,
+// l'uid départage : même ordre, donc mêmes arrondis, sur tous les téléphones.
 function timedDrinks(drinks) {
-  return (drinks || []).filter(d => d.date && d.time).map(d => ({
-    ...d,
-    _ts: new Date(`${d.date}T${d.time}`).getTime()
-  })).filter(d => Number.isFinite(d._ts)).sort((a, b) => a._ts - b._ts);
+  return (drinks || []).filter(d => d.date && d.time).map(d => {
+    const wall = new Date(`${d.date}T${d.time}`).getTime();
+    return {
+      ...d,
+      _ts: Number.isFinite(wall) && Number(d.tsUtc) > 0 ? Number(d.tsUtc) : wall
+    };
+  }).filter(d => Number.isFinite(d._ts)).sort((a, b) => a._ts - b._ts || (String(a.uid) < String(b.uid) ? -1 : 1));
 }
 
 // Boisson en cours : `endedAt === null` (champ absent = ancienne entrée, bolus).
@@ -376,14 +382,26 @@ function simulateBac(intakes, opts = {}) {
   };
 }
 
-// Profil du moteur depuis les arguments historiques + options.
+// Profil du moteur depuis les arguments historiques + options. Mêmes bornes
+// que clean_shared_profile (schema.sql) : une saisie aberrante donne le même
+// taux chez moi et chez mes amis.
+const _bounded = v => Number(v) > 0 ? Math.min(1000, Number(v)) : null;
 function _bacProfile(weight, gender, opts) {
   const o = opts || {};
   return {
-    weight: Number(weight) || DEFAULT_WEIGHT_KG,
+    weight: _bounded(weight) || DEFAULT_WEIGHT_KG,
     gender,
     birthDate: o.birthDate || null,
-    height: o.height || null
+    height: _bounded(o.height)
+  };
+}
+
+// Paramètres (poids, genre) depuis les réglages — même lecture partout.
+function widmarkParams(settings) {
+  const s = settings || {};
+  return {
+    weight: Number(s.userWeight) || DEFAULT_WEIGHT_KG,
+    gender: s.userGender || 'male'
   };
 }
 
@@ -713,6 +731,7 @@ function computeBacOverTime(drinks, weight, gender, opts = {}) {
     until: now + LIVE_TAIL_H * HOUR_MS,
     tailMs: LIVE_TAIL_H * HOUR_MS,
     onSample: (ts, bac) => samples.push({
+      ts,
       h: (ts - now) / HOUR_MS,
       bac
     })
@@ -720,11 +739,13 @@ function computeBacOverTime(drinks, weight, gender, opts = {}) {
   const last = sessions[sessions.length - 1];
   const endH = (last.endTs - now) / HOUR_MS;
   const tMax = endH > -1 ? Math.max(LIVE_TAIL_H, endH + LIVE_TAIL_H) : endH + LIVE_TAIL_H;
+  // Les minutes exactes de la simulation, jamais ré-échantillonnées : la courbe
+  // et l'heure du pic ne dépendent pas de la seconde où l'on regarde.
   const pts = [];
-  for (let t = (last.startTs - now) / HOUR_MS; t <= tMax + 1e-6; t += 1 / 60) {
+  for (let ts = last.startTs; (ts - now) / HOUR_MS <= tMax + 1e-6; ts += BAC_STEP_MS) {
     pts.push({
-      t: +t.toFixed(4),
-      bac: _interpBac(samples, t, 'h')
+      t: (ts - now) / HOUR_MS,
+      bac: _interpBac(samples, ts, 'ts')
     });
   }
   return {
@@ -905,6 +926,7 @@ Object.assign(window, {
   buildIntakes,
   simulateBac,
   bacOptsFromSettings,
+  widmarkParams,
   computeBACSessions,
   computeBacOverTime,
   computeBacForecast,

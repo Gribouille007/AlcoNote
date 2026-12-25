@@ -443,6 +443,24 @@ test('carte : tuiles sans clé d’API (jamais CARTO, filigrané « API KEY REQU
     'URL de tuiles sans paramètre de clé');
 });
 
+test('partage : le taux d’un ami ne se calcule qu’avec memberBac / memberSettings', () => {
+  // Un écran qui lisait lui-même `bacWeight` oubliait taille, âge, β et repas :
+  // chacun voyait alors une courbe différente pour la même personne.
+  for (const f of fs.readdirSync(path.join(ROOT, 'proto')).filter(f => f.endsWith('.jsx') && f !== 'share.jsx')) {
+    const src = fs.readFileSync(path.join(ROOT, 'proto', f), 'utf8');
+    const lines = src.split('\n').filter(l => /\.bac(Weight|Gender|Height|BirthDate)\b/.test(l) && !/^\s*\[friend\.bac.*\]\);$/.test(l));
+    assert.deepEqual(lines, [], `${f} : profil d’un ami lu hors de share.jsx`);
+  }
+});
+
+test('partage : la proximité ne rend jamais une position', () => {
+  const fn = /create or replace function public\.nearby_friends[\s\S]*?\n\$\$;/.exec(schemaSql)[0];
+  const ret = fn.slice(fn.indexOf('return coalesce'));
+  assert.doesNotMatch(ret, /lat|lng|distance/);
+  assert.match(schemaSql, /revoke all on public\.proximity_positions, public\.proximity_pairs from anon, authenticated;/);
+  assert.doesNotMatch(schemaSql, /policy \w+ on public\.proximity_/, 'aucune policy : illisibles depuis l’app');
+});
+
 test('partage : horodatage SERVEUR des boissons partagées (curseur du pull fiable)', () => {
   assert.match(schemaSql, /create or replace function public\.stamp_shared_drink\(\)/);
   assert.match(schemaSql, /create trigger shared_drinks_stamp\s+before insert or update on public\.shared_drinks/);
