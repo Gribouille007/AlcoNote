@@ -16,7 +16,7 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
   effacement.
 
 ### Boissons
-- Ajout manuel ou via scan de code-barres (Quagga + OpenFoodFacts).
+- Ajout manuel ou via scan de code-barres (lecture locale + OpenFoodFacts).
 - Unités cL / L / EcoCup (25 cL).
 - Géolocalisation optionnelle à l'enregistrement.
 - Notes (étoiles 1–5) par nom de boisson.

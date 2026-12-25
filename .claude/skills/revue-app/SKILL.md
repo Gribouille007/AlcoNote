@@ -65,10 +65,10 @@ Lancer la skill `code-review` au niveau `high` sur les fichiers de la zone.
 |---|---|---|---|
 | db | `js/database.js` | `docs/base-de-donnees.md` | migrations (aucune perte), import/export aller-retour, snapshot `backups` avant tout drop, erreurs IndexedDB gérées |
 | donnees | `proto/data.jsx`, `proto/modals.jsx`, `js/scanner/` | `docs/donnees.md` | chaque mutation `dataBus.bump`, familles (clé sans catégorie), recherche tolérante, prix, géoloc refusée |
-| stats | `proto/stats.jsx`, `proto/stats-charts.jsx`, `proto/sessions.jsx` | `docs/stats.md` | formules gelées intactes, BAC multi-épisodes, minuit/fuseau, charts : pas de texte qui se chevauche, `CHART` seul |
-| ui | `proto/shared.jsx`, `proto/app.jsx`, `proto/history.jsx`, `proto/categories.jsx` | `docs/ui.md` + `DESIGN.md` | règles DA de `CLAUDE.md`, `useTheme`/`useCatPalette` dans les `React.memo`, clavier + sheets, Retour système, re-rendus inutiles |
+| stats | `proto/bac-engine.jsx`, `proto/stats.jsx`, `proto/stats-charts.jsx`, `proto/stats-map.jsx`, `proto/companions.jsx`, `proto/sessions.jsx`, `proto/wrapped.jsx` | `docs/stats.md` | formules gelées intactes, BAC multi-épisodes, minuit/fuseau, charts : pas de texte qui se chevauche, `CHART` seul |
+| ui | `proto/shared.jsx`, `proto/i18n.jsx`, `proto/app.jsx`, `proto/history.jsx`, `proto/categories.jsx` | `docs/ui.md` + `DESIGN.md` | règles DA de `CLAUDE.md`, `useTheme`/`useCatPalette` dans les `React.memo`, clavier + sheets, Retour système, re-rendus inutiles |
 | animations | toutes les vues | `DESIGN.md` § motion | appliquer la skill `apple-design` : `MOTION` seul, `transform`/`opacity` seuls, sorties via `useSheetClose`, gestes qui suivent le doigt sans `setState` par `pointermove`, pas de rebond, reduced-motion |
-| partage | `proto/share.jsx`, `friends.jsx`, `compare.jsx`, `leaderboard.jsx`, `supabase/schema.sql` | `docs/partage.md` | n'écrit QUE dans `sharedPool`/`shareOutbox`, hors-ligne, outbox bloquée, RLS ; lancer aussi la skill `security-review` |
+| partage | `proto/share.jsx`, `account.jsx`, `friends.jsx`, `compare.jsx`, `leaderboard.jsx`, `supabase/schema.sql` | `docs/partage.md` | n'écrit QUE dans `sharedPool`/`shareOutbox`, hors-ligne, outbox bloquée, RLS ; lancer aussi la skill `security-review` |
 | plateforme | `index.html`, `proto/shared.jsx` (garde-fous) | `docs/plateforme.md` | zoom, barre d'état iOS, portrait, CSP complète |
 | sw | `sw.js` | `CLAUDE.md` § Service worker | triple version cohérente, `STATIC_FILES` complet, aucun `fetch()` nu en network-first |
 
