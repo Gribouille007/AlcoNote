@@ -383,6 +383,8 @@ that matter.
 
 - Target: phones 360–430 px wide, portrait. Charts measure their real width
   (`ChartAutoWidth`), square charts cap with `maxWidth`.
+- Below 360 px, the facts of the drink sheet that don't fit (the rating) wrap to
+  a second line, 12 px below. Stars never shrink.
 - Safe areas: `env(safe-area-inset-top/bottom)` on header, tab bar.
   iOS status bar style = `default` (opaque, tinted by `theme-color`).
 - Virtual keyboard: sheets pin to the visible viewport and shrink; the

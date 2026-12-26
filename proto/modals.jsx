@@ -921,7 +921,7 @@ function DrinkDetailSheet({ family, onClose, onAddAgain, onAddNow, onEdit }) {
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: 0, marginTop: 18 }}>
+          <div className="alco-facts" style={{ display: 'flex', marginTop: 18 }}>
             <FactCell label={t('quantite')} value={`${f.quantity} ${f.unit}`} />
             <FactCell label={t('alcool')} value={`${f.alcohol}°`} />
             {/* Conversion en cL seulement quand l'unité n'est pas déjà le cL

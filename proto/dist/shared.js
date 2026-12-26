@@ -3251,6 +3251,14 @@ function useSWVersion() {
     /* Fin de défilement d'une zone interne : ne se propage pas à la page. */
     .alco-sheet-dialog, .alco-sheet-dialog * { overscroll-behavior: contain; }
 
+    /* Fiche d'une boisson (FactCell) : sous 360 px, ce qui ne tient pas passe
+       à la ligne au lieu de sortir de l'écran. Le filet de droite de la
+       cellule qui finit une ligne tombe dans le pixel rogné ; -6px en
+       hauteur : la zone tactile des étoiles dépasse de la rangée. */
+    @media (max-width: 359.98px) {
+      .alco-facts { flex-wrap: wrap; row-gap: 12px; margin-right: -1px; clip-path: inset(-6px 1px -6px 0); }
+    }
+
     /* Carte (StatsTab › MapSection). Les couleurs sont pilotées par des
        variables CSS posées sur le conteneur, ce qui permet de rethémer la
        carte sans reconstruire le DOM Leaflet. Le halo blanc et les ombres

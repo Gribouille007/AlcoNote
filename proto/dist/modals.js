@@ -1469,9 +1469,9 @@ function DrinkDetailSheet({
     active: v.id === f.id,
     onClick: () => setPicked(v)
   }, variantLabel(v, group.degrees.length > 1)))), /*#__PURE__*/React.createElement("div", {
+    className: "alco-facts",
     style: {
       display: 'flex',
-      gap: 0,
       marginTop: 18
     }
   }, /*#__PURE__*/React.createElement(FactCell, {
