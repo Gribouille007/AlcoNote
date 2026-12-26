@@ -88,6 +88,14 @@ utilisateur.**
 - **`setSetting(key, null)` SUPPRIME la clé** (pas de valeur `null`
   fantôme). Les préférences partagées (`share.*`, dont `share.favoriteId`)
   suivent cette convention.
+- **Lire avant d'écrire : `readSetting(key)`, jamais `getSetting`.**
+  `getSetting`, `getAllSettings` et les `getAll*` rendent `null` / `{}` / `[]`
+  quand IndexedDB échoue (Safari au retour d'arrière-plan) : c'est voulu pour
+  l'affichage, mais indiscernable d'une donnée absente. Tout code dont la
+  lecture décide d'une écriture (favoris, noms de session, prix de référence
+  déplacé, langue au premier lancement) passe par `readSetting`, qui propage
+  l'erreur : l'action s'arrête sans rien écrire. Pour une table :
+  `db.db.<table>` directement. Testé dans `app-settings-read-error.test.js`.
 - `importData` / `clearAllData` ne touchent **que** les tables perso
   (`categories`, `drinks`, `settings`, `drinkRatings`, `events`, `people`) et sont
   **transactionnels** (rollback complet si échec). `sharedPool` /

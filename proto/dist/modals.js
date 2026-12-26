@@ -2698,17 +2698,11 @@ function EditFamilySheet({
       // l'identité d'origine.
       if (refChanged && applyToExisting) await applyReferenceToFamily(family, newRefVal);
       const siblings = siblingFamilies(families, family, finalName);
-      await updateFamily(family, {
-        name: finalName,
-        quantity: qtyNum,
-        unit,
-        alcoholContent: abvNum,
-        category: cat
-      }, siblings);
       // Prix de référence et épingle suivent la nouvelle identité. Celle-ci peut
       // être une boisson EXISTANTE : son prix n'est remplacé que si le champ a été
       // modifié. `family` en dernier : sa nouvelle contenance peut être celle
-      // d'une sœur, dont le prix prime.
+      // d'une sœur, dont le prix prime. AVANT les boissons : si une lecture échoue,
+      // rien n'est renommé et un second « Enregistrer » reprend tout.
       const newLike = {
         name: finalName,
         quantity: qtyNum,
@@ -2720,6 +2714,13 @@ function EditFamilySheet({
         name: finalName
       });
       await moveFamilyKeys(family, newLike);
+      await updateFamily(family, {
+        name: finalName,
+        quantity: qtyNum,
+        unit,
+        alcoholContent: abvNum,
+        category: cat
+      }, siblings);
       if (refChanged) await setReferencePrice(newLike, newRefVal);
       // Migrate the rating to the new key when the family is renamed.
       // We previously zeroed `ratings[family.name]` unconditionally to

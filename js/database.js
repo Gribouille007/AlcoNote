@@ -898,14 +898,21 @@ class DatabaseManager {
     }
 
     // Settings operations
-    async getSetting(key) {
+    // Lecture STRICTE : une erreur est propagée, jamais confondue avec un
+    // réglage absent. Obligatoire dès que le résultat décide d'une écriture.
+    async readSetting(key) {
         try {
             const setting = await this.db.settings.get(key);
             return setting ? setting.value : null;
         } catch (error) {
             console.error('Error getting setting:', error);
-            return null;
+            throw new Error(t('baseDeDonneesIndisponible'));
         }
+    }
+
+    // Lecture pour l'AFFICHAGE : null si absent, null aussi si la lecture échoue.
+    async getSetting(key) {
+        try { return await this.readSetting(key); } catch { return null; }
     }
 
     async setSetting(key, value) {

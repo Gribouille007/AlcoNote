@@ -534,10 +534,11 @@ async function saveSetting(key, value) {
 async function initLangSetting() {
   const db = await waitForDb();
   if (!db) return;
-  const s = await db.getAllSettings();
-  if (s[LANG_SETTING_KEY]) return;
-  const existing = (await db.getAllDrinks()).length > 0;
-  await saveSetting(LANG_SETTING_KEY, existing ? 'fr' : 'auto');
+  try {
+    if (await db.readSetting(LANG_SETTING_KEY)) return;
+    const existing = (await db.db.drinks.count()) > 0;
+    await saveSetting(LANG_SETTING_KEY, existing ? 'fr' : 'auto');
+  } catch {/* lecture en échec : rien n'est décidé, réessayé au prochain lancement */}
 }
 
 // ── Prix de référence par famille ─────────────────────────────────
@@ -577,9 +578,9 @@ async function moveFamilyKeys(oldFamily, newLike) {
   const oldKey = familyPriceKey(oldFamily),
     newKey = familyPriceKey(newLike);
   if (!db || oldKey === newKey) return;
-  const price = await db.getSetting(oldKey);
+  const price = await db.readSetting(oldKey);
   if (price != null) {
-    if ((await db.getSetting(newKey)) == null) await setReferencePrice(newLike, price);
+    if ((await db.readSetting(newKey)) == null) await setReferencePrice(newLike, price);
     await saveSetting(oldKey, null);
   }
   await renameFavoriteFamily(oldFamily, newLike);
@@ -690,9 +691,9 @@ async function _writeFavorites(keys) {
 }
 async function _readFavorites() {
   const db = await waitForDb();
-  if (!db) return [];
+  if (!db) throw new Error(t('baseDeDonneesIndisponible'));
   return parseFavorites({
-    [FAVORITES_KEY]: await db.getSetting(FAVORITES_KEY)
+    [FAVORITES_KEY]: await db.readSetting(FAVORITES_KEY)
   });
 }
 // Bascule l'épingle d'une variante ; renvoie le nouvel état (true = épinglée).
@@ -805,7 +806,7 @@ async function setSessionName(session, name) {
   const db = await waitForDb();
   if (!db) throw new Error(t('dbIndisponible'));
   const current = parseSessionNames({
-    [SESSION_NAMES_KEY]: await db.getSetting(SESSION_NAMES_KEY)
+    [SESSION_NAMES_KEY]: await db.readSetting(SESSION_NAMES_KEY)
   });
   const next = applySessionName(Object.fromEntries(current), session, name);
   await saveSetting(SESSION_NAMES_KEY, Object.keys(next).length ? JSON.stringify(next) : null);
