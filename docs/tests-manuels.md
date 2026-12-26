@@ -18,6 +18,11 @@ tactile) : clavier virtuel, barre d'état iOS, retour haptique, partage
 système et gestes réels restent à vérifier sur téléphone avec la liste
 ci-dessous.
 
+`node .claude/skills/revue-app/sonde.js` (outil de `/revue-app`, ~1 min)
+actionne chaque contrôle atteignable, sans parcours écrit, sur une app vide puis
+avec des valeurs limites. Il liste des pistes (exception, `undefined` affiché,
+contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
+
 ## Parcours manuels
 
 - Add drink avec / sans prefill, chaque unité, chaque catégorie.
