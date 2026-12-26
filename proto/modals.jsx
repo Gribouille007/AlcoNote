@@ -848,7 +848,7 @@ function DrinkDetailSheet({ family, onClose, onAddAgain, onAddNow, onEdit }) {
     try {
       const on = await toggleFavoriteFamily(f);
       Toast.show(on ? t('ajouteeAuxFavoris') : t('retireeDesFavoris'));
-    } catch { Toast.show(t('erreur')); }
+    } catch (e) { Toast.show(e && e.message ? e.message : t('erreur')); }
   };
   const myRating = ratings[ratingKey(f.name)] ?? f.rating ?? 0;
 
@@ -1630,13 +1630,21 @@ function EditFamilySheet({ family, onClose }) {
       const oldRefVal = family.referencePrice != null ? family.referencePrice : null;
       const newRefVal = hasRef ? refNum : null;
       const refChanged = newRefVal !== oldRefVal;
+      const siblings = siblingFamilies(families, family, finalName);
+      // Prix de référence et épingle suivent la nouvelle identité. Celle-ci peut
+      // être une boisson EXISTANTE : son prix n'est remplacé que si le champ a été
+      // modifié. `family` en dernier : sa nouvelle contenance peut être celle
+      // d'une sœur, dont le prix prime. AVANT les boissons : ces clés se lisent
+      // d'abord, et une lecture ratée doit tout annuler (réessayer reste possible).
+      const newLike = { name: finalName, quantity: qtyNum, unit, alcohol: abvNum };
+      for (const s of siblings) await moveFamilyKeys(s, { ...s, name: finalName });
+      await moveFamilyKeys(family, newLike);
       // Toggle « Mettre à jour les boissons existantes » activé + prix changé ⇒
       // cascade sur les entrées AU PRIX DE RÉFÉRENCE uniquement (les prix
       // personnalisés sont préservés par `applyReferenceToFamily`). À faire AVANT
       // la cascade d'identité car l'appariement (`sameFamily`) se fait sur
       // l'identité d'origine.
       if (refChanged && applyToExisting) await applyReferenceToFamily(family, newRefVal);
-      const siblings = siblingFamilies(families, family, finalName);
       await updateFamily(family, {
         name: finalName,
         quantity: qtyNum,
@@ -1644,13 +1652,6 @@ function EditFamilySheet({ family, onClose }) {
         alcoholContent: abvNum,
         category: cat,
       }, siblings);
-      // Prix de référence et épingle suivent la nouvelle identité. Celle-ci peut
-      // être une boisson EXISTANTE : son prix n'est remplacé que si le champ a été
-      // modifié. `family` en dernier : sa nouvelle contenance peut être celle
-      // d'une sœur, dont le prix prime.
-      const newLike = { name: finalName, quantity: qtyNum, unit, alcohol: abvNum };
-      for (const s of siblings) await moveFamilyKeys(s, { ...s, name: finalName });
-      await moveFamilyKeys(family, newLike);
       if (refChanged) await setReferencePrice(newLike, newRefVal);
       // Migrate the rating to the new key when the family is renamed.
       // We previously zeroed `ratings[family.name]` unconditionally to

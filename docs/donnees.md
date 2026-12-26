@@ -22,7 +22,8 @@ alcool nécessite un zéro explicite. Les anciens zéros restent inchangés.
   `updates` sur la famille, et seulement `name` / `category` sur ses autres
   contenances (une seule transaction) ; quantité, unité, degré et prix restent
   propres à chacune. Au renommage, `moveFamilyKeys` déplace le prix de référence
-  et l'épingle de chaque contenance renommée. **Renommer vers une boisson
+  et l'épingle de chaque contenance renommée, AVANT de renommer les boissons :
+  si la lecture de ces réglages échoue, rien n'est renommé et réessayer suffit. **Renommer vers une boisson
   EXISTANTE** (« Orvall » → « Orval ») les fusionne : prix de référence et note
   de celle-ci restent, sauf si l'utilisateur a modifié le champ (`refChanged`,
   `saveEditedRating` — aussi pour `EditEntrySheet`). Exposé via « Déplacer vers… »

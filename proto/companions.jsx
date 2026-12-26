@@ -145,6 +145,17 @@ function parseJsonList(raw) {
   catch (e) { return []; }
 }
 
+// « Non » à une suggestion, mémorisé. Relu en base avant d'écrire : la liste
+// du contexte peut être vide (réglages pas encore lus) et effacerait les autres.
+async function dismissSuggestion(session, authorId) {
+  try {
+    const db = await waitForDb();
+    const list = parseJsonList(await db.getSetting(COMPANION_DISMISSED_KEY));
+    await saveSetting(COMPANION_DISMISSED_KEY,
+      JSON.stringify([...list, suggestionKey(session, authorId)].slice(-200)));
+  } catch (e) { Toast.show(e && e.message ? e.message : t('erreur')); }
+}
+
 // ── « Avec qui ? » : les personnes qu'on met souvent ──────────────
 // Une personne est désignée par une clé : son uid, 'friend:<userId>' (ami du
 // partage pas encore lié) ou 'new:<nom>' (nom tapé). Rien n'est écrit avant
@@ -323,8 +334,6 @@ function SessionCompanionsRow({ session, onEdit }) {
     await setDrinksCompanions((session.drinks || []).map(d => d.id), [...uids, p.uid]);
     Toast.show(t('ajouteALaSession', { v: m.displayName || t('ami') }));
   };
-  const refuse = (m) => saveSetting(COMPANION_DISMISSED_KEY,
-    JSON.stringify([...dismissed, suggestionKey(session, m.userId)].slice(-200)));
   return (
     <div style={{ marginBottom: 14 }}>
       <CompanionPills names={companionNames(uids, people)} onEdit={onEdit}
@@ -343,7 +352,7 @@ function SessionCompanionsRow({ session, onEdit }) {
             background: T.accent, color: T.accentInk, fontWeight: 600, fontSize: 12,
             padding: '0 14px', borderRadius: 10,
           }}>{t('oui')}</button>
-          <button type="button" onClick={() => refuse(m)} style={{
+          <button type="button" onClick={() => dismissSuggestion(session, m.userId)} style={{
             ...ghostButton, minHeight: 40, padding: '0 12px', color: T.ink2, fontSize: 12,
           }}>{t('non')}</button>
         </div>
@@ -485,8 +494,7 @@ function NearbyQuestion({ nearby }) {
     Toast.show(t('ajouteALaSession', { v: name }));
   };
   return <AskBanner label={t('proximite')} text={t('tuEsAvec', { v: name })} yes={t('oui')} no={t('non')}
-    onYes={yes} onNo={() => saveSetting(COMPANION_DISMISSED_KEY,
-      JSON.stringify([...dismissed, suggestionKey(session, member.userId)].slice(-200)))} />;
+    onYes={yes} onNo={() => dismissSuggestion(session, member.userId)} />;
 }
 
 // ── Paramètres : souvenirs + liste des compagnons ─────────────────
@@ -528,7 +536,7 @@ function CompanionsSettings() {
 
 Object.assign(window, {
   drinkCompanions, sessionCompanionUids, companionsCarryOver, peopleByUid, companionNames,
-  companionStats, companionMemory, companionDuo, companionSuggestions, suggestionKey,
+  companionStats, companionMemory, companionDuo, companionSuggestions, suggestionKey, dismissSuggestion,
   COMPANION_DISMISSED_KEY, MEMORIES_ENABLED_KEY, MEMORY_SEEN_KEY,
   companionChoices, resolveCompanionKeys, CompanionPicker, CompanionPills, SessionCompanionsRow, useFriendSessions,
   CompanionsSection, MemoryBanner, CompanionsSettings, nearbySession, AskBanner, BacConsentBanner, NearbyBanner,

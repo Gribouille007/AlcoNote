@@ -85,6 +85,19 @@ utilisateur.**
   `db-migration-v6.test.js`.
 - **`uid` stable par boisson** (`genUid`, rétro-rempli en v5) : identité
   globale pour le partage, indépendante de l'`++id` local.
+- **Lecture ratée ≠ réglage vide.** Safari perd souvent la connexion
+  IndexedDB au retour d'arrière-plan. `getSetting` et `getAllSettings` LÈVENT
+  alors (message `lectureImpossible`, affichable tel quel) ; `null` veut dire
+  « clé absente », rien d'autre. Un réglage qui est une LISTE (favoris, noms de
+  session, sections de Stats, suggestions refusées) se relit en base juste avant
+  d'être réécrit, et l'erreur remonte jusqu'à un message : jamais de `catch` qui
+  rend une liste vide avant une écriture. Sans action de l'utilisateur
+  (providers, langue, partage), on garde l'état déjà chargé. Une migration qui
+  efface ou se marque faite lit ses tables directement
+  (`db.db.<table>.toArray()`), car `getAllDrinks`, `getAllCategories`,
+  `getAllRatings`, `getAllEvents` et `getAllPeople` rendent encore `[]` sur
+  erreur : ne jamais décider d'une écriture sur leur résultat vide. Tests :
+  `db-read-failure.test.js`, `app-read-failure.test.js`.
 - **`setSetting(key, null)` SUPPRIME la clé** (pas de valeur `null`
   fantôme). Les préférences partagées (`share.*`, dont `share.favoriteId`)
   suivent cette convention.

@@ -135,6 +135,11 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   EcoCup » → « 20 cL ») n'était jamais republiée et les amis gardaient le
   taux énorme. Une entrée sans `h` (ancien format) est republiée une fois :
   auto-réparateur.
+- **Réglages illisibles** : si `share.pubindex` ou `share.uidmap` ne se lit pas,
+  la passe s'arrête (pris pour vide, l'index oubliait les boissons supprimées,
+  qui restaient chez les amis). `initShare` lit tous les réglages `share.*` d'un
+  coup ; ratée, la lecture laisse l'état en mémoire et recommence 2 s après (clé
+  par clé, une lecture ratée remettait en partage un historique retiré).
 - **Watermark d'envoi** : `localDrinkToShared` publie TOUJOURS
   `updatedAt = Date.now()` (jamais le `updatedAt` du drink) — sinon une
   republication au re-join reste sous le cursor des autres membres et

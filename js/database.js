@@ -898,13 +898,15 @@ class DatabaseManager {
     }
 
     // Settings operations
+    // Une lecture ratée LÈVE (message affichable) : `null` = clé absente, rien
+    // d'autre. Prise pour une liste vide, elle faisait tout réécrire.
     async getSetting(key) {
         try {
             const setting = await this.db.settings.get(key);
             return setting ? setting.value : null;
         } catch (error) {
             console.error('Error getting setting:', error);
-            return null;
+            throw new Error(t('lectureImpossible'));
         }
     }
 
@@ -932,7 +934,7 @@ class DatabaseManager {
             return settingsObj;
         } catch (error) {
             console.error('Error getting all settings:', error);
-            return {};
+            throw new Error(t('lectureImpossible'));
         }
     }
 
