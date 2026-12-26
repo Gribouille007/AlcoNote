@@ -86,6 +86,19 @@ test('langue : une lecture ratée au lancement ne remplace pas la langue choisie
   assert.equal(await raw('lang'), 'en');
 });
 
+test('langue jamais décidée : boissons illisibles = rien d’écrit, un journal existant reste en français', async () => {
+  await dbm.setSetting('lang', null);
+  const id = await dbm.db.drinks.add({ name: 'Orval', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 6.2, date: '2026-01-02', time: '20:00' });
+  const lost = () => Promise.reject(new Error(LOST));
+  Object.assign(dbm.db.drinks, { toArray: lost, count: lost });
+  await w.initLangSetting().catch(() => {});
+  delete dbm.db.drinks.toArray; delete dbm.db.drinks.count;
+  assert.equal(await raw('lang'), undefined);
+  await w.initLangSetting();
+  assert.equal(await raw('lang'), 'fr');
+  await dbm.db.drinks.delete(id);
+});
+
 test('migration des icônes : lecture ratée = rien d’effacé, reprise au prochain passage', async () => {
   const mead = await dbm.addCategory({ name: 'Hydromel' });
   await dbm.setSetting('cat.icon.Hydromel', 'Vin');

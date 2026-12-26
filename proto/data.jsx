@@ -422,7 +422,7 @@ async function initLangSetting() {
   if (!db) return;
   const s = await db.getAllSettings();
   if (s[LANG_SETTING_KEY]) return;
-  const existing = (await db.getAllDrinks()).length > 0;
+  const existing = (await db.db.drinks.count()) > 0; // lève si illisible, contrairement à getAllDrinks
   await saveSetting(LANG_SETTING_KEY, existing ? 'fr' : 'auto');
 }
 
