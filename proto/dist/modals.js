@@ -1471,8 +1471,9 @@ function DrinkDetailSheet({
   }, variantLabel(v, group.degrees.length > 1)))), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
-      gap: 0,
-      marginTop: 18
+      flexWrap: 'wrap',
+      rowGap: 14,
+      margin: '18px -8px 0'
     }
   }, /*#__PURE__*/React.createElement(FactCell, {
     label: t('quantite'),

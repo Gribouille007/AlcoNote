@@ -921,7 +921,9 @@ function DrinkDetailSheet({ family, onClose, onAddAgain, onAddNow, onEdit }) {
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: 0, marginTop: 18 }}>
+          {/* `wrap` : à 320 px, cinq cellules ne tiennent pas, la note passe dessous.
+              Marges -8 (cellules de bord) : quatre tiennent, prix compris. */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', rowGap: 14, margin: '18px -8px 0' }}>
             <FactCell label={t('quantite')} value={`${f.quantity} ${f.unit}`} />
             <FactCell label={t('alcool')} value={`${f.alcohol}°`} />
             {/* Conversion en cL seulement quand l'unité n'est pas déjà le cL

@@ -1,5 +1,5 @@
 // Parcours dans un vrai navigateur (Chromium via Playwright), en complément
-// des tests Node/jsdom. Six parcours × largeurs 320 / 430 px × thèmes
+// des tests Node/jsdom. Sept parcours × largeurs 320 / 430 px × thèmes
 // sombre / clair, chacun dans un contexte isolé (stockage vierge).
 // Lancer : npm run test:e2e   (cf. docs/tests-manuels.md § Navigateur réel)
 'use strict';
@@ -177,6 +177,23 @@ for (const { width, theme } of MATRIX) {
       await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
       await page.getByRole('tab', { name: 'Historique' }).click();
       await menu.waitFor({ state: 'detached' });
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  test(`fiche d’une boisson en mL avec prix : la 5e étoile se touche (${tag})`, async () => {
+    const { context, page, errors } = await openApp(browser, server.url, { width, theme });
+    try {
+      // Le cas le plus large : 5 cellules (quantité, alcool, cL, prix, note).
+      await seed(page, { categories: ['Bière'], drinks: [sample({ quantity: 330, unit: 'mL', alcoholContent: 11.5, price: 12.5 })] });
+      await page.getByRole('button', { name: /^Voir les détails de Pils fictive/ }).first().click();
+      const star = page.getByRole('radio', { name: '5 étoiles' });
+      await star.waitFor();
+      await page.waitForTimeout(500);   // fin de l'entrée de la feuille
+      const box = await star.boundingBox();
+      assert.ok(box.x + box.width <= width, `5e étoile à l’écran : bord droit ${Math.round(box.x + box.width)} px sur ${width}`);
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForFunction(() => window.dbManager.getAllRatings().then(r => r.some(x => x.rating === 5)));
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

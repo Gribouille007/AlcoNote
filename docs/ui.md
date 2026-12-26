@@ -90,7 +90,9 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   timeline se met à jour) ; « Personnaliser l'ajout » = formulaire
   prérempli (`onAddAgain`). Taper une ligne de l'historique de la fiche ouvre
   `EditEntrySheet` pour CETTE entrée (portail vers `<body>`, empilé). La
-  cellule « cL » n'apparaît que si l'unité n'est pas déjà le cL.
+  cellule « cL » n'apparaît que si l'unité n'est pas déjà le cL. Quand les
+  cellules ne tiennent pas sur une ligne (mL + prix à 320 px), la note passe
+  dessous (`flexWrap`), jamais hors de l'écran.
 - **Favoris** : une VARIANTE (nom+qté+unité+degré) s'épingle via l'étoile de
   la fiche ; setting Dexie `fav.families` (JSON array de `familyKey`, suit
   l'export/import) ; helpers `parseFavorites` / `resolveFavorites` /

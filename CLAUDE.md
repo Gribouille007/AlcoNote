@@ -266,7 +266,7 @@ Node ≥ 20, zéro framework) :
   et `CAT_DEFAULT` sont identiques au code.
 
 **Navigateur réel** : `npm run test:e2e` (Playwright, `tools/e2e/`, hors
-`npm test`) — six parcours × 320/430 px × deux thèmes, cf.
+`npm test`) — sept parcours × 320/430 px × deux thèmes, cf.
 `docs/tests-manuels.md`. À lancer quand on touche à ces parcours.
 Performance : `npm run perf` (banc hors PWA, mesures de référence et
 limites dans `docs/ui.md` § Banc de performance).

@@ -113,7 +113,7 @@ reproduite ; dire pourquoi. Le reste ne va pas dans le rapport.
 3. Non vérifié : zones non lues, départs « partiel » de la sonde, vrai téléphone,
    vrai Supabase.
 
-Chaque constat :
+Chaque constat (exemple réel, corrigé en 3.60.2) :
 
 ```markdown
 #### I1 - La 5e étoile sort de l'écran · Confirmé
