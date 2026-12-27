@@ -290,6 +290,36 @@ test('Wrapped : PNG individuels, récap final, partage natif et ZIP', async () =
   } finally { await context.close(); }
 });
 
+// La feuille est en `overflow: hidden` : `assertNoHorizontalOverflow` ne voit pas
+// un débordement DANS la fiche, d'où la mesure de chaque étoile.
+for (const theme of ['dark', 'light']) {
+  test(`fiche d’une boisson : cinq étoiles à l’écran (320px ${theme})`, async () => {
+    const { context, page, errors } = await openApp(browser, server.url, { width: 320, theme });
+    try {
+      await seed(page, { drinks: [sample({ quantity: 330, unit: 'mL', alcoholContent: 5.2, price: 3.5 })] });
+      await page.getByText('Pils fictive', { exact: true }).first().click();
+      const stars = page.getByRole('dialog').getByRole('radio');
+      await stars.first().waitFor();
+      const m = await stars.evaluateAll((els) => {
+        const row = els[0].closest('.alco-facts').getBoundingClientRect();
+        return { row: [row.left, row.right], stars: els.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.width]; }) };
+      });
+      assert.equal(m.stars.length, 5);
+      for (const [left, right, w] of m.stars) {
+        assert.ok(left >= m.row[0] && right <= m.row[1] && w >= 22, `étoile hors de la rangée ou rétrécie : ${JSON.stringify(m)}`);
+      }
+      await page.getByRole('radio', { name: '5 étoiles' }).click();
+      await page.getByRole('radio', { name: '5 étoiles', checked: true }).waitFor();
+
+      // À partir de 360 px, la Note reste à côté des autres valeurs.
+      await page.setViewportSize({ width: 360, height: 760 });
+      const tops = await page.evaluate(() => [...document.querySelector('.alco-facts').children].map(c => c.getBoundingClientRect().top));
+      assert.equal(new Set(tops).size, 1, `une seule ligne à 360 px (${tops})`);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+}
+
 // Version anglaise (cahier v4 § 7) : navigateur en anglais, 320 px, deux thèmes.
 for (const theme of ['dark', 'light']) {
   test(`version anglaise : onglets, ajout, Stats (320px ${theme})`, async () => {

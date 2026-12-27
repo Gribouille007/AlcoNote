@@ -178,8 +178,12 @@ async function _sset(key, val) { const db = await waitForDb(); if (db) await db.
 // Index des enregistrements déjà publiés : uid → { u: updatedAt(ms), h: empreinte
 // du contenu publié (sharedFingerprint), r: rating }.
 // Permet de ne ré-émettre que ce qui a changé et de détecter les suppressions.
+// Lecture hors du try : ratée, elle arrête la passe (refaite au prochain
+// changement ou passage en arrière-plan) au lieu de passer pour un index vide,
+// qui oublierait les suppressions à publier.
 async function _loadPubIndex() {
-  try { return JSON.parse((await _sget('share.pubindex')) || '{}') || {}; } catch { return {}; }
+  const raw = await _sget('share.pubindex');
+  try { return JSON.parse(raw || '{}') || {}; } catch { return {}; }
 }
 async function _savePubIndex(idx) { await _sset('share.pubindex', JSON.stringify(idx)); }
 
@@ -188,7 +192,8 @@ async function _savePubIndex(idx) { await _sset('share.pubindex', JSON.stringify
 // n'écrit jamais dans `drinks` : la boisson garde son uid local (journal,
 // sauvegarde en ligne), seul le partage publie sous l'uid de remplacement.
 async function _loadUidMap() {
-  try { return JSON.parse((await _sget('share.uidmap')) || '{}') || {}; } catch { return {}; }
+  const raw = await _sget('share.uidmap');   // ratée : idem _loadPubIndex
+  try { return JSON.parse(raw || '{}') || {}; } catch { return {}; }
 }
 async function _saveUidMap(map) { await _sset('share.uidmap', JSON.stringify(map)); }
 const _sharedUid = (map, localUid) => map[localUid] || localUid;
@@ -2189,20 +2194,25 @@ async function initShare() {
   try {
     const db = await waitForDb();
     if (!db) return;
+    // Une seule lecture : ratée, l'état en mémoire ne bouge pas (clé par clé, un
+    // `null` remettait en partage un historique retiré) et on réessaie.
+    let s;
+    try { s = await db.getAllSettings(); }
+    catch (e) { setTimeout(initShare, 2000); return; }
     stopTimer();
-    shareState.userId = await db.getSetting('share.userId');
-    shareState.displayName = (await db.getSetting('share.displayName')) || '';
-    shareState.enabled = !!(await db.getSetting('share.enabled'));
-    shareState.shareBac = !!(await db.getSetting('share.shareBac'));
-    shareState.bacConsent = !!(await db.getSetting('share.bacConsent'));
-    shareState.bacColumns = !!(await db.getSetting('share.bacColumns'));
-    shareState.proximity = !!(await db.getSetting('share.proximity'));
-    shareState.shareRatings = (await db.getSetting('share.shareRatings')) !== false;
-    shareState.shareHistory = (await db.getSetting('share.shareHistory')) !== false;
-    shareState.groupId = await db.getSetting('share.groupId');
-    shareState.inviteCode = await db.getSetting('share.inviteCode');
-    shareState.favoriteId = (await db.getSetting('share.favoriteId')) || null;
-    shareState.creatorId = (await db.getSetting('share.creatorId')) || null;
+    shareState.userId = s['share.userId'] || null;
+    shareState.displayName = s['share.displayName'] || '';
+    shareState.enabled = !!s['share.enabled'];
+    shareState.shareBac = !!s['share.shareBac'];
+    shareState.bacConsent = !!s['share.bacConsent'];
+    shareState.bacColumns = !!s['share.bacColumns'];
+    shareState.proximity = !!s['share.proximity'];
+    shareState.shareRatings = s['share.shareRatings'] !== false;
+    shareState.shareHistory = s['share.shareHistory'] !== false;
+    shareState.groupId = s['share.groupId'] || null;
+    shareState.inviteCode = s['share.inviteCode'] || null;
+    shareState.favoriteId = s['share.favoriteId'] || null;
+    shareState.creatorId = s['share.creatorId'] || null;
     // N'amorce l'identité au boot que pour un utilisateur déjà actif ; sinon
     // on attend qu'il active le partage (évite un compte anonyme inutile).
     // Pour un utilisateur ACTIF on la VÉRIFIE à chaque boot, même si un

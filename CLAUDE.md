@@ -13,7 +13,7 @@ concernée** (chaque information n'existe qu'à un seul endroit).
 | Familles, prix, recherche, catégories (création, renommage, icônes, couleurs), géolocalisation, caméra | `docs/donnees.md` |
 | Charts, BAC (modèle, prévision), sessions, sections de l'onglet Stats, calendrier, carte, Wrapped | `docs/stats.md` (+ `DESIGN.md` § 11 pour la DA du Wrapped) |
 | Partage entre amis : moteur, pull/push, même courbe chez tous, proximité, groupes, invitations, comptes et sauvegarde en ligne, Comparer, Classement, pastille favori | `docs/partage.md` (+ `docs/PARTAGE-SETUP.md` pour le backend Supabase) |
-| `js/database.js` : schéma Dexie, migrations, import/export, backups | `docs/base-de-donnees.md` |
+| `js/database.js` : schéma Dexie, migrations, import/export, backups ; réglage relu puis réécrit | `docs/base-de-donnees.md` |
 | Zoom, barre d'état iOS, orientation portrait | `docs/plateforme.md` |
 | Refonte des Stats en quatre vues (pourquoi, choix, calculs corrigés) | `docs/stats-quatre-vues.md` |
 | Refonte de l'Historique : Sessions, Journal, page d'une session (pourquoi, choix) | `docs/historique-refonte.md` |
@@ -230,7 +230,7 @@ Node ≥ 20, zéro framework) :
   rendu de l'Historique vivent dans `unit-search.test.js`.
 - **DB** (`db*.test.js`) : `js/database.js` sur `fake-indexeddb`
   (conversions d'unités, settings, migrations v4→…→v8, `events`,
-  outbox de la sauvegarde différentielle, import/export).
+  outbox de la sauvegarde différentielle, import/export, lectures ratées).
 - **Intégration** (`app-*.test.js`) : la vraie app compilée bootée sous
   jsdom + fake-indexeddb + transport de partage mock
   (`helpers/boot-app.js`). Toujours appeler `cleanup()` dans `after()`

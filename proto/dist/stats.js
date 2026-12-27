@@ -1518,15 +1518,23 @@ function useHiddenSections() {
 // useSectionOrder pour le pourquoi). `[value, save]`, sauvegarde optimiste.
 function _useSectionListSetting(key, normalize, initial) {
   const [value, setValue] = React.useState(initial);
+  const loadedRef = React.useRef(false);
   React.useEffect(() => {
     let alive = true;
     const load = async () => {
       const db = await waitForDb();
       if (!db || !alive) return;
-      let saved = null;
+      let raw,
+        saved = null;
       try {
-        saved = JSON.parse((await db.getSetting(key)) || 'null');
+        raw = await db.getSetting(key);
+      } catch {
+        return;
+      } // garder la liste affichée
+      try {
+        saved = JSON.parse(raw || 'null');
       } catch {}
+      loadedRef.current = true;
       if (alive) setValue(normalize(saved));
     };
     load();
@@ -1539,6 +1547,12 @@ function _useSectionListSetting(key, normalize, initial) {
     };
   }, [key]);
   const save = React.useCallback(next => {
+    // Jamais lue : `next` part des défauts et écraserait les choix enregistrés.
+    if (!loadedRef.current) {
+      Toast.show(t('lectureImpossible'));
+      dataBus.bump('settings');
+      return;
+    }
     setValue(next); // optimiste — le bump 'settings' resynchronise les autres instances
     saveSetting(key, JSON.stringify(next));
   }, [key]);

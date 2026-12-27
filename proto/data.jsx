@@ -183,8 +183,10 @@ function SettingsProvider({ children }) {
   React.useEffect(() => {
     let alive = true;
     (async () => {
-      const out = await loadSettings();
-      if (alive) setS(out);
+      try {
+        const out = await loadSettings();
+        if (alive) setS(out);
+      } catch { /* lecture ratée : garder les réglages déjà chargés */ }
     })();
     return () => { alive = false; };
   }, [v]);
@@ -420,7 +422,7 @@ async function initLangSetting() {
   if (!db) return;
   const s = await db.getAllSettings();
   if (s[LANG_SETTING_KEY]) return;
-  const existing = (await db.getAllDrinks()).length > 0;
+  const existing = (await db.db.drinks.count()) > 0; // lève si illisible, contrairement à getAllDrinks
   await saveSetting(LANG_SETTING_KEY, existing ? 'fr' : 'auto');
 }
 
@@ -559,7 +561,7 @@ async function _writeFavorites(keys) {
 }
 async function _readFavorites() {
   const db = await waitForDb();
-  if (!db) return [];
+  if (!db) throw new Error(t('baseDeDonneesIndisponible'));
   return parseFavorites({ [FAVORITES_KEY]: await db.getSetting(FAVORITES_KEY) });
 }
 // Bascule l'épingle d'une variante ; renvoie le nouvel état (true = épinglée).
@@ -1154,7 +1156,9 @@ async function canonicalizeRatings() {
       const db = await waitForDb();
       if (!db) return;
       if (await db.getSetting('rating._canonicalized')) { _ratingCanonDone = true; return; }
-      const all = await db.getAllRatings();
+      // Lecture directe : getAllRatings rend [] si elle échoue, et la
+      // migration serait marquée faite sans l'être.
+      const all = await db.db.drinkRatings.toArray();
       const best = new Map(); // canonical key → { rating, at }
       for (const r of all) {
         const k = ratingKey(r.drinkName);
@@ -1310,7 +1314,9 @@ async function migrateCategoryIconsToId() {
       if (!db) return;
       if (await db.getSetting('cat._iconMigratedToId')) { _iconMigrateDone = true; return; }
       const settings = await db.getAllSettings();
-      const cats = await db.getAllCategories();
+      // Lecture directe : getAllCategories rend [] si elle échoue, et la boucle
+      // ci-dessous effacerait toutes les anciennes icônes.
+      const cats = await db.db.categories.toArray();
       const byCanon = new Map();
       for (const c of cats) byCanon.set(canonicalCat(c.name), c.id);
       // First legacy key wins deterministically if two names collapse to
@@ -1452,9 +1458,7 @@ function CategoryIconsProvider({ children }) {
       try {
         const [icons, colors] = await Promise.all([loadCategoryIcons(), loadCategoryColors()]);
         if (alive) { setIdMap(icons); setColorMap(colors); }
-      } catch {
-        if (alive) { setIdMap({}); setColorMap({}); }
-      }
+      } catch { /* lecture ratée : garder l'apparence déjà chargée */ }
     })();
     return () => { alive = false; };
   }, [v]);
