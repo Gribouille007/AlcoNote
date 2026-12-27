@@ -692,7 +692,7 @@ async function _writeFavorites(keys) {
 }
 async function _readFavorites() {
   const db = await waitForDb();
-  if (!db) return [];
+  if (!db) throw new Error(t('baseDeDonneesIndisponible'));
   return parseFavorites({
     [FAVORITES_KEY]: await db.getSetting(FAVORITES_KEY)
   });

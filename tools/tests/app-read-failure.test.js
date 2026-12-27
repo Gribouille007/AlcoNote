@@ -73,6 +73,31 @@ test('renommer un favori : lecture ratée = rien de renommé, puis tout suit', a
   assert.equal(await db().getSetting(ctx.window.familyPriceKey(fam('Delta'))), 3, 'prix suivi');
 });
 
+test('renommer une boisson à deux contenances : la lecture échoue, un second « Enregistrer » garde les deux épingles', async () => {
+  const w = ctx.window, pils = (quantity, name = 'Pils') => ({ ...fam(name), quantity });
+  await ctx.act(async () => {
+    for (const quantity of [25, 50]) {
+      await w.addDrink({ name: 'Pils', category: 'Bière', quantity, unit: 'cL', alcoholContent: 5, date: w.localDate(new Date()), time: '11:00' });
+      await w.toggleFavoriteFamily(pils(quantity));
+    }
+    await ctx.sleep(350);
+  });
+  await ctx.waitFor(() => ctx.q('[aria-label^="Voir les détails de Pils"]'), { label: 'Pils listée' });
+  await ctx.clickAria(/Voir les détails de Pils/, 350);
+  await ctx.clickText(/^\s*Modifier$/, 350);
+  await ctx.waitFor(() => ctx.findInputByAria(/^Nom$/), { label: 'EditFamilySheet' });
+  await ctx.setInput(ctx.findInputByAria(/^Nom$/), 'Pilsner');
+  failOnce('get');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  assert.match(ctx.text(), CANCELLED);
+  const named = async (n) => (await db().getAllDrinks()).filter((d) => d.name === n).length;
+  assert.equal(await named('Pils'), 2, 'échec : rien n’est encore renommé');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  const keys = await favs();
+  for (const quantity of [25, 50]) assert.ok(w.isFavoriteFamily(keys, pils(quantity, 'Pilsner')), `épingle ${quantity} cL suivie`);
+  assert.equal(await named('Pilsner'), 2);
+});
+
 test('réglages relus en échec : l’app garde ceux qu’elle a déjà', async () => {
   failOnce('toArray');
   await reread('settings');
