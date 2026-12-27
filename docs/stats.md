@@ -497,7 +497,9 @@ import, contrairement au collapse en localStorage), lu par
 FriendStatsView surcharge SettingsContext). `normalizeSectionOrder`
 réconcilie un ordre sauvegardé avec le registry : ids inconnus ignorés,
 une nouvelle section se place juste après sa voisine de l'ordre par défaut.
-La vue ami suit l'ordre perso sans pouvoir l'éditer.
+La vue ami suit l'ordre perso sans pouvoir l'éditer. Ordre et sections masquées :
+une relecture ratée garde la liste affichée, et tant qu'aucune lecture n'a réussi
+l'enregistrement est refusé avec un message (il partirait des défauts).
 
 **Sections masquées** : le même mode porte un œil par ligne. Setting Dexie
 **`stats.hiddenSections`** (JSON array, suit l'export/import) lu par

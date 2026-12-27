@@ -382,3 +382,24 @@ test('lignes reçues : valeurs aberrantes ignorées, jamais une exception', () =
     assert.deepEqual(JSON.parse(JSON.stringify(w.sharedMeals([{ meals: [null, { type: 'x', at: 1 }, { type: 'meal', at: 'x' }, { type: 'meal', at: 5 }, { type: 'meal', at: 5 }] }, { meals: 'y' }]))), [{ type: 'meal', at: 5 }]);
   });
 });
+
+test('index de publication illisible : une boisson supprimée finit par disparaître chez les amis', async () => {
+  const srv = fakeServer();
+  const [me, a] = [await owner(srv), await phone(srv, 'a')];
+  await group([me, a]);
+  const gone = me.db.st.drinks[0].uid;
+  assert.ok((await a.pool('girad')).some(d => d.uid === gone), 'reçue par l’ami');
+  me.db.st.drinks.shift();
+  // Une lecture ratée prise pour « rien n'a été publié » oubliait le retrait.
+  const real = me.db.getSetting;
+  me.db.getSetting = async (k) => {
+    if (k !== 'share.pubindex') return real(k);
+    me.db.getSetting = real;
+    throw new Error('Connection to Indexed Database server lost');
+  };
+  await me.w.reconcile();
+  assert.equal(me.db.getSetting, real, 'la lecture a bien échoué');
+  await me.w.reconcile();
+  await settle([me, a]);
+  assert.ok(!(await a.pool('girad')).some(d => d.uid === gone));
+});

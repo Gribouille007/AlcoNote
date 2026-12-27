@@ -182,6 +182,18 @@ function parseJsonList(raw) {
   }
 }
 
+// « Non » à une suggestion, mémorisé. Relu en base avant d'écrire : la liste
+// du contexte peut être vide (réglages pas encore lus) et effacerait les autres.
+async function dismissSuggestion(session, authorId) {
+  try {
+    const db = await waitForDb();
+    const list = parseJsonList(await db.getSetting(COMPANION_DISMISSED_KEY));
+    await saveSetting(COMPANION_DISMISSED_KEY, JSON.stringify([...list, suggestionKey(session, authorId)].slice(-200)));
+  } catch (e) {
+    Toast.show(e && e.message ? e.message : t('erreur'));
+  }
+}
+
 // ── « Avec qui ? » : les personnes qu'on met souvent ──────────────
 // Une personne est désignée par une clé : son uid, 'friend:<userId>' (ami du
 // partage pas encore lié) ou 'new:<nom>' (nom tapé). Rien n'est écrit avant
@@ -517,7 +529,6 @@ function SessionCompanionsRow({
       v: m.displayName || t('ami')
     }));
   };
-  const refuse = m => saveSetting(COMPANION_DISMISSED_KEY, JSON.stringify([...dismissed, suggestionKey(session, m.userId)].slice(-200)));
   return /*#__PURE__*/React.createElement("div", {
     style: {
       marginBottom: 14
@@ -571,7 +582,7 @@ function SessionCompanionsRow({
     }
   }, t('oui')), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    onClick: () => refuse(m),
+    onClick: () => dismissSuggestion(session, m.userId),
     style: {
       ...ghostButton,
       minHeight: 40,
@@ -894,7 +905,7 @@ function NearbyQuestion({
     yes: t('oui'),
     no: t('non'),
     onYes: yes,
-    onNo: () => saveSetting(COMPANION_DISMISSED_KEY, JSON.stringify([...dismissed, suggestionKey(session, member.userId)].slice(-200)))
+    onNo: () => dismissSuggestion(session, member.userId)
   });
 }
 
@@ -982,6 +993,7 @@ Object.assign(window, {
   companionDuo,
   companionSuggestions,
   suggestionKey,
+  dismissSuggestion,
   COMPANION_DISMISSED_KEY,
   MEMORIES_ENABLED_KEY,
   MEMORY_SEEN_KEY,

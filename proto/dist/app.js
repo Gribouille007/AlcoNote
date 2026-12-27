@@ -241,8 +241,9 @@ function AppShell() {
   React.useEffect(() => {
     if (langPref && langPref !== I18N.pref) setLang(langPref);
   }, [langPref]);
+  // Réglages illisibles : la décision est remise au prochain lancement.
   React.useEffect(() => {
-    initLangSetting();
+    initLangSetting().catch(() => {});
   }, []);
   // BAC (header pill + Stats gauge) is owned by <BacProvider> above, so its
   // 60s decay tick no longer re-renders this shell or the tabs.
