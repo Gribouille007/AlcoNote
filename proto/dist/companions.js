@@ -173,14 +173,6 @@ function nearbySession(sessions, at) {
 const COMPANION_DISMISSED_KEY = 'companions.dismissed';
 const MEMORIES_ENABLED_KEY = 'companions.memories';
 const MEMORY_SEEN_KEY = 'companions.memorySeen';
-function parseJsonList(raw) {
-  try {
-    const v = JSON.parse(raw || '[]');
-    return Array.isArray(v) ? v : [];
-  } catch (e) {
-    return [];
-  }
-}
 
 // « Non » à une suggestion, mémorisé. Relu en base avant d'écrire : la liste
 // du contexte peut être vide (réglages pas encore lus) et effacerait les autres.

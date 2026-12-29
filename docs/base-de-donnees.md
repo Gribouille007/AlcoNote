@@ -89,7 +89,7 @@ utilisateur.**
   IndexedDB au retour d'arrière-plan. `getSetting` et `getAllSettings` LÈVENT
   alors (message `lectureImpossible`, affichable tel quel) ; `null` veut dire
   « clé absente », rien d'autre. Un réglage qui est une LISTE (favoris, noms de
-  session, sections de Stats, suggestions refusées) se relit en base juste avant
+  session, boissons non comptées, sections de Stats, suggestions refusées) se relit en base juste avant
   d'être réécrit, et l'erreur remonte jusqu'à un message : jamais de `catch` qui
   rend une liste vide avant une écriture. Sans action de l'utilisateur
   (providers, langue, partage), on garde l'état déjà chargé. Une migration qui

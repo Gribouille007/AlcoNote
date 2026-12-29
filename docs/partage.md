@@ -331,6 +331,9 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     (`effectiveShareBac`) : sans boissons, le taux est incalculable. Le réglage
     BAC est conservé et revient avec l’historique. Réactiver = index vide ⇒
     tout le catalogue repart.
+  - *Boisson à 0 % décochée* (« Compter dans les stats et les sessions ») :
+    même retrait, boisson par boisson, pour que les amis voient mes chiffres.
+    `reconcile` part aussi à chaque écriture de réglage.
   - *Hors ligne* : le retrait est une entrée de `shareOutbox` (persistante),
     vidée par le prochain `flushOutbox` (pull au premier plan, retry) ; le
     profil non publié est réparé au pull suivant (`profileNeedsRepublish`

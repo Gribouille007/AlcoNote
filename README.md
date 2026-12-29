@@ -24,6 +24,8 @@ détaillées, taux d'alcoolémie et carte des lieux. Le journal est stocké sur 
   toutes ses contenances, nom pour celles de même degré ; quantité, degré et
   prix contenance par contenance.
 - Glisser vers la gauche pour supprimer (historique, records BAC).
+- **Sans alcool** : dans la fiche d'une boisson à 0 %, choisis si elle compte
+  dans les sessions et les stats. Sinon, elle reste seulement dans ton journal.
 - **Favoris** : épingle une boisson (étoile de sa fiche) pour l'ajouter en
   un tap depuis l'onglet Catégories ; tout ajout en un tap est annulable.
 - **Ajout intelligent** : autocomplétion des boissons connues, catégorie

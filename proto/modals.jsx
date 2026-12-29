@@ -62,7 +62,7 @@ function shiftedEndedAt(raw, date, time) {
 
 function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null, onClose }) {
   const { categories } = useCategories();
-  const { drinks } = useDrinks();
+  const { drinks, all } = useDrinks();
   const families = useFamilies();
   // Catégorie verrouillée affichée → teinte de catégorie (repaint palette).
   useCatPalette();
@@ -160,8 +160,8 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   React.useEffect(() => {
     if (!open || prefill) return;
     if (lockedCategory) { if (cat !== lockedCategory) setCat(lockedCategory); return; }
-    if (!cat && categories.length > 0) setCat(lastUsedCategory(drinks, categories));
-  }, [open, prefill, lockedCategory, categories, drinks, cat]);
+    if (!cat && categories.length > 0) setCat(lastUsedCategory(all, categories));
+  }, [open, prefill, lockedCategory, categories, all, cat]);
 
   // Variantes connues correspondant au nom tapé (cf. suggestFamiliesForName).
   // Masquées quand la saisie désigne déjà exactement le formulaire courant.
@@ -574,7 +574,7 @@ function scannerError(error) {
 }
 
 function ScannerSheet({ onClose, onScanned }) {
-  const { drinks } = useDrinks();
+  const { all: drinks } = useDrinks();
   const video = React.useRef(null);
   const [mode, setMode] = React.useState('camera');
   const [ready, setReady] = React.useState(false);
@@ -850,6 +850,11 @@ function DrinkDetailSheet({ family, onClose, onAddAgain, onAddNow, onEdit }) {
       Toast.show(on ? t('ajouteeAuxFavoris') : t('retireeDesFavoris'));
     } catch (e) { Toast.show(e && e.message ? e.message : t('erreur')); }
   };
+  const counted = !isUncounted({ name: f.name, alcoholContent: f.alcohol }, parseJsonList(settings[UNCOUNTED_KEY]));
+  const toggleCounted = async () => {
+    try { await setDrinkCounted(f.name, !counted); }
+    catch (e) { Toast.show(e && e.message ? e.message : t('erreur')); }
+  };
   const myRating = ratings[ratingKey(f.name)] ?? f.rating ?? 0;
 
   const rate = async (n) => {
@@ -942,6 +947,12 @@ function DrinkDetailSheet({ family, onClose, onAddAgain, onAddNow, onEdit }) {
         </div>
 
         <div style={{ overflow: 'auto', padding: '16px 22px 20px', flex: 1 }}>
+          {!(f.alcohol > 0) && (
+            <div style={{ background: T.surface, borderRadius: 14, border: `1px solid ${T.rule}`, marginBottom: 16 }}>
+              <ToggleRow label={t('compterDansLesStats')} sub={t('compterDansLesStatsAide')}
+                on={counted} onToggle={toggleCounted} last />
+            </div>
+          )}
           <div style={{
             color: T.muted, fontSize: 10.5, letterSpacing: 1.4,
             textTransform: 'uppercase', fontWeight: 500, marginBottom: 10,
@@ -2336,7 +2347,7 @@ function SettingRow({ label, value, icon, danger, last, onClick }) {
     </Tag>
   );
 }
-// Interrupteur (switch) DA pour les options de partage.
+// Interrupteur (switch) DA : options de partage, fiche d'une boisson à 0 %.
 function ToggleRow({ label, sub, on, onToggle, last }) {
   return (
     <div style={{

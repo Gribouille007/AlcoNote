@@ -254,7 +254,8 @@ sur un sous-ensemble de boissons.
   (`sessionBaseline`) ni la prévision (`computeBacForecast`). Bugs historiques :
   (1) elle restait ouverte et avalait la session suivante, même des jours
   plus tard ; (2) elle était écartée (« Hors session ») — signalé comme bug
-  par l'utilisateur. Chaque session porte `curve` : la courbe simulée
+  par l'utilisateur. Seules les boissons décochées dans leur fiche en sortent
+  (`docs/donnees.md` § Boissons à 0 %). Chaque session porte `curve` : la courbe simulée
   `{ ts, bac }` décimée (un point toutes les 5 min, chaque minute dans les
   pliures, le pic et le dernier point) : la carte et la page d'une session la
   dessinent sans second moteur.
@@ -283,7 +284,7 @@ sur un sous-ensemble de boissons.
   session et les personnes présentes (`filterHistoryEntries(…, { extraWords })`) ;
   la carte garde les chiffres de la session ENTIÈRE. Calendrier
   (`HistoryCalendar`) : `sessionsByDay` relie les jours de la 1re à la dernière
-  boisson, `historyMonthSums` fait les totaux du mois (purs).
+  boisson, `historyMonthSums(drinks, sessions)` fait les totaux du mois (purs).
 - **Stats › Sessions** : TOUTES les sessions de la période (4 puis « Voir
   tout »), chacune par son nom (`SessionListRow`), tap ⇒ page de la session
   (state `openSessionId` de `StatsTab`, donc aussi dans la fiche d'un ami).
@@ -382,7 +383,8 @@ d'un ami. Vue plein écran en portail (`WrappedPortal`, zIndex 62).
 
 Les jours avec alcool, les séries et les jours sobres sont fondés sur
 `alcoholDates`. Seuls les degrés strictement positifs comptent. Les boissons
-à 0 % restent dans les volumes, les dépenses et le journal. Un jour sobre
+à 0 % restent dans les volumes, les dépenses et le journal, sauf celles
+décochées dans leur fiche (`docs/donnees.md` § Boissons à 0 %). Un jour sobre
 signifie ici qu’aucune consommation alcoolisée n’a été enregistrée.
 Un jour va de **minuit à minuit**, à la date saisie (décision utilisateur :
 pas de coupure au petit matin). `StatsTab` déduit le jour en cours (`dayMs`) de

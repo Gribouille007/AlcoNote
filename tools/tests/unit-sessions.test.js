@@ -20,7 +20,7 @@ const {
   isSessionOngoing, sessionDateLabel, sessionTimeRange, sessionTitle,
   curveTimeAbove, curveLastDropBelow, sessionMetrics, sessionBaseline,
   pctVsBaseline, sessionHourlyBuckets, sessionIndexByDrinkId, sessionNeighbours,
-  findSessionForView, sessionsByDay, historyMonthSums, groupEntriesByDay, sessionHourTicks,
+  findSessionForView, sessionsByDay, historyMonthSums, sessionHourTicks,
   SESSION_TABS, SESSION_PAGE_SECTIONS, SESSION_EXCLUDED_SECTIONS, sessionPageSectionOrder, STATS_SECTIONS,
   BAC_LEGAL_LIMIT, widmarkParams,
 } = global;
@@ -203,7 +203,7 @@ test('sessionsByDay — du jour de la 1re boisson à celui de la dernière ; deu
 
 test('historyMonthSums — sessions, verres et volume du mois où chacun commence', () => {
   const drinks = [beer('2026-05-31', '23:00'), beer('2026-06-01', '00:30'), beer('2026-06-10', '20:00')];
-  const sums = historyMonthSums(groupEntriesByDay(entriesOf(drinks)), sessionsOf(drinks));
+  const sums = historyMonthSums(drinks, sessionsOf(drinks));
   assert.deepEqual(sums.get('2026-05'), { sessions: 1, count: 1, cl: 50 }, 'la session compte là où elle commence');
   assert.deepEqual(sums.get('2026-06'), { sessions: 1, count: 2, cl: 100 });
 });

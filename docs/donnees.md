@@ -1,4 +1,4 @@
-# Données métier — familles, prix, recherche, catégories, géolocalisation
+# Données métier — familles, prix, boissons non comptées, recherche, catégories, géolocalisation
 
 Complète `CLAUDE.md` § « Données » (hooks, mutations, contexts).
 
@@ -7,6 +7,30 @@ Complète `CLAUDE.md` § « Données » (hooks, mutations, contexts).
 Les formulaires d’ajout et d’édition exigent une valeur de 0 à 100 %.
 Le scanner laisse le champ vide si le degré est inconnu. Une boisson sans
 alcool nécessite un zéro explicite. Les anciens zéros restent inchangés.
+
+## Boissons à 0 % : compter ou non
+
+Interrupteur « Compter dans les stats et les sessions » de la fiche
+(`DrinkDetailSheet`), affiché **seulement à 0 %** : exclure une boisson
+alcoolisée ferait sous-estimer le taux. Activé par défaut (une session
+« sans alcoolémie » compte, décision du propriétaire, cf. `docs/stats.md`).
+- **Stockage** : setting `stats.uncounted` (JSON array de `ratingKey(nom)`,
+  suit l'export et la sauvegarde en ligne). Par NOM : toutes les contenances à
+  0 % et les ajouts futurs ; une homonyme alcoolisée compte toujours
+  (`isUncounted`). Aucune boisson n'est modifiée. Écrit par `setDrinkCounted`.
+- **Effet** : `DrinksProvider` rend deux listes. `useDrinks().drinks` = ce qui
+  compte (sessions, taux, Stats, Wrapped, Comparer, Classement, compagnons,
+  totaux du mois de l'Historique) ; `useDrinks().all` = tout le journal
+  (familles donc Catégories, fiche et Journal, scan, boissons en cours,
+  dernière catégorie, calibration). **Un nouveau chiffre lit `drinks`.** Rien
+  d'exclu ⇒ même référence, donc aucun recalcul des sessions.
+- Un 0 % décoché bu pendant une soirée alcoolisée sort aussi de la page de
+  cette session. Dans le calendrier, vue Sessions, un jour qui n'a que des
+  boissons décochées s'ouvre dans le Journal.
+- **Renommer** (`moveFamilyKeys`) : le choix suit le nouveau nom, sauf vers une
+  boisson à 0 % existante, qui garde le sien.
+- **Amis** : jamais publiée, et retirée si elle l'était (`docs/partage.md`).
+- Tests : `app-uncounted-drinks`, `unit-data`, `db-read-failure`.
 
 ## Familles : déplacer, prix
 
@@ -21,8 +45,8 @@ alcool nécessite un zéro explicite. Les anciens zéros restent inchangés.
   newName)`. `updateFamily(family, updates, siblings)` écrit
   `updates` sur la famille, et seulement `name` / `category` sur ses autres
   contenances (une seule transaction) ; quantité, unité, degré et prix restent
-  propres à chacune. Au renommage, `moveFamilyKeys` déplace le prix de référence
-  et l'épingle de chaque contenance renommée, AVANT de renommer les boissons :
+  propres à chacune. Au renommage, `moveFamilyKeys` déplace le prix de référence,
+  l'épingle et le « ne pas compter » de chaque contenance renommée, AVANT de renommer les boissons :
   si la lecture de ces réglages échoue, rien n'est renommé et réessayer suffit. **Renommer vers une boisson
   EXISTANTE** (« Orvall » → « Orval ») les fusionne : prix de référence et note
   de celle-ci restent, sauf si l'utilisateur a modifié le champ (`refChanged`,

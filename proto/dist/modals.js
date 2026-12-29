@@ -89,7 +89,8 @@ function AddDrinkSheet({
     categories
   } = useCategories();
   const {
-    drinks
+    drinks,
+    all
   } = useDrinks();
   const families = useFamilies();
   // Catégorie verrouillée affichée → teinte de catégorie (repaint palette).
@@ -205,8 +206,8 @@ function AddDrinkSheet({
       if (cat !== lockedCategory) setCat(lockedCategory);
       return;
     }
-    if (!cat && categories.length > 0) setCat(lastUsedCategory(drinks, categories));
-  }, [open, prefill, lockedCategory, categories, drinks, cat]);
+    if (!cat && categories.length > 0) setCat(lastUsedCategory(all, categories));
+  }, [open, prefill, lockedCategory, categories, all, cat]);
 
   // Variantes connues correspondant au nom tapé (cf. suggestFamiliesForName).
   // Masquées quand la saisie désigne déjà exactement le formulaire courant.
@@ -915,7 +916,7 @@ function ScannerSheet({
   onScanned
 }) {
   const {
-    drinks
+    all: drinks
   } = useDrinks();
   const video = React.useRef(null);
   const [mode, setMode] = React.useState('camera');
@@ -1317,6 +1318,17 @@ function DrinkDetailSheet({
       Toast.show(e && e.message ? e.message : t('erreur'));
     }
   };
+  const counted = !isUncounted({
+    name: f.name,
+    alcoholContent: f.alcohol
+  }, parseJsonList(settings[UNCOUNTED_KEY]));
+  const toggleCounted = async () => {
+    try {
+      await setDrinkCounted(f.name, !counted);
+    } catch (e) {
+      Toast.show(e && e.message ? e.message : t('erreur'));
+    }
+  };
   const myRating = ratings[ratingKey(f.name)] ?? f.rating ?? 0;
   const rate = async n => {
     try {
@@ -1516,7 +1528,20 @@ function DrinkDetailSheet({
       padding: '16px 22px 20px',
       flex: 1
     }
-  }, /*#__PURE__*/React.createElement("div", {
+  }, !(f.alcohol > 0) && /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: T.surface,
+      borderRadius: 14,
+      border: `1px solid ${T.rule}`,
+      marginBottom: 16
+    }
+  }, /*#__PURE__*/React.createElement(ToggleRow, {
+    label: t('compterDansLesStats'),
+    sub: t('compterDansLesStatsAide'),
+    on: counted,
+    onToggle: toggleCounted,
+    last: true
+  })), /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.muted,
       fontSize: 10.5,
@@ -3901,7 +3926,7 @@ function SettingRow({
     }
   }, value));
 }
-// Interrupteur (switch) DA pour les options de partage.
+// Interrupteur (switch) DA : options de partage, fiche d'une boisson à 0 %.
 function ToggleRow({
   label,
   sub,
