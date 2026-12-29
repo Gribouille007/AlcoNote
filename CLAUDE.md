@@ -306,6 +306,7 @@ partagées via Contexts) :
   `useSettings()`, `useFamilies()`, `useEvents()`, `usePeople()` ; icônes/couleurs de catégorie via
   `CategoryIconsContext` / `CategoryColorsContext` (`<CategoryGlyph>`,
   `useCatPalette()`). Abonnement fin à un canal : `useDataVersion([...])`.
+  `useDrinks()` : `drinks` = ce qui compte (chiffres), `all` = tout le journal.
 - Mutations : `addDrink`, `updateDrink`, `deleteDrink`,
   `deleteDrinkWithSnapshot`, `addCategory`, `ensureCategory`,
   `renameCategory`, `deleteCategory(id, { reassignTo })`, `updateFamily`,
@@ -326,14 +327,13 @@ géolocalisation : `docs/donnees.md`.
 ### Données partagées via Contexts
 
 Pour éviter que chaque tab refasse son propre `db.getAll*()` à
-chaque `dataBus.bump()`, les hooks de données sont **hoistés** au
-niveau racine de `<App/>`, un provider par canal (`DrinksProvider`,
+chaque `dataBus.bump()`, les hooks de données sont **hoistés** à
+la racine de `<App/>`, un provider par canal (`DrinksProvider`,
 `RatingsProvider`, `CategoriesProvider`, `SettingsProvider`,
 `EventsProvider`, `PeopleProvider`… dans `data.jsx`). Les hooks
 (`useDrinks()`, `useEvents()`…) ne font que `React.useContext(...)`.
-Conséquence : un nouveau composant qui consomme ces données ne
-déclenche **pas** de fetch IndexedDB supplémentaire — il lit la même
-référence que le reste de l'arbre.
+Un nouveau composant qui consomme ces données ne
+déclenche **pas** de fetch IndexedDB : même référence partout.
 
 `<FamiliesContext>` complète le dispositif : `buildFamilies(drinks,
 ratings)` n'est calculé **qu'une seule fois** dans `AppShell` puis

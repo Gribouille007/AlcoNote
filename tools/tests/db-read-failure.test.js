@@ -59,6 +59,15 @@ test('RÉGRESSION favoris : épingler pendant une lecture ratée ne vide pas la 
   assert.deepEqual(JSON.parse(await raw('fav.families')), [a, b, c].map(keyOf));
 });
 
+test('« ne pas compter » : une lecture ratée ne fait pas recompter les autres boissons', async () => {
+  await w.setDrinkCounted('Tourtel', false);
+  failOnce('settings', 'get', 'stats.uncounted');
+  await assert.rejects(w.setDrinkCounted('Cola', false), CANCELLED);
+  assert.deepEqual(JSON.parse(await raw('stats.uncounted')), ['tourtel']);
+  await w.setDrinkCounted('Tourtel', true);
+  assert.equal(await raw('stats.uncounted'), undefined, 'liste vide = clé supprimée');
+});
+
 test('RÉGRESSION noms de session : une lecture ratée garde les noms existants', async () => {
   const [d1, d2] = [{ uid: 'd1' }, { uid: 'd2' }];
   await w.setSessionName({ drinks: [d1] }, 'Anniv');

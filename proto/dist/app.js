@@ -225,7 +225,7 @@ function AppShell() {
   // Conteneurs des onglets — cibles du « remonter en haut » au re-tap.
   const tabRefs = React.useRef({});
   const {
-    drinks
+    all: drinks
   } = useDrinks();
   const ratings = useRatings();
   // NB: `settings` (boolean) est déjà l'état d'ouverture du tiroir Paramètres
@@ -1074,7 +1074,7 @@ const _liveDismissed = new Set();
 const _liveAutoKept = new Set();
 function InProgressBanner() {
   const {
-    drinks
+    all: drinks
   } = useDrinks();
   const reduced = useReducedMotion();
   const [now, setNow] = React.useState(() => Date.now());

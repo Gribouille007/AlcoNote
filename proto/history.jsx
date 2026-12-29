@@ -40,17 +40,17 @@ function sessionsByDay(sessions) {
 }
 
 // Totaux par mois 'AAAA-MM' → { sessions, count, cl }. Helper pur.
-function historyMonthSums(dayGroups, sessions) {
+function historyMonthSums(drinks, sessions) {
   const out = new Map();
   const of = (day) => {
-    const k = day.slice(0, 7);
+    const k = String(day).slice(0, 7);   // date manquante (ligne d'un ami) : ne pas planter
     if (!out.has(k)) out.set(k, { sessions: 0, count: 0, cl: 0 });
     return out.get(k);
   };
-  for (const g of dayGroups) {
-    const m = of(g.day);
-    m.count += g.entries.length;
-    for (const e of g.entries) m.cl += toCl(e.family.quantity, e.family.unit);
+  for (const d of drinks) {
+    const m = of(d.date);
+    m.count++;
+    m.cl += toCl(d.quantity, d.unit);
   }
   for (const s of sessions || []) of(localDate(new Date(s.startTs))).sessions++;
   return out;
@@ -173,7 +173,7 @@ function HistoryTab({ onDirectAdd, readOnly = false, storageScope = '', allowSes
   // jour garde sa référence tant que rien ne bouge → JournalDay (React.memo)
   // saute son rendu.
   const allDays = React.useMemo(() => groupEntriesByDay(allEntries), [allEntries]);
-  const sums = React.useMemo(() => historyMonthSums(allDays, sessions), [allDays, sessions]);
+  const sums = React.useMemo(() => historyMonthSums(drinks, sessions), [drinks, sessions]);
   const filtered = React.useMemo(
     () => filterHistoryEntries(allEntries, { query: deferredQuery, extraWords }),
     [allEntries, deferredQuery, extraWords]
@@ -230,7 +230,8 @@ function HistoryTab({ onDirectAdd, readOnly = false, storageScope = '', allowSes
     const s = daySessions.get(day);
     // Milieu d'une session, sans boisson ce jour-là : le jour où elle commence.
     const jour = allDays.some(g => g.day === day) || !s ? day : localDate(new Date(s.startTs));
-    scrollTo.current = bySession ? s && s.id : jour;
+    if (bySession && !s) setMode('day');   // que des boissons non comptées : seul le Journal les montre
+    scrollTo.current = bySession && s ? s.id : jour;
     setSel({ day: jour, sid: s ? s.id : null });
     setCalOpen(false); setSearching(false); setQuery('');
   };

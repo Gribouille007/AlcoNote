@@ -309,3 +309,14 @@ test('suggestFamiliesForName — accents/casse ignorés, préfixe d’abord, fil
     'restreint à la catégorie imposée');
   assert.equal(suggestFamiliesForName(fams, 'e', { limit: 2 }).length, 2, 'limite respectée');
 });
+
+test('countedDrinks — seules les boissons à 0 % décochées sortent des chiffres', () => {
+  const { countedDrinks } = global;
+  const zero = { name: ' Tourtel ', quantity: 25, alcoholContent: 0 };
+  const zero50 = { name: 'tourtel', quantity: 50 };               // degré absent = 0
+  const strong = { name: 'Tourtel', quantity: 25, alcoholContent: 5 };
+  const other = { name: 'Cola', alcoholContent: 0 };
+  const all = [zero, zero50, strong, other];
+  assert.equal(countedDrinks(all, []), all, 'rien d’exclu : même référence (clé du cache des sessions)');
+  assert.deepEqual(countedDrinks(all, ['tourtel']), [strong, other], 'toutes ses contenances, jamais une homonyme alcoolisée');
+});

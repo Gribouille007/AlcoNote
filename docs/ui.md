@@ -92,7 +92,9 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   `EditEntrySheet` pour CETTE entrée (portail vers `<body>`, empilé). La
   cellule « cL » n'apparaît que si l'unité n'est pas déjà le cL. Sous 360 px,
   les cellules qui ne tiennent pas (la Note) passent à la ligne (`.alco-facts`,
-  CSS injecté de `shared.jsx`) ; à partir de 360 px, une seule ligne.
+  CSS injecté de `shared.jsx`) ; à partir de 360 px, une seule ligne. À 0 %,
+  un `ToggleRow` au-dessus de l'historique : « Compter dans les stats et les
+  sessions » (`docs/donnees.md` § Boissons à 0 %).
 - **Favoris** : une VARIANTE (nom+qté+unité+degré) s'épingle via l'étoile de
   la fiche ; setting Dexie `fav.families` (JSON array de `familyKey`, suit
   l'export/import) ; helpers `parseFavorites` / `resolveFavorites` /

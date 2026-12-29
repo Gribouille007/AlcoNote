@@ -71,8 +71,12 @@ async function waitForDb() {
 // consumer DB round-trip. Without an outer provider the default value
 // is returned (empty list / empty map), which only matters during the
 // transient ReactDOM bootstrap before <App/> commits.
+// `drinks` : les boissons qui COMPTENT (sessions, stats, taux) ; `all` : tout
+// mon journal (familles, scan, boissons en cours). Elles ne diffèrent que par
+// les boissons à 0 % décochées (UNCOUNTED_KEY).
 const DrinksContext = React.createContext({
   drinks: [],
+  all: [],
   loading: true
 });
 const RatingsContext = React.createContext({});
@@ -150,8 +154,14 @@ function DrinksProvider({
       alive = false;
     };
   }, [v]);
+  const uncounted = useSettings()[UNCOUNTED_KEY];
+  const value = React.useMemo(() => ({
+    drinks: countedDrinks(state.drinks, parseJsonList(uncounted)),
+    all: state.drinks,
+    loading: state.loading
+  }), [state, uncounted]);
   return React.createElement(DrinksContext.Provider, {
-    value: state
+    value
   }, children);
 }
 function RatingsProvider({
@@ -318,8 +328,8 @@ function CalibrationProvider({
   children
 }) {
   const {
-    drinks
-  } = useDrinks();
+    all: drinks
+  } = useDrinks(); // comme le β publié aux amis (_expectedProfile)
   const {
     events
   } = useEvents();
@@ -522,6 +532,16 @@ async function loadSettings() {
   if (!db) return {};
   return await db.getAllSettings();
 }
+
+// Réglage stocké en liste JSON → tableau ([] si absent ou illisible).
+function parseJsonList(raw) {
+  try {
+    const v = JSON.parse(raw || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+}
 async function saveSetting(key, value) {
   const db = await waitForDb();
   if (!db) return;
@@ -573,7 +593,8 @@ async function setReferencePrice(family, value) {
 }
 
 // Contenance renommée avec sa boisson : son prix de référence ENREGISTRÉ et son
-// épingle suivent (un prix déjà posé sur la nouvelle identité est gardé).
+// épingle suivent (un prix déjà posé sur la nouvelle identité est gardé), et son
+// « ne pas compter », sauf vers une boisson à 0 % existante : elle garde son choix.
 async function moveFamilyKeys(oldFamily, newLike) {
   const db = await waitForDb();
   const oldKey = familyPriceKey(oldFamily),
@@ -585,6 +606,34 @@ async function moveFamilyKeys(oldFamily, newLike) {
     await saveSetting(oldKey, null);
   }
   await renameFavoriteFamily(oldFamily, newLike);
+  const uncounted = parseJsonList(await db.getSetting(UNCOUNTED_KEY));
+  if (isUncounted({
+    name: oldFamily.name,
+    alcoholContent: oldFamily.alcohol
+  }, uncounted) && !(await db.db.drinks.toArray()).some(d => isUncounted(d, [ratingKey(newLike.name)]))) {
+    await setDrinkCounted(newLike.name, false);
+  }
+}
+
+// ── Boissons à 0 % qui ne comptent pas ────────────────────────────
+// Choix de la fiche (« Compter dans les stats et les sessions »), par NOM : il
+// vaut pour toutes les contenances et les ajouts futurs. Setting = JSON array de
+// `ratingKey`. Jamais une boisson alcoolisée : le taux serait sous-estimé.
+const UNCOUNTED_KEY = 'stats.uncounted';
+function isUncounted(drink, uncounted) {
+  return !(Number(drink.alcoholContent) > 0) && uncounted.includes(ratingKey(drink.name));
+}
+// Rien d'exclu : même référence (clé du cache des sessions).
+function countedDrinks(drinks, uncounted) {
+  return uncounted.length ? drinks.filter(d => !isUncounted(d, uncounted)) : drinks;
+}
+async function setDrinkCounted(name, counted) {
+  const db = await waitForDb();
+  if (!db) throw new Error(t('baseDeDonneesIndisponible'));
+  const key = ratingKey(name);
+  const keys = parseJsonList(await db.getSetting(UNCOUNTED_KEY)).filter(k => k !== key);
+  if (!counted) keys.push(key);
+  await saveSetting(UNCOUNTED_KEY, keys.length ? JSON.stringify(keys) : null);
 }
 
 // ── Prix intelligent ──────────────────────────────────────────────
@@ -2273,6 +2322,10 @@ Object.assign(window, {
   toggleFavoriteFamily,
   renameFavoriteFamily,
   moveFamilyKeys,
+  UNCOUNTED_KEY,
+  isUncounted,
+  countedDrinks,
+  setDrinkCounted,
   SESSION_NAMES_KEY,
   SESSION_NAME_MAX,
   sessionDrinkKey,
@@ -2298,6 +2351,7 @@ Object.assign(window, {
   stabilizeDayGroups,
   ratingKey,
   saveSetting,
+  parseJsonList,
   addDrink,
   updateDrink,
   deleteDrink,

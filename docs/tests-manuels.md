@@ -313,6 +313,10 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
 - **Bière sans alcool / très peu alcoolisée** bue seule : une session
   « sans alcoolémie » apparaît (Historique, Stats ›
   Sessions) ; le temps bourré n'augmente pas.
+- **Boisson à 0 % décochée** : dans sa fiche, éteindre « Compter dans les stats
+  et les sessions » (l'interrupteur n'existe pas sur une boisson alcoolisée) :
+  sa session disparaît, les Stats et le total du mois baissent, elle reste au
+  Journal et dans Catégories ; rallumer remet tout. Un ami ne la voit plus.
 - **Correction partagée** : corriger une boisson (ex. 20 EcoCup → 20 cL) ;
   après le prochain pull de l'ami, son appareil affiche le taux corrigé.
 - **Graphe BAC** : avec un taux très élevé (> 1500 mg/L) la courbe garde sa

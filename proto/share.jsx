@@ -1236,7 +1236,7 @@ async function loadPoolByAuthor() {
 function scheduleReconcile() { clearTimeout(_recTimer); _recTimer = setTimeout(reconcile, 600); }
 
 // Calcule le sortant depuis la DB locale (déclenché par dataBus 'drinks' /
-// 'ratings' / 'events'). Aucune mutation locale n'est modifiée : on lit l'état
+// 'ratings' / 'events' / 'settings'). Aucune mutation locale n'est modifiée : on lit l'état
 // et on enfile les deltas. SÉRIALISÉ comme pull() : deux passes en parallèle
 // pouvaient envoyer l'ancienne version d'une boisson APRÈS la nouvelle tout en
 // notant la nouvelle comme publiée — les amis gardaient l'ancienne.
@@ -1255,6 +1255,7 @@ async function _reconcileOnce() {
     const db = await waitForDb();
     if (!db) return;
     const drinks = await db.getAllDrinks();
+    const uncounted = parseJsonList(await db.getSetting(UNCOUNTED_KEY));
     const ratings = await _ratingsMap(db);
     const idx = await _loadPubIndex();
     const map = await _loadUidMap();
@@ -1285,7 +1286,8 @@ async function _reconcileOnce() {
       if (ts <= Date.now() && ts > lastTs) lastTs = ts;
       // Historique retiré : rien n'est « vu », tout ce qui a été publié part
       // en tombstone (vidée de son contenu côté serveur, cf. pushTombstones).
-      if (!shareState.shareHistory) continue;
+      // Pareil pour une boisson qui ne compte pas : mêmes chiffres chez les amis.
+      if (!shareState.shareHistory || isUncounted(d, uncounted)) continue;
       seen.add(d.uid);
       const rating = shareState.shareRatings ? (ratings[ratingKey(d.name)] || 0) : 0;
       const u = +new Date(d.updatedAt || d.createdAt || 0) || 0;
@@ -2228,7 +2230,7 @@ async function initShare() {
     if (window.dataBus && window.dataBus.sub && !_busSubscribed) {
       _busSubscribed = true;
       window.dataBus.sub((ch) => {
-        if (ch === 'drinks' || ch === 'ratings' || ch === 'events' || ch == null) scheduleReconcile();
+        if (ch === 'drinks' || ch === 'ratings' || ch === 'events' || ch === 'settings' || ch == null) scheduleReconcile();
         if (ch === 'settings' && shareState.enabled && shareState.shareBac) publishMyProfile();
       });
     }
