@@ -85,7 +85,9 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   // Option « Terminer mes boissons moi-même » coupée : finie à son début.
   const [already, setAlready] = React.useState(false);
   const [endTime, setEndTime] = React.useState(() => _now().time);
+  // `ratingTouched` : note choisie à la main, qu'une suggestion sans note garde.
   const [rating, setRating] = React.useState(0);
+  const [ratingTouched, setRatingTouched] = React.useState(false);
   // Compagnons (uid de `people`) : repris de la boisson précédente tant que
   // la session est ouverte (cf. companionsCarryOver).
   const [companions, setCompanions] = React.useState([]);
@@ -128,7 +130,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
     submittingRef.current = false;
     setLoc(null); setLocTouched(false);
     setBarcode(null);
-    setPriceAuto(true);
+    setPriceAuto(true); setRatingTouched(false);
     setSuggestOpen(false);
     {
       const { weight, gender } = widmarkParams(settingsForBac);
@@ -186,7 +188,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
     setQty(f.quantity != null ? String(f.quantity) : '');
     setUnit(f.unit || 'cL');
     setAlc(f.alcohol != null ? String(f.alcohol) : '');
-    if (f.rating) setRating(f.rating);
+    if (f.rating || !ratingTouched) { setRating(f.rating || 0); setRatingTouched(false); }
     setPriceAuto(true);
     setSuggestOpen(false);
   };
@@ -485,7 +487,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
           )}
 
           <FieldGroup label={t('noteOptionnelle')}>
-            <RatingField value={rating} onChange={setRating} />
+            <RatingField value={rating} onChange={(v) => { setRating(v); setRatingTouched(true); }} />
           </FieldGroup>
 
           <FieldGroup label={t('avec2')}>

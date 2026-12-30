@@ -324,7 +324,7 @@ test('volume affiché : 0,57 L = 57 cL, sans décimales parasites', { todo: 'don
   assert.equal(shown?.[1], '57');
 });
 
-test('suggestion changée : la note de la première ne passe pas à la seconde', { todo: 'donnees-I5' }, async () => {
+test('suggestion changée : la note de la première ne passe pas à la seconde', async () => {
   await ctx.act(async () => {
     for (const name of ['Zythos A', 'Zythos B']) {
       await ctx.window.addDrink({ name, category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-01-05', time: '20:00' });
@@ -342,4 +342,20 @@ test('suggestion changée : la note de la première ne passe pas à la seconde',
   await ctx.clickText(/^Je commence$/, 500);
   assert.equal((await db().getAllDrinks()).filter((d) => d.name === 'Zythos B').length, 2, 'ajoutée');
   assert.equal((await db().db.drinkRatings.get('zythos b'))?.rating || 0, 0);
+});
+
+// Voisin de donnees-I5 : une note choisie à la main n'est pas effacée par une
+// suggestion sans note.
+test('note choisie avant la suggestion : gardée si la boisson n’en a pas', async () => {
+  await ctx.act(async () => {
+    await ctx.window.addDrink({ name: 'Yakima', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-01-05', time: '20:00' });
+    await ctx.sleep(350);
+  });
+  await openAddSheet();
+  await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'yaki', 150);
+  await ctx.clickAria(/^3 étoiles?$/, 100);
+  const option = ctx.qa('[role="option"]').find((o) => o.textContent.includes('Yakima'));
+  await ctx.act(async () => { ctx.click(option); await ctx.sleep(100); });
+  await ctx.clickText(/^Je commence$/, 500);
+  assert.equal((await db().db.drinkRatings.get('yakima'))?.rating, 3);
 });

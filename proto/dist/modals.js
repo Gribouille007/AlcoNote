@@ -116,7 +116,9 @@ function AddDrinkSheet({
   // Option « Terminer mes boissons moi-même » coupée : finie à son début.
   const [already, setAlready] = React.useState(false);
   const [endTime, setEndTime] = React.useState(() => _now().time);
+  // `ratingTouched` : note choisie à la main, qu'une suggestion sans note garde.
   const [rating, setRating] = React.useState(0);
+  const [ratingTouched, setRatingTouched] = React.useState(false);
   // Compagnons (uid de `people`) : repris de la boisson précédente tant que
   // la session est ouverte (cf. companionsCarryOver).
   const [companions, setCompanions] = React.useState([]);
@@ -165,6 +167,7 @@ function AddDrinkSheet({
     setLocTouched(false);
     setBarcode(null);
     setPriceAuto(true);
+    setRatingTouched(false);
     setSuggestOpen(false);
     {
       const {
@@ -234,7 +237,10 @@ function AddDrinkSheet({
     setQty(f.quantity != null ? String(f.quantity) : '');
     setUnit(f.unit || 'cL');
     setAlc(f.alcohol != null ? String(f.alcohol) : '');
-    if (f.rating) setRating(f.rating);
+    if (f.rating || !ratingTouched) {
+      setRating(f.rating || 0);
+      setRatingTouched(false);
+    }
     setPriceAuto(true);
     setSuggestOpen(false);
   };
@@ -777,7 +783,10 @@ function AddDrinkSheet({
     label: t('noteOptionnelle')
   }, /*#__PURE__*/React.createElement(RatingField, {
     value: rating,
-    onChange: setRating
+    onChange: v => {
+      setRating(v);
+      setRatingTouched(true);
+    }
   })), /*#__PURE__*/React.createElement(FieldGroup, {
     label: t('avec2')
   }, /*#__PURE__*/React.createElement(CompanionPicker, {
