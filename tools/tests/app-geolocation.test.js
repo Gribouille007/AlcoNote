@@ -109,7 +109,7 @@ test('réseau lent : les coordonnées sont enregistrées sans attendre l’adres
   assert.equal(loc.latitude, 50);
 });
 
-test('modifier le prix pendant la recherche du GPS ne l’efface pas', { todo: 'donnees-I1' }, async () => {
+test('modifier le prix pendant la recherche du GPS ne l’efface pas', async () => {
   let answer;
   gps = (ok) => { answer = () => fix(50)(ok); };
   const id = await addWithPlace('Brune');
@@ -122,4 +122,21 @@ test('modifier le prix pendant la recherche du GPS ne l’efface pas', { todo: '
   await ctx.clickText(/^Enregistrer$/, 500);
   assert.equal((await db().getDrinkById(id)).price, 4);
   assert.equal((await place(id))?.latitude, 50);
+});
+
+// Voisin de donnees-I1 : ne plus réécrire le lieu ne doit pas empêcher de le changer.
+test('modifier une entrée : « Retirer le lieu » puis « Localiser » sont bien enregistrés', async () => {
+  const id = await addWithPlace('Rousse');
+  const edit = async (action) => {
+    await ctx.waitFor(() => ctx.q('[aria-label^="Voir les détails de Rousse"]'), { label: 'Rousse listée' });
+    await ctx.clickAria(/^Voir les détails de Rousse/, 300);
+    await ctx.clickAria(/^Modifier l'entrée/, 300);
+    await ctx.clickAria(action, 300);
+    await ctx.clickText(/^Enregistrer$/, 500);
+  };
+  await edit(/^Retirer le lieu$/);
+  assert.equal(await place(id), null);
+  gps = fix(48);
+  await edit(/^Localiser$/);
+  assert.equal((await place(id))?.latitude, 48);
 });

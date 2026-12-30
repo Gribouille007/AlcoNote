@@ -196,6 +196,9 @@ re-demander une permission ailleurs :
   du réseau via l'event 'online'), une requête par lieu (≈ 11 m) et non par
   boisson. Ne jamais bloquer un ajout sur le
   reverse-geocode.
+- **Modifier une entrée** : `EditEntrySheet` n'écrit `location` que si
+  l'utilisateur a touché au champ « Lieu » ; le GPS ou l'adresse peuvent
+  arriver pendant que la feuille est ouverte.
 - **Cache de position** : `getPosition()` passe `maximumAge: 300000`
   (5 min) — plusieurs ajouts au même endroit réutilisent le fix sans
   nouvelle acquisition ; la dernière position est persistée

@@ -2288,7 +2288,10 @@ function EditEntrySheet({
   const [rating, setRating] = React.useState(initialRating);
   // Lieu de CETTE entrée (par entrée, pas par famille). Rend la position
   // éditable depuis l'Historique : définir / re-localiser / retirer.
+  // Écrite seulement si l'utilisateur y a touché : le GPS ou l'adresse peuvent
+  // arriver pendant que la feuille est ouverte.
   const [loc, setLoc] = React.useState(raw.location || null);
+  const [locTouched, setLocTouched] = React.useState(false);
   // Prix de CETTE entrée uniquement (ne touche jamais la référence de famille
   // ni les autres entrées).
   const [price, setPrice] = React.useState(raw.price != null ? String(raw.price) : '');
@@ -2347,7 +2350,9 @@ function EditEntrySheet({
         ...(endTime ? {
           endedAt: endEdit != null ? drinkEndedAtFor(date || raw.date, time || raw.time, endTime) : shifted
         } : null),
-        location: loc,
+        ...(locTouched ? {
+          location: loc
+        } : null),
         price: hasPrice ? priceNum : null,
         // Saisir un AUTRE prix sur UNE entrée la rend personnalisée (protégée
         // des cascades de prix de référence) ; prix inchangé → statut inchangé.
@@ -2571,7 +2576,10 @@ function EditEntrySheet({
     label: t('lieu')
   }, /*#__PURE__*/React.createElement(LocationField, {
     value: loc,
-    onChange: setLoc
+    onChange: v => {
+      setLoc(v);
+      setLocTouched(true);
+    }
   })), err && /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.accent2,
