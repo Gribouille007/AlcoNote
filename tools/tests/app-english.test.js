@@ -108,6 +108,14 @@ test('ce que l\u2019utilisateur a saisi n\u2019est jamais traduit (catégories, 
   assert.ok(drinks.some((d) => d.name === 'Historique' && d.category === 'Bière'), 'base inchangée');
 });
 
+test('Comparer : la phrase de résumé est entièrement en anglais', { todo: 'partage-C2' }, async () => {
+  const { compareVerdict, setLang } = ctx.window;
+  await ctx.act(async () => { await setLang('en'); await ctx.sleep(200); });
+  const tom = { name: 'Tom', isMe: false }, me = { name: 'You', isMe: true };
+  assert.equal(compareVerdict({ grams: 15, count: 1 }, { grams: 10, count: 1 }, me, tom), 'You drank 50% more pure alcohol than Tom.');
+  assert.equal(compareVerdict({ grams: 10, count: 1 }, { grams: 15, count: 1 }, me, tom), 'Tom drank 50% more pure alcohol than you.');
+});
+
 test('journal existant sans réglage de langue (avant 3.56) : reste en français', async () => {
   await ctx.window.dbManager.setSetting('lang', null);
   await ctx.act(async () => { await ctx.window.initLangSetting(); await ctx.sleep(350); });

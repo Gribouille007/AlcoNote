@@ -323,3 +323,75 @@ test('auto-réparation : une entrée de pubindex sans empreinte (ancien format) 
   const healed = JSON.parse(await dbm().getSetting('share.pubindex'));
   assert.ok(healed[uid].h, 'empreinte désormais connue');
 });
+
+test('pull en échec : réessai tout seul, la boisson de l’ami arrive sans rien toucher', async () => {
+  const tr = ctx.window.getTransport();
+  const real = tr.pullSince;
+  const srv = JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server'));
+  srv.drinks.push({ ...srv.drinks[0], uid: 'apres-panne', name: 'Après panne', updatedAt: Date.now() });
+  ctx.window.localStorage.setItem('alconote.mock.server', JSON.stringify(srv));
+  let failed = 0;
+  tr.pullSince = async () => { failed++; tr.pullSince = real; throw new TypeError('Failed to fetch'); };
+  await ctx.act(async () => { await engine().refreshNow(); });
+  assert.equal(failed, 1);
+  assert.match(engine().state.errorDetail, /Réseau indisponible/, 'la panne est dite');
+  const has = async () => (await dbm().getAllSharedDrinks()).some((r) => r.uid === 'apres-panne');
+  assert.equal(await has(), false);
+  await ctx.flush(3000);   // premier réessai prévu 2 s après l'échec
+  assert.equal(await has(), true, 'reçue au réessai');
+  assert.equal(engine().state.errorDetail, null, 'message effacé');
+});
+
+// Lancement avec un compte connecté.
+const relaunch = () => ctx.act(async () => {
+  await engine().reload(); await ctx.window.accountEngine.reload(); await ctx.sleep(1200);
+});
+const past = (name) => ({ name, category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 5, date: '2026-03-01', time: '20:00' });
+const onServer = () => JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server')).mine.filter((r) => !r.deleted).map((r) => r.name);
+
+test('lancement sans changement : ni journal renvoyé, ni pool des amis retéléchargé', { todo: 'partage-I5' }, async () => {
+  await ctx.act(async () => { await ctx.window.addDrink(past('Déjà partie')); await ctx.sleep(900); });
+  assert.ok(onServer().includes('Déjà partie'));
+  await relaunch();   // le tout premier lancement republie une fois (share.fullResync.v1) : voulu
+  const tr = ctx.window.getTransport();
+  const real = tr.pushUpserts;
+  let sent = 0;
+  tr.pushUpserts = async (records) => { sent += records.length; return real.call(tr, records); };
+  const spy = spyPull();
+  try { await relaunch(); } finally { spy.restore(); tr.pushUpserts = real; }
+  assert.equal(sent, 0, 'aucune boisson déjà publiée n’est renvoyée');
+  assert.ok(spy.calls.length && spy.calls.every((c) => c.cursor > 0), 'pull incrémental, pas depuis zéro');
+});
+
+test('boisson supprimée pendant que le compte se vérifie : elle disparaît aussi chez les amis', { todo: 'partage-I5' }, async () => {
+  await ctx.act(async () => { await ctx.window.addDrink(past('Erreur de saisie')); await ctx.sleep(900); });
+  assert.ok(onServer().includes('Erreur de saisie'));
+  const tr = ctx.window.getTransport();
+  const real = tr.myGroups;
+  tr.myGroups = async () => { const g = await real.call(tr); await ctx.sleep(400); return g; };   // réseau lent
+  try {
+    await ctx.act(async () => {
+      const boot = ctx.window.accountEngine.reload();
+      await ctx.sleep(200);
+      await ctx.window.deleteDrink((await dbm().getAllDrinks()).find((d) => d.name === 'Erreur de saisie').id);
+      await boot;
+      await ctx.sleep(1200);
+    });
+  } finally { tr.myGroups = real; }
+  assert.ok(!onServer().includes('Erreur de saisie'), 'retirée du serveur');
+});
+
+test('envoi refusé mais lecture qui marche : « Rafraîchir » dit que mes boissons ne partent pas', { todo: 'partage-I6' }, async () => {
+  const tr = ctx.window.getTransport();
+  const real = tr.pushUpserts;
+  tr.pushUpserts = async () => { throw { code: '42501', message: 'permission denied for table shared_drinks' }; };
+  let shown;
+  try {
+    await ctx.act(async () => { await ctx.window.addDrink(past('Bloquée')); await ctx.sleep(900); shown = await engine().refreshNow(); });
+    assert.equal((await dbm().getOutbox()).length, 1, 'toujours en file');
+    assert.ok(shown && engine().state.errorDetail, 'l’échec d’envoi reste affiché après la lecture');
+  } finally {
+    tr.pushUpserts = real;
+    await ctx.act(async () => { await engine().refreshNow(); });
+  }
+});

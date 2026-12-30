@@ -95,3 +95,41 @@ test('chez les autres : un membre sans historique est signalé, non classé', as
     LEADERBOARD_STATS[0]);
   assert.equal(board.unranked[0].reason, 'Historique non partagé');
 });
+
+// Lancement avec un compte connecté : réglages relus, puis compte réconcilié.
+const relaunch = () => act(async () => { await engine().reload(); await ctx.window.accountEngine.reload(); }, 1500);
+const addPast = (name) => ctx.window.addDrink({ name, category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 5,
+  date: '2026-03-01', time: '20:00' });
+
+test('partage coupé : il le reste au lancement suivant, rien de nouveau ne part', { todo: 'partage-I1' }, async () => {
+  await act(() => engine().setEnabled(false));
+  try {
+    await act(() => addPast('Privée'), 900);
+    assert.ok(!mine().some(r => r.name === 'Privée'), 'coupé : rien ne part');
+    await relaunch();
+    assert.ok(!mine().some(r => r.name === 'Privée'), 'boisson notée partage coupé : jamais publiée');
+    assert.equal(engine().state.enabled, false, 'le choix tient après un lancement');
+  } finally { await act(() => engine().setEnabled(true), 900); }
+});
+
+test('nouveau téléphone : historique et notes retirés ne repartent pas à la connexion', { todo: 'partage-I2' }, async () => {
+  const { window: w } = ctx;
+  await act(() => w.saveRating('Pils', 4));
+  await act(() => engine().setShareRatings(false));
+  await act(() => engine().setShareHistory(false), 900);
+  assert.equal(mine().length, 0, 'historique retiré du serveur');
+  assert.equal(server().myProfile.shareHistory, false);
+  await act(() => w.accountEngine.backupNow());
+  // Réinstallation : plus rien sur l'appareil, réglages de partage compris.
+  await act(() => w.accountEngine.signOut());
+  for (const k of Object.keys(w.localStorage)) if (k.startsWith('alconote.account.')) w.localStorage.removeItem(k);
+  await act(async () => {
+    await w.clearAllData();
+    await w.dbManager.db.settings.filter(r => r.key.startsWith('share.')).delete();
+    await engine().reload();
+  });
+  await act(() => w.accountEngine.signIn('moi@exemple.test', 'motdepasse'), 1500);
+  assert.ok((await w.dbManager.getAllDrinks()).length > 0, 'journal restauré');
+  assert.equal(mine().length, 0, 'aucune boisson republiée sans nouvel accord');
+  assert.equal(server().myProfile.shareHistory, false, 'toujours « Historique non partagé » chez les amis');
+});
