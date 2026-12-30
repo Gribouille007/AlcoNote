@@ -170,17 +170,42 @@ Fichiers modifiables : `tools/tests/`, `tools/e2e/`, le rapport, et les docs que
 
 ## 7. Corriger (mode CORRIGE seulement)
 
-Un constat à la fois, Bloquants d'abord :
+Un constat à la fois, Bloquants d'abord. Partir d'un dépôt propre (`git status`) et
+garder une copie d'avant (recette du § 6) : c'est la **référence**. Y passer les
+trois premières commandes du § 2.
 
-1. Reprendre le test marqué `todo` à ce numéro, sinon l'écrire ; le **voir
-   échouer**, corriger la cause (pas le symptôme), le voir passer, **retirer
-   `todo`** (sinon une régression ne rendrait plus la suite rouge).
-2. Chercher le même motif ailleurs et le corriger dans le même commit.
-3. `npm test` vert ; relancer la sonde si l'écran change.
-4. Obligations de `CLAUDE.md` : jamais `proto/dist/` à la main, version de `sw.js`
+1. **Test du bug.** Reprendre le test marqué `todo` à ce numéro, sinon l'écrire ; le
+   **voir échouer**.
+2. **Ce que la correction peut casser.** `grep` de tous les appelants de ce qu'on va
+   modifier, des données écrites et de qui les relit (amis, sauvegarde, export,
+   Wrapped). Pour chaque comportement voisin sans test, en écrire un, **vert avant
+   la correction** : c'est lui qui verra le dégât.
+3. **Corriger la cause**, pas le symptôme, au plus petit. Même motif ailleurs
+   (`grep`) : le corriger dans le même commit. Retirer `todo` (sinon une régression
+   ne rendrait plus la suite rouge).
+4. **Attaquer la correction**, comme si un autre l'avait écrite :
+   - relire le diff avec chaque famille du § 3 et essayer de le mettre en défaut par
+     un script : vide, zéro, double tap, app fermée au milieu, anciennes données ;
+   - repasser les trois commandes. Tout test vert dans la référence et rouge ici est
+     un dégât de la correction, jusqu'à preuve du contraire ;
+   - la sonde varie d'un passage à l'autre : ne comparer que ses pistes, et rejouer
+     toute piste nouvelle dans la référence. Absente là-bas = dégât ;
+   - liste, base ou calcul touché : `npm run perf` dans les deux.
+5. **Un dégât trouvé = la solution est rejetée.** Garder le test qui le montre,
+   annuler le code de la correction (pas les tests), dire pourquoi elle échoue, et
+   reprendre au 3 avec une **autre idée**. Ne pas empiler une rustine dessus.
+   Recommencer jusqu'à une solution qui passe tout le 4.
+6. **Après trois idées rejetées, s'arrêter** : la cause est mal comprise ou le bug
+   vient de la conception. Remettre le code d'origine et `todo`, noter les trois
+   essais dans le rapport, et proposer les choix à l'utilisateur.
+7. Obligations de `CLAUDE.md` : jamais `proto/dist/` à la main, version de `sw.js`
    si un fichier servi change, docs concernées et ligne au journal de
    `docs/AlcoNote-prompts.md`. Ne jamais assouplir un test pour passer au vert.
-5. Un commit par constat, en français, avec le pourquoi ; cocher le rapport.
+8. Un commit par constat, en français, avec le pourquoi ; cocher le rapport et y
+   noter les voisins vérifiés, les solutions rejetées et ce qui n'a pas pu l'être.
+   Ce commit devient la référence du constat suivant.
+
+Ne jamais écrire « aucun nouveau bug » : écrire ce qui a été vérifié.
 
 **Demander avant** : formule gelée, migration Dexie, `supabase/schema.sql`, ou
 comportement qui relève d'un choix. Les Confort attendent une demande.
