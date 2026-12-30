@@ -37,7 +37,7 @@ Définies dans `shared.jsx` (chargé en premier, donc disponibles partout) :
 Les sheets d'add/édition (`AddDrinkSheet`, `EditEntrySheet`,
 `EditFamilySheet`), le poids et la taille (Paramètres › `ProfileRow numeric`)
 composent uniquement avec ces primitives. `ProfileRow` enregistre à la perte de
-focus et refuse une valeur hors `min` / `max` (30–200 kg, 50–250 cm) : toast, et
+focus (`SettingsDrawer` la provoque à la fermeture : Retour, Échap) et refuse une valeur hors `min` / `max` (30–200 kg, 50–250 cm) : toast, et
 l'ancienne valeur revient. Les sheets montées dans
 `app.jsx` / `history.jsx` portent un `key={…id}` pour un remount propre
 quand la cible change (évite des champs figés sur l'ancienne cible).

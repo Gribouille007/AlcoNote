@@ -2051,7 +2051,10 @@ function SettingsDrawer({ open, onClose }) {
   // SW is registered (browser preview, file://).
   const swVersion = useSWVersion();
   // Fermeture animée (le tiroir repart vers la gauche) — ré-armée à l'ouverture.
-  const [closing, close] = useSheetClose(onClose, open);
+  const [closing, startClose] = useSheetClose(onClose, open);
+  // Retour système, Échap ou glisser : le champ disparaîtrait sans perdre le
+  // focus, donc sans enregistrer (`ProfileRow`).
+  const close = () => { document.activeElement?.blur(); startClose(); };
 
   if (!open) return null;
 

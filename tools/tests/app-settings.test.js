@@ -173,3 +173,23 @@ test('sauvegardes locales — liste, aperçu, annulation puis restauration confi
   assert.ok((await names()).includes('Ancienne'));
   assert.equal((await db().listBackups())[0].label, 'pre-restore');
 });
+
+// donnees-I7, en dernier : ces tests ferment le tiroir.
+test('Échap en cours de saisie : poids enregistré ; hors bornes, refusé avec un message', async () => {
+  const escape = async (value) => {
+    const input = ctx.findInputByAria(/^Poids \(kg\)$/);
+    await ctx.act(async () => { input.focus(); });
+    await ctx.setInput(input, value);
+    await ctx.act(async () => {
+      ctx.document.dispatchEvent(new ctx.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await ctx.sleep(500);
+    });
+    assert.ok(!ctx.findInputByAria(/^Poids \(kg\)$/), 'tiroir fermé');
+  };
+  await escape('82');
+  assert.equal(await db().getSetting('userWeight'), 82);
+  await ctx.clickAria(/Ouvrir les paramètres/, 350);
+  await escape('7');
+  assert.equal(await db().getSetting('userWeight'), 82, 'ancienne valeur gardée');
+  assert.ok(ctx.text().includes('Poids (kg) : entre 30 et 200'), 'message visible tiroir fermé');
+});

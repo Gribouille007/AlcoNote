@@ -388,7 +388,7 @@ test('carte : toucher un rond liste ses boissons regroupées, « Tout » ajoute 
 });
 
 // Retour système (Android) : le champ garde le focus, rien ne le « valide ».
-test('profil : un poids tapé puis Retour système est enregistré (320px)', { todo: 'donnees-I7' }, async () => {
+test('profil : un poids tapé puis Retour système est enregistré (320px)', async () => {
   const { context, page } = await openApp(browser, server.url, { width: 320, theme: 'light' });
   try {
     await page.getByRole('button', { name: 'Ouvrir les paramètres' }).click();
