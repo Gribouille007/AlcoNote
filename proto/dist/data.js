@@ -1664,7 +1664,6 @@ async function setCategoryColor(id, hue) {
 function CategoryIconsProvider({
   children
 }) {
-  const v = useDataVersion(_CH_CAT_APPEARANCE);
   const {
     categories
   } = useCategories();
@@ -1683,21 +1682,10 @@ function CategoryIconsProvider({
     const seed = window.__alcoCatColorsInitial;
     return seed && typeof seed === 'object' ? seed : {};
   });
-  React.useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const [icons, colors] = await Promise.all([loadCategoryIcons(), loadCategoryColors()]);
-        if (alive) {
-          setIdMap(icons);
-          setColorMap(colors);
-        }
-      } catch {/* lecture ratée : garder l'apparence déjà chargée */}
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [v]);
+  useChannelRead(_CH_CAT_APPEARANCE, () => Promise.all([loadCategoryIcons(), loadCategoryColors()]), ([icons, colors]) => {
+    setIdMap(icons);
+    setColorMap(colors);
+  });
   // Join id→glyph with the live id→name list so <CategoryGlyph> keeps its
   // name-based API. Keyed by canonicalCat(name); recomputes whenever the
   // categories list changes (e.g. after a rename) — so renames repaint with

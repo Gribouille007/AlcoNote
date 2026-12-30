@@ -122,6 +122,14 @@ test('RÉGRESSION journal relu en échec : l’app garde ce qu’elle affiche, p
   await ctx.waitFor(() => ctx.q('[aria-label^="Voir les détails de Tardive"]'), { label: 'relecture', timeout: 5000 });
 });
 
+test('couleur de catégorie : relecture ratée après un choix, elle s’affiche quand même', async () => {
+  const w = ctx.window, before = w.catColor('Bière');
+  const { id } = (await db().getAllCategories()).find((c) => c.name === 'Bière');
+  failOnce('toArray');
+  await ctx.act(async () => { await w.setCategoryColor(id, 200); });
+  await ctx.waitFor(() => w.catColor('Bière') !== before, { label: 'nouvelle couleur', timeout: 5000 });
+});
+
 test('renommer une famille : relecture des boissons ratée = la note de la contenance sœur reste', async () => {
   const w = ctx.window;
   await ctx.act(async () => {

@@ -147,8 +147,8 @@ rail (`CategoryRail`).
 Les **icônes personnalisées** sont stockées dans `settings` par **id**
 sous la clé `cat.icon.id.<id>` (les anciennes clés `cat.icon.<nom>` sont
 migrées une fois par `migrateCategoryIconsToId`). `loadCategoryIcons()`
-charge la map `id→glyph`, que `CategoryIconsProvider` rejoint avec
-`id→nom` et expose via `CategoryIconsContext` ; `<CategoryGlyph>` la lit.
+charge la map `id→glyph`, que `CategoryIconsProvider` (`useChannelRead` :
+lecture ratée = relue 2 s après) rejoint avec `id→nom` et expose via `CategoryIconsContext` ; `<CategoryGlyph>` la lit.
 
 Les **couleurs personnalisées** (pastille `CAT_HUES` d'`EditCategorySheet` ; une
 teinte libre posée par l'ancien curseur est gardée tant qu'on n'en choisit
