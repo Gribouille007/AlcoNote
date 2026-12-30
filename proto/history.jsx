@@ -174,6 +174,12 @@ function HistoryTab({ onDirectAdd, readOnly = false, storageScope = '', allowSes
   // saute son rendu.
   const allDays = React.useMemo(() => groupEntriesByDay(allEntries), [allEntries]);
   const sums = React.useMemo(() => historyMonthSums(drinks, sessions), [drinks, sessions]);
+  // Calendrier de la vue Sessions : seulement les boissons d'une session (pas
+  // celles décochées dans leur fiche, que seul le Journal montre).
+  const calDays = React.useMemo(
+    () => (calOpen && bySession ? groupEntriesByDay(allEntries.filter(e => sessionIndex.has(e.id))) : allDays),
+    [calOpen, bySession, allEntries, sessionIndex, allDays]
+  );
   const filtered = React.useMemo(
     () => filterHistoryEntries(allEntries, { query: deferredQuery, extraWords }),
     [allEntries, deferredQuery, extraWords]
@@ -230,8 +236,7 @@ function HistoryTab({ onDirectAdd, readOnly = false, storageScope = '', allowSes
     const s = daySessions.get(day);
     // Milieu d'une session, sans boisson ce jour-là : le jour où elle commence.
     const jour = allDays.some(g => g.day === day) || !s ? day : localDate(new Date(s.startTs));
-    if (bySession && !s) setMode('day');   // que des boissons non comptées : seul le Journal les montre
-    scrollTo.current = bySession && s ? s.id : jour;
+    scrollTo.current = bySession ? s && s.id : jour;
     setSel({ day: jour, sid: s ? s.id : null });
     setCalOpen(false); setSearching(false); setQuery('');
   };
@@ -295,7 +300,7 @@ function HistoryTab({ onDirectAdd, readOnly = false, storageScope = '', allowSes
             placeholder={readOnly ? t('rechercherDansLHistorique') : t('boissonSessionOuAmi')} />
         </div>
       )}
-      {calOpen && <HistoryCalendar days={allDays} daySessions={daySessions} sums={sums} sel={sel} onPick={pickDay} />}
+      {calOpen && <HistoryCalendar days={calDays} daySessions={daySessions} sums={sums} sel={sel} onPick={pickDay} />}
 
       <div ref={scrollRef} data-tab-scroll style={{
         flex: 1, overflow: 'auto', position: 'relative',

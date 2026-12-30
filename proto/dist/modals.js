@@ -2324,6 +2324,10 @@ function EditEntrySheet({
       const finalName = name.trim();
       const priceNum = parseDecimal(price);
       const hasPrice = Number.isFinite(priceNum);
+      await carryUncounted(raw, {
+        name: finalName,
+        alcoholContent: parseDecimal(alc)
+      });
       await updateDrink(raw.id, {
         name: finalName,
         category: cat,

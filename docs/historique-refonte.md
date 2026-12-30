@@ -25,7 +25,8 @@ session, et n'avait ni calendrier ni recherche prête à écrire.
 - **Rechercher** : le champ s'ouvre avec le curseur dedans. Boisson,
   catégorie, lieu, nom de session, ami présent. Les pastilles de catégories
   disparaissent : taper « vin » fait la même chose.
-- **Calendrier** : un point par boisson, les jours d'une même session reliés.
+- **Calendrier** : un point par boisson (vue Sessions : celles d'une session),
+  les jours d'une même session reliés.
   Toucher un jour le referme et amène la session en haut, cernée à l'encre.
 - **Modifier la session** (`EditSessionSheet`) : le titre se tape directement,
   puis « Avec qui ? » (`CompanionPicker`) ne montre que les 4 personnes les
