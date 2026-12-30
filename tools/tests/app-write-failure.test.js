@@ -59,6 +59,17 @@ test('ajout avec une note : l’échec de la note, puis « Je commence » à nou
   assert.equal((await db().db.drinkRatings.get('notée')).rating, 4);
 });
 
+test('« Annuler » qui échoue le dit, au lieu de faire croire que c’est restauré', async () => {
+  await ctx.act(() => ctx.window.addEvent({ type: 'meal', at: new Date('2026-12-05T19:30').toISOString() }));
+  const [meal] = await db().getAllEvents();
+  await ctx.act(async () => { ctx.window.EventEditor.open(meal); await ctx.sleep(300); });
+  await ctx.clickText(/^Supprimer$/, 500);
+  assert.equal((await db().getAllEvents()).length, 0);
+  failOnce('events', 'add');
+  await ctx.clickText(/^Annuler$/, 300);
+  assert.match(ctx.text(), /Erreur lors de l'annulation/);
+});
+
 test('profil : un poids pas enregistré est signalé', async () => {
   await noToast();
   await ctx.clickAria(/^Ouvrir les paramètres$/, 350);

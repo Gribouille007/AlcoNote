@@ -77,7 +77,8 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   la frappe suivante.
 - **Tout ajout en UN tap est réversible** : `directAdd` (AppShell) — « + »
   des listes, favoris, bouton « Ajouter » de la fiche — affiche un toast avec
-  « Annuler » (supprime le drink créé). Ne jamais ajouter un chemin
+  « Annuler » (supprime le drink créé). Le toast attend `undo` et affiche
+  l'échec lui-même. Ne jamais ajouter un chemin
   d'ajout instantané qui n'y passe pas. La boisson y naît **en cours**
   (`endedAt: null`, comme « Je commence ») : le bandeau « En cours » propose
   « Fini ».
