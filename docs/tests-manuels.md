@@ -353,6 +353,9 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   détaillé » en mode avion, revenir en ligne → les boissons disparaissent
   chez l’autre, qui voit « Historique non partagé » (liste, fiche, Comparer,
   classement) ; réactiver → tout revient, le choix BAC aussi.
+- **Compte — restauration** : icône et couleur changées sur deux catégories,
+  « Dernière sauvegarde », puis « Restaurer depuis le compte » (ou un autre
+  téléphone) → chaque catégorie garde les siennes.
 - **Amis — second téléphone, autre journal** : se connecter au même compte,
   « Garder ce téléphone » puis « Remplacer » → les amis ne voient plus que les
   boissons de ce téléphone ; « Annuler » → rien ne disparaît chez eux.

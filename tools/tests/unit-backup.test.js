@@ -75,6 +75,20 @@ test('reconstruction : enregistrements → export restaurable, suppressions et m
   assert.equal(out.personalOnly, true);
 });
 
+test('icône et couleur de catégorie : rattachées par le nom, jamais à une autre catégorie', () => {
+  const rows = [...backupRecordsFromExport({
+    drinks: [], categories: [{ id: 9, name: 'Vin' }, { id: 4, name: 'Bière' }],
+    settings: [{ key: 'cat.icon.id.9', value: 'Cocktail' }, { key: 'cat.color.id.4', value: '0' }, { key: 'cat.icon.id.77', value: 'Vin' }],
+  }).values()];
+  // Envoyés par une ancienne version (sans nom), ou gardés en ligne d'un autre journal.
+  const old = (uid, payload) => ({ kind: 'setting', uid, payload: { key: uid, ...payload } });
+  rows.unshift(old('cat.color.id.1', { value: '200' }), old('cat.icon.id.3', { value: 'Pinte', category: 'Vin' }));
+  const out = backupExportFromRecords(rows);
+  const idOf = Object.fromEntries(out.categories.map(c => [c.name, c.id]));
+  assert.notEqual(idOf.Vin, idOf['Bière']);
+  assert.deepEqual(out.settings, [{ key: `cat.icon.id.${idOf.Vin}`, value: 'Cocktail' }, { key: `cat.color.id.${idOf['Bière']}`, value: '0' }]);
+});
+
 test('lots de 500, ordre conservé', () => {
   const parts = chunk([...Array(1201).keys()], BACKUP_BATCH);
   assert.deepEqual(parts.map(p => p.length), [500, 500, 201]);

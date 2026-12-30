@@ -292,7 +292,10 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     deleted, updated_at serveur)`, même RLS. `backupRecordsFromExport`
     découpe l'export en enregistrements (`kind|uid` : catégorie par nom,
     boisson et événement par `uid`, note par `drinkName`, réglage par clé ;
-    `share.*`/`backup.*` exclus). `planBackupDiff` compare à l'empreinte
+    `share.*`/`backup.*` exclus). Les `id` locaux ne partent pas : une icône ou
+    une couleur (`cat.icon.id.<id>`) emporte le NOM de sa catégorie, et la
+    restauration refait la clé avec le nouvel id ; sans nom (sauvegarde d'avant
+    3.61.13, jusqu'au prochain envoi), elle est écartée. `planBackupDiff` compare à l'empreinte
     locale `backupSent` (Dexie v7) et remplit `backupOutbox` (upsert / delete,
     FIFO) ; envoi par lots de 500 (`pushRecords`), une ligne quittant
     l'outbox seulement à l'accusé (`ackBackupBatch`) ⇒ reprise après coupure.

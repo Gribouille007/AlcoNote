@@ -468,6 +468,29 @@ test('liaison coupée par le réseau : le ticket est gardé, le lancement suivan
   assert.equal(ls().getItem('alconote.account.linkTicket'), null, 'ticket consommé');
 });
 
+test('restauration : chaque catégorie retrouve SON icône et SA couleur', async () => {
+  const looks = async () => {
+    const st = await db().getAllSettings();
+    return Object.fromEntries((await db().getAllCategories()).map((c) => [c.name, [st[`cat.icon.id.${c.id}`], st[`cat.color.id.${c.id}`]]])
+      .filter(([, v]) => v[0] != null || v[1] != null));
+  };
+  const idOf = async (name) => (await db().getAllCategories()).find((c) => c.name === name).id;
+  await ctx.act(async () => {
+    await W().ensureCategory('Vin'); await W().ensureCategory('Hydromel'); await W().ensureCategory('Aquavit');
+    await W().setCategoryIcon(await idOf('Vin'), 'Cocktail');
+    await W().setCategoryColor(await idOf('Vin'), 120);
+    await W().setCategoryColor(await idOf('Hydromel'), 0);
+    await account().backupNow();
+  });
+  const before = await looks();
+  assert.deepEqual(before, { Vin: ['Cocktail', '120'], Hydromel: [undefined, '0'] });
+  for (let i = 0; i < 2; i++) {   // deux fois : les id d'une restauration resservent
+    await ctx.act(async () => { assert.equal(await account().restoreFromAccount(), true); await ctx.sleep(100); });
+    assert.deepEqual(await looks(), before);
+    await ctx.act(async () => { await account().backupNow(); });
+  }
+});
+
 test('« Garder ce téléphone » : les amis ne voient plus que ce journal, et pas avant la réponse', async () => {
   const published = () => JSON.parse(ls().getItem('alconote.mock.server')).mine.filter((r) => !r.deleted).map((r) => r.name).sort();
   await ctx.act(async () => { await account().backupNow(); await share().refreshNow(); });

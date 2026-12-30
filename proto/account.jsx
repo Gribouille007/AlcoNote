@@ -133,10 +133,13 @@ function recordHash(payload) {
 }
 
 // Export JSON (dbManager.exportData) → Map key → { key, kind, uid, payload, hash }.
-// L'`id` local n'est pas sauvegardé (rien ne le référence) ; les réglages
+// L'`id` local n'est pas sauvegardé. Seuls l'icône et la couleur d'une catégorie
+// le référencent : leur réglage part avec le NOM de la catégorie. Les réglages
 // propres à l'appareil (`share.*`, `backup.*`) restent hors ligne.
+const CAT_SETTING_RE = /^(cat\.(?:icon|color)\.id\.)(\d+)$/;
 function backupRecordsFromExport(data) {
   const out = new Map();
+  const catName = new Map((data.categories || []).map(c => [String(c.id), c.name]));
   const add = (kind, uid, row) => {
     if (uid == null || String(uid) === '') return;
     const { id, ...payload } = row;
@@ -148,7 +151,8 @@ function backupRecordsFromExport(data) {
   for (const r of data.drinkRatings || []) add('rating', r.drinkName, r);
   for (const st of data.settings || []) {
     if (/^(share|backup)\./.test(st.key) || st.key.startsWith('__')) continue;
-    add('setting', st.key, st);
+    const m = CAT_SETTING_RE.exec(st.key);
+    add('setting', st.key, m ? { ...st, category: catName.get(m[2]) } : st);
   }
   for (const e of data.events || []) add('event', e.uid, e);
   for (const p of data.people || []) add('person', p.uid, p);
@@ -205,6 +209,21 @@ function backupExportFromRecords(rows) {
     if (r.kind === 'setting' && String(r.uid).startsWith('__')) continue;
     data[table[r.kind]].push(r.payload);
   }
+  // Nouveaux id, et icônes / couleurs rattachées par le nom. Sans nom (envoyée
+  // par une ancienne version) ou sans catégorie, une surcharge est écartée :
+  // son ancien id désignerait une autre catégorie.
+  const idOf = new Map();
+  data.categories = data.categories.map((c, i) => { idOf.set(c.name, i + 1); return { ...c, id: i + 1 }; });
+  const settings = new Map();
+  for (const st of data.settings) {
+    const m = CAT_SETTING_RE.exec(st.key);
+    if (!m) settings.set(st.key, st);
+    else if (idOf.has(st.category)) {
+      const key = m[1] + idOf.get(st.category);
+      settings.set(key, { key, value: st.value });
+    }
+  }
+  data.settings = [...settings.values()];
   return data;
 }
 
