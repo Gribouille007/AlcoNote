@@ -1181,7 +1181,11 @@ class DatabaseManager {
     }
 
     async clearAllData() {
-        return this._replacePersonalTables('pre-clear', () => this.initializeDefaultSettings());
+        return this._replacePersonalTables('pre-clear', async previous => {
+            await this.initializeDefaultSettings();
+            // Sans `lang`, le journal repris passerait pour un journal d'avant la 3.56 : français.
+            await this.db.settings.bulkAdd(previous.settings.filter(row => row.key === 'lang'));
+        });
     }
 
 }

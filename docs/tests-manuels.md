@@ -74,6 +74,8 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   anglais ne déborde (boutons, puces, onglets) ; une catégorie « Beer »
   a l'icône de la bière ; scanner : nom du produit en anglais si
   OpenFoodFacts l'a.
+  Réinitialiser le journal, ajouter une boisson, relancer : la langue ne
+  change pas.
 - **Recherche Catégories** : taper le « + » sur un résultat de recherche
   ajoute bien la boisson (régression historique).
 - **Recherche tolérante** : « BIERE », « biere » et « Bière » donnent la même

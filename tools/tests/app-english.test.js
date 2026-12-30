@@ -146,7 +146,7 @@ test('journal existant sans réglage de langue (avant 3.56) : reste en français
   assert.equal(await ctx.window.dbManager.getSetting('lang'), 'fr');
 });
 
-test('« Automatique » en anglais, journal réinitialisé puis repris : pas de français au lancement suivant', { todo: 'db-I1' }, async () => {
+test('« Automatique » en anglais, journal réinitialisé puis repris : pas de français au lancement suivant', async () => {
   const W = ctx.window;
   await ctx.act(async () => {
     W.setLang('auto');
@@ -162,4 +162,23 @@ test('« Automatique » en anglais, journal réinitialisé puis repris : pas de 
   });
   assert.notEqual(await W.dbManager.getSetting('lang'), 'fr');
   assert.equal(W.I18N.lang, 'en');
+});
+
+test('langue choisie : réinitialiser le journal ne la change pas, ni tout de suite ni au lancement suivant', async () => {
+  const W = ctx.window;
+  for (const lang of ['fr', 'en']) {
+    await ctx.act(async () => {
+      W.setLang(lang);
+      await W.saveSetting('lang', lang);
+      await W.clearAllData();
+      await ctx.sleep(350);
+    });
+    assert.equal(W.I18N.lang, lang, `${lang} : juste après`);
+    await ctx.act(async () => {
+      await W.addDrink({ name: 'Stout', category: 'Beer', quantity: 33, unit: 'cL', alcoholContent: 5, date: isoToday(), time: '19:00' });
+      await W.initLangSetting();
+      await ctx.sleep(350);
+    });
+    assert.equal(await W.dbManager.getSetting('lang'), lang, `${lang} : lancement suivant`);
+  }
 });

@@ -123,7 +123,8 @@ utilisateur.**
   suivent cette convention.
 - `importData` / `clearAllData` ne touchent **que** les tables perso
   (`categories`, `drinks`, `settings`, `drinkRatings`, `events`, `people`) et sont
-  **transactionnels** (rollback complet si échec). `sharedPool` /
+  **transactionnels** (rollback complet si échec). `clearAllData` remet les
+  réglages par défaut mais garde `lang` (cf. `docs/ui.md` § Langue). `sharedPool` /
   `shareOutbox` / `backups` ne sont pas wipés par là — `sharedPool` est
   dérivé/jetable (rechargé au pull, purgé au `leaveGroup`).
 
