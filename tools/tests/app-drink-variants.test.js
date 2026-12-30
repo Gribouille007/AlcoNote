@@ -241,3 +241,41 @@ test('prix d’une entrée : « perso » seulement si on a modifié le PRIX', as
   await edit('22:00', /^Prix/, '');
   assert.deepEqual(await duvel(), ['22:00', null, false], 'vidé : revient à la référence');
 });
+
+test('nouveau prix de référence : appliqué aux boissons sauf aux prix perso, ou à aucune si l’option est coupée', async () => {
+  await ctx.act(async () => { if (sheet()) ctx.click(sheet().querySelector('[aria-label="Fermer"]')); await ctx.sleep(400); });
+  await ctx.act(async () => {
+    const add = (o) => ctx.window.addDrink({ name: 'Chimay', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 9, date: '2026-01-07', time: '20:00', ...o });
+    await add({ price: 4 }); await add({ price: 9, priceIsCustom: true }); await add({ price: 7, quantity: 75 });
+    await ctx.sleep(350);
+  });
+  const prices = async () => (await pils('Chimay')).map((d) => `${d.quantity}:${d.price}`).sort();
+  await editDrink('Chimay', '33 cL');
+  await ctx.setInput(ctx.findInputByAria(/^Prix de référence$/), '5');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  assert.deepEqual(await prices(), ['33:5', '33:9', '75:7']);
+  await editDrink('Chimay', '33 cL');
+  await ctx.setInput(ctx.findInputByAria(/^Prix de référence$/), '6');
+  await ctx.act(async () => { ctx.click(ctx.q('[role="switch"][aria-label="Mettre à jour les boissons existantes"]')); await ctx.sleep(80); });
+  await ctx.clickText(/^Enregistrer$/, 600);
+  assert.deepEqual(await prices(), ['33:5', '33:9', '75:7'], 'passé intact');
+  assert.equal(await price(like('Chimay', 33, 9)), 6, 'les prochains ajouts à 6 €');
+});
+
+test('« Supprimer toutes les entrées » : la contenance affichée seulement ; « Annuler » rend tout', async () => {
+  const lieu = { latitude: 50, longitude: 4, address: 'Rue Fictive' };
+  await ctx.act(async () => {
+    const add = (o) => ctx.window.addDrink({ name: 'Westmalle', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 9.5, date: '2026-01-08', time: '20:00', ...o });
+    await add({ price: 9, priceIsCustom: true, location: lieu, with: ['p1'], barcode: '96385074', endedAt: '2026-01-08T20:30:00.000Z' });
+    await add({ time: '22:00' }); await add({ quantity: 75 });
+    await ctx.sleep(350);
+  });
+  // L'id local et les horodatages techniques changent au retour ; tout le reste, uid de partage compris, revient.
+  const rows = async () => (await pils('Westmalle')).map(({ id, createdAt, updatedAt, ...d }) => d).sort((a, b) => a.uid.localeCompare(b.uid));
+  const before = await rows();
+  await editDrink('Westmalle', '33 cL');
+  await ctx.clickText(/^Supprimer toutes les entrées$/, 600);
+  assert.deepEqual((await rows()).map((d) => d.quantity), [75]);
+  await ctx.clickText(/^Annuler$/, 600);
+  assert.deepEqual(await rows(), before);
+});
