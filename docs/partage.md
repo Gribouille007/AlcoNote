@@ -185,13 +185,15 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     remplacement (elle sortirait l'utilisateur de son groupe) — on retombe
     sur l'identité connue.
 - **Cycle de vie du groupe** :
-  - *Quitter* : `leave_group` (RPC) supprime MES lignes serveur ;
+  - *Quitter* : `leave_group` (RPC) supprime MES lignes serveur ; en échec
+    (hors ligne), l'erreur s'affiche et je reste membre, ici comme là-bas ;
     `_resetGroupLocal()` purge l'état local (sharedPool, cursor, clés
     `share.*` de groupe, pubindex) sans toucher aux tables perso.
   - *Revenir* : `joinGroup` remet `share.pubindex` à zéro → `reconcile()`
     republie TOUT le catalogue local — « ses données le suivent ».
   - *Changer de groupe* : `joinGroup` sur un AUTRE groupe quitte d'abord
-    l'ancien côté serveur puis `_resetGroupLocal()` (sinon le pool garde les
+    l'ancien côté serveur (échec ⇒ erreur, je reste dans l'ancien) puis
+    `_resetGroupLocal()` (sinon le pool garde les
     boissons des anciens amis) et remet `creatorId` à null — le pull le
     reconfirmera. Deux entrées UI vers `JoinGroupForm` (friends.jsx) :
     l'écran d'amorçage hors groupe, et « Rejoindre un autre groupe » au pied

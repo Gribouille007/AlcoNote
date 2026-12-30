@@ -1781,9 +1781,7 @@ async function _applyPublishedChoices(profile) {
 async function _adoptRestored(g, profile) {
   await _applyPublishedChoices(profile);
   if (shareState.groupId && shareState.groupId !== g.groupId) {
-    // L'identité NEUVE avait rejoint un autre groupe : on le quitte (l'ancienne
-    // identité — et son rôle — priment), comme un changement de groupe.
-    try { await getTransport().leaveGroup(); } catch (e) {}
+    // Le compte n'est pas membre du groupe local : rien à quitter côté serveur.
     await _resetGroupLocal();
   }
   if (!shareState.displayName && g.displayName) {
@@ -2137,8 +2135,9 @@ const shareEngine = {
     //    garderait les boissons des anciens amis, et le cursor de l'ancien
     //    groupe traînerait dans les settings.
     if (prevGroupId && prevGroupId !== groupId) {
-      try { await getTransport().leaveGroup(); }
-      catch (e) { try { console.warn('[AlcoNote partage] sortie de l’ancien groupe', e); } catch (_) {} }
+      // Refusé ou sans réseau : on reste dans l'ancien et l'erreur s'affiche.
+      // Avalée, elle laissait mes boissons aux anciens amis. Réessayer suffit.
+      await getTransport().leaveGroup();
       await _resetGroupLocal();
     }
     shareState.groupId = groupId;
@@ -2170,7 +2169,8 @@ const shareEngine = {
   async leaveGroup() {
     // Le serveur supprime MES lignes (leave_group) ; les autres appareils
     // les purgent par diff de membres à leur prochain pull.
-    try { await getTransport().leaveGroup(); } catch (e) {}
+    // Échec ⇒ toujours membre : l'erreur remonte, rien ne change ici.
+    await getTransport().leaveGroup();
     await _resetGroupLocal();
   },
 

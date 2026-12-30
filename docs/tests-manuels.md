@@ -353,6 +353,9 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   détaillé » en mode avion, revenir en ligne → les boissons disparaissent
   chez l’autre, qui voit « Historique non partagé » (liste, fiche, Comparer,
   classement) ; réactiver → tout revient, le choix BAC aussi.
+- **Amis — quitter hors ligne** : mode avion, « Quitter le groupe » → message
+  « Réseau indisponible », toujours dans le groupe ; idem pour « Rejoindre un
+  autre groupe » ; en ligne, les deux passent.
 - **Amis — partage coupé** : couper le partage, noter une boisson, fermer et
   rouvrir l'app → partage toujours coupé, boisson absente chez l'autre ; idem
   après « Se déconnecter » puis reconnexion. Même chose sur un second téléphone
