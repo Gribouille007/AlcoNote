@@ -325,6 +325,9 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
 - **Activité des membres** : `group_members.last_seen_at`, posé par la RPC
   `touch_member` (au plus 1×/6 h par appareil, après un pull sain ; 1×/h
   côté serveur). Lu UNIQUEMENT par l'administration (`admin.members`).
+- **Erreur affichée** (`shareState.error`) : `'sync'` (envoi) ne s'efface que
+  quand la file est partie, `'pull'` (lecture) qu'après une lecture réussie. Une
+  lecture qui marche ne cache jamais un envoi refusé.
 - **Pull sérialisé** : un seul `pull()` en vol (`_pullPromise`) ; un appel
   concurrent demande une passe de plus et attend la MÊME promesse (jamais de
   retour à vide ni de pulls parallèles). `pullFullHistory` attend le pull en

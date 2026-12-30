@@ -381,7 +381,7 @@ test('boisson supprimée pendant que le compte se vérifie : elle disparaît aus
   assert.ok(!onServer().includes('Erreur de saisie'), 'retirée du serveur');
 });
 
-test('envoi refusé mais lecture qui marche : « Rafraîchir » dit que mes boissons ne partent pas', { todo: 'partage-I6' }, async () => {
+test('envoi refusé mais lecture qui marche : « Rafraîchir » dit que mes boissons ne partent pas', async () => {
   const tr = ctx.window.getTransport();
   const real = tr.pushUpserts;
   tr.pushUpserts = async () => { throw { code: '42501', message: 'permission denied for table shared_drinks' }; };
@@ -392,6 +392,10 @@ test('envoi refusé mais lecture qui marche : « Rafraîchir » dit que mes bois
     assert.ok(shown && engine().state.errorDetail, 'l’échec d’envoi reste affiché après la lecture');
   } finally {
     tr.pushUpserts = real;
-    await ctx.act(async () => { await engine().refreshNow(); });
   }
+  // Droits rétablis : le réessai programmé suffit, le message part tout seul.
+  await ctx.flush(5000);
+  assert.equal((await dbm().getOutbox()).length, 0, 'partie');
+  assert.equal(engine().state.errorDetail, null, 'message effacé');
+  assert.ok(!/Droits manquants/.test(ctx.text()));
 });

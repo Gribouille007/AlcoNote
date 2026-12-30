@@ -1418,11 +1418,10 @@ async function flushOutbox(attempt) {
       }
       done.push(it.id);
     }
-    if (done.length) {
-      await db.clearOutbox(done);
-      shareState.error = null;
-      shareState.errorDetail = null;
-    }
+    if (done.length) await db.clearOutbox(done);
+    // La file est vide : seule sa propre erreur s'efface, et l'écran le sait
+    // (ce réessai peut venir d'une minuterie).
+    if (shareState.error === 'sync') { shareState.error = shareState.errorDetail = null; _emit(); }
   } catch (e) {
     try { console.error('[AlcoNote partage] envoi (push) échoué', e); } catch (_) {}
     shareState.error = 'sync';
@@ -1585,8 +1584,8 @@ async function _pullOnce(attempt) {
       _schedulePullRetry(attempt);
       return;
     }
-    shareState.error = null;
-    shareState.errorDetail = null;
+    // Lecture réussie : un échec d'ENVOI, lui, reste affiché (flushOutbox l'efface).
+    if (shareState.error !== 'sync') shareState.error = shareState.errorDetail = null;
     clearTimeout(_pullRetry);
   } catch (e) {
     if (stale()) return;
