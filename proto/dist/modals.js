@@ -3701,6 +3701,21 @@ function ProfileRow({
 }) {
   const [v, setV] = React.useState(value);
   React.useEffect(() => setV(value), [value]);
+  // Hors bornes (taille « 1,80 ») : refusé, l'ancienne valeur revient. Un toast,
+  // visible aussi quand c'est la fermeture du tiroir qui valide le champ.
+  const commit = () => {
+    const n = parseDecimal(v);
+    if (numeric && v && !(n >= min && n <= max)) {
+      setV(value);
+      Toast.show(t('valeurHorsLimites', {
+        label,
+        min,
+        max
+      }));
+      return;
+    }
+    onSave(v);
+  };
   return /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
@@ -3723,7 +3738,7 @@ function ProfileRow({
   React.createElement(NumberField, {
     value: v,
     onChange: setV,
-    onBlur: () => onSave(v),
+    onBlur: commit,
     ariaLabel: label,
     step: step,
     min: min,
@@ -3739,7 +3754,7 @@ function ProfileRow({
   }) : /*#__PURE__*/React.createElement("input", _extends({
     value: v,
     onChange: e => setV(e.target.value),
-    onBlur: () => onSave(v),
+    onBlur: commit,
     "aria-label": label
   }, inputProps, {
     style: {

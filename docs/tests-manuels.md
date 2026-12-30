@@ -54,7 +54,7 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   supprimée ; mode avion pendant un envoi puis retour en ligne ⇒ l'envoi
   reprend.
 - **v4 — profil** : taille + date de naissance → « Modèle : Watson » dans
-  Paramètres ; date future refusée ; le jour J, « Joyeux anniversaire »
+  Paramètres ; date future refusée ; taille « 1,80 » refusée avec un message ; le jour J, « Joyeux anniversaire »
   une seule fois.
 - **v4 — compagnons** : « Avec… » → « Autre » → Léa → « Je commence »
   (sans toucher « Ajouter » : Léa est gardée) ; page d'une session passée →

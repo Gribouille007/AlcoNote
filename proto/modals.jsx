@@ -2230,6 +2230,17 @@ function BirthDateRow({ value, onSave, last }) {
 function ProfileRow({ label, value, onSave, last, numeric, step, min, max, ...inputProps }) {
   const [v, setV] = React.useState(value);
   React.useEffect(() => setV(value), [value]);
+  // Hors bornes (taille « 1,80 ») : refusé, l'ancienne valeur revient. Un toast,
+  // visible aussi quand c'est la fermeture du tiroir qui valide le champ.
+  const commit = () => {
+    const n = parseDecimal(v);
+    if (numeric && v && !(n >= min && n <= max)) {
+      setV(value);
+      Toast.show(t('valeurHorsLimites', { label, min, max }));
+      return;
+    }
+    onSave(v);
+  };
   return (
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -2240,11 +2251,11 @@ function ProfileRow({ label, value, onSave, last, numeric, step, min, max, ...in
       {numeric ? (
         // Numeric profile fields (e.g. weight) get the decimal keypad and
         // accept a comma or a dot. Save on blur (the input's blur bubbles).
-        <NumberField value={v} onChange={setV} onBlur={() => onSave(v)}
+        <NumberField value={v} onChange={setV} onBlur={commit}
           ariaLabel={label} step={step} min={min} max={max} placeholder=""
           style={{ width: 80, padding: '6px 10px', fontSize: 13, textAlign: 'right', borderRadius: 8 }} />
       ) : (
-        <input value={v} onChange={(e) => setV(e.target.value)} onBlur={() => onSave(v)}
+        <input value={v} onChange={(e) => setV(e.target.value)} onBlur={commit}
           aria-label={label}
           {...inputProps}
           style={{

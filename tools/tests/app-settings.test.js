@@ -41,13 +41,42 @@ test('poids vidé : la clé est SUPPRIMÉE (pas de 0 fantôme)', async () => {
   assert.ok(!('userWeight' in all), 'clé réellement supprimée');
 });
 
-test('taille « 1,80 » (en mètres) : jamais enregistrée comme 2 cm', { todo: 'donnees-I6' }, async () => {
+test('taille « 1,80 » (en mètres) : jamais enregistrée comme 2 cm', async () => {
   const input = ctx.findInputByAria(/^Taille \(cm\)$/);
   await ctx.setInput(input, '1,80');
   await ctx.blurInput(input, 250);
   const height = await db().getSetting('userHeight');
   await ctx.act(() => ctx.window.saveSetting('userHeight', null));
   assert.ok(height == null || height === 180, `enregistrée : ${height} cm`);
+});
+
+// Voisins de donnees-I6 : bornes incluses acceptées, au-delà l'ancienne valeur
+// reste et l'écran le dit.
+test('poids et taille hors bornes : refusés avec un message, l’ancienne valeur reste', async () => {
+  const type = async (re, value) => {
+    const input = ctx.findInputByAria(re);
+    await ctx.setInput(input, value);
+    await ctx.blurInput(input, 250);
+    return input;
+  };
+  for (const [re, key, label, min, max] of [
+    [/^Poids \(kg\)$/, 'userWeight', 'Poids (kg)', 30, 200],
+    [/^Taille \(cm\)$/, 'userHeight', 'Taille (cm)', 50, 250],
+  ]) {
+    for (const ok of [min, max]) {
+      const input = await type(re, `${ok},0`);
+      await ctx.waitFor(() => input.value === String(ok), { label: 'champ resynchronisé' });
+      assert.equal(await db().getSetting(key), ok);
+    }
+    for (const bad of [String(min - 1), String(max + 1), '0', ',']) {
+      const input = await type(re, bad);
+      assert.equal(await db().getSetting(key), max, `${key} « ${bad} »`);
+      assert.equal(input.value, String(max), 'le champ montre la valeur gardée');
+      assert.ok(ctx.text().includes(`${label} : entre ${min} et ${max}`), 'message affiché');
+    }
+    await type(re, '');
+    assert.equal(await db().getSetting(key), null, 'champ vidé : valeur retirée');
+  }
 });
 
 test('sexe : sélection persistée', async () => {
