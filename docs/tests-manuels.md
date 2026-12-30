@@ -175,6 +175,12 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   Année = 12 grandes cases mois, Tout = années × 2 lignes de 6 mois) ; 1er tap → infobulle + « Voir … »,
   2e tap → ouvre ce jour/mois ; la liste Sessions montre date, durée, pic ;
   une soirée qui passe minuit a le même pic sur les deux jours.
+- **Stats — app laissée ouverte une nuit** : ouvrir Stats le soir, rouvrir
+  l'app le lendemain sans la fermer : la case du jour s'ouvre dans le
+  Calendrier, « Tout » compte une boisson ajoutée, Tendances va jusqu'à
+  aujourd'hui.
+- **Stats — éthylotest** : la carte « Éthylotest » d'Alcoolémie ne montre que
+  les mesures de la période ; celle d'après minuit reste avec sa soirée.
 - **Badges Δ%** : jamais par-dessus la valeur ; sur une période en cours,
   la comparaison est « à date » (pas de fausse baisse en début de mois).
 - **Période vide** : seule l'Alcoolémie s'affiche, puis « Pas de données
