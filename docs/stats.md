@@ -192,7 +192,8 @@ fois ; `useBacOpts()` passe `beta` au moteur, `bacModelLine` l'affiche
 (« Élimination retenue : 128 mg/L/h · 4 soirées, 15 mesures »). Mesures en
 points sur la courbe de session (plein = retenue), carte « Éthylotest »
 de la section Sessions (`breathStats` : record mesuré, écart moyen app −
-mesure). Vue ami : `CALIB_EMPTY`.
+mesure ; mesures des jours de la période et de ses sessions, même après minuit ;
+toutes sur « Tout »). Vue ami : `CALIB_EMPTY`.
 
 **Prévision de session** (`computeBacForecast(currentBac, allSessions,
 weight, gender, nowMs, opts)`) : re-simule les boissons de la session en

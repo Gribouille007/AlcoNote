@@ -2306,6 +2306,7 @@ function SessionsSection({
   sessions,
   prevSessions,
   period,
+  range,
   collapsed,
   toggleSection,
   onOpenSession
@@ -2323,7 +2324,7 @@ function SessionsSection({
     events
   } = useEvents();
   const vomit = React.useMemo(() => vomitSessionStats(events, sessions), [events, sessions]);
-  const breath = React.useMemo(() => breathStats(events, sessions), [events, sessions]);
+  const breath = React.useMemo(() => breathStats(events, sessions, period === 'all' ? null : range), [events, sessions, period, range]);
   const detail = (title, rows) => /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 14
@@ -2685,17 +2686,21 @@ function vomitSessionStats(events, sessions) {
 
 // Mesures d'éthylotest (cahier v4 § 5.4, bonus) : record mesuré et écart
 // moyen app − éthylotest (> 0 : l'app surestime, le sens voulu) sur les
-// mesures tombées dans une session. null sans mesure.
-function breathStats(events, sessions) {
+// mesures tombées dans une session. null sans mesure. `range` : garde les
+// mesures de ces jours, plus celles de `sessions` prises après minuit.
+function breathStats(events, sessions, range = null) {
+  const a = range && range.start.getTime(),
+    b = range && _addDays(range.end, 1).getTime();
+  const sessionAt = ts => (sessions || []).find(x => ts >= x.startTs && ts <= x.endTs);
   const pts = (events || []).filter(e => e.type === 'breath').map(e => ({
     ts: eventTs(e),
     bac: breathToBlood(e.value, e.unit)
-  })).filter(p => Number.isFinite(p.ts) && Number.isFinite(p.bac));
+  })).filter(p => Number.isFinite(p.ts) && Number.isFinite(p.bac)).filter(p => !range || p.ts >= a && p.ts < b || sessionAt(p.ts));
   if (!pts.length) return null;
   let gap = 0,
     n = 0;
   for (const p of pts) {
-    const s = (sessions || []).find(x => p.ts >= x.startTs && p.ts <= x.endTs);
+    const s = sessionAt(p.ts);
     if (s) {
       gap += curveBacAt(s.curve, p.ts) - p.bac;
       n++;

@@ -185,7 +185,7 @@ test('Calendrier, page ouverte depuis hier : aujourd’hui n’est plus un jour 
   assert.equal(future(), 10);
 });
 
-test('Éthylotest : seules les mesures de la période comptent', { todo: 'stats-I3' }, async () => {
+test('Éthylotest : seules les mesures de la période comptent', async () => {
   await drink({ date: '2026-06-02', time: '20:00' });
   await ctx.act(async () => {
     const breath = (ms, value) => ctx.window.addEvent({ type: 'breath', at: new Date(ms).toISOString(), value, unit: 'air_mgl' });
@@ -196,6 +196,14 @@ test('Éthylotest : seules les mesures de la période comptent', { todo: 'stats-
   await period('Semaine');
   await ctx.statsView('Alcoolémie');
   assert.match(section('sessions').textContent, /Record mesuré400/);
+  // « Tout » : même une mesure d'avant la première boisson du journal.
+  await ctx.act(async () => {
+    await ctx.window.addEvent({ type: 'breath', at: new Date(2026, 4, 1, 12).toISOString(), value: 1.5, unit: 'air_mgl' });
+    await ctx.sleep(300);
+  });
+  assert.match(section('sessions').textContent, /Mesures1Record mesuré400/);
+  await period('Tout');
+  assert.match(section('sessions').textContent, /Mesures3Record mesuré3/);
 });
 
 test('liste des consommations : virgule décimale en français', { todo: 'stats-C2' }, async () => {
