@@ -42,6 +42,17 @@ test('drinkEndedAtFor — en cours, fin saisie, passage de minuit, ouverture > 4
   assert.equal(DRINK_MAX_OPEN_H, 4);
 });
 
+test('drinkEndedAtFor — nuit du changement d’heure : la fin reste l’heure saisie', { todo: 'donnees-C2' }, () => {
+  const tz = process.env.TZ;
+  process.env.TZ = 'Europe/Brussels';
+  try {
+    // Heure d'été la nuit du 28 au 29 mars 2026 : 3 h 30 (UTC+2) = 1 h 30 UTC.
+    assert.equal(drinkEndedAtFor('2026-03-28', '23:30', '03:30'), '2026-03-29T01:30:00.000Z');
+    // Heure d'hiver la nuit du 24 au 25 octobre : 3 h 30 (UTC+1) = 2 h 30 UTC.
+    assert.equal(drinkEndedAtFor('2026-10-24', '23:30', '03:30'), '2026-10-25T02:30:00.000Z');
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+});
+
 test('suggestDrinkEnd — durée moyenne de la catégorie, 30 min par défaut, bornée à maintenant', () => {
   const drink = { date: '2026-06-10', time: '21:00', category: 'Bière' };
   const start = new Date('2026-06-10T21:00').getTime();

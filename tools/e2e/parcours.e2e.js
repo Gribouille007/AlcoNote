@@ -386,3 +386,15 @@ test('carte : toucher un rond liste ses boissons regroupées, « Tout » ajoute 
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
+
+// Retour système (Android) : le champ garde le focus, rien ne le « valide ».
+test('profil : un poids tapé puis Retour système est enregistré (320px)', { todo: 'donnees-I7' }, async () => {
+  const { context, page } = await openApp(browser, server.url, { width: 320, theme: 'light' });
+  try {
+    await page.getByRole('button', { name: 'Ouvrir les paramètres' }).click();
+    await page.getByLabel('Poids (kg)', { exact: true }).fill('82');
+    await page.goBack();
+    await page.getByLabel('Poids (kg)', { exact: true }).waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.dbManager.getSetting('userWeight')), 82);
+  } finally { await context.close(); }
+});

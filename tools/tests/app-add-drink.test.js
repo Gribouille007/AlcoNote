@@ -275,3 +275,71 @@ test('scanner hors ligne — état explicite « catalogue demande Internet », s
     delete nav.onLine;
   }
 });
+
+test('scan inconnu : la saisie en cours reste ; un AUTRE code repart d’une fiche vide', async () => {
+  const previous = ctx.window.fetch;
+  ctx.window.fetch = async () => Response.json({ status: 0, items: [] });
+  const scanAs = async (code) => {
+    await ctx.clickAria(/^Scanner un code-barres$/);
+    await ctx.setInput(ctx.findInputByAria(/^Numéro du code-barres$/), code);
+    await ctx.clickText(/^Rechercher$/, 300);
+    assert.match(ctx.text(), /Produit inconnu/);
+    await ctx.clickText(/^Compléter à la main$/, 300);
+  };
+  const typed = () => [/^Boisson$/, /^Quantité$/, /^Degré d'alcool$/].map((re) => ctx.findInputByAria(re).value);
+  try {
+    // Le test précédent laisse le formulaire ouvert, avec son code.
+    if (ctx.findInputByAria(/^Boisson$/)) await ctx.clickText(/^Annuler$/, 400);
+    await openAddSheet();
+    await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'Artisanale');
+    await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '33');
+    await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '7,5');
+    await scanAs('96385074');
+    assert.deepEqual(typed(), ['Artisanale', '33', '7,5']);
+    await scanAs('4006381333931');
+    assert.deepEqual(typed(), ['', '', '']);
+  } finally {
+    ctx.window.fetch = previous;
+    await ctx.clickText(/^Annuler$/, 400);
+  }
+});
+
+test('double tap sur « Je commence » : une seule boisson', async () => {
+  await openAddSheet();
+  await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'Doublon');
+  await pickRadio('Bière');
+  await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '33');
+  await ctx.setInput(ctx.findInputByAria(/^Degré d'alcool$/), '5');
+  const save = ctx.buttons().find((b) => b.textContent === 'Je commence');
+  await ctx.act(async () => { ctx.click(save); ctx.click(save); await ctx.sleep(500); });
+  assert.equal((await db().getAllDrinks()).filter((d) => d.name === 'Doublon').length, 1);
+});
+
+test('volume affiché : 0,57 L = 57 cL, sans décimales parasites', { todo: 'donnees-C1' }, async () => {
+  await openAddSheet();
+  await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '0,57');
+  await pickRadio('L');
+  const shown = ctx.text().match(/([\d.,]+) cL\s*volume/i);
+  await ctx.clickText(/^Annuler$/, 400);
+  assert.equal(shown?.[1], '57');
+});
+
+test('suggestion changée : la note de la première ne passe pas à la seconde', { todo: 'donnees-I5' }, async () => {
+  await ctx.act(async () => {
+    for (const name of ['Zythos A', 'Zythos B']) {
+      await ctx.window.addDrink({ name, category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-01-05', time: '20:00' });
+    }
+    await ctx.window.saveRating('Zythos A', 4);
+    await ctx.sleep(350);
+  });
+  await openAddSheet();
+  for (const name of ['Zythos A', 'Zythos B']) {
+    await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'zyth', 150);
+    const option = ctx.qa('[role="option"]').find((o) => o.textContent.includes(name));
+    assert.ok(option, `${name} proposée`);
+    await ctx.act(async () => { ctx.click(option); await ctx.sleep(100); });
+  }
+  await ctx.clickText(/^Je commence$/, 500);
+  assert.equal((await db().getAllDrinks()).filter((d) => d.name === 'Zythos B').length, 2, 'ajoutée');
+  assert.equal((await db().db.drinkRatings.get('zythos b'))?.rating || 0, 0);
+});
