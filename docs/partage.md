@@ -246,9 +246,10 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   … »). Se reconnecter après une réinstallation redonne le même uid, donc
   groupe et rôle.
   - **Après chaque connexion** (`_afterSignIn`) : groupes du compte
-    (`my_groups`) → `shareEngine.adoptAccount(uid, groups)` (identité changée
-    ⇒ index de publication et curseur remis à zéro, groupe local étranger au
-    compte quitté localement), puis réconciliation de la sauvegarde.
+    (`my_groups`) → `shareEngine.adoptAccount(uid, groups)` (identité ou
+    groupe changé ⇒ index de publication et curseur remis à zéro ; sinon ils sont
+    gardés, un lancement ne renvoie rien ; groupe local étranger au compte
+    quitté localement), puis réconciliation de la sauvegarde.
     Le partage ne s'allume tout seul que s'il n'a JAMAIS été réglé sur cet
     appareil (`share.enabled` absent). Coupé, il le reste à chaque lancement et
     à chaque reconnexion : le groupe est retrouvé, rien ne part.

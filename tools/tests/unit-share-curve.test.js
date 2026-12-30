@@ -440,6 +440,22 @@ test('boisson à 0 % décochée : mes amis comptent les mêmes sessions que moi,
   await check(b, 2, 'ami arrivé après');
 });
 
+test('autre compte du même groupe sur ce téléphone : journal republié sous lui, ancien compte vu comme un ami', async () => {
+  const srv = fakeServer();
+  const before = await phone(srv, 'avant', { drinks: [drink(at(20, 0, 20), 33, 5, 30, { name: 'À l’ancien compte' })] });
+  await group([before]);
+  const mine = drink(at(20, 0, 21), 33, 5, 30, { name: 'À moi' });
+  srv.members.add('girad');
+  // Retour de connexion : la session est déjà celle du nouveau compte au démarrage.
+  const now = await phone(srv, 'girad', { drinks: [mine], settings: {
+    'share.userId': 'avant', 'share.groupId': 'g1', 'share.cursor.g1': Date.now() + 3600_000,
+    'share.pubindex': JSON.stringify({ [mine.uid]: { u: 0, h: before.w.sharedFingerprint(mine), r: 0 } }) } });
+  await now.engine.adoptAccount('girad', [{ groupId: 'g1', createdBy: null }]);
+  await settle([now]);
+  assert.equal(srv.row('shared_drinks', mine.uid).author_id, 'girad');
+  assert.deepEqual([...(await now.pool('avant'))].map(d => d.name), ['À l’ancien compte']);
+});
+
 test('groupe retrouvé par son code sur un nouveau téléphone : historique retiré, rien ne part', async () => {
   const srv = fakeServer();
   const drinks = [drink(at(20, 0, 20), 33, 5, 30)];

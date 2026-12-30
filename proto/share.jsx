@@ -1728,6 +1728,17 @@ async function _resetGroupLocal() {
   _emit();
 }
 
+// Nouvelle identité : tout est republié sous elle, et le groupe relu depuis
+// zéro (mes anciennes boissons peuvent être celles d'un autre membre).
+async function _setIdentity(userId) {
+  if (userId === shareState.userId) return;
+  shareState.userId = userId;
+  await _sset('share.userId', userId);
+  await _savePubIndex({});
+  if (shareState.groupId) await _sset(`share.cursor.${shareState.groupId}`, 0);
+  _emit();
+}
+
 // VÉRIFIE l'identité (session du compte) à la demande — jamais au boot si le
 // partage est désactivé, pour ne pas créer un compte anonyme inutile à chaque
 // ouverture.
@@ -1756,11 +1767,7 @@ async function ensureIdentityNow() {
     if (shareState.userId) return shareState.userId;
     throw new Error('not authenticated');
   }
-  if (userId !== shareState.userId) {
-    shareState.userId = userId;
-    await _sset('share.userId', userId);
-    _emit();
-  }
+  await _setIdentity(userId);
   return userId;
 }
 
@@ -1776,9 +1783,10 @@ async function _applyPublishedChoices(profile) {
 }
 
 // À la connexion : adopte le groupe et le rôle du compte, reprend son
-// pseudo/BAC si cet appareil n'en a pas (installation neuve), puis republie
-// TOUT mon historique local sous le compte et retélécharge celui des amis.
+// pseudo/BAC si cet appareil n'en a pas (installation neuve). Groupe nouveau
+// pour l'appareil : republie TOUT mon historique et retélécharge celui des amis.
 async function _adoptRestored(g, profile) {
+  const known = shareState.groupId === g.groupId;
   await _applyPublishedChoices(profile);
   if (shareState.groupId && shareState.groupId !== g.groupId) {
     // Le compte n'est pas membre du groupe local : rien à quitter côté serveur.
@@ -1804,8 +1812,13 @@ async function _adoptRestored(g, profile) {
   await _sset('share.groupId', g.groupId);
   await _sset('share.creatorId', shareState.creatorId);
   if (shareState.inviteCode) await _sset('share.inviteCode', shareState.inviteCode);
-  await _sset(`share.cursor.${g.groupId}`, 0);
-  await _savePubIndex({});
+  // Groupe déjà connu d'ici : index et curseur restent justes. Les effacer à
+  // chaque lancement renvoyait tout le journal, et oubliait une suppression pas
+  // encore publiée (la boisson restait chez les amis).
+  if (!known) {
+    await _sset(`share.cursor.${g.groupId}`, 0);
+    await _savePubIndex({});
+  }
   _emit();
   scheduleReconcile();
   if (shareState.enabled) { publishMyProfile(); startTimer(); }
@@ -2217,13 +2230,7 @@ const shareEngine = {
     const g = pickRestoredGroup(groups, shareState.groupId);
     // Lu AVANT tout changement : ratée, l'adoption attend le prochain lancement.
     const profile = g && g.groupId !== shareState.groupId ? await getTransport().myProfile(g.groupId, userId) : null;
-    const changed = userId !== shareState.userId;
-    if (changed) {
-      shareState.userId = userId;
-      await _sset('share.userId', userId);
-      await _savePubIndex({});
-      if (shareState.groupId) await _sset(`share.cursor.${shareState.groupId}`, 0);
-    }
+    await _setIdentity(userId);
     if (g) await _adoptRestored(g, profile);
     else if (shareState.groupId) await _resetGroupLocal();
     _emit();
