@@ -41,6 +41,15 @@ test('poids vidé : la clé est SUPPRIMÉE (pas de 0 fantôme)', async () => {
   assert.ok(!('userWeight' in all), 'clé réellement supprimée');
 });
 
+test('taille « 1,80 » (en mètres) : jamais enregistrée comme 2 cm', { todo: 'donnees-I6' }, async () => {
+  const input = ctx.findInputByAria(/^Taille \(cm\)$/);
+  await ctx.setInput(input, '1,80');
+  await ctx.blurInput(input, 250);
+  const height = await db().getSetting('userHeight');
+  await ctx.act(() => ctx.window.saveSetting('userHeight', null));
+  assert.ok(height == null || height === 180, `enregistrée : ${height} cm`);
+});
+
 test('sexe : sélection persistée', async () => {
   const femme = ctx.qa('[role="radio"]').find((b) => b.textContent === 'Femme');
   assert.ok(femme, 'radio Femme');

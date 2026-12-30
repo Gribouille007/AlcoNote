@@ -77,3 +77,110 @@ test('copie de sécurité impossible : restauration abandonnée, données intact
   } finally { dbm.db.backups.add = add; }
   assert.deepEqual(await names(), ['Rouge']);
 });
+
+// ── Zéro perte : contenu, panne et reprise ──────────────────────────
+// Un journal qui remplit les six tables perso, avec les champs récents.
+const NIGHT = '2026-06-01';
+async function fullJournal() {
+  await dbm.clearAllData();
+  await dbm.addCategory({ name: 'Bière' });
+  const lea = await dbm.addPerson({ name: 'Léa' });
+  const drink = { name: 'Pils', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: NIGHT };
+  await dbm.addDrink({ ...drink, time: '20:00', with: [lea.uid], price: 0 });
+  await dbm.addDrink({ ...drink, time: '21:00', endedAt: null });
+  await dbm.addDrink({ ...drink, time: '19:00', endedAt: '2026-06-01T17:20:00.000Z' });
+  await dbm.addEvent({ type: 'meal', at: '2026-06-01T17:00:00.000Z' });
+  await dbm.addEvent({ type: 'breath', at: '2026-06-01T20:00:00.000Z', value: 0, unit: 'air_mgl' });
+  await dbm.setRating('pils', 4);
+  await dbm.setSetting('userWeight', 64);
+  return lea;
+}
+// Contenu brut des six tables, dates comprises (JSON : comparable tel quel).
+async function tables() {
+  const rows = await Promise.all(['categories', 'drinks', 'settings', 'drinkRatings', 'events', 'people']
+    .map(async n => [n, await dbm.db.table(n).toArray()]));
+  return JSON.parse(JSON.stringify(Object.fromEntries(rows)));
+}
+const latest = async () => (await dbm.listBackups())[0];
+
+test('réinitialiser puis restaurer la copie : les six tables reviennent à l’identique', async () => {
+  await fullJournal();
+  const before = await tables();
+  for (const [name, rows] of Object.entries(before)) assert.ok(rows.length, `${name} rempli`);
+  await dbm.clearAllData();
+  assert.deepEqual([(await dbm.getAllDrinks()).length, (await dbm.getAllEvents()).length, (await dbm.getAllPeople()).length], [0, 0, 0]);
+  const copy = await latest();
+  assert.equal(copy.label, 'pre-clear');
+  await dbm.restoreBackup(copy.id);
+  assert.deepEqual(await tables(), before);
+});
+
+test('copie automatique puis restauration : repas, éthylotests et compagnons sont encore là', { todo: 'db-B1' }, async () => {
+  const lea = await fullJournal();
+  await dbm.setSetting('backup.lastAutoAt', null);
+  assert.equal(await dbm.maybeAutoBackup(), true);
+  const copy = await latest();
+  assert.equal(copy.label, 'auto');
+  await dbm.restoreBackup(copy.id);
+  assert.deepEqual((await dbm.getAllEvents()).map(e => e.type), ['meal', 'breath']);
+  assert.deepEqual((await dbm.getAllPeople()).map(p => p.uid), [lea.uid]);
+});
+
+test('copie d’avant les repas et les compagnons : la restaurer garde ceux d’aujourd’hui', { todo: 'db-B1' }, async () => {
+  const lea = await fullJournal();
+  // Forme exacte de la copie écrite par la migration v6 (`pre-v6`).
+  const id = await dbm.db.backups.add({ createdAt: new Date('2026-05-01T10:00:00Z'), label: 'pre-v6',
+    json: JSON.stringify({ version: '1.0', reason: 'pre-v6-migration', categories: [{ id: 1, name: 'Vin', drinkCount: 0 }],
+      drinks: [], settings: [], drinkRatings: [] }) });
+  await dbm.restoreBackup(id);
+  assert.deepEqual((await dbm.getAllEvents()).map(e => e.type), ['meal', 'breath'], 'table absente de la copie : conservée');
+  assert.deepEqual((await dbm.getAllPeople()).map(p => p.uid), [lea.uid]);
+});
+
+test('import interrompu en pleine écriture : les six tables intactes, pas de copie en trop', async () => {
+  await fullJournal();
+  const before = await tables();
+  const copies = await dbm.db.backups.count();
+  const file = JSON.parse(await dbm.exportData());
+  file.drinks = [{ ...file.drinks[0], id: 1, name: 'Autre' }];
+  file.people = [{ id: 7, uid: 'a', name: 'A' }, { id: 7, uid: 'b', name: 'B' }]; // même id : la DERNIÈRE table échoue
+  await assert.rejects(dbm.importData(JSON.stringify(file)));
+  assert.deepEqual(await tables(), before);
+  assert.equal(await dbm.db.backups.count(), copies);
+});
+
+test('copie automatique ratée (stockage plein, lecture perdue) : retentée au lancement suivant, pas demain', async () => {
+  await fullJournal();
+  await dbm.setSetting('backup.lastAutoAt', null);
+  const copies = await dbm.db.backups.count();
+  for (const [table, method] of [['backups', 'add'], ['drinks', 'toArray']]) {
+    const t = dbm.db[table];
+    t[method] = () => { delete t[method]; return Promise.reject(new Error('QuotaExceededError')); };
+    assert.equal(await dbm.maybeAutoBackup(), false, `${table}.${method}`);
+    assert.equal(await dbm.db.backups.count(), copies);
+  }
+  assert.equal(await dbm.maybeAutoBackup(), true, 'l’échec n’a pas consommé la journée');
+});
+
+test('copie automatique : au plus une par 24 h, aucune pour une base vide', async (t) => {
+  await fullJournal();
+  const start = Date.parse('2026-06-02T08:00:00Z');
+  let now = start;
+  t.mock.method(Date, 'now', () => now);
+  await dbm.setSetting('backup.lastAutoAt', null);
+  assert.equal(await dbm.maybeAutoBackup(), true);
+  now = start + 24 * 3600e3 - 1;
+  assert.equal(await dbm.maybeAutoBackup(), false, 'une milliseconde trop tôt');
+  now = start + 24 * 3600e3;
+  assert.equal(await dbm.maybeAutoBackup(), true, '24 h pile');
+  await dbm.clearAllData();
+  const copies = await dbm.db.backups.count();
+  assert.equal(await dbm.maybeAutoBackup(), false);
+  assert.equal(await dbm.db.backups.count(), copies, 'une base vide ne pousse pas une vraie copie dehors');
+});
+
+test('horloge du téléphone un temps dans le futur, puis remise à l’heure : la copie quotidienne reprend', { todo: 'db-C1' }, async () => {
+  await fullJournal();
+  await dbm.setSetting('backup.lastAutoAt', Date.now() + 365 * 24 * 3600e3);
+  assert.equal(await dbm.maybeAutoBackup(), true);
+});

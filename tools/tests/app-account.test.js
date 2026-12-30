@@ -362,3 +362,84 @@ test('Paramètres › Compte : e-mail affiché, suppression du compte confirmée
   assert.ok((await db().getAllDrinks()).length > 0, 'journal local intact');
   assert.match(ctx.text(), /Se connecter ou créer un compte/);
 });
+
+const past = (name) => ({ name, category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 5, date: '2026-03-08', time: '20:00' });
+
+test('gros journal, coupure entre deux lots : la reprise envoie le reste, et seulement le reste', async () => {
+  await ctx.act(async () => { await account().signUp('lots@exemple.test', 'motdepasse'); await ctx.sleep(300); });
+  const me = W().accountState.user.userId;
+  await db().db.drinks.bulkAdd(Array.from({ length: 700 }, (_, i) => ({ ...past(`Lot ${i}`), quantityInCL: 33, uid: `lot-${i}` })));
+  const t = W().getTransport();
+  const real = t.pushRecords;
+  const sent = [];
+  let calls = 0;
+  t.pushRecords = async (rows) => {
+    if (++calls === 2) throw new TypeError('Failed to fetch');
+    sent.push(...rows.map((r) => r.uid));
+    return real.call(t, rows);
+  };
+  try {
+    await ctx.act(async () => { await assert.rejects(() => account().backupNow(), /fetch/); });
+    const first = sent.length;
+    assert.ok(first > 0 && first < 700, 'coupé au milieu');
+    await ctx.act(async () => { await account().backupNow(); });
+  } finally { t.pushRecords = real; }
+  assert.equal(new Set(sent).size, sent.length, 'aucun enregistrement envoyé deux fois');
+  assert.equal(liveDrinkNames(me).filter((n) => n.startsWith('Lot ')).length, 700, 'tout est en ligne');
+  assert.equal((await db().getBackupOutbox()).length, 0);
+});
+
+test('boisson ajoutée PENDANT l’envoi : elle part ensuite', { todo: 'partage-I4' }, async () => {
+  const me = W().accountState.user.userId;
+  const t = W().getTransport();
+  const real = t.pushRecords;
+  t.pushRecords = async (rows) => {
+    t.pushRecords = real;
+    await W().addDrink(past('Pendant'));
+    return real.call(t, rows);
+  };
+  try {
+    await ctx.act(async () => { await W().addDrink(past('Avant')); await account().backupNow(); await ctx.sleep(100); });
+  } finally { t.pushRecords = real; }
+  assert.ok(liveDrinkNames(me).includes('Avant'));
+  // Ce que fait le lancement suivant (et l'envoi différé) : envoyer s'il reste du travail.
+  await ctx.act(async () => { await account().reload(); await ctx.sleep(300); });
+  assert.ok(liveDrinkNames(me).includes('Pendant'), 'sauvegardée au plus tard au lancement suivant');
+});
+
+test('un réglage trop gros pour le serveur n’empêche pas les boissons de partir', { todo: 'partage-C1' }, async () => {
+  const me = W().accountState.user.userId;
+  await db().setSetting('session.names', JSON.stringify(Object.fromEntries(
+    Array.from({ length: 420 }, (_, i) => [`session-${i}`, `Anniversaire de Camille ${i}`]))));
+  try {
+    await ctx.act(async () => { await W().addDrink(past('Après le gros réglage')); await account().backupNow().catch(() => {}); });
+    assert.ok(liveDrinkNames(me).includes('Après le gros réglage'));
+  } finally {
+    await db().setSetting('session.names', null);
+    await ctx.act(async () => { await account().backupNow(); });
+  }
+});
+
+test('liaison coupée par le réseau : le ticket est gardé, le lancement suivant rend groupe et rôle', async () => {
+  await ctx.act(async () => { await account().signOut(); await ctx.sleep(100); });
+  ls().setItem('alconote.mock.uid', 'anon-legacy-2');
+  await ctx.act(async () => {
+    await account().reload();
+    await share().setEnabled(true);
+    await share().createGroup();
+    await ctx.sleep(300);
+  });
+  const gid = share().state.groupId;
+  const t = W().getTransport();
+  const real = t.finishLink;
+  t.finishLink = async () => { throw new TypeError('Failed to fetch'); };
+  try { await ctx.act(async () => { await account().signUp('liaison@exemple.test', 'motdepasse'); await ctx.sleep(300); }); }
+  finally { t.finishLink = real; }
+  assert.ok(ls().getItem('alconote.account.linkTicket'), 'ticket gardé');
+  await ctx.act(async () => { await account().reload(); await ctx.sleep(300); });
+  const s = share().state;
+  assert.notEqual(s.userId, 'anon-legacy-2');
+  assert.equal(s.groupId, gid, 'groupe retrouvé');
+  assert.equal(s.creatorId, s.userId, 'rôle conservé');
+  assert.equal(ls().getItem('alconote.account.linkTicket'), null, 'ticket consommé');
+});

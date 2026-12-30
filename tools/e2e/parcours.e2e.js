@@ -350,3 +350,51 @@ for (const theme of ['dark', 'light']) {
     } finally { await context.close(); }
   });
 }
+
+// Carte des Stats : Leaflet ne tourne que dans un vrai navigateur.
+test('carte : toucher un rond liste ses boissons regroupées, « Tout » ajoute les anciennes (320px light)', async () => {
+  const { context, page, errors } = await openApp(browser, server.url, { width: 320, theme: 'light', tab: 'stats' });
+  try {
+    const bar = { latitude: 50.8466, longitude: 4.3528 };
+    await seed(page, { drinks: [
+      sample({ time: '00:01', location: bar }), sample({ time: '00:02', location: bar }),
+      sample({ name: 'Rouge fictif', category: 'Vin', time: '00:03', location: bar }),
+      sample({ name: 'Ancienne fictive', date: '2020-01-15', location: bar }),
+    ] });
+    await page.getByRole('tab', { name: 'Tendances', exact: true }).click();
+    const map = page.locator('[data-stats-section="map"]');
+    const open = async (n) => {
+      // Pendant l'animation de zoom, l'ancien rond et le nouveau coexistent.
+      await page.waitForFunction((n) => {
+        const c = [...document.querySelectorAll('.alco-cluster')];
+        return c.length === 1 && c[0].textContent === String(n);
+      }, n);
+      await map.locator('.alco-cluster').click();
+      const list = page.getByRole('dialog').last();
+      await list.waitFor();
+      return list;
+    };
+    await map.scrollIntoViewIfNeeded();
+    let list = await open(3);
+    assert.match(await list.textContent(), /Pils fictive.*Rouge fictif/);
+    assert.doesNotMatch(await list.textContent(), /Ancienne/);
+    await list.getByRole('button', { name: 'Fermer' }).click();
+    await list.waitFor({ state: 'hidden' });
+    await map.getByRole('radio', { name: 'Tout', exact: true }).click();
+    list = await open(4);
+    assert.match(await list.textContent(), /Ancienne fictive/);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+// Retour système (Android) : le champ garde le focus, rien ne le « valide ».
+test('profil : un poids tapé puis Retour système est enregistré (320px)', { todo: 'donnees-I7' }, async () => {
+  const { context, page } = await openApp(browser, server.url, { width: 320, theme: 'light' });
+  try {
+    await page.getByRole('button', { name: 'Ouvrir les paramètres' }).click();
+    await page.getByLabel('Poids (kg)', { exact: true }).fill('82');
+    await page.goBack();
+    await page.getByLabel('Poids (kg)', { exact: true }).waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.dbManager.getSetting('userWeight')), 82);
+  } finally { await context.close(); }
+});

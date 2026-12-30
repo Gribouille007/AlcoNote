@@ -276,3 +276,15 @@ test('série de stories : ordre du journal, récap limité à la sélection, auc
   assert.deepEqual(global.wrappedStories(w, []), []);
   assert.equal(global.wrappedStories(w, ['budget']).length, 1);
 });
+
+test('Wrapped en anglais : durées en jours et semaines sans abréviation française', { todo: 'stats-I5' }, () => {
+  const { I18N } = global;
+  const lang = I18N.lang;
+  I18N.lang = 'en';
+  try {
+    const w = buildWrapped({ allDrinks: [drink('2026-12-02'), drink('2026-12-03'), drink('2026-12-12')], period: 'month', anchor: NOW, now: NOW });
+    const shown = [...card(w, 'sober').rows.map(r => r.value), ...card(w, 'habits').bars.data.map(b => b.label)];
+    assert.ok(shown.length > 5);
+    assert.deepEqual(shown.filter(s => /\d j$|^S\d/.test(s)), []);
+  } finally { I18N.lang = lang; }
+});

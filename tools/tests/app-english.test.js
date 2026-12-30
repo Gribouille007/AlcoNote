@@ -62,6 +62,26 @@ test('aucun mot français sur les quatre onglets', async () => {
   }
 });
 
+test('Stats : jours de la semaine et écarts en anglais', { todo: 'stats-I5' }, async () => {
+  const open = (name) => ctx.act(async () => {
+    ctx.click(ctx.qa('[role="tab"], [role="radio"]').filter((b) => b.textContent.trim() === name).pop());
+    await ctx.sleep(300);
+  });
+  const section = (id) => ctx.q(`[data-stats-section="${id}"]`);
+  await open('Stats');
+  await open('Month');
+  await open('Trends');
+  const days = section('temporal').textContent.match(/(Dim|Lun|Mer|Jeu|Ven|Sam)\./g);
+  await open('General');
+  const letters = [...section('heatmap').querySelectorAll('svg text')].map((x) => x.textContent).filter((x) => /^[A-Z]$/.test(x));
+  const host = ctx.document.body.appendChild(ctx.document.createElement('div'));
+  const root = ctx.window.ReactDOM.createRoot(host);
+  await ctx.act(async () => root.render(ctx.window.React.createElement(ctx.window.DeltaBadge, { delta: 12, vs: 'last month' })));
+  const label = host.querySelector('[aria-label]').getAttribute('aria-label');
+  await ctx.act(async () => { root.unmount(); host.remove(); });
+  assert.deepEqual({ days, letters: letters.join(''), delta: label.match(/hausse|baisse/g) }, { days: null, letters: 'MTWTFSS', delta: null });
+});
+
 test('catégorie anglaise « Beer » : icône et teinte de « Bière »', () => {
   const { catColor, defaultCatHue } = ctx.window;
   assert.equal(defaultCatHue('Beer'), defaultCatHue('Bière'));
@@ -108,6 +128,14 @@ test('ce que l\u2019utilisateur a saisi n\u2019est jamais traduit (catégories, 
   assert.ok(drinks.some((d) => d.name === 'Historique' && d.category === 'Bière'), 'base inchangée');
 });
 
+test('Comparer : la phrase de résumé est entièrement en anglais', { todo: 'partage-C2' }, async () => {
+  const { compareVerdict, setLang } = ctx.window;
+  await ctx.act(async () => { await setLang('en'); await ctx.sleep(200); });
+  const tom = { name: 'Tom', isMe: false }, me = { name: 'You', isMe: true };
+  assert.equal(compareVerdict({ grams: 15, count: 1 }, { grams: 10, count: 1 }, me, tom), 'You drank 50% more pure alcohol than Tom.');
+  assert.equal(compareVerdict({ grams: 10, count: 1 }, { grams: 15, count: 1 }, me, tom), 'Tom drank 50% more pure alcohol than you.');
+});
+
 test('journal existant sans réglage de langue (avant 3.56) : reste en français', async () => {
   await ctx.window.dbManager.setSetting('lang', null);
   await ctx.act(async () => { await ctx.window.initLangSetting(); await ctx.sleep(350); });
@@ -116,4 +144,22 @@ test('journal existant sans réglage de langue (avant 3.56) : reste en français
   // Décision prise une fois : relancer ne change plus rien.
   await ctx.act(async () => { await ctx.window.initLangSetting(); });
   assert.equal(await ctx.window.dbManager.getSetting('lang'), 'fr');
+});
+
+test('« Automatique » en anglais, journal réinitialisé puis repris : pas de français au lancement suivant', { todo: 'db-I1' }, async () => {
+  const W = ctx.window;
+  await ctx.act(async () => {
+    W.setLang('auto');
+    await W.saveSetting('lang', 'auto');   // comme Paramètres › Langue
+    await ctx.sleep(350);
+  });
+  assert.equal(W.I18N.lang, 'en');
+  await ctx.act(async () => {
+    await W.clearAllData();
+    await W.addDrink({ name: 'Stout', category: 'Beer', quantity: 33, unit: 'cL', alcoholContent: 5, date: isoToday(), time: '19:00' });
+    await W.initLangSetting();   // ce que fait chaque lancement
+    await ctx.sleep(350);
+  });
+  assert.notEqual(await W.dbManager.getSetting('lang'), 'fr');
+  assert.equal(W.I18N.lang, 'en');
 });

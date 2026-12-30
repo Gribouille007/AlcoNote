@@ -267,3 +267,33 @@ test('caméra — deux lecteurs sur une même image ne suffisent pas à confirme
   assert.deepEqual(results, ['0036000291452']);
   assert.equal(reader.session, null);
 });
+
+test('UPC-E : les quatre règles d’abréviation du fabricant (GS1)', () => {
+  const window = {};
+  vm.runInNewContext(read('js/scanner/camera-scanner.js'), { window });
+  // Développées à la main d'après la règle, clé de contrôle comprise.
+  for (const [short, full] of [
+    ['04252614', '042100005264'], ['01234531', '012300000451'],
+    ['01234543', '012340000053'], ['01234565', '012345000065'],
+  ]) assert.equal(window.retailBarcode.expandUpce(short), full);
+  assert.equal(window.retailBarcode.expandUpce('01234532'), null, 'clé fausse');
+});
+
+test('catalogue : le second service prend le relais ; « indisponible » seulement en cas de panne', async () => {
+  const lookup = async (first, second) => {
+    const window = {};
+    vm.runInNewContext(read('js/scanner/product-lookup.js'), {
+      window, AbortController, setTimeout, clearTimeout,
+      fetch: async (url) => (url.includes('openfoodfacts') ? first() : second()),
+    });
+    return window.productLookup.lookup('96385074');
+  };
+  const down = () => new Response('', { status: 500 }), absent = () => new Response('', { status: 404 });
+  const found = await lookup(down, () => Response.json({ items: [{ title: 'Test Vodka 70 cl 40% vol' }] }));
+  assert.deepEqual([found.source, found.name, found.category, found.alcoholContent],
+    ['upcitemdb', 'Test Vodka', 'Spiritueux', 40]);
+  const broken = await lookup(down, down);
+  assert.deepEqual([broken.source, broken.unavailable, broken.alcoholContent], ['unknown', true, null]);
+  const unknown = await lookup(absent, absent);
+  assert.deepEqual([unknown.source, unknown.unavailable], ['unknown', false]);
+});
