@@ -195,7 +195,8 @@ re-demander une permission ailleurs :
   rattrapé par `backfillMissingAddresses` (au boot en idle ET au retour
   du réseau via l'event 'online'), une requête par lieu (≈ 11 m) et non par
   boisson. Ne jamais bloquer un ajout sur le
-  reverse-geocode.
+  reverse-geocode : `attachLocationToDrink` écrit d'abord les coordonnées
+  (`capturePosition`), puis l'adresse (`withAddress`, jusqu'à 19 s).
 - **Modifier une entrée** : `EditEntrySheet` n'écrit `location` que si
   l'utilisateur a touché au champ « Lieu » ; le GPS ou l'adresse peuvent
   arriver pendant que la feuille est ouverte.

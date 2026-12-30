@@ -102,7 +102,7 @@ test('refus du téléphone : la dernière position ne sert pas, et plus aucune t
   assert.equal(asked, before);
 });
 
-test('réseau lent : les coordonnées sont enregistrées sans attendre l’adresse', { todo: 'donnees-I2' }, async () => {
+test('réseau lent : les coordonnées sont enregistrées sans attendre l’adresse', async () => {
   geocoder = () => new Promise(() => {});
   const loc = await place(await addWithPlace('Bar au fond', 500));
   assert.ok(loc, 'app fermée maintenant : le lieu serait perdu');
@@ -122,6 +122,29 @@ test('modifier le prix pendant la recherche du GPS ne l’efface pas', async () 
   await ctx.clickText(/^Enregistrer$/, 500);
   assert.equal((await db().getDrinkById(id)).price, 4);
   assert.equal((await place(id))?.latitude, 50);
+});
+
+// Voisins de donnees-I2 : l'adresse arrive en second, sans rien écraser.
+test('réseau lent : l’adresse complète ensuite la position déjà enregistrée', async () => {
+  let answer;
+  geocoder = () => new Promise((ok) => { answer = () => ok(found()); });
+  const id = await addWithPlace('Terrasse', 300);
+  await ctx.act(async () => { answer(); await ctx.sleep(300); });
+  const loc = await place(id);
+  assert.equal(loc.address, 'Rue Fictive, Ville');
+  assert.equal(loc.latitude, 50);
+  assert.equal(loc.accuracy, 10);
+});
+
+test('réseau lent : un lieu retiré avant l’arrivée de l’adresse ne revient pas', async () => {
+  let answer;
+  geocoder = () => new Promise((ok) => { answer = () => ok(found()); });
+  const id = await addWithPlace('Discrète', 300);
+  await ctx.act(async () => {
+    await W().updateDrink(id, { location: null });
+    answer(); await ctx.sleep(300);
+  });
+  assert.equal(await place(id), null);
 });
 
 // Voisin de donnees-I1 : ne plus réécrire le lieu ne doit pas empêcher de le changer.

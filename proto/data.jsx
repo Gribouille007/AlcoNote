@@ -1777,9 +1777,9 @@ function _saveLastPosition(pos) {
 const LAST_POS_MAX_AGE_MS = 15 * 60000;
 
 // Acquiert la position courante pour l'attacher à une boisson. Retourne
-// { latitude, longitude, accuracy, address } ou null (refus, indispo,
-// timeout sans position de repli).
-async function captureLocationForDrink() {
+// { latitude, longitude, accuracy, address: null, capturedAt } ou null (refus,
+// indispo, timeout sans position de repli).
+async function capturePosition() {
   try {
     if (!(await ensureGeoConsent())) return null;
     let pos;
@@ -1796,15 +1796,22 @@ async function captureLocationForDrink() {
     }
     setGeoConsent('granted');
     const { latitude, longitude, accuracy } = pos.coords;
-    // Hors-ligne : on garde TOUJOURS les coordonnées (le GPS marche sans
-    // réseau) ; l'adresse est rattrapée plus tard par le backfill.
-    const address = (typeof navigator !== 'undefined' && navigator.onLine === false)
-      ? null
-      : await reverseGeocodeReliable(latitude, longitude);
-    return { latitude, longitude, accuracy: accuracy ?? null, address, capturedAt: Date.now() };
+    return { latitude, longitude, accuracy: accuracy ?? null, address: null, capturedAt: Date.now() };
   } catch {
     return null;
   }
+}
+
+// Complète l'adresse. Hors-ligne ou sans réponse, la position revient telle
+// quelle : le backfill rattrape l'adresse plus tard.
+async function withAddress(loc) {
+  if (!loc || (typeof navigator !== 'undefined' && navigator.onLine === false)) return loc;
+  const address = await reverseGeocodeReliable(loc.latitude, loc.longitude);
+  return address ? { ...loc, address } : loc;
+}
+
+async function captureLocationForDrink() {
+  return withAddress(await capturePosition());
 }
 
 // Capture la position et l'attache à un drink DÉJÀ créé. Module-scope : la
@@ -1814,14 +1821,18 @@ async function captureLocationForDrink() {
 async function attachLocationToDrink(drinkId, uid) {
   if (drinkId == null) return;
   try {
-    const loc = await captureLocationForDrink();
+    const loc = await capturePosition();
     if (!loc) return;
     const db = await waitForDb();
     const drink = await db.getDrinkById(drinkId);
     if (uid == null) uid = drink?.uid;
     // Proximité entre amis (option) : seulement pour une boisson bue maintenant.
     if (drink && Date.now() - new Date(`${drink.date}T${drink.time}`) < 3600_000) shareEngine.reportPosition(loc);
-    if (uid && await db.updateLocationIfUnchanged(drinkId, uid, null, loc)) dataBus.bump('drinks');
+    // Coordonnées d'abord : l'adresse peut prendre 19 s, l'app être fermée avant.
+    if (!uid || !(await db.updateLocationIfUnchanged(drinkId, uid, null, loc))) return;
+    dataBus.bump('drinks');
+    const full = await withAddress(loc);
+    if (full.address && await db.updateLocationIfUnchanged(drinkId, uid, loc, full)) dataBus.bump('drinks');
   } catch {}
 }
 
