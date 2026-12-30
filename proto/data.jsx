@@ -1255,34 +1255,27 @@ async function deleteCategory(id, options = {}) {
   const cat = await db.getCategoryById(id);
   if (!cat) throw new Error(t('categorieIntrouvable'));
 
-  // Use the real drinks count from the DB, not the cached drinkCount
-  // on the category row — that counter can drift out of sync if drinks
-  // were added through a legacy code path that skipped
-  // updateCategoryDrinkCount. The EditCategorySheet shows the user the
-  // count it read from the cache; we authoritatively re-check here so a
-  // stale 0 doesn't let us call db.deleteCategory on a non-empty
-  // category (which would throw "Impossible de supprimer une catégorie
-  // qui contient des boissons").
-  const drinksOfCat = await db.getDrinksByCategory(cat.name);
-  if (drinksOfCat.length > 0) {
-    if (!options.reassignTo) {
+  // UNE transaction (fermer l'app au milieu ne laisse pas une catégorie à
+  // moitié déplacée), compteurs recalculés une seule fois. Boissons relues en
+  // base : le compteur en cache de la catégorie peut avoir dérivé.
+  const moved = await db.runDrinkBatch(async affected => {
+    const drinksOfCat = await db.getDrinksByCategory(cat.name);
+    if (drinksOfCat.length > 0 && !options.reassignTo) {
       throw new Error(t('cetteCategorieContientDesBoissons'));
     }
-    for (const d of drinksOfCat) {
-      await db.updateDrink(d.id, { category: options.reassignTo });
-    }
-    // Re-sync the cached counter so the legacy delete path sees zero.
-    await db.updateCategoryDrinkCount(cat.name);
+    for (const d of drinksOfCat) await db.updateDrink(d.id, { category: options.reassignTo }, affected);
+    await db.deleteCategory(id);
+    return drinksOfCat.length;
+  });
+
+  // Drop the id-keyed icon and color overrides. A future category reusing the
+  // same name gets a fresh id, so it correctly does NOT inherit them.
+  for (const prefix of [_ICON_ID_PREFIX, _COLOR_ID_PREFIX]) {
+    await db.setSetting(`${prefix}${id}`, null).catch(() => {});   // la catégorie, elle, est bien supprimée
   }
 
-  await db.deleteCategory(id);
-
-  // Drop the id-keyed icon override. A future category reusing the same
-  // name gets a fresh id, so it correctly does NOT inherit this glyph.
-  await db.setSetting(`${_ICON_ID_PREFIX}${id}`, null);
-
   dataBus.bump('categories');
-  if (drinksOfCat.length > 0) dataBus.bump('drinks');
+  if (moved > 0) dataBus.bump('drinks');
   dataBus.bump('cat-icons');
 }
 

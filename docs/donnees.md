@@ -124,7 +124,8 @@ indexé puis repli canonique, `undefined` si absente),
 `getDrinksByCategory`, `updateCategoryDrinkCount`, la cascade de
 `renameCategory` (qui accepte un renommage de casse/normalisation de
 la MÊME ligne et ne bloque que sur un VRAI doublon — une autre ligne),
-le comptage de `deleteCategory`. **Ne jamais réintroduire un
+le comptage de `deleteCategory` (déplacement des boissons et suppression
+dans une seule transaction, `runDrinkBatch`). **Ne jamais réintroduire un
 `where('category').equals(...)`** pour matcher des boissons par
 catégorie : une chaîne héritée en NFD ou avec espace parasite serait
 ratée (boissons orphelines après rename → la catégorie « réapparaît »).

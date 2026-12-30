@@ -290,13 +290,10 @@ Toute nouvelle feature doit arriver avec ses tests ; `npm test` doit
   `window` puisqu'il n'y a pas de modules).
 - `React`, `ReactDOM` et tous les helpers exposés sont en globaux : un même
   nom déclaré dans deux fichiers écrase l'autre en silence (static-checks).
-- Aucune dépendance externe nouvelle : les seules sont React/ReactDOM/Dexie
-  et Leaflet (+ markercluster, leaflet.heat ; chargé à la demande par
-  `MapSection`) hébergés dans `assets/vendor/`, les polices Geist, Geist Mono
-  et Instrument Serif hébergées dans `assets/fonts/` (OFL),
-  le SDK Supabase
-  (partage). Pas de framework CSS : styles inline + tokens.
-
+- Aucune dépendance externe nouvelle : les seules sont React/ReactDOM/Dexie,
+  Leaflet (+ markercluster, leaflet.heat) et le SDK Supabase (ces deux-là à la
+  demande) dans `assets/vendor/`, et les polices dans `assets/fonts/` (OFL).
+  Jamais de script d'un CDN. Pas de framework CSS : styles inline + tokens.
 
 ### Données
 
@@ -341,7 +338,6 @@ exposé via le context. `CategoriesTab`, `HistoryTab` et
 `DrinkDetailSheet` consomment via `useFamilies()` au lieu de
 rebuilder la map à chaque bump.
 
-
 ### Formules gelées
 
 Les méthodes de calcul des stats sont **verrouillées par deux verrous**
@@ -370,7 +366,6 @@ purs exportés (`computeSpendingSummary`, `meanSessionBac`, `peakIndex`,
 `sessionGapStats`, `soberDaysInRange`, `pctBourreAllTime`…) — ne jamais
 ré-enfouir un calcul dans le JSX d'un composant (il deviendrait
 intestable).
-
 
 ## Service worker
 
@@ -401,7 +396,6 @@ Le hook `useSWVersion()` (dans `shared.jsx`) en extrait le suffixe
 besoin de toucher au footer côté React quand on bump une version —
 il suivra automatiquement la nouvelle valeur dès activation du
 nouveau SW. Sans SW (preview `file://`), le footer affiche `—`.
-
 
 ## Ce qu'il NE faut pas faire
 
