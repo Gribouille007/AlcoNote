@@ -241,3 +241,21 @@ test('UI : expulser un profil depuis le panneau admin (Confirm + purge)', async 
   await ctx.waitFor(() => !ctx.text().includes('Administration du groupe'),
     { label: 'panneau retiré quand la liste est vide' });
 });
+
+test('quitter sans réseau : jamais annoncé « quitté » en restant dans le groupe', { todo: 'partage-I3' }, async () => {
+  const tr = ctx.window.getTransport();
+  const real = tr.leaveGroup;
+  const server = () => JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server'));
+  await ctx.act(async () => { await engine().refreshNow(); });
+  const gid = engine().state.groupId;
+  assert.ok(gid && server().mine.some((r) => !r.deleted), 'membre, avec des boissons publiées');
+  tr.leaveGroup = async () => { throw new TypeError('Failed to fetch'); };
+  let left = true;
+  try { await ctx.act(async () => { await engine().leaveGroup().catch(() => { left = false; }); }); }
+  finally { tr.leaveGroup = real; }
+  // Réseau revenu, lancement suivant.
+  await ctx.act(async () => { await engine().reload(); await ctx.window.accountEngine.reload(); await ctx.sleep(1200); });
+  if (!left) { assert.equal(engine().state.groupId, gid, 'échec signalé : toujours membre'); return; }
+  assert.equal(engine().state.groupId, null, 'annoncé quitté : on n’y revient pas tout seul');
+  assert.ok(!((server() || {}).mine || []).some((r) => !r.deleted), 'boissons retirées du serveur');
+});

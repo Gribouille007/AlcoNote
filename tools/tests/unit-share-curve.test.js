@@ -439,3 +439,15 @@ test('boisson à 0 % décochée : mes amis comptent les mêmes sessions que moi,
   await b.sync();
   await check(b, 2, 'ami arrivé après');
 });
+
+test('second téléphone avec un autre journal : les amis voient le journal de ce téléphone, pas les deux', { todo: 'partage-I7' }, async () => {
+  const srv = fakeServer();
+  const old = await phone(srv, 'girad', { drinks: [drink(at(20, 0, 20), 33, 5, 30, { name: 'Ancien journal' })] });
+  const a = await phone(srv, 'a');
+  await group([old, a]);
+  // Même compte ailleurs, « Garder ce téléphone » : ce journal devient le mien.
+  const now = await phone(srv, 'girad', { drinks: [drink(at(20, 0, 21), 33, 5, 30, { name: 'Nouveau journal' })] });
+  await now.engine.adoptAccount('girad', [{ groupId: 'g1', createdBy: null }]);
+  await settle([now, a]);
+  assert.deepEqual([...(await a.pool('girad'))].map(d => d.name), ['Nouveau journal']);
+});
