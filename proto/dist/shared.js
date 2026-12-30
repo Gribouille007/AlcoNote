@@ -308,6 +308,8 @@ const MOTION = Object.freeze({
   page: 300,
   stagger: 38,
   // ms entre deux items d'une liste
+  pulse: 1000,
+  // un battement d'attente (localisation en cours)
   ease: 'cubic-bezier(.2,.6,.2,1)',
   // calme, sans overshoot
   // Décélération longue des surfaces qui ARRIVENT (sheets, tiroir, pages) :
@@ -4021,6 +4023,7 @@ function LocationField({
   ariaLabel = t('lieu')
 }) {
   const [busy, setBusy] = React.useState(false);
+  const reduced = useReducedMotion();
   const label = value && (value.label || value.name || value.address);
   const acc = value && Number.isFinite(value.accuracy) ? Math.round(value.accuracy) : null;
   const locate = async () => {
@@ -4109,7 +4112,7 @@ function LocationField({
       fontSize: 12,
       fontWeight: 500,
       fontFamily: 'inherit',
-      animation: busy ? 'pulse 1s ease-in-out infinite' : 'none'
+      animation: busy && !reduced ? `pulse ${MOTION.pulse}ms ${MOTION.ease} infinite` : 'none'
     }
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.crosshair,
@@ -4152,8 +4155,7 @@ function BacPill({
       minWidth: 48,
       maxWidth: compact ? undefined : 86,
       justifyContent: 'center',
-      opacity: known ? active ? 1 : 0.7 : 0.45,
-      transition: 'padding 0.18s ease, border-radius 0.18s ease'
+      opacity: known ? active ? 1 : 0.7 : 0.45
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {

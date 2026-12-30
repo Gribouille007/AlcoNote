@@ -65,7 +65,7 @@ test('DESIGN.md : les valeurs complètes des tables de tokens = THEMES', () => {
 
 test('DESIGN.md : table Motion = MOTION', () => {
   const row = (k) => tableRows.find((c) => unquote(c[0]) === k);
-  for (const k of ['fast', 'base', 'page', 'sheet', 'stagger']) {
+  for (const k of ['fast', 'base', 'page', 'sheet', 'stagger', 'pulse']) {
     const r = row(k);
     assert.ok(r, `DESIGN.md § 7 : ligne \`${k}\` manquante`);
     assert.equal(r[1], `${MOTION[k]} ms`, `DESIGN.md § 7 : ${k}`);

@@ -63,6 +63,22 @@ test('DA : aucune couleur en dur hors tokens/constantes nommées', () => {
   assert.deepEqual(offenders, [], `Couleurs en dur hors système :\n${offenders.join('\n')}`);
 });
 
+test('DA : durées d’animation via MOTION, aucune propriété de mise en page animée', () => {
+  // Deux exceptions voulues : Collapse (grid-template-rows) et la feuille qui
+  // laisse la place au clavier (padding-bottom).
+  const offenders = [];
+  for (const f of jsxFiles) {
+    for (const [decl, value] of read(path.join('proto', f)).matchAll(/\b(?:transition|animation):[^\n,]*?(['"`][^\n]*)/g)) {
+      const bare = value.replace(/\$\{[^}]*\}/g, 'X');
+      if (/(^|[^\w])\d*\.?\d+m?s\b/.test(bare)
+        || /(^|['"`\s,])(width|height|top|left|right|bottom|padding(?!-bottom X)|margin|flex|border-radius)\b/.test(bare)) {
+        offenders.push(`proto/${f} : ${decl.trim().slice(0, 90)}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
 test('DA : aucun <input type="number"> (rejette la virgule) — NumberField partout', () => {
   const offenders = [];
   for (const f of jsxFiles) {

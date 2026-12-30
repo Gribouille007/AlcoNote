@@ -278,6 +278,7 @@ const MOTION = Object.freeze({
   // temps, sinon le mouvement « claque ». Les sorties restent à `fast`.
   sheet: 340, page: 300,
   stagger: 38,                          // ms entre deux items d'une liste
+  pulse: 1000,                          // un battement d'attente (localisation en cours)
   ease: 'cubic-bezier(.2,.6,.2,1)',     // calme, sans overshoot
   // Décélération longue des surfaces qui ARRIVENT (sheets, tiroir, pages) :
   // départ vif, pose douce — la courbe des feuilles iOS, sans rebond.
@@ -2277,6 +2278,7 @@ function RatingField({ value, onChange, size = 18 }) {
 // | null ; `onChange` reçoit le nouvel objet, ou null si le lieu est retiré.
 function LocationField({ value, onChange, ariaLabel = t('lieu') }) {
   const [busy, setBusy] = React.useState(false);
+  const reduced = useReducedMotion();
   const label = value && (value.label || value.name || value.address);
   const acc = value && Number.isFinite(value.accuracy) ? Math.round(value.accuracy) : null;
 
@@ -2329,7 +2331,7 @@ function LocationField({ value, onChange, ariaLabel = t('lieu') }) {
           background: T.accentSoft, color: T.accent,
           border: `1px solid ${T.accentSoftBorder}`,
           fontSize: 12, fontWeight: 500, fontFamily: 'inherit',
-          animation: busy ? 'pulse 1s ease-in-out infinite' : 'none',
+          animation: busy && !reduced ? `pulse ${MOTION.pulse}ms ${MOTION.ease} infinite` : 'none',
         }}>
         <SvgIcon icon={Ic.crosshair} size={14} />
         {value ? t('reessayer') : t('localiser')}
@@ -2361,7 +2363,6 @@ function BacPill({ bac, ariaLabel, tone = 'accent', compact = false }) {
         background: bgSoft, border: `1px solid ${brdSoft}`,
         minWidth: 48, maxWidth: compact ? undefined : 86, justifyContent: 'center',
         opacity: known ? (active ? 1 : 0.7) : 0.45,
-        transition: 'padding 0.18s ease, border-radius 0.18s ease',
       }}>
       <div style={{
         width: compact ? 5 : 6, height: compact ? 5 : 6, borderRadius: 99, background: fg,

@@ -1208,6 +1208,7 @@ function StatSection({
   toggleSection
 }) {
   const isOpen = !collapsed.has(id);
+  const reduced = useReducedMotion();
   return /*#__PURE__*/React.createElement("section", {
     "data-stats-section": id,
     style: {
@@ -1264,7 +1265,7 @@ function StatSection({
   }, sub)), action, /*#__PURE__*/React.createElement("span", {
     style: {
       color: T.muted,
-      transition: 'transform 0.2s ease',
+      transition: reduced ? undefined : `transform ${MOTION.base}ms ${MOTION.ease}`,
       transform: isOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
       display: 'flex',
       flexShrink: 0
@@ -1578,24 +1579,22 @@ function SectionReorderList({
   onToggleHidden
 }) {
   const ids = sections.map(s => s.id);
-  // L'état pilote le rendu ; la ref porte la valeur À JOUR pour les
-  // handlers (au pointerup, l'état peut accuser une frame de retard sur
-  // le dernier move — la ref non).
-  const [drag, setDrag] = React.useState(null); // { id, from, dy, pointerId }
-  const dragRef = React.useRef(null);
-  const startYRef = React.useRef(0);
-  const setDragBoth = d => {
-    dragRef.current = d;
-    setDrag(d);
+  const reduced = useReducedMotion();
+  // La ref suit le doigt (écrit le transform de la ligne) ; l'état ne change
+  // qu'au début, à chaque place franchie et à la fin.
+  const [drag, setDrag] = React.useState(null); // { id, from, to }
+  const dragRef = React.useRef(null); // { id, from, to, dy, pointerId, startY, row }
+  const heldTransform = d => `translateY(${d.from * REORDER_STEP + d.dy}px) scale(1.02)`;
+  const endDrag = () => {
+    dragRef.current = null;
+    setDrag(null);
   };
-  const targetIndex = drag ? dragTargetIndex(drag.from, drag.dy, REORDER_STEP, ids.length) : -1;
-  const displayIds = drag ? moveInArray(ids, drag.from, targetIndex) : ids;
+  const displayIds = drag ? moveInArray(ids, drag.from, drag.to) : ids;
   const commit = () => {
     const d = dragRef.current;
     if (!d) return;
-    const to = dragTargetIndex(d.from, d.dy, REORDER_STEP, ids.length);
-    setDragBoth(null);
-    if (to !== d.from) onChange(moveInArray(ids, d.from, to));
+    endDrag();
+    if (d.to !== d.from) onChange(moveInArray(ids, d.from, d.to));
   };
   return /*#__PURE__*/React.createElement("div", {
     style: {
@@ -1605,7 +1604,6 @@ function SectionReorderList({
   }, sections.map((s, i) => {
     const isDragged = drag != null && drag.id === s.id;
     const isHidden = hidden.includes(s.id);
-    const y = isDragged ? drag.from * REORDER_STEP + drag.dy : displayIds.indexOf(s.id) * REORDER_STEP;
     return /*#__PURE__*/React.createElement("div", {
       key: s.id,
       style: {
@@ -1613,8 +1611,8 @@ function SectionReorderList({
         left: 0,
         right: 0,
         height: REORDER_ROW,
-        transform: `translateY(${y}px) scale(${isDragged ? 1.02 : 1})`,
-        transition: isDragged ? 'none' : 'transform 0.18s ease',
+        transform: isDragged && dragRef.current ? heldTransform(dragRef.current) : `translateY(${displayIds.indexOf(s.id) * REORDER_STEP}px) scale(1)`,
+        transition: isDragged || reduced ? 'none' : `transform ${MOTION.fast}ms ${MOTION.ease}`,
         zIndex: isDragged ? 2 : 1,
         display: 'flex',
         alignItems: 'center',
@@ -1686,25 +1684,39 @@ function SectionReorderList({
         try {
           if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
         } catch {}
-        startYRef.current = e.clientY;
-        setDragBoth({
+        dragRef.current = {
           id: s.id,
           from: i,
+          to: i,
           dy: 0,
-          pointerId: e.pointerId
+          pointerId: e.pointerId,
+          startY: e.clientY,
+          row: e.currentTarget.parentElement
+        };
+        setDrag({
+          id: s.id,
+          from: i,
+          to: i
         });
       },
       onPointerMove: e => {
         const d = dragRef.current;
         if (!d || d.id !== s.id || e.pointerId !== d.pointerId) return;
         if (e.cancelable) e.preventDefault();
-        setDragBoth({
-          ...d,
-          dy: e.clientY - startYRef.current
-        });
+        d.dy = e.clientY - d.startY;
+        d.row.style.transform = heldTransform(d);
+        const to = dragTargetIndex(d.from, d.dy, REORDER_STEP, ids.length);
+        if (to !== d.to) {
+          d.to = to;
+          setDrag({
+            id: d.id,
+            from: d.from,
+            to
+          });
+        }
       },
       onPointerUp: commit,
-      onPointerCancel: () => setDragBoth(null),
+      onPointerCancel: endDrag,
       onKeyDown: e => {
         if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
         e.preventDefault();
