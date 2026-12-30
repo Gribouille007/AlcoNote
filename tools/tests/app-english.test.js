@@ -62,7 +62,7 @@ test('aucun mot français sur les quatre onglets', async () => {
   }
 });
 
-test('Stats : jours de la semaine et écarts en anglais', { todo: 'stats-I5' }, async () => {
+test('Stats : jours de la semaine et écarts en anglais', async () => {
   const open = (name) => ctx.act(async () => {
     ctx.click(ctx.qa('[role="tab"], [role="radio"]').filter((b) => b.textContent.trim() === name).pop());
     await ctx.sleep(300);

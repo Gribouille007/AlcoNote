@@ -499,7 +499,9 @@ function wrappedBuckets(period, w) {
       out.push({
         start: new Date(cur),
         end: bEnd,
-        label: `S${i}`,
+        label: t('semaineCourt', {
+          n: i
+        }),
         fullLabel: t('semaineDu', {
           _wDayLabel: _wDayLabel(cur)
         }),
@@ -649,12 +651,16 @@ function buildSoberCard(drinks, w) {
   if (r.best.len > 0) {
     rows.push({
       label: t('plusLongueSuiteSansAlcool'),
-      value: `${r.best.len} j`
+      value: t('joursCourt', {
+        n: r.best.len
+      })
     });
   }
   if (r.bestDrink > 0) rows.push({
     label: t('plusLongueSuiteAvecAlcool'),
-    value: `${r.bestDrink} j`
+    value: t('joursCourt', {
+      n: r.bestDrink
+    })
   });
   const lines = [];
   if (r.best.len > 1) lines.push(t('duAu2', {

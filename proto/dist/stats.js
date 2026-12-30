@@ -498,8 +498,13 @@ function fmtBourreTime(ms) {
   const days = Math.floor(totalMin / 1440);
   const h = Math.round((totalMin - days * 1440) / 60);
   // The rounded hour can hit 24 (e.g. 1j 23h45 → "1j 24h"); carry it.
-  if (h === 24) return `${days + 1}j`;
-  return h === 0 ? `${days}j` : `${days}j ${h}h`;
+  if (h === 24) return t('joursCompact', {
+    n: days + 1
+  });
+  const d = t('joursCompact', {
+    n: days
+  });
+  return h === 0 ? d : `${d} ${h}h`;
 }
 
 // Durée en heures → "2h16" (formateur UNIQUE des contextes BAC : cellules
@@ -2069,7 +2074,7 @@ function buildCalendarModel(drinks, period, range, anchor, now = new Date()) {
       scopeLabel: null
     };
   }
-  const weekLetters = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+  const weekLetters = [1, 2, 3, 4, 5, 6, 0].map(i => FR_DAYS_SHORT[i][0].toUpperCase());
   if (period === 'week') {
     const start = midnight(range.start);
     for (let col = 0; col < 7; col++) {
@@ -3123,7 +3128,7 @@ function TemporalSection({
   sessions,
   bacAvailable = true
 }) {
-  const dayNames = ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.'];
+  const dayName = i => `${FR_DAYS_SHORT[i][0].toUpperCase()}${FR_DAYS_SHORT[i].slice(1)}.`;
   // Sur « Jour », les métriques multi-jours n'ont pas de sens (un seul jour
   // de données) : jour de pointe, écart entre sessions et radar hebdo sont
   // masqués — restent l'heure de pointe, la durée de session et le bar horaire.
@@ -3179,7 +3184,7 @@ function TemporalSection({
     v: peakHour != null ? `${peakHour}h` : '—',
     l: t('heureDePointe')
   }, ...(multiDay ? [{
-    v: peakDow != null ? dayNames[peakDow] : '—',
+    v: peakDow != null ? dayName(peakDow) : '—',
     l: t('jourDePointe')
   }] : []),
   // Durées de session = modèle BAC (poids/sexe) : masquées pour un ami qui
@@ -3280,7 +3285,7 @@ function DeltaBadge({
   const bg = positive == null ? T.surface2 : positive ? T.deltaPosBg : T.deltaNegBg;
   const value = `${Math.abs(delta).toFixed(0)}%`;
   const arrowIcon = flat ? Ic.trendFlat : rising ? Ic.trendUp : Ic.trendDown;
-  const ariaDir = flat ? 'stable' : rising ? 'hausse' : 'baisse';
+  const ariaDir = flat ? 'stable' : rising ? t('enHausse') : t('enBaisse');
   return /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'inline-flex',

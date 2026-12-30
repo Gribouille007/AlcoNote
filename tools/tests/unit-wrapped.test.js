@@ -277,7 +277,7 @@ test('série de stories : ordre du journal, récap limité à la sélection, auc
   assert.equal(global.wrappedStories(w, ['budget']).length, 1);
 });
 
-test('Wrapped en anglais : durées en jours et semaines sans abréviation française', { todo: 'stats-I5' }, () => {
+test('Wrapped en anglais : durées en jours et semaines sans abréviation française', () => {
   const { I18N } = global;
   const lang = I18N.lang;
   I18N.lang = 'en';

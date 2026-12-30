@@ -134,6 +134,20 @@ test('anneau : la catégorie choisie vaut 0 → son nom et 0 % au centre', async
   assert.deepEqual(center, ['VIN', '0%']);
 });
 
+test('en français : « Mar. », L M M J V S D, « hausse » et « baisse »', async () => {
+  await ctx.statsView('Tendances');
+  assert.match(section('temporal').textContent, /Mar\./);
+  const cal = ctx.window.buildCalendarModel([], 'week', ctx.window.getPeriodRange('week', at(16, 12)), at(16, 12));
+  assert.equal(cal.colLabels.join(''), 'LMMJVSD');
+  for (const [delta, label] of [[12, 'hausse de 12% vs hier'], [-12, 'baisse de 12% vs hier'], [0, 'stable de 0% vs hier']]) {
+    const host = ctx.document.body.appendChild(ctx.document.createElement('div'));
+    const root = ctx.window.ReactDOM.createRoot(host);
+    await ctx.act(async () => root.render(ctx.window.React.createElement(ctx.window.DeltaBadge, { delta, vs: 'hier' })));
+    assert.equal(host.querySelector('[aria-label]').getAttribute('aria-label'), label);
+    await ctx.act(async () => { root.unmount(); host.remove(); });
+  }
+});
+
 // ── Page restée ouverte d'un jour à l'autre ─────────────────────────
 const period = (name) => ctx.act(async () => {
   ctx.click(ctx.qa('[role="tablist"] [role="tab"], [role="radio"]').filter((b) => b.textContent === name).pop());

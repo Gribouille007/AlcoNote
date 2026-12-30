@@ -441,6 +441,9 @@ test('fmtBourreTime — unités lisibles et retenue des heures', () => {
   assert.equal(fmtBourreTime(25 * HOUR), '1j 1h');
   // 1j 23h45 : l'heure arrondie atteint 24 → retenue sur le jour.
   assert.equal(fmtBourreTime((47 * 60 + 45) * 60_000), '2j');
+  const { I18N } = global, lang = I18N.lang;
+  I18N.lang = 'en';
+  try { assert.deepEqual([24, 25, 47.75].map((h) => fmtBourreTime(h * HOUR)), ['1d', '1d 1h', '2d']); } finally { I18N.lang = lang; }
 });
 
 test('drinkAlcoholGrams — cohérence avec le moteur BAC', () => {
