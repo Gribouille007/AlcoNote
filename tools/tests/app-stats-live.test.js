@@ -159,7 +159,7 @@ test('pastille du taux : ouvre l’alcoolémie en direct même si l’utilisateu
   });
 });
 
-test('« Tout », page ouverte depuis hier : la boisson du jour est comptée', { todo: 'stats-I1' }, async () => {
+test('« Tout », page ouverte depuis hier : la boisson du jour est comptée', async () => {
   await ctx.statsView('Général');
   await period('Tout');
   const count = () => Number(section('general').querySelector('button[aria-pressed]').textContent.match(/\d+/)[0]);
@@ -203,4 +203,16 @@ test('liste des consommations : virgule décimale en français', { todo: 'stats-
   await drink({ date: '2026-06-20', time: '12:20' });
   await ctx.clickText(/prises en compte|consommations prises/i, 200);
   assert.match(section('projection').textContent, /12,5 cL/);
+});
+
+test('« Jour » choisi hier : reste sur hier, avec le retour à aujourd’hui', async () => {
+  const back = () => ctx.qa('button').some((b) => /revenir à aujourd/i.test(b.textContent + (b.getAttribute('aria-label') || '')));
+  await ctx.statsView('Général');
+  await period('Jour');
+  assert.equal(back(), false);
+  const count = () => Number(section('general').querySelector('button[aria-pressed]').textContent.match(/\d+/)[0]);
+  const before = count();
+  await wakeAt(at(21, 0, 5));
+  assert.equal(count(), before);
+  assert.equal(back(), true);
 });

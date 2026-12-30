@@ -389,7 +389,9 @@ signifie ici qu’aucune consommation alcoolisée n’a été enregistrée.
 Un jour va de **minuit à minuit**, à la date saisie (décision utilisateur :
 pas de coupure au petit matin). `StatsTab` déduit le jour en cours (`dayMs`) de
 son tick minute : page ouverte à minuit, la période en cours ET la période
-comparée gagnent un jour ensemble.
+comparée gagnent un jour ensemble. « Tout » finit toujours à ce jour ;
+« Jour », « Semaine »… restent sur la période choisie, avec « Revenir à
+aujourd'hui ».
 
 **Calories** : `ethanolKcal(drinks)` (shared.jsx) = Σ grammes d’éthanol ×
 `ETHANOL_KCAL_PER_G` (7, gelé), sans arrondi intermédiaire ; seul

@@ -521,7 +521,9 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
     });
   };
 
-  const range = React.useMemo(() => getPeriodRange(period, anchor), [period, anchor]);
+  // « Tout » finit aujourd'hui, pas au jour où l'onglet a été ouvert.
+  const rangeDay = period === 'all' ? dayMs : anchor;
+  const range = React.useMemo(() => getPeriodRange(period, rangeDay), [period, rangeDay]);
   const allRange = React.useMemo(() => {
     if (period !== 'all') return range;
     if (drinks.length === 0) return range;
