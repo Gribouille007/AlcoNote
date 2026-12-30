@@ -126,6 +126,16 @@ test('partage coupé : il le reste après une déconnexion puis une reconnexion'
   assert.ok(mine().some(r => r.name === 'Entre deux connexions'), 'rallumé : tout repart');
 });
 
+test('boisson supprimée pendant que je suis déconnecté : elle disparaît aussi chez les amis', { todo: 'partage-I9' }, async () => {
+  await act(() => addPast('Supprimée déconnecté'), 900);
+  assert.ok(mine().some(r => r.name === 'Supprimée déconnecté'));
+  await act(() => ctx.window.accountEngine.signOut());
+  await act(async () => ctx.window.deleteDrink((await ctx.window.dbManager.getAllDrinks()).find(d => d.name === 'Supprimée déconnecté').id));
+  await act(() => ctx.window.accountEngine.signIn('moi@exemple.test', 'motdepasse'), 1500);
+  await act(() => engine().refreshNow());
+  assert.ok(!mine().some(r => r.name === 'Supprimée déconnecté'));
+});
+
 // Réinstallation : plus rien sur l'appareil, réglages de partage compris.
 async function newPhone() {
   const { window: w } = ctx;
