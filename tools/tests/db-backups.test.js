@@ -115,7 +115,7 @@ test('réinitialiser puis restaurer la copie : les six tables reviennent à l’
   assert.deepEqual(await tables(), before);
 });
 
-test('copie automatique puis restauration : repas, éthylotests et compagnons sont encore là', { todo: 'db-B1' }, async () => {
+test('copie automatique puis restauration : repas, éthylotests et compagnons sont encore là', async () => {
   const lea = await fullJournal();
   await dbm.setSetting('backup.lastAutoAt', null);
   assert.equal(await dbm.maybeAutoBackup(), true);
@@ -126,7 +126,7 @@ test('copie automatique puis restauration : repas, éthylotests et compagnons so
   assert.deepEqual((await dbm.getAllPeople()).map(p => p.uid), [lea.uid]);
 });
 
-test('copie d’avant les repas et les compagnons : la restaurer garde ceux d’aujourd’hui', { todo: 'db-B1' }, async () => {
+test('copie d’avant les repas et les compagnons : la restaurer garde ceux d’aujourd’hui', async () => {
   const lea = await fullJournal();
   // Forme exacte de la copie écrite par la migration v6 (`pre-v6`).
   const id = await dbm.db.backups.add({ createdAt: new Date('2026-05-01T10:00:00Z'), label: 'pre-v6',
@@ -135,6 +135,14 @@ test('copie d’avant les repas et les compagnons : la restaurer garde ceux d’
   await dbm.restoreBackup(id);
   assert.deepEqual((await dbm.getAllEvents()).map(e => e.type), ['meal', 'breath'], 'table absente de la copie : conservée');
   assert.deepEqual((await dbm.getAllPeople()).map(p => p.uid), [lea.uid]);
+});
+
+test('copie automatique : un journal qui n’a encore que des repas est copié', async () => {
+  await dbm.clearAllData();
+  await dbm.addEvent({ type: 'meal', at: '2026-06-01T17:00:00.000Z' });
+  await dbm.setSetting('backup.lastAutoAt', null);
+  assert.equal(await dbm.maybeAutoBackup(), true);
+  assert.equal(JSON.parse((await dbm.db.backups.toArray()).pop().json).events.length, 1);
 });
 
 test('import interrompu en pleine écriture : les six tables intactes, pas de copie en trop', async () => {

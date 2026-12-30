@@ -27,7 +27,9 @@ utilisateur.**
   tant que non accordé.
 - **Snapshot automatique quotidien.** `maybeAutoBackup()` (appelé en
   idle au boot, cf. AppShell) écrit au plus un export complet par 24 h
-  dans `backups` (label `'auto'`, garde-fou `backup.lastAutoAt`).
+  dans `backups` (label `'auto'`, garde-fou `backup.lastAutoAt`), via
+  `_readPersonalTables` comme l'export : une nouvelle table perso y entre seule
+  (une liste écrite à la main avait oublié `events` et `people` jusqu'à la 3.61.13).
   Rétention : les 5 snapshots `'auto'` les plus récents ; les snapshots
   de migration (`pre-v5`, `pre-normalize-categories`, `pre-import`,
   `pre-clear`…) ne sont JAMAIS purgés par cette rotation.
@@ -38,8 +40,10 @@ utilisateur.**
   `_writeBackupData` comme `importData` : snapshot `'pre-restore'` dans la
   même transaction (échec ⇒ abandon), remplacement des tables perso. Les
   réglages `share.*` et `backup.*` de l’appareil sont conservés, et une table
-  absente du snapshot (`pre-normalize-categories` n’a ni réglages ni notes)
-  garde l’état courant au lieu d’être vidée.
+  absente du snapshot (`pre-normalize-categories` n’a ni réglages ni notes ;
+  `pre-v5`, `pre-v6` et les copies `'auto'` d’avant la 3.61.13 n’ont ni `events`
+  ni `people`) garde l’état courant au lieu d’être vidée. À l’import d’un
+  **fichier**, `events` et `people` absents donnent au contraire des tables vides.
 - **Lectures rapides** : lire une table par clé primaire (`toArray()` →
   getAll natif) puis trier/filtrer en JS — JAMAIS un parcours curseur
   (`orderBy(index).reverse().toArray()`, `.filter().count()`) sur `drinks`,
