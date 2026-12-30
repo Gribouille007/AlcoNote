@@ -440,6 +440,8 @@ test('dépendances hébergées : aucun script venu d’ailleurs, SDK Supabase co
     assert.doesNotMatch(read(f), /cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.|esm\.sh/, f);
   }
   const path_ = read('proto/share.jsx').match(/s\.src = '(assets\/vendor\/[\w.-]+\.js)'/)[1];
+  // Précaché : l'app en cache garde le SDK livré avec elle, jamais un plus récent.
+  assert.ok(staticFiles().includes(`/${path_}`), 'SDK précaché avec le shell');
   const sdk = new Function(`${read(path_)};return supabase;`)();
   assert.equal(typeof sdk.createClient, 'function');
 });

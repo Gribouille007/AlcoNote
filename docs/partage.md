@@ -129,7 +129,8 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   aussi **sérialisé** : deux passes parallèles pouvaient laisser l'ancienne
   version d'une boisson sur le serveur. Le SDK Supabase
   passe par `_timedFetch` (20 s). Il est hébergé (`assets/vendor/supabase.js`,
-  2.121.0) et chargé à la demande, hors précache. Changer de version :
+  2.121.0) et chargé à la demande, mais précaché : une app
+  pas encore mise à jour garde le SDK livré avec elle. Changer de version :
   `npm pack @supabase/supabase-js@x.y.z`, copier `dist/umd/supabase.js` et
   `LICENSE`, mettre à jour le numéro ici et dans `ensureSupabaseSdk`.
 - **Delta d'envoi = empreinte du CONTENU** : `reconcile()` republie une

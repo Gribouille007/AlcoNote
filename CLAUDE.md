@@ -377,8 +377,8 @@ constante `CACHE_NAME / STATIC_CACHE / DYNAMIC_CACHE` et la liste
 pendre 30-60 s. Le **lancement** (navigation vers `/` ou `/index.html`)
 est servi depuis le shell en CACHE (`shellFirst`) : le shell est versionné
 avec le SW, donc cohérent avec les scripts en cache, et la mise à jour
-passe par le cycle du SW : aucune attente réseau au démarrage,
-même en wifi faible. Polices et Leaflet sont locaux et précachés (`STATIC_FILES`). Toute stratégie network-first
+passe par le cycle du SW : aucune attente réseau au démarrage.
+Polices, Leaflet et SDK Supabase sont locaux et précachés (`STATIC_FILES`). Toute stratégie network-first
 restante passe par `fetchWithTimeout` — navigations hors shell (ou 1re
 visite sans cache) bornées à `NAVIGATION_TIMEOUT_MS` (3,5 s),
 API tierce (OpenFoodFacts seule, `productFirst`) à 4,5 s → repli cache puis
