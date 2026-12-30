@@ -192,7 +192,7 @@ l'utilise — jamais de valeur en dur. Les règles d'implémentation :
 - **Confirmations** : `Confirm.ask({...})`, jamais `window.confirm`
   (static-checks).
 - **Toasts** : `Toast.show(msg, { undo })`, jamais `alert` ni d'alerte
-  custom.
+  custom ; échec d'une action sans formulaire : `.catch(toastError)`.
 - **Accessibilité** : tout contrôle reste clavier-accessible (`role`,
   `aria-label` via `t()`, en français et en anglais, `tabIndex` au besoin) ;
   cibles tactiles ≥ 40 px.

@@ -239,6 +239,14 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
       // Catégorie nommée dans le formulaire (« + Nouvelle », ou proposée par
       // le scan) : créée maintenant, au moment où l'utilisateur enregistre.
       const category = await ensureCategory(cat);
+      // Note et prix AVANT la boisson : si leur écriture échoue, réessayer ne
+      // crée pas de doublon.
+      if (rating > 0) await saveRating(drinkName, rating);
+      // « Prix habituel » coché + valide ⇒ (re)définit la référence de la
+      // famille (reprise par le « + »). Décoché ⇒ entrée seule, réf. inchangée.
+      if (priceIsReference && hasPrice) {
+        await setReferencePrice({ name: drinkName, quantity: qtyNum, unit, alcohol: alcNum }, priceNum);
+      }
       const startDate = date || _now().date, startTime = time || _now().time;
       const endedAt = drinkEndedAtFor(startDate, startTime, already ? (endTime || startTime) : manualEnd ? null : startTime);
       const created = await addDrink({
@@ -256,12 +264,6 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
         priceIsCustom: hasPrice && !priceIsReference,
         with: companionUids,
       });
-      if (rating > 0) await saveRating(drinkName, rating);
-      // « Prix habituel » coché + valide ⇒ (re)définit la référence de la
-      // famille (reprise par le « + »). Décoché ⇒ entrée seule, réf. inchangée.
-      if (priceIsReference && hasPrice) {
-        await setReferencePrice({ name: drinkName, quantity: qtyNum, unit, alcohol: alcNum }, priceNum);
-      }
       Toast.show(endedAt === null ? t('enCours5', { drinkName: drinkName }) : t('ajoutee', { drinkName: drinkName }));
       close();
       // Géolocalisation fiable et non bloquante (centralisée dans data.jsx :
@@ -848,17 +850,17 @@ function DrinkDetailSheet({ family, onClose, onAddAgain, onAddNow, onEdit }) {
     try {
       const on = await toggleFavoriteFamily(f);
       Toast.show(on ? t('ajouteeAuxFavoris') : t('retireeDesFavoris'));
-    } catch (e) { Toast.show(e && e.message ? e.message : t('erreur')); }
+    } catch (e) { toastError(e); }
   };
   const counted = !isUncounted({ name: f.name, alcoholContent: f.alcohol }, parseJsonList(settings[UNCOUNTED_KEY]));
   const toggleCounted = async () => {
     try { await setDrinkCounted(f.name, !counted); }
-    catch (e) { Toast.show(e && e.message ? e.message : t('erreur')); }
+    catch (e) { toastError(e); }
   };
   const myRating = ratings[ratingKey(f.name)] ?? f.rating ?? 0;
 
   const rate = async (n) => {
-    try { await saveRating(f.name, n); Toast.show(t('noteEnregistree')); } catch {}
+    try { await saveRating(f.name, n); Toast.show(t('noteEnregistree')); } catch (e) { toastError(e); }
   };
 
   return (
@@ -2081,21 +2083,21 @@ function SettingsDrawer({ open, onClose }) {
           <SettingsGroup label={t('apparence')}>
             <ThemePicker />
             <LangPicker value={settings[LANG_SETTING_KEY] || 'auto'}
-              onChange={(v) => { setLang(v); saveSetting(LANG_SETTING_KEY, v); }} />
+              onChange={(v) => { setLang(v); saveSetting(LANG_SETTING_KEY, v).catch(toastError); }} />
           </SettingsGroup>
 
           <SettingsGroup label={t('profil')}>
             <ProfileRow label={t('poidsKg')} numeric min={30} max={200} step={0.5}
               value={settings.userWeight != null ? String(settings.userWeight) : ''}
-              onSave={(v) => { const n = parseDecimal(v); saveSetting('userWeight', (v && !isNaN(n)) ? n : null); }} />
-            <GenderPicker value={settings.userGender || ''} onChange={(v) => saveSetting('userGender', v || null)} />
+              onSave={(v) => { const n = parseDecimal(v); saveSetting('userWeight', (v && !isNaN(n)) ? n : null).catch(toastError); }} />
+            <GenderPicker value={settings.userGender || ''} onChange={(v) => saveSetting('userGender', v || null).catch(toastError)} />
             <ProfileRow label={t('tailleCm')} numeric min={50} max={250} step={1}
               value={settings.userHeight != null ? String(settings.userHeight) : ''}
-              onSave={(v) => { const n = parseDecimal(v); saveSetting('userHeight', (v && n > 0) ? Math.round(n) : null); }} />
+              onSave={(v) => { const n = parseDecimal(v); saveSetting('userHeight', (v && n > 0) ? Math.round(n) : null).catch(toastError); }} />
             <BirthDateRow value={settings.userBirthDate || ''}
-              onSave={(v) => saveSetting('userBirthDate', v || null)} />
+              onSave={(v) => saveSetting('userBirthDate', v || null).catch(toastError)} />
             <BreathUnitPicker value={settings['bac.breathUnit'] || BREATH_DEFAULT_UNIT}
-              onChange={(v) => saveSetting('bac.breathUnit', v)} last />
+              onChange={(v) => saveSetting('bac.breathUnit', v).catch(toastError)} last />
             <div style={{ color: T.ink2, fontSize: 12, lineHeight: 1.5, padding: '0 14px 12px' }}>
               {bacModelLine(settings, calib.calibration)}
               {defaults.length > 0 && <>{' '}{t('leCalculDAlcoolemieUtilise')}{' '}{defaults.join(t('et'))}.</>}
@@ -2105,7 +2107,7 @@ function SettingsDrawer({ open, onClose }) {
           <SettingsGroup label={t('boissons')}>
             <ToggleRow label={t('terminerMesBoissonsMoiMeme')} sub={t('terminerMesBoissonsMoiMemeSub')}
               on={settings[MANUAL_END_KEY] !== false} last
-              onToggle={() => saveSetting(MANUAL_END_KEY, settings[MANUAL_END_KEY] === false)} />
+              onToggle={() => saveSetting(MANUAL_END_KEY, settings[MANUAL_END_KEY] === false).catch(toastError)} />
           </SettingsGroup>
 
           <CompanionsSettings />
@@ -2391,7 +2393,7 @@ function SharingSection() {
       });
       if (!ok) return;
     }
-    await shareEngine.setEnabled(!s.enabled);
+    await shareEngine.setEnabled(!s.enabled).catch(e => Toast.show(shareErrorMessage(e)));
   };
   const onToggleBac = async () => {
     if (!s.shareBac) {
@@ -2402,7 +2404,7 @@ function SharingSection() {
       });
       if (!ok) return;
     }
-    await shareEngine.setShareBac(!s.shareBac);
+    await shareEngine.setShareBac(!s.shareBac).catch(toastError);
   };
   const onToggleProximity = async () => {
     if (!s.proximity) {
@@ -2412,7 +2414,7 @@ function SharingSection() {
       if (!ok) return;
       if (!(await ensureGeoConsent())) { Toast.show(t('proximiteSansLocalisation')); return; }
     }
-    await shareEngine.setProximity(!s.proximity);
+    await shareEngine.setProximity(!s.proximity).catch(toastError);
   };
   const onToggleHistory = async () => {
     if (s.shareHistory) {
@@ -2423,7 +2425,7 @@ function SharingSection() {
       });
       if (!ok) return;
     }
-    await shareEngine.setShareHistory(!s.shareHistory);
+    await shareEngine.setShareHistory(!s.shareHistory).catch(toastError);
   };
   const onCreate = async () => {
     try { await shareEngine.createGroup(); Toast.show(t('groupeCree')); }
@@ -2472,12 +2474,12 @@ function SharingSection() {
         on={s.enabled} onToggle={onToggleEnabled} last={!s.enabled} />
       {s.enabled && (
         <>
-          <ProfileRow label={t('pseudo')} value={s.displayName || ''} onSave={(v) => shareEngine.setDisplayName(v)} />
+          <ProfileRow label={t('pseudo')} value={s.displayName || ''} onSave={(v) => shareEngine.setDisplayName(v).catch(toastError)} />
           <ToggleRow label={t('historiqueDetaille')} sub={t('chaqueBoissonNomQuantiteDegre')}
             on={s.shareHistory} onToggle={onToggleHistory} />
           {s.shareHistory && <>
             <ToggleRow label={t('notes')} sub={t('tesEtoilesSurChaqueBoisson')}
-              on={s.shareRatings} onToggle={() => shareEngine.setShareRatings(!s.shareRatings)} />
+              on={s.shareRatings} onToggle={() => shareEngine.setShareRatings(!s.shareRatings).catch(toastError)} />
             <ToggleRow label={t('partagerMonAlcoolemie')} sub={t('partageToutLeCalcul')}
               on={s.shareBac} onToggle={onToggleBac} />
           </>}

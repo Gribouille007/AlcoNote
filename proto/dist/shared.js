@@ -244,7 +244,7 @@ function applyTheme(name) {
     } catch {}
     // Persist to dbManager too so legacy code stays in sync
     try {
-      window.dbManager && window.dbManager.setSetting && window.dbManager.setSetting('theme', name);
+      window.dbManager.setSetting('theme', name).catch(() => {});
     } catch {}
     syncThemeToDocument();
     window.__themeListeners.forEach(f => f());
@@ -1475,6 +1475,10 @@ const Toast = {
     }
   }
 };
+// Échec d'une action sans formulaire où l'afficher : `action().catch(toastError)`.
+function toastError(e) {
+  Toast.show(e && e.message ? e.message : t('erreur'));
+}
 
 // Build YYYY-MM-DD / HH:MM strings from the LOCAL calendar fields, not
 // UTC ones. Pairing a UTC date with a local time previously shifted
@@ -4214,6 +4218,7 @@ Object.assign(window, {
   applyCatHueOverrides,
   useCatPalette,
   Toast,
+  toastError,
   FR_DAYS_LONG,
   FR_DAYS_SHORT,
   FR_MONTHS_SHORT,

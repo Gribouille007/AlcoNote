@@ -418,6 +418,17 @@ class DatabaseManager {
         }
     }
 
+    // Écriture ratée (stockage plein, connexion perdue) ≠ réussite : elle lève aussi.
+    async _write(what, write) {
+        try {
+            await write();
+            return true;
+        } catch (error) {
+            console.error(`Error writing ${what}:`, error);
+            throw new Error(t('ecritureImpossible'));
+        }
+    }
+
     // Category operations
     async getAllCategories() {
         return this._read('categories', () => this.db.categories.orderBy('drinkCount').reverse().toArray());
@@ -888,17 +899,9 @@ class DatabaseManager {
     }
 
     async setSetting(key, value) {
-        try {
-            if (value === null || value === undefined) {
-                await this.db.settings.delete(key);
-            } else {
-                await this.db.settings.put({ key, value });
-            }
-            return true;
-        } catch (error) {
-            console.error('Error setting setting:', error);
-            return false;
-        }
+        return this._write('setting', () => (value === null || value === undefined
+            ? this.db.settings.delete(key)
+            : this.db.settings.put({ key, value })));
     }
 
     async getAllSettings() {
@@ -912,23 +915,11 @@ class DatabaseManager {
 
     // Drink ratings operations
     async setRating(drinkName, rating) {
-        try {
-            await this.db.drinkRatings.put({ drinkName, rating });
-            return true;
-        } catch (error) {
-            console.error('Error setting rating:', error);
-            return false;
-        }
+        return this._write('rating', () => this.db.drinkRatings.put({ drinkName, rating }));
     }
 
     async deleteRating(drinkName) {
-        try {
-            await this.db.drinkRatings.delete(drinkName);
-            return true;
-        } catch (error) {
-            console.error('Error deleting rating:', error);
-            return false;
-        }
+        return this._write('rating', () => this.db.drinkRatings.delete(drinkName));
     }
 
     async getAllRatings() {
@@ -950,12 +941,7 @@ class DatabaseManager {
 
     // Outbox: pending outbound mutations, drained by the sync engine.
     async addOutbox(entry) {
-        try {
-            return await this.db.shareOutbox.add({ ...entry, queuedAt: Date.now() });
-        } catch (error) {
-            console.error('Error adding to outbox:', error);
-            return null;
-        }
+        return this._write('outbox', () => this.db.shareOutbox.add({ ...entry, queuedAt: Date.now() }));
     }
 
     async getOutbox() {
@@ -974,13 +960,7 @@ class DatabaseManager {
 
     // sharedPool: READ-ONLY mirror of other members' shared drinks.
     async upsertSharedDrinks(records) {
-        try {
-            await this.db.sharedPool.bulkPut(records);
-            return true;
-        } catch (error) {
-            console.error('Error upserting shared drinks:', error);
-            return false;
-        }
+        return this._write('shared drinks', () => this.db.sharedPool.bulkPut(records));
     }
 
     async getAllSharedDrinks() {
@@ -988,13 +968,7 @@ class DatabaseManager {
     }
 
     async deleteSharedByUids(uids) {
-        try {
-            await this.db.sharedPool.bulkDelete(uids);
-            return true;
-        } catch (error) {
-            console.error('Error deleting shared drinks:', error);
-            return false;
-        }
+        return this._write('shared drinks', () => this.db.sharedPool.bulkDelete(uids));
     }
 
     async clearSharedPool() {

@@ -142,6 +142,11 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   par clé, une lecture ratée remettait en partage un historique retiré). Même règle pour `reconcile` :
   boissons, notes, repas ou index illisibles ⇒ la passe s'arrête sans rien
   publier (une liste vide supprimait toutes mes boissons chez les amis).
+  Écritures : un CHOIX de l'utilisateur (`setShareHistory`, `setShareBac`…)
+  s'enregistre AVANT de prendre effet (`_ssetChoice`, erreur affichée), sinon
+  l'ancien reviendrait au prochain lancement ; l'état interne (`_sset`) est
+  refait à la passe suivante. Boissons d'amis pas enregistrées ⇒ le curseur
+  n'avance pas.
 - **Watermark d'envoi** : `localDrinkToShared` publie TOUJOURS
   `updatedAt = Date.now()` (jamais le `updatedAt` du drink) — sinon une
   republication au re-join reste sous le cursor des autres membres et

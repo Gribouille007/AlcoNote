@@ -225,7 +225,7 @@ function applyTheme(name) {
     setTheme(name);
     try { localStorage.setItem('alconote.theme', name); } catch {}
     // Persist to dbManager too so legacy code stays in sync
-    try { window.dbManager && window.dbManager.setSetting && window.dbManager.setSetting('theme', name); } catch {}
+    try { window.dbManager.setSetting('theme', name).catch(() => {}); } catch {}
     syncThemeToDocument();
     window.__themeListeners.forEach(f => f());
   };
@@ -511,6 +511,8 @@ const Toast = {
     }
   },
 };
+// Échec d'une action sans formulaire où l'afficher : `action().catch(toastError)`.
+function toastError(e) { Toast.show(e && e.message ? e.message : t('erreur')); }
 
 // Build YYYY-MM-DD / HH:MM strings from the LOCAL calendar fields, not
 // UTC ones. Pairing a UTC date with a local time previously shifted
@@ -2385,7 +2387,7 @@ Object.assign(window, { PICKER_MIN_H, PICKER_MIN_H_COMPACT,
   BacPill,
   Ic, SvgIcon, CAT, catColor, catBg, withAlpha, CategoryIconsContext,
   CategoryColorsContext, defaultCatHue, applyCatHueOverrides, useCatPalette,
-  Toast,
+  Toast, toastError,
   FR_DAYS_LONG, FR_DAYS_SHORT, FR_MONTHS_SHORT, FR_MONTHS_LONG, FR_MONTHS_DOTTED,
   fmtDateMedium, fmtDayHeader, localDate, localTime,
   toCl, ETHANOL_DENSITY_G_PER_ML, ethanolGrams, drinkAlcoholGrams, ETHANOL_KCAL_PER_G, ethanolKcal, fmtPrice,

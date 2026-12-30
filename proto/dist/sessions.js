@@ -765,7 +765,7 @@ function LastSessionRecap({
   const s = pendingRecapSession(allSessions, parseRecapSeen(settings[RECAP_SEEN_KEY]), now);
   const reduced = useReducedMotion();
   if (!s) return null;
-  const seen = () => saveSetting(RECAP_SEEN_KEY, JSON.stringify((s.drinks || []).map(sessionDrinkKey).filter(Boolean)));
+  const seen = () => saveSetting(RECAP_SEEN_KEY, JSON.stringify((s.drinks || []).map(sessionDrinkKey).filter(Boolean))).catch(toastError);
   const m = sessionMetrics(s, now);
   const name = resolveSessionName(s, names);
   const facts = [tn('nConsos', m.count), t('gDAlcoolPur', {

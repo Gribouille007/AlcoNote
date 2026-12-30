@@ -599,7 +599,7 @@ async function carryUncounted(from, to) {
   const db = await waitForDb();
   if (!db) return;
   const key = [ratingKey(to.name)];
-  if (isUncounted(from, parseJsonList(await db.getSetting(UNCOUNTED_KEY))) && isUncounted(to, key) && !(await db.db.drinks.toArray()).some(d => isUncounted(d, key))) {
+  if (isUncounted(from, parseJsonList(await db.getSetting(UNCOUNTED_KEY))) && isUncounted(to, key) && !(await db.getAllDrinks()).some(d => isUncounted(d, key))) {
     await setDrinkCounted(to.name, false);
   }
 }
@@ -1409,9 +1409,7 @@ async function canonicalizeRatings() {
       // the leftover deletes. Freshly-written canonical rows also carry a
       // newer updatedAt, so fold-on-read prefers them over any orphan.
       for (const [k, val] of best) {
-        try {
-          await db.setRating(k, val.rating);
-        } catch (e) {}
+        await db.setRating(k, val.rating); // ratée : on s'arrête, la source reste
       }
       for (const r of all) {
         if (r.drinkName !== ratingKey(r.drinkName)) {
@@ -1622,16 +1620,12 @@ async function normalizeCategoryNamesOnce() {
 
 // Throws on any failure so the EditCategorySheet's catch block can
 // surface a real error message instead of silently displaying "mis à
-// jour" when the write never made it to disk. Three failure modes are
-// covered: DB never initialized, Dexie returning falsy from setSetting
-// (its current contract on quota / serialization errors), or anything
-// else thrown up the stack.
+// jour" when the write never made it to disk.
 async function setCategoryIcon(id, glyph) {
   const db = await waitForDb();
   if (!db) throw new Error(t('baseDeDonneesIndisponible'));
   if (id == null || id === '') throw new Error(t('categorieInvalide'));
-  const ok = await db.setSetting(`${_ICON_ID_PREFIX}${id}`, glyph || null);
-  if (ok === false) throw new Error(t('echecDeLaSauvegardeDe'));
+  await db.setSetting(`${_ICON_ID_PREFIX}${id}`, glyph || null);
   dataBus.bump('cat-icons');
 }
 
@@ -1663,8 +1657,7 @@ async function setCategoryColor(id, hue) {
   if (!db) throw new Error(t('baseDeDonneesIndisponible'));
   if (id == null || id === '') throw new Error(t('categorieInvalide'));
   const val = hue == null || !Number.isFinite(Number(hue)) ? null : String((Math.round(Number(hue)) % 360 + 360) % 360);
-  const ok = await db.setSetting(`${_COLOR_ID_PREFIX}${id}`, val);
-  if (ok === false) throw new Error(t('echecDeLaSauvegardeDe2'));
+  await db.setSetting(`${_COLOR_ID_PREFIX}${id}`, val);
   dataBus.bump('cat-colors');
 }
 

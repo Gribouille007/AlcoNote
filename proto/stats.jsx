@@ -1080,7 +1080,8 @@ function _useSectionListSetting(key, normalize, initial) {
     // Jamais lue : `next` part des défauts et écraserait les choix enregistrés.
     if (!loadedRef.current) { Toast.show(t('lectureImpossible')); dataBus.bump('settings'); return; }
     setValue(next); // optimiste — le bump 'settings' resynchronise les autres instances
-    saveSetting(key, JSON.stringify(next));
+    // Ratée : le bump fait relire la liste enregistrée.
+    saveSetting(key, JSON.stringify(next)).catch(e => { toastError(e); dataBus.bump('settings'); });
   }, [key]);
   return [value, save];
 }

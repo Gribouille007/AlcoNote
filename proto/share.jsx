@@ -136,6 +136,7 @@ function shareErrorMessage(e) {
   try { console.error('[AlcoNote partage]', e); } catch (_) {}
   const msg = String((e && (e.message || e.error_description || e.error)) || e || '').toLowerCase();
   const code = (e && (e.code || e.status)) != null ? String(e.code || e.status) : '';
+  if (e && [t('ecritureImpossible'), t('lectureImpossible')].includes(e.message)) return e.message;
   if (/account required/.test(msg))
     return t('connecteToiATonCompte');
   if (/could not find the function|function .*does not exist|pgrst202|schema cache/.test(msg) || code === '404')
@@ -173,7 +174,11 @@ function shareErrorMessage(e) {
 
 // ── helpers DB settings (écriture directe, sans bump global 'settings') ────
 async function _sget(key) { const db = await waitForDb(); return db ? db.getSetting(key) : null; }
-async function _sset(key, val) { const db = await waitForDb(); if (db) await db.setSetting(key, val); }
+// CHOIX de l'utilisateur : une écriture ratée remonte et rien ne change, sinon
+// l'ancien choix reviendrait en silence au prochain lancement.
+async function _ssetChoice(key, val) { const db = await waitForDb(); if (db) await db.setSetting(key, val); }
+// État interne du moteur : ratée, elle est refaite à la passe suivante.
+async function _sset(key, val) { try { await _ssetChoice(key, val); } catch { /* cf. ci-dessus */ } }
 
 // Index des enregistrements déjà publiés : uid → { u: updatedAt(ms), h: empreinte
 // du contenu publié (sharedFingerprint), r: rating }.
@@ -1652,9 +1657,11 @@ if (typeof window !== 'undefined') {
 async function _dropMemberLocal(userId) {
     const db = await waitForDb();
     if (db) {
-      const pool = await db.getAllSharedDrinks();
-      const uids = pool.filter(r => r.authorId === userId).map(r => r.uid);
-      if (uids.length) { await db.deleteSharedByUids(uids); _touchPool(); }
+      try {
+        const pool = await db.getAllSharedDrinks();
+        const uids = pool.filter(r => r.authorId === userId).map(r => r.uid);
+        if (uids.length) { await db.deleteSharedByUids(uids); _touchPool(); }
+      } catch { /* déjà retiré côté serveur : le prochain pull purge ses boissons */ }
     }
     shareState.members = shareState.members.filter(m => m.userId !== userId);
     if (shareState.favoriteId === userId) {
@@ -1954,15 +1961,16 @@ const shareEngine = {
   async setDisplayName(name) {
     // 100 = borne du serveur (clean_shared_profile) : au-delà, le pseudo
     // publié différerait du local et serait republié à chaque lancement.
-    shareState.displayName = (name || '').trim().slice(0, 100);
-    await _sset('share.displayName', shareState.displayName);
+    const next = (name || '').trim().slice(0, 100);
+    await _ssetChoice('share.displayName', next);
+    shareState.displayName = next;
     _emit();
     publishMyProfile();
   },
 
   async setEnabled(on) {
+    await _ssetChoice('share.enabled', !!on);
     shareState.enabled = !!on;
-    await _sset('share.enabled', shareState.enabled);
     _emit();
     if (shareState.enabled) {
       await ensureIdentityNow();
@@ -1979,8 +1987,8 @@ const shareEngine = {
   // Proximité : position ARRONDIE (~100 m) déposée à l'ajout d'une boisson,
   // jamais en continu. Éteindre l'efface du serveur tout de suite.
   async setProximity(on) {
+    await _ssetChoice('share.proximity', on ? true : null);
     shareState.proximity = !!on;
-    await _sset('share.proximity', on ? true : null);
     if (!on) await this._stopNearby();
     _emit();
   },
@@ -1997,9 +2005,9 @@ const shareEngine = {
 
   // Activer vaut accord sur la liste complète (affichée avant par l'UI).
   async setShareBac(on) {
+    await _ssetChoice('share.shareBac', !!on);
+    await _ssetChoice('share.bacConsent', !!on);
     shareState.shareBac = shareState.bacConsent = !!on;
-    await _sset('share.shareBac', shareState.shareBac);
-    await _sset('share.bacConsent', shareState.bacConsent);
     _emit();
     publishMyProfile();
     await reconcile();   // fins de boisson et repas : ajoutés ou retirés
@@ -2009,14 +2017,14 @@ const shareEngine = {
   // Le retrait passe par reconcile → file d'envoi persistante : appliqué au
   // retour du réseau même si l'appareil est hors ligne au moment du choix.
   async setShareRatings(on) {
+    await _ssetChoice('share.shareRatings', on ? null : false);
     shareState.shareRatings = !!on;
-    await _sset('share.shareRatings', on ? null : false);
     _emit();
     await reconcile();
   },
   async setShareHistory(on) {
+    await _ssetChoice('share.shareHistory', on ? null : false);
     shareState.shareHistory = !!on;
-    await _sset('share.shareHistory', on ? null : false);
     _emit();
     publishMyProfile();
     await reconcile();
@@ -2028,8 +2036,8 @@ const shareEngine = {
   // header (HeaderBacStack) ré-affiche via le bump.
   async toggleFavorite(userId) {
     const next = (shareState.favoriteId === userId) ? null : (userId || null);
+    await _ssetChoice('share.favoriteId', next);
     shareState.favoriteId = next;
-    await _sset('share.favoriteId', next);
     _emit();
   },
 

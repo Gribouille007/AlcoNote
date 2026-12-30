@@ -102,6 +102,15 @@ utilisateur.**
   finit par cette relecture, une erreur le ferait ressaisir. Tests :
   `db-read-failure.test.js`, `app-read-failure.test.js`,
   `app-share-read-error.test.js`, `app-account.test.js`.
+- **Écriture ratée ≠ réussite.** `setSetting`, `setRating`, `deleteRating` et
+  les écritures du partage (`addOutbox`, `upsertSharedDrinks`,
+  `deleteSharedByUids`) passent par `_write` et LÈVENT (message
+  `ecritureImpossible`), au lieu de rendre `false` que personne ne lisait.
+  L'écran affiche l'erreur (`setErr`, ou `.catch(toastError)` sans
+  formulaire) : jamais de « enregistré » avant la fin de l'écriture. Dans une
+  action à plusieurs écritures, ce qui peut se refaire sans dégât (note, prix)
+  passe AVANT l'ajout de la boisson, sinon réessayer la doublerait. Tests :
+  `db-write-failure.test.js`, `app-write-failure.test.js`.
 - **`setSetting(key, null)` SUPPRIME la clé** (pas de valeur `null`
   fantôme). Les préférences partagées (`share.*`, dont `share.favoriteId`)
   suivent cette convention.

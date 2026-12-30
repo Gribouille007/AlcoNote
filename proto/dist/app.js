@@ -1317,7 +1317,7 @@ function BirthdayBanner() {
     const a = birthdayToday(settings.userBirthDate, now);
     if (a == null || Number(settings[BIRTHDAY_SHOWN_KEY]) === now.getFullYear()) return;
     setAge(a);
-    saveSetting(BIRTHDAY_SHOWN_KEY, now.getFullYear());
+    saveSetting(BIRTHDAY_SHOWN_KEY, now.getFullYear()).catch(() => {}); // reproposé au prochain lancement
   }, [settings.userBirthDate, settings[BIRTHDAY_SHOWN_KEY], age]);
   if (age == null || age === false) return null;
   return /*#__PURE__*/React.createElement("div", {
