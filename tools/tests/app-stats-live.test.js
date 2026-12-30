@@ -114,7 +114,7 @@ test('doigt après la fin de la courbe : seule la prévision est lue', async () 
   await done();
 });
 
-test('anneau : une catégorie à 100 % à côté d’une autre à 0 est dessinée', { todo: 'stats-I4' }, async () => {
+test('anneau : une catégorie à 100 % à côté d’une autre à 0 est dessinée', async () => {
   const { svg, done } = await mountChart({ data: [{ name: 'Vin', v: 0 }, { name: 'Bière', v: 3 }] }, 'SvgDonut');
   const color = ctx.window.catColor('Bière', 65);
   const drawn = [...svg.querySelectorAll('circle, path')].filter((el) => el.getAttribute('stroke') === color).some((el) => {
@@ -125,6 +125,13 @@ test('anneau : une catégorie à 100 % à côté d’une autre à 0 est dessiné
   });
   await done();
   assert.ok(drawn);
+});
+
+test('anneau : la catégorie choisie vaut 0 → son nom et 0 % au centre', async () => {
+  const { svg, done } = await mountChart({ data: [{ name: 'Vin', v: 0 }, { name: 'Bière', v: 3 }], activeName: 'Vin' }, 'SvgDonut');
+  const center = [...svg.querySelectorAll('text')].map((x) => x.textContent);
+  await done();
+  assert.deepEqual(center, ['VIN', '0%']);
 });
 
 // ── Page restée ouverte d'un jour à l'autre ─────────────────────────
