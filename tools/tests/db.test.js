@@ -121,6 +121,34 @@ test('RÉGRESSION : toute modification avance updatedAt (boissons, catégories)'
   await dbManager.updateCategoryDrinkCount('Bière');
 });
 
+test('deleteDrink — retire la ligne, compteur de catégorie juste, id inconnu refusé', async () => {
+  const before = (await dbManager.getCategoryByName('Bière')).drinkCount;
+  const d = await dbManager.addDrink({ name: 'À retirer', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-06-03', time: '20:00' });
+  assert.equal((await dbManager.getCategoryByName('Bière')).drinkCount, before + 1);
+  await dbManager.deleteDrink(d.id);
+  assert.equal(await dbManager.getDrinkById(d.id), undefined);
+  assert.equal((await dbManager.getCategoryByName('Bière')).drinkCount, before);
+  await assert.rejects(() => dbManager.deleteDrink(d.id), /non trouvée/);
+});
+
+test('modification : updatedAt avance aussi pour événements, compagnons, notes et réglages', async () => {
+  const old = new Date('2024-01-01T00:00:00Z');
+  const { events, people, drinkRatings, settings } = dbManager.db;
+  const ev = await events.add({ uid: 'e', type: 'meal', at: '2026-06-01T19:00:00.000Z', updatedAt: old });
+  const pe = await people.add({ uid: 'p', name: 'Léa', updatedAt: old });
+  await drinkRatings.add({ drinkName: 'datée', rating: 3, updatedAt: old });
+  await settings.add({ key: 'tmp.date', value: 1, updatedAt: old });
+  await dbManager.updateEvent(ev, { type: 'snack' });
+  await dbManager.updatePerson(pe, { name: 'Léa B.' });
+  await dbManager.setRating('datée', 4);
+  await dbManager.setSetting('tmp.date', 2);
+  const rows = { events: await events.get(ev), people: await people.get(pe), notes: await drinkRatings.get('datée'), réglages: await settings.get('tmp.date') };
+  assert.deepEqual([rows.events.type, rows.people.name, rows.notes.rating, rows.réglages.value], ['snack', 'Léa B.', 4, 2]);
+  for (const [table, row] of Object.entries(rows)) assert.ok(row.updatedAt > old, table);
+  await events.delete(ev); await people.delete(pe);
+  await dbManager.deleteRating('datée'); await dbManager.setSetting('tmp.date', null);
+});
+
 test('setSetting(key, null) — SUPPRIME la clé (pas de null fantôme)', async () => {
   await dbManager.setSetting('share.favoriteId', 'user-1');
   assert.equal(await dbManager.getSetting('share.favoriteId'), 'user-1');

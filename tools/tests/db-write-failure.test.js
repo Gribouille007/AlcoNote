@@ -73,3 +73,71 @@ test('migration des icônes : copie ratée = l’ancienne icône n’est pas eff
   assert.equal(await dbm.getSetting(`cat.icon.id.${mead.id}`), 'Vin');
   assert.equal(await dbm.getSetting('cat.icon.Hydromel'), null);
 });
+
+// ── Écritures en plusieurs fois : tout ou rien ──────────────────────
+// Rejeté par la base elle-même au Nᵉ enregistrement modifié (hook Dexie),
+// comme un stockage plein au milieu d'une cascade.
+async function failingAt(table, n, act) {
+  let seen = 0;
+  const boom = () => { if (++seen === n) throw new Error('QuotaExceededError'); };
+  dbm.db[table].hook('updating', boom);
+  try { await assert.rejects(act); } finally { dbm.db[table].hook('updating').unsubscribe(boom); }
+  assert.ok(seen >= n, 'la panne a bien eu lieu en cours de route');
+}
+const drinkRow = (over) => ({ uid: over.uid, name: 'X', quantity: 25, unit: 'cL', quantityInCL: 25,
+  alcoholContent: 5, date: '2026-03-01', time: '20:00', ...over });
+const catOf = async (uids) => Promise.all(uids.map(async (u) => (await dbm.getDrinkByUid(u)).category));
+
+test('renommer une catégorie, panne à la 2e boisson : ni la catégorie ni la 1re ne changent', async () => {
+  await dbm.addCategory({ name: 'Porto' });
+  await dbm.db.drinks.bulkAdd(['p1', 'p2', 'p3'].map((uid) => drinkRow({ uid, category: 'Porto' })));
+  await failingAt('drinks', 2, () => dbm.renameCategory('Porto', 'Madère'));
+  assert.deepEqual(await catOf(['p1', 'p2', 'p3']), ['Porto', 'Porto', 'Porto']);
+  assert.ok(await dbm.getCategoryByName('Porto'));
+  assert.equal(await dbm.getCategoryByName('Madère'), undefined);
+  await dbm.renameCategory('Porto', 'Madère');
+  assert.deepEqual(await catOf(['p1', 'p2', 'p3']), ['Madère', 'Madère', 'Madère']);
+});
+
+test('fusion des catégories en double : sans copie, ou en panne au milieu, rien n’est fusionné', async () => {
+  const [a, b] = [await dbm.db.categories.add({ name: 'Gin', drinkCount: 0 }), await dbm.db.categories.add({ name: 'Gin ', drinkCount: 0 })];
+  await dbm.db.drinks.bulkAdd(['g1', 'g2'].map((uid) => drinkRow({ uid, category: 'Gin ' })));
+  const untouched = async (why) => {
+    assert.deepEqual(await catOf(['g1', 'g2']), ['Gin ', 'Gin '], why);
+    assert.deepEqual((await dbm.db.categories.bulkGet([a, b])).map((c) => c && c.name), ['Gin', 'Gin '], why);
+  };
+  failOnce('backups', 'add');
+  assert.equal((await dbm.normalizeCategoryData()).error, true, 'l’échec est dit, la fusion sera retentée');
+  await untouched('copie impossible');
+  let seen = 0;
+  const boom = () => { if (++seen === 2) throw new Error('QuotaExceededError'); };
+  dbm.db.drinks.hook('updating', boom);
+  try { assert.equal((await dbm.normalizeCategoryData()).error, true); }
+  finally { dbm.db.drinks.hook('updating').unsubscribe(boom); }
+  await untouched('panne à la 2e boisson');
+  assert.equal((await dbm.normalizeCategoryData()).merged, 1);
+  assert.deepEqual(await catOf(['g1', 'g2']), ['Gin', 'Gin']);
+});
+
+test('supprimer un compagnon, panne à la 2e boisson : il reste, et reste sur toutes', async () => {
+  const p = await dbm.addPerson({ name: 'Paul' });
+  await dbm.db.drinks.bulkAdd(['c1', 'c2'].map((uid) => drinkRow({ uid, category: 'Madère', with: [p.uid, 'autre'] })));
+  await failingAt('drinks', 2, () => dbm.deletePerson(p.id));
+  const withOf = async () => Promise.all(['c1', 'c2'].map(async (u) => (await dbm.getDrinkByUid(u)).with));
+  assert.deepEqual(await withOf(), [[p.uid, 'autre'], [p.uid, 'autre']]);
+  assert.equal((await dbm.getAllPeople()).length, 1);
+  await dbm.deletePerson(p.id);
+  assert.deepEqual(await withOf(), [['autre'], ['autre']], 'les autres compagnons restent');
+});
+
+test('sauvegarde en ligne : accusé interrompu = le lot reste en file, il repartira', async () => {
+  await dbm.queueBackupOutbox([{ key: 'drink|a', kind: 'drink', uid: 'a', op: 'upsert' }]);
+  const [row] = await dbm.getBackupOutbox();
+  const sent = [{ key: 'drink|a', kind: 'drink', uid: 'a', hash: 'ab' }];
+  failOnce('backupSent', 'bulkPut');
+  await assert.rejects(dbm.ackBackupBatch([row.id], sent, []));
+  assert.deepEqual((await dbm.getBackupOutbox()).map((o) => o.key), ['drink|a']);
+  assert.equal((await dbm.getBackupManifest()).size, 0);
+  await dbm.ackBackupBatch([row.id], sent, []);
+  assert.deepEqual([(await dbm.getBackupOutbox()).length, (await dbm.getBackupManifest()).size], [0, 1]);
+});
