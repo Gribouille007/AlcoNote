@@ -297,6 +297,19 @@ function AddDrinkSheet({
       // Catégorie nommée dans le formulaire (« + Nouvelle », ou proposée par
       // le scan) : créée maintenant, au moment où l'utilisateur enregistre.
       const category = await ensureCategory(cat);
+      // Note et prix AVANT la boisson : si leur écriture échoue, réessayer ne
+      // crée pas de doublon.
+      if (rating > 0) await saveRating(drinkName, rating);
+      // « Prix habituel » coché + valide ⇒ (re)définit la référence de la
+      // famille (reprise par le « + »). Décoché ⇒ entrée seule, réf. inchangée.
+      if (priceIsReference && hasPrice) {
+        await setReferencePrice({
+          name: drinkName,
+          quantity: qtyNum,
+          unit,
+          alcohol: alcNum
+        }, priceNum);
+      }
       const startDate = date || _now().date,
         startTime = time || _now().time;
       const endedAt = drinkEndedAtFor(startDate, startTime, already ? endTime || startTime : manualEnd ? null : startTime);
@@ -320,17 +333,6 @@ function AddDrinkSheet({
         priceIsCustom: hasPrice && !priceIsReference,
         with: companionUids
       });
-      if (rating > 0) await saveRating(drinkName, rating);
-      // « Prix habituel » coché + valide ⇒ (re)définit la référence de la
-      // famille (reprise par le « + »). Décoché ⇒ entrée seule, réf. inchangée.
-      if (priceIsReference && hasPrice) {
-        await setReferencePrice({
-          name: drinkName,
-          quantity: qtyNum,
-          unit,
-          alcohol: alcNum
-        }, priceNum);
-      }
       Toast.show(endedAt === null ? t('enCours5', {
         drinkName: drinkName
       }) : t('ajoutee', {
@@ -1315,7 +1317,7 @@ function DrinkDetailSheet({
       const on = await toggleFavoriteFamily(f);
       Toast.show(on ? t('ajouteeAuxFavoris') : t('retireeDesFavoris'));
     } catch (e) {
-      Toast.show(e && e.message ? e.message : t('erreur'));
+      toastError(e);
     }
   };
   const counted = !isUncounted({
@@ -1326,7 +1328,7 @@ function DrinkDetailSheet({
     try {
       await setDrinkCounted(f.name, !counted);
     } catch (e) {
-      Toast.show(e && e.message ? e.message : t('erreur'));
+      toastError(e);
     }
   };
   const myRating = ratings[ratingKey(f.name)] ?? f.rating ?? 0;
@@ -1334,7 +1336,9 @@ function DrinkDetailSheet({
     try {
       await saveRating(f.name, n);
       Toast.show(t('noteEnregistree'));
-    } catch {}
+    } catch (e) {
+      toastError(e);
+    }
   };
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
@@ -3430,7 +3434,7 @@ function SettingsDrawer({
     value: settings[LANG_SETTING_KEY] || 'auto',
     onChange: v => {
       setLang(v);
-      saveSetting(LANG_SETTING_KEY, v);
+      saveSetting(LANG_SETTING_KEY, v).catch(toastError);
     }
   })), /*#__PURE__*/React.createElement(SettingsGroup, {
     label: t('profil')
@@ -3443,11 +3447,11 @@ function SettingsDrawer({
     value: settings.userWeight != null ? String(settings.userWeight) : '',
     onSave: v => {
       const n = parseDecimal(v);
-      saveSetting('userWeight', v && !isNaN(n) ? n : null);
+      saveSetting('userWeight', v && !isNaN(n) ? n : null).catch(toastError);
     }
   }), /*#__PURE__*/React.createElement(GenderPicker, {
     value: settings.userGender || '',
-    onChange: v => saveSetting('userGender', v || null)
+    onChange: v => saveSetting('userGender', v || null).catch(toastError)
   }), /*#__PURE__*/React.createElement(ProfileRow, {
     label: t('tailleCm'),
     numeric: true,
@@ -3457,14 +3461,14 @@ function SettingsDrawer({
     value: settings.userHeight != null ? String(settings.userHeight) : '',
     onSave: v => {
       const n = parseDecimal(v);
-      saveSetting('userHeight', v && n > 0 ? Math.round(n) : null);
+      saveSetting('userHeight', v && n > 0 ? Math.round(n) : null).catch(toastError);
     }
   }), /*#__PURE__*/React.createElement(BirthDateRow, {
     value: settings.userBirthDate || '',
-    onSave: v => saveSetting('userBirthDate', v || null)
+    onSave: v => saveSetting('userBirthDate', v || null).catch(toastError)
   }), /*#__PURE__*/React.createElement(BreathUnitPicker, {
     value: settings['bac.breathUnit'] || BREATH_DEFAULT_UNIT,
-    onChange: v => saveSetting('bac.breathUnit', v),
+    onChange: v => saveSetting('bac.breathUnit', v).catch(toastError),
     last: true
   }), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -3480,7 +3484,7 @@ function SettingsDrawer({
     sub: t('terminerMesBoissonsMoiMemeSub'),
     on: settings[MANUAL_END_KEY] !== false,
     last: true,
-    onToggle: () => saveSetting(MANUAL_END_KEY, settings[MANUAL_END_KEY] === false)
+    onToggle: () => saveSetting(MANUAL_END_KEY, settings[MANUAL_END_KEY] === false).catch(toastError)
   })), /*#__PURE__*/React.createElement(CompanionsSettings, null), /*#__PURE__*/React.createElement(DataSettings, {
     close: close
   }), /*#__PURE__*/React.createElement(SharingSection, null), /*#__PURE__*/React.createElement("div", {
@@ -4011,7 +4015,7 @@ function SharingSection() {
       });
       if (!ok) return;
     }
-    await shareEngine.setEnabled(!s.enabled);
+    await shareEngine.setEnabled(!s.enabled).catch(e => Toast.show(shareErrorMessage(e)));
   };
   const onToggleBac = async () => {
     if (!s.shareBac) {
@@ -4022,7 +4026,7 @@ function SharingSection() {
       });
       if (!ok) return;
     }
-    await shareEngine.setShareBac(!s.shareBac);
+    await shareEngine.setShareBac(!s.shareBac).catch(toastError);
   };
   const onToggleProximity = async () => {
     if (!s.proximity) {
@@ -4037,7 +4041,7 @@ function SharingSection() {
         return;
       }
     }
-    await shareEngine.setProximity(!s.proximity);
+    await shareEngine.setProximity(!s.proximity).catch(toastError);
   };
   const onToggleHistory = async () => {
     if (s.shareHistory) {
@@ -4049,7 +4053,7 @@ function SharingSection() {
       });
       if (!ok) return;
     }
-    await shareEngine.setShareHistory(!s.shareHistory);
+    await shareEngine.setShareHistory(!s.shareHistory).catch(toastError);
   };
   const onCreate = async () => {
     try {
@@ -4126,7 +4130,7 @@ function SharingSection() {
   }), s.enabled && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ProfileRow, {
     label: t('pseudo'),
     value: s.displayName || '',
-    onSave: v => shareEngine.setDisplayName(v)
+    onSave: v => shareEngine.setDisplayName(v).catch(toastError)
   }), /*#__PURE__*/React.createElement(ToggleRow, {
     label: t('historiqueDetaille'),
     sub: t('chaqueBoissonNomQuantiteDegre'),
@@ -4136,7 +4140,7 @@ function SharingSection() {
     label: t('notes'),
     sub: t('tesEtoilesSurChaqueBoisson'),
     on: s.shareRatings,
-    onToggle: () => shareEngine.setShareRatings(!s.shareRatings)
+    onToggle: () => shareEngine.setShareRatings(!s.shareRatings).catch(toastError)
   }), /*#__PURE__*/React.createElement(ToggleRow, {
     label: t('partagerMonAlcoolemie'),
     sub: t('partageToutLeCalcul'),

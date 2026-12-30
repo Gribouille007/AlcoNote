@@ -124,7 +124,8 @@ indexé puis repli canonique, `undefined` si absente),
 `getDrinksByCategory`, `updateCategoryDrinkCount`, la cascade de
 `renameCategory` (qui accepte un renommage de casse/normalisation de
 la MÊME ligne et ne bloque que sur un VRAI doublon — une autre ligne),
-le comptage de `deleteCategory`. **Ne jamais réintroduire un
+le comptage de `deleteCategory` (déplacement des boissons et suppression
+dans une seule transaction, `runDrinkBatch`). **Ne jamais réintroduire un
 `where('category').equals(...)`** pour matcher des boissons par
 catégorie : une chaîne héritée en NFD ou avec espace parasite serait
 ratée (boissons orphelines après rename → la catégorie « réapparaît »).
@@ -146,8 +147,8 @@ rail (`CategoryRail`).
 Les **icônes personnalisées** sont stockées dans `settings` par **id**
 sous la clé `cat.icon.id.<id>` (les anciennes clés `cat.icon.<nom>` sont
 migrées une fois par `migrateCategoryIconsToId`). `loadCategoryIcons()`
-charge la map `id→glyph`, que `CategoryIconsProvider` rejoint avec
-`id→nom` et expose via `CategoryIconsContext` ; `<CategoryGlyph>` la lit.
+charge la map `id→glyph`, que `CategoryIconsProvider` (`useChannelRead` :
+lecture ratée = relue 2 s après) rejoint avec `id→nom` et expose via `CategoryIconsContext` ; `<CategoryGlyph>` la lit.
 
 Les **couleurs personnalisées** (pastille `CAT_HUES` d'`EditCategorySheet` ; une
 teinte libre posée par l'ancien curseur est gardée tant qu'on n'en choisit
@@ -192,7 +193,8 @@ re-demander une permission ailleurs :
 - **Hors-ligne** : le GPS matériel marche sans réseau — on garde
   TOUJOURS les coordonnées et on laisse `address: null` ; le libellé est
   rattrapé par `backfillMissingAddresses` (au boot en idle ET au retour
-  du réseau via l'event 'online'). Ne jamais bloquer un ajout sur le
+  du réseau via l'event 'online'), une requête par lieu (≈ 11 m) et non par
+  boisson. Ne jamais bloquer un ajout sur le
   reverse-geocode.
 - **Cache de position** : `getPosition()` passe `maximumAge: 300000`
   (5 min) — plusieurs ajouts au même endroit réutilisent le fix sans

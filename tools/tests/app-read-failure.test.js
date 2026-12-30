@@ -13,13 +13,15 @@ const keyOf = (name) => ctx.window.familyKey(name, 25, 'cL', 5);
 const favs = async () => JSON.parse(await db().getSetting('fav.families'));
 const CANCELLED = /Lecture impossible.*annulée/;
 
-// La PROCHAINE lecture de réglage échoue (`key` : celle-là seulement).
-function failOnce(method, key) {
-  const t = db().db.settings, real = t[method];
+// La PROCHAINE lecture de `table` échoue (`key` : celle-là seulement).
+function failOnce(method, key, table = 'settings') {
+  const t = db().db[table], real = t[method];
   t[method] = function (k) {
     if (key !== undefined && k !== key) return real.apply(t, arguments);
     delete t[method];
-    return Promise.reject(new Error('Connection to Indexed Database server lost'));
+    const lost = new Error('Connection to Indexed Database server lost');
+    if (method === 'orderBy') throw lost;   // synchrone : le code y enchaîne
+    return Promise.reject(lost);
   };
 }
 
@@ -102,6 +104,56 @@ test('réglages relus en échec : l’app garde ceux qu’elle a déjà', async 
   failOnce('toArray');
   await reread('settings');
   assert.ok(ctx.q('[role="list"][aria-label="Favoris"]'), 'favoris toujours affichés');
+});
+
+test('RÉGRESSION journal relu en échec : l’app garde ce qu’elle affiche, puis relit d’elle-même', async () => {
+  const shown = () => !!ctx.q('[aria-label^="Voir les détails de Bravo"]');
+  assert.ok(shown());
+  for (const [method, table, channel] of [['toArray', 'drinks', 'drinks'], ['orderBy', 'categories', 'categories'],
+    ['toArray', 'drinkRatings', 'ratings'], ['toArray', 'events', 'events'], ['toArray', 'people', 'people']]) {
+    failOnce(method, undefined, table);
+    await reread(channel);
+    assert.ok(shown(), `${table} illisible`);
+  }
+  // Écrit pendant la panne, sans autre signal : vu dès que la base répond.
+  failOnce('toArray', undefined, 'drinks');
+  await reread('drinks');
+  await db().addDrink({ name: 'Tardive', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: ctx.window.localDate(new Date()), time: '10:00' });
+  await ctx.waitFor(() => ctx.q('[aria-label^="Voir les détails de Tardive"]'), { label: 'relecture', timeout: 5000 });
+});
+
+test('couleur de catégorie : relecture ratée après un choix, elle s’affiche quand même', async () => {
+  const w = ctx.window, before = w.catColor('Bière');
+  const { id } = (await db().getAllCategories()).find((c) => c.name === 'Bière');
+  failOnce('toArray');
+  await ctx.act(async () => { await w.setCategoryColor(id, 200); });
+  await ctx.waitFor(() => w.catColor('Bière') !== before, { label: 'nouvelle couleur', timeout: 5000 });
+});
+
+test('renommer une famille : relecture des boissons ratée = la note de la contenance sœur reste', async () => {
+  const w = ctx.window;
+  await ctx.act(async () => {
+    await w.addDrink({ name: 'Orval', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 6.2, date: w.localDate(new Date()), time: '09:00' });
+    await w.addDrink({ name: 'Orval', category: 'Vin', quantity: 50, unit: 'cL', alcoholContent: 6.9, date: w.localDate(new Date()), time: '09:30' });
+    await w.saveRating('Orval', 5);
+    await ctx.sleep(350);
+  });
+  await ctx.waitFor(() => ctx.q('[aria-label^="Voir les détails de Orval"]'), { label: 'Orval listée' });
+  await ctx.clickAria(/Voir les détails de Orval/, 350);
+  await ctx.clickText(/^\s*Modifier$/, 350);
+  await ctx.waitFor(() => ctx.findInputByAria(/^Nom$/), { label: 'EditFamilySheet' });
+  await ctx.setInput(ctx.findInputByAria(/^Nom$/), 'Orval vieux');
+  // La famille se renomme ; c'est la relecture qui SUIT qui échoue.
+  db().runDrinkBatch = async function (write) {
+    delete this.runDrinkBatch;
+    const out = await this.runDrinkBatch(write);
+    this.db.drinks.toArray = () => Promise.reject(new Error('Connection to Indexed Database server lost'));
+    return out;
+  };
+  await ctx.clickText(/^Enregistrer$/, 700);
+  delete db().db.drinks.toArray;
+  assert.equal((await db().getAllDrinks()).filter((d) => d.name === 'Orval').length, 1, 'l’autre contenance garde son nom');
+  assert.equal((await db().db.drinkRatings.get('orval')).rating, 5);
 });
 
 test('icônes relues en échec : l’app garde celles qu’elle a déjà', async () => {

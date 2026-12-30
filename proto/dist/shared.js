@@ -244,7 +244,7 @@ function applyTheme(name) {
     } catch {}
     // Persist to dbManager too so legacy code stays in sync
     try {
-      window.dbManager && window.dbManager.setSetting && window.dbManager.setSetting('theme', name);
+      window.dbManager.setSetting('theme', name).catch(() => {});
     } catch {}
     syncThemeToDocument();
     window.__themeListeners.forEach(f => f());
@@ -308,6 +308,8 @@ const MOTION = Object.freeze({
   page: 300,
   stagger: 38,
   // ms entre deux items d'une liste
+  pulse: 1000,
+  // un battement d'attente (localisation en cours)
   ease: 'cubic-bezier(.2,.6,.2,1)',
   // calme, sans overshoot
   // Décélération longue des surfaces qui ARRIVENT (sheets, tiroir, pages) :
@@ -1475,6 +1477,10 @@ const Toast = {
     }
   }
 };
+// Échec d'une action sans formulaire où l'afficher : `action().catch(toastError)`.
+function toastError(e) {
+  Toast.show(e && e.message ? e.message : t('erreur'));
+}
 
 // Build YYYY-MM-DD / HH:MM strings from the LOCAL calendar fields, not
 // UTC ones. Pairing a UTC date with a local time previously shifted
@@ -4017,6 +4023,7 @@ function LocationField({
   ariaLabel = t('lieu')
 }) {
   const [busy, setBusy] = React.useState(false);
+  const reduced = useReducedMotion();
   const label = value && (value.label || value.name || value.address);
   const acc = value && Number.isFinite(value.accuracy) ? Math.round(value.accuracy) : null;
   const locate = async () => {
@@ -4105,7 +4112,7 @@ function LocationField({
       fontSize: 12,
       fontWeight: 500,
       fontFamily: 'inherit',
-      animation: busy ? 'pulse 1s ease-in-out infinite' : 'none'
+      animation: busy && !reduced ? `pulse ${MOTION.pulse}ms ${MOTION.ease} infinite` : 'none'
     }
   }, /*#__PURE__*/React.createElement(SvgIcon, {
     icon: Ic.crosshair,
@@ -4148,8 +4155,7 @@ function BacPill({
       minWidth: 48,
       maxWidth: compact ? undefined : 86,
       justifyContent: 'center',
-      opacity: known ? active ? 1 : 0.7 : 0.45,
-      transition: 'padding 0.18s ease, border-radius 0.18s ease'
+      opacity: known ? active ? 1 : 0.7 : 0.45
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -4214,6 +4220,7 @@ Object.assign(window, {
   applyCatHueOverrides,
   useCatPalette,
   Toast,
+  toastError,
   FR_DAYS_LONG,
   FR_DAYS_SHORT,
   FR_MONTHS_SHORT,

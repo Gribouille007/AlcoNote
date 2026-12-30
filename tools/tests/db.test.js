@@ -496,6 +496,28 @@ test('export en clair sans partage ; ancien fichier chiffré toujours importable
   assert.equal(await dbManager.getSetting('userWeight'), 66);
 });
 
+test('export → import : chaque ligne garde ses dates de création et de modification', async () => {
+  const drink = { name: 'Datée', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-01-01', time: '20:00' };
+  const d = await dbManager.addDrink(drink);
+  await dbManager.setRating('Datée', 4);
+  const json = JSON.parse(await dbManager.exportData());
+  const old = '2024-05-06T07:08:09.000Z';
+  for (const rows of [json.drinks, json.categories, json.drinkRatings, json.settings]) {
+    for (const row of rows) { row.updatedAt = old; if (row.createdAt) row.createdAt = old; }
+  }
+  await dbManager.importData(JSON.stringify(json));
+  const back = await dbManager.getDrinkByUid(d.uid);
+  const rows = [back, (await dbManager.getAllCategories())[0], (await dbManager.getAllRatings()).find((r) => r.drinkName === 'Datée'),
+    await dbManager.db.settings.get('userWeight')];
+  assert.deepEqual(rows.map((r) => r.updatedAt), rows.map(() => new Date(old)), 'vraies Dates, inchangées');
+  assert.deepEqual(back.createdAt, new Date(old));
+  // Une date illisible, ou une création ordinaire : maintenant.
+  json.drinks[0].updatedAt = 'hier';
+  await dbManager.importData(JSON.stringify(json));
+  assert.ok(Date.now() - (await dbManager.getDrinkByUid(json.drinks[0].uid)).updatedAt < 5000);
+  assert.ok(Date.now() - (await dbManager.addDrink(drink)).updatedAt < 5000);
+});
+
 test('effacement définitif — supprime la base et les caches locaux d’AlcoNote uniquement', async () => {
   global.localStorage = {
     'alconote.lastPos': 'coords', 'sb-demo-auth-token': 'session',

@@ -143,3 +143,45 @@ test('migration des notes : lecture ratée = pas marquée faite, reprise ensuite
     assert.deepEqual((await dbm.getAllRatings()).map((r) => [r.drinkName, r.rating]), [['pilsner', 4]]);
   } finally { global.React.useEffect = useEffect; }
 });
+
+test('tables entières : une lecture ratée lève, jamais une liste vide', async () => {
+  for (const [table, read] of [
+    ['drinks', () => dbm.getAllDrinks()], ['drinks', () => dbm.getDrinksByCategory('Bière')],
+    ['drinkRatings', () => dbm.getAllRatings()], ['events', () => dbm.getAllEvents()],
+    ['people', () => dbm.getAllPeople()], ['sharedPool', () => dbm.getAllSharedDrinks()],
+  ]) {
+    failOnce(table, 'toArray');
+    await assert.rejects(read, CANCELLED, `${read}`);
+    assert.ok(Array.isArray(await read()), `${read}`);
+  }
+  for (const [table, read] of [
+    ['categories', () => dbm.getAllCategories()], ['shareOutbox', () => dbm.getOutbox()],
+  ]) {
+    const t = dbm.db[table], real = t.orderBy;
+    t.orderBy = () => { throw new Error(LOST); };
+    try { await assert.rejects(read, CANCELLED, `${read}`); } finally { t.orderBy = real; }
+    assert.ok(Array.isArray(await read()), `${read}`);
+  }
+});
+
+test('catégories : une lecture ratée ne crée pas de doublon', async () => {
+  await dbm.addCategory({ name: 'Cidre' });
+  const count = async () => (await dbm.db.categories.toArray()).filter((c) => c.name === 'Cidre').length;
+  const t = dbm.db.categories, real = { where: t.where, toArray: t.toArray };
+  t.where = () => { throw new Error(LOST); };
+  t.toArray = () => Promise.reject(new Error(LOST));
+  try { await assert.rejects(dbm.addCategory({ name: 'Cidre' }), CANCELLED); }
+  finally { Object.assign(t, real); }
+  assert.equal(await count(), 1);
+});
+
+test('modifier une famille ou son prix : lecture ratée = erreur, pas un faux succès', async () => {
+  const id = (await dbm.addDrink({ name: 'Rochefort', category: 'Cidre', quantity: 25, unit: 'cL', alcoholContent: 5, date: '2026-01-02', time: '20:00' })).id;
+  for (const act of [() => w.updateFamily(fam('Rochefort'), { name: 'Rochefort 8' }), () => w.applyReferenceToFamily(fam('Rochefort'), 4)]) {
+    failOnce('drinks', 'toArray');
+    await assert.rejects(act, CANCELLED);
+  }
+  const row = await dbm.db.drinks.get(id);
+  assert.deepEqual([row.name, row.price], ['Rochefort', null]);
+  await dbm.db.drinks.delete(id);
+});

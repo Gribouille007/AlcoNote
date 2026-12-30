@@ -63,6 +63,22 @@ test('DA : aucune couleur en dur hors tokens/constantes nommées', () => {
   assert.deepEqual(offenders, [], `Couleurs en dur hors système :\n${offenders.join('\n')}`);
 });
 
+test('DA : durées d’animation via MOTION, aucune propriété de mise en page animée', () => {
+  // Deux exceptions voulues : Collapse (grid-template-rows) et la feuille qui
+  // laisse la place au clavier (padding-bottom).
+  const offenders = [];
+  for (const f of jsxFiles) {
+    for (const [decl, value] of read(path.join('proto', f)).matchAll(/\b(?:transition|animation):[^\n,]*?(['"`][^\n]*)/g)) {
+      const bare = value.replace(/\$\{[^}]*\}/g, 'X');
+      if (/(^|[^\w])\d*\.?\d+m?s\b/.test(bare)
+        || /(^|['"`\s,])(width|height|top|left|right|bottom|padding(?!-bottom X)|margin|flex|border-radius)\b/.test(bare)) {
+        offenders.push(`proto/${f} : ${decl.trim().slice(0, 90)}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
 test('DA : aucun <input type="number"> (rejette la virgule) — NumberField partout', () => {
   const offenders = [];
   for (const f of jsxFiles) {
@@ -415,6 +431,21 @@ test('sw.js : lancement depuis le shell en CACHE (jamais bloqué par un wifi fai
   assert.ok(staticFiles().includes('/index.html'), 'shell précaché');
 });
 
+test('dépendances hébergées : aucun script venu d’ailleurs, SDK Supabase compris', () => {
+  // Un script tiers voit tout le journal. `@2` sur un CDN = une version choisie
+  // par le CDN, différente d'un téléphone à l'autre et jamais testée ici.
+  const csp = read('index.html').match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.match(csp, /(^|; )script-src 'self';/);
+  for (const f of ['index.html', 'sw.js', ...jsxFiles.map((n) => `proto/${n}`)]) {
+    assert.doesNotMatch(read(f), /cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.|esm\.sh/, f);
+  }
+  const path_ = read('proto/share.jsx').match(/s\.src = '(assets\/vendor\/[\w.-]+\.js)'/)[1];
+  // Précaché : l'app en cache garde le SDK livré avec elle, jamais un plus récent.
+  assert.ok(staticFiles().includes(`/${path_}`), 'SDK précaché avec le shell');
+  const sdk = new Function(`${read(path_)};return supabase;`)();
+  assert.equal(typeof sdk.createClient, 'function');
+});
+
 test('dépendances hébergées : polices et Leaflet servis et précachés localement', () => {
   const html = read('index.html');
   const src = [html, read('sw.js'), ...jsxFiles.map((f) => read(path.join('proto', f)))].join('\n');
@@ -430,7 +461,7 @@ test('dépendances hébergées : polices et Leaflet servis et précachés locale
     assert.ok(files.includes(f), `${f} précaché`);
   }
   for (const l of ['fonts/geist', 'fonts/geist-mono', 'fonts/instrument-serif', 'vendor/leaflet/leaflet',
-    'vendor/leaflet/leaflet.markercluster', 'vendor/leaflet/leaflet.heat']) {
+    'vendor/leaflet/leaflet.markercluster', 'vendor/leaflet/leaflet.heat', 'vendor/supabase']) {
     assert.ok(fs.existsSync(path.join(ROOT, 'assets', `${l}.LICENSE`)), `avis de licence ${l}`);
   }
 });

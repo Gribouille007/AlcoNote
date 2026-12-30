@@ -1,7 +1,7 @@
-const CACHE_NAME = 'alconote-v3.61.1';
-const STATIC_CACHE = 'alconote-static-v3.61.1';
-const DYNAMIC_CACHE = 'alconote-dynamic-v3.61.1';
-const BUILD_ID = 'ace5988d9844df7d5fa9';
+const CACHE_NAME = 'alconote-v3.61.12';
+const STATIC_CACHE = 'alconote-static-v3.61.12';
+const DYNAMIC_CACHE = 'alconote-dynamic-v3.61.12';
+const BUILD_ID = '30884011e150592a2f60';
 const SHELL_CACHE = STATIC_CACHE + '-' + BUILD_ID;
 const STATIC_FILES = [
     '/index.html',
@@ -9,6 +9,7 @@ const STATIC_FILES = [
     '/assets/vendor/react.production.min.js',
     '/assets/vendor/react-dom.production.min.js',
     '/assets/vendor/dexie.min.js',
+    '/assets/vendor/supabase.js',
     '/assets/fonts/fonts.css',
     '/assets/fonts/geist-latin-ext-wght-normal.woff2',
     '/assets/fonts/geist-latin-wght-normal.woff2',

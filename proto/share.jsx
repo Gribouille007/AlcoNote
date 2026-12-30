@@ -136,6 +136,7 @@ function shareErrorMessage(e) {
   try { console.error('[AlcoNote partage]', e); } catch (_) {}
   const msg = String((e && (e.message || e.error_description || e.error)) || e || '').toLowerCase();
   const code = (e && (e.code || e.status)) != null ? String(e.code || e.status) : '';
+  if (e && [t('ecritureImpossible'), t('lectureImpossible')].includes(e.message)) return e.message;
   if (/account required/.test(msg))
     return t('connecteToiATonCompte');
   if (/could not find the function|function .*does not exist|pgrst202|schema cache/.test(msg) || code === '404')
@@ -173,7 +174,11 @@ function shareErrorMessage(e) {
 
 // ── helpers DB settings (écriture directe, sans bump global 'settings') ────
 async function _sget(key) { const db = await waitForDb(); return db ? db.getSetting(key) : null; }
-async function _sset(key, val) { const db = await waitForDb(); if (db) await db.setSetting(key, val); }
+// CHOIX de l'utilisateur : une écriture ratée remonte et rien ne change, sinon
+// l'ancien choix reviendrait en silence au prochain lancement.
+async function _ssetChoice(key, val) { const db = await waitForDb(); if (db) await db.setSetting(key, val); }
+// État interne du moteur : ratée, elle est refaite à la passe suivante.
+async function _sset(key, val) { try { await _ssetChoice(key, val); } catch { /* cf. ci-dessus */ } }
 
 // Index des enregistrements déjà publiés : uid → { u: updatedAt(ms), h: empreinte
 // du contenu publié (sharedFingerprint), r: rating }.
@@ -201,14 +206,11 @@ const _sharedUid = (map, localUid) => map[localUid] || localUid;
 // Carte canonique nom→note (comme RatingsProvider, mais one-shot).
 async function _ratingsMap(db) {
   const out = {};
-  try {
-    const all = await db.getAllRatings();
-    for (const r of all) {
-      const k = ratingKey(r.drinkName);
-      const t = +r.updatedAt || 0;
-      if (out[k] == null || t >= (out[k]._t || 0)) out[k] = { v: r.rating, _t: t };
-    }
-  } catch (e) {}
+  for (const r of await db.getAllRatings()) {
+    const k = ratingKey(r.drinkName);
+    const t = +r.updatedAt || 0;
+    if (out[k] == null || t >= (out[k]._t || 0)) out[k] = { v: r.rating, _t: t };
+  }
   const flat = {};
   for (const k in out) flat[k] = out[k].v;
   return flat;
@@ -853,15 +855,15 @@ function MockShareTransport() {
   };
 }
 
-// Charge le SDK Supabase à la demande (zéro coût en mode mock). jsdelivr est
-// déjà autorisé par la CSP script-src.
+// Charge le SDK Supabase à la demande (zéro coût en mode mock). Hébergé avec
+// l'app (2.121.0) : ce script voit tout le journal, sa version se choisit ici.
 let _sdkPromise = null;
 function ensureSupabaseSdk() {
   if (window.supabase && window.supabase.createClient) return Promise.resolve();
   if (_sdkPromise) return _sdkPromise;
   _sdkPromise = new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
+    s.src = 'assets/vendor/supabase.js';
     s.async = true;
     const timer = setTimeout(fail, 20000);
     function fail() {
@@ -1655,9 +1657,11 @@ if (typeof window !== 'undefined') {
 async function _dropMemberLocal(userId) {
     const db = await waitForDb();
     if (db) {
-      const pool = await db.getAllSharedDrinks();
-      const uids = pool.filter(r => r.authorId === userId).map(r => r.uid);
-      if (uids.length) { await db.deleteSharedByUids(uids); _touchPool(); }
+      try {
+        const pool = await db.getAllSharedDrinks();
+        const uids = pool.filter(r => r.authorId === userId).map(r => r.uid);
+        if (uids.length) { await db.deleteSharedByUids(uids); _touchPool(); }
+      } catch { /* déjà retiré côté serveur : le prochain pull purge ses boissons */ }
     }
     shareState.members = shareState.members.filter(m => m.userId !== userId);
     if (shareState.favoriteId === userId) {
@@ -1957,15 +1961,16 @@ const shareEngine = {
   async setDisplayName(name) {
     // 100 = borne du serveur (clean_shared_profile) : au-delà, le pseudo
     // publié différerait du local et serait republié à chaque lancement.
-    shareState.displayName = (name || '').trim().slice(0, 100);
-    await _sset('share.displayName', shareState.displayName);
+    const next = (name || '').trim().slice(0, 100);
+    await _ssetChoice('share.displayName', next);
+    shareState.displayName = next;
     _emit();
     publishMyProfile();
   },
 
   async setEnabled(on) {
+    await _ssetChoice('share.enabled', !!on);
     shareState.enabled = !!on;
-    await _sset('share.enabled', shareState.enabled);
     _emit();
     if (shareState.enabled) {
       await ensureIdentityNow();
@@ -1982,8 +1987,8 @@ const shareEngine = {
   // Proximité : position ARRONDIE (~100 m) déposée à l'ajout d'une boisson,
   // jamais en continu. Éteindre l'efface du serveur tout de suite.
   async setProximity(on) {
+    await _ssetChoice('share.proximity', on ? true : null);
     shareState.proximity = !!on;
-    await _sset('share.proximity', on ? true : null);
     if (!on) await this._stopNearby();
     _emit();
   },
@@ -2000,9 +2005,11 @@ const shareEngine = {
 
   // Activer vaut accord sur la liste complète (affichée avant par l'UI).
   async setShareBac(on) {
+    // Accord d'abord : coupée entre les deux, l'écriture laisse le partage du
+    // taux tel qu'il était, jamais allumé alors que l'app a annoncé un échec.
+    await _ssetChoice('share.bacConsent', !!on);
+    await _ssetChoice('share.shareBac', !!on);
     shareState.shareBac = shareState.bacConsent = !!on;
-    await _sset('share.shareBac', shareState.shareBac);
-    await _sset('share.bacConsent', shareState.bacConsent);
     _emit();
     publishMyProfile();
     await reconcile();   // fins de boisson et repas : ajoutés ou retirés
@@ -2012,14 +2019,14 @@ const shareEngine = {
   // Le retrait passe par reconcile → file d'envoi persistante : appliqué au
   // retour du réseau même si l'appareil est hors ligne au moment du choix.
   async setShareRatings(on) {
+    await _ssetChoice('share.shareRatings', on ? null : false);
     shareState.shareRatings = !!on;
-    await _sset('share.shareRatings', on ? null : false);
     _emit();
     await reconcile();
   },
   async setShareHistory(on) {
+    await _ssetChoice('share.shareHistory', on ? null : false);
     shareState.shareHistory = !!on;
-    await _sset('share.shareHistory', on ? null : false);
     _emit();
     publishMyProfile();
     await reconcile();
@@ -2031,8 +2038,8 @@ const shareEngine = {
   // header (HeaderBacStack) ré-affiche via le bump.
   async toggleFavorite(userId) {
     const next = (shareState.favoriteId === userId) ? null : (userId || null);
+    await _ssetChoice('share.favoriteId', next);
     shareState.favoriteId = next;
-    await _sset('share.favoriteId', next);
     _emit();
   },
 
@@ -2315,8 +2322,8 @@ function useSharedPool(authorId) {
   React.useEffect(() => {
     let alive = true;
     const load = async () => {
-      const m = await loadPoolByAuthor();
-      if (!alive) return;
+      const m = await loadPoolByAuthor().catch(() => null);
+      if (!alive || !m) return;   // null : lecture ratée, refaite au signal suivant
       const drinks = (authorId && m.get(authorId)) || EMPTY_POOL;
       setState(prev => (prev.drinks === drinks && !prev.loading) ? prev : { drinks, loading: false });
     };
@@ -2339,8 +2346,8 @@ function usePoolByAuthor() {
   React.useEffect(() => {
     let alive = true;
     const load = async () => {
-      const m = await loadPoolByAuthor();
-      if (!alive) return;
+      const m = await loadPoolByAuthor().catch(() => null);
+      if (!alive || !m) return;   // null : lecture ratée, refaite au signal suivant
       setState(prev => (prev.byAuthor === m && !prev.loading) ? prev : { byAuthor: m, loading: false });
     };
     load();
@@ -2424,8 +2431,8 @@ function useFriendsBac(members) {
     const compute = async (force) => {
       if (!force && lastVersion === _poolVersion) return;
       const version = _poolVersion;
-      const byAuthor = await loadPoolByAuthor();
-      if (!alive) return;
+      const byAuthor = await loadPoolByAuthor().catch(() => null);
+      if (!alive || !byAuthor) return;
       lastVersion = version;
       const next = friendsBacMap(membersRef.current, byAuthor);
       setMap(prev => (_sameBacMap(prev, next) ? prev : next));

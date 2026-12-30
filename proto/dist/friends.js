@@ -1050,7 +1050,7 @@ function FriendsTab({
     onOpen: onOpenFriend,
     index: i,
     favorite: s.favoriteId === m.userId,
-    onToggleFav: () => shareEngine.toggleFavorite(m.userId)
+    onToggleFav: () => shareEngine.toggleFavorite(m.userId).catch(toastError)
   }))), hasGroup && /*#__PURE__*/React.createElement(GroupAdminPanel, {
     members: members
   }), hasGroup && /*#__PURE__*/React.createElement(GroupFooter, null)));
@@ -1330,7 +1330,7 @@ function FriendStatsView({
     type: "button",
     "aria-label": isFav ? t('retirerDesFavoris2') : t('mettreEnFavori2'),
     "aria-pressed": isFav,
-    onClick: () => shareEngine.toggleFavorite(friend.userId),
+    onClick: () => shareEngine.toggleFavorite(friend.userId).catch(toastError),
     style: {
       width: 38,
       height: 38,

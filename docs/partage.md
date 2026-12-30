@@ -63,6 +63,8 @@ plus haut et plus tôt (512 à 17:10 au lieu de 393 à 17:49). Désormais :
 - *Accord* : `share.bacConsent`. Qui partageait déjà n'avait accepté que
   « poids et sexe » : rien de plus ne part avant sa réponse au bandeau
   `BacConsentBanner` (« Partager » / « Ne plus partager mon taux »).
+  `setShareBac` écrit l'accord AVANT `share.shareBac` : interrompu entre les
+  deux, rien ne s'active au lancement suivant.
 - *Serveur pas encore migré* : `share.bacColumns` passe à vrai quand le pull
   voit la colonne `bac_beta` ; avant, aucune requête ne nomme les nouvelles
   colonnes (PostgREST refuserait tout le lot). À la bascule, `reconcile` et le
@@ -126,7 +128,11 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   file (`publishMyProfile`), la dernière valeur gagne. `reconcile()` est lui
   aussi **sérialisé** : deux passes parallèles pouvaient laisser l'ancienne
   version d'une boisson sur le serveur. Le SDK Supabase
-  passe par `_timedFetch` (20 s).
+  passe par `_timedFetch` (20 s). Il est hébergé (`assets/vendor/supabase.js`,
+  2.121.0) et chargé à la demande, mais précaché : une app
+  pas encore mise à jour garde le SDK livré avec elle. Changer de version :
+  `npm pack @supabase/supabase-js@x.y.z`, copier `dist/umd/supabase.js` et
+  `LICENSE`, mettre à jour le numéro ici et dans `ensureSupabaseSdk`.
 - **Delta d'envoi = empreinte du CONTENU** : `reconcile()` republie une
   boisson quand `sharedFingerprint(d, extras)` (tous les champs publiés) diffère de
   celle mémorisée dans `share.pubindex` (`{ u, h, r }`, `sharedNeedsPublish`)
@@ -139,7 +145,14 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   la passe s'arrête (pris pour vide, l'index oubliait les boissons supprimées,
   qui restaient chez les amis). `initShare` lit tous les réglages `share.*` d'un
   coup ; ratée, la lecture laisse l'état en mémoire et recommence 2 s après (clé
-  par clé, une lecture ratée remettait en partage un historique retiré).
+  par clé, une lecture ratée remettait en partage un historique retiré). Même règle pour `reconcile` :
+  boissons, notes, repas ou index illisibles ⇒ la passe s'arrête sans rien
+  publier (une liste vide supprimait toutes mes boissons chez les amis).
+  Écritures : un CHOIX de l'utilisateur (`setShareHistory`, `setShareBac`…)
+  s'enregistre AVANT de prendre effet (`_ssetChoice`, erreur affichée), sinon
+  l'ancien reviendrait au prochain lancement ; l'état interne (`_sset`) est
+  refait à la passe suivante. Boissons d'amis pas enregistrées ⇒ le curseur
+  n'avance pas.
 - **Watermark d'envoi** : `localDrinkToShared` publie TOUJOURS
   `updatedAt = Date.now()` (jamais le `updatedAt` du drink) — sinon une
   republication au re-join reste sous le cursor des autres membres et
@@ -249,7 +262,8 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     arrière-plan, seulement si ce journal est la copie du compte
     (`alconote.account.owner`) et jamais s'il est vide (base évincée ≠
     journal effacé). À la connexion : téléphone vide ⇒ restauration
-    d'office ; autre journal ⇒ `Confirm` (« Restaurer » / « Garder ce
+    d'office (journal ILLISIBLE ≠ vide : rien n'est touché, on revérifie au
+    lancement suivant) ; autre journal ⇒ `Confirm` (« Restaurer » / « Garder ce
     téléphone »). Restaurer passe par `importData` (snapshot local d'abord).
     « Garder ce téléphone » écraserait la seule version en ligne : une 2e
     `Confirm` (danger) le demande ; refus/fermeture ⇒ rien n'est envoyé et

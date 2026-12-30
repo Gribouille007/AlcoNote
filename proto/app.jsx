@@ -480,11 +480,10 @@ function AppShell() {
                 clearTimeout(window.__aToast);
                 clearTimeout(window.__aToastOut);
                 setToast(null);
-                // Surface synchronous undo failures rather than swallow
-                // them silently — async errors are reported by the
-                // callback via a follow-up Toast.show.
-                try { fn(); }
-                catch (err) { console.warn('AlcoNote: undo failed', err); }
+                (async () => fn())().catch((err) => {
+                  console.warn('AlcoNote: undo failed', err);
+                  Toast.show(t('erreurLorsDeLAnnulation'));
+                });
               }}
               style={{
                 marginLeft: 4, padding: '6px 12px', borderRadius: 99,
@@ -902,7 +901,7 @@ function BirthdayBanner() {
     const a = birthdayToday(settings.userBirthDate, now);
     if (a == null || Number(settings[BIRTHDAY_SHOWN_KEY]) === now.getFullYear()) return;
     setAge(a);
-    saveSetting(BIRTHDAY_SHOWN_KEY, now.getFullYear());
+    saveSetting(BIRTHDAY_SHOWN_KEY, now.getFullYear()).catch(() => {});   // reproposé au prochain lancement
   }, [settings.userBirthDate, settings[BIRTHDAY_SHOWN_KEY], age]);
   if (age == null || age === false) return null;
   return (

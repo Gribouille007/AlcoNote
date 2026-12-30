@@ -192,7 +192,7 @@ l'utilise — jamais de valeur en dur. Les règles d'implémentation :
 - **Confirmations** : `Confirm.ask({...})`, jamais `window.confirm`
   (static-checks).
 - **Toasts** : `Toast.show(msg, { undo })`, jamais `alert` ni d'alerte
-  custom.
+  custom ; échec d'une action sans formulaire : `.catch(toastError)`.
 - **Accessibilité** : tout contrôle reste clavier-accessible (`role`,
   `aria-label` via `t()`, en français et en anglais, `tabIndex` au besoin) ;
   cibles tactiles ≥ 40 px.
@@ -290,13 +290,10 @@ Toute nouvelle feature doit arriver avec ses tests ; `npm test` doit
   `window` puisqu'il n'y a pas de modules).
 - `React`, `ReactDOM` et tous les helpers exposés sont en globaux : un même
   nom déclaré dans deux fichiers écrase l'autre en silence (static-checks).
-- Aucune dépendance externe nouvelle : les seules sont React/ReactDOM/Dexie
-  et Leaflet (+ markercluster, leaflet.heat ; chargé à la demande par
-  `MapSection`) hébergés dans `assets/vendor/`, les polices Geist, Geist Mono
-  et Instrument Serif hébergées dans `assets/fonts/` (OFL),
-  le SDK Supabase
-  (partage). Pas de framework CSS : styles inline + tokens.
-
+- Aucune dépendance externe nouvelle : les seules sont React/ReactDOM/Dexie,
+  Leaflet (+ markercluster, leaflet.heat) et le SDK Supabase (ces deux-là à la
+  demande) dans `assets/vendor/`, et les polices dans `assets/fonts/` (OFL).
+  Jamais de script d'un CDN. Pas de framework CSS : styles inline + tokens.
 
 ### Données
 
@@ -341,7 +338,6 @@ exposé via le context. `CategoriesTab`, `HistoryTab` et
 `DrinkDetailSheet` consomment via `useFamilies()` au lieu de
 rebuilder la map à chaque bump.
 
-
 ### Formules gelées
 
 Les méthodes de calcul des stats sont **verrouillées par deux verrous**
@@ -371,7 +367,6 @@ purs exportés (`computeSpendingSummary`, `meanSessionBac`, `peakIndex`,
 ré-enfouir un calcul dans le JSX d'un composant (il deviendrait
 intestable).
 
-
 ## Service worker
 
 `sw.js`. À chaque modif de fichier statique, **bumper** la triple
@@ -382,8 +377,8 @@ constante `CACHE_NAME / STATIC_CACHE / DYNAMIC_CACHE` et la liste
 pendre 30-60 s. Le **lancement** (navigation vers `/` ou `/index.html`)
 est servi depuis le shell en CACHE (`shellFirst`) : le shell est versionné
 avec le SW, donc cohérent avec les scripts en cache, et la mise à jour
-passe par le cycle du SW : aucune attente réseau au démarrage,
-même en wifi faible. Polices et Leaflet sont locaux et précachés (`STATIC_FILES`). Toute stratégie network-first
+passe par le cycle du SW : aucune attente réseau au démarrage.
+Polices, Leaflet et SDK Supabase sont locaux et précachés (`STATIC_FILES`). Toute stratégie network-first
 restante passe par `fetchWithTimeout` — navigations hors shell (ou 1re
 visite sans cache) bornées à `NAVIGATION_TIMEOUT_MS` (3,5 s),
 API tierce (OpenFoodFacts seule, `productFirst`) à 4,5 s → repli cache puis
@@ -401,7 +396,6 @@ Le hook `useSWVersion()` (dans `shared.jsx`) en extrait le suffixe
 besoin de toucher au footer côté React quand on bump une version —
 il suivra automatiquement la nouvelle valeur dès activation du
 nouveau SW. Sans SW (preview `file://`), le footer affiche `—`.
-
 
 ## Ce qu'il NE faut pas faire
 

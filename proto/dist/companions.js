@@ -182,7 +182,7 @@ async function dismissSuggestion(session, authorId) {
     const list = parseJsonList(await db.getSetting(COMPANION_DISMISSED_KEY));
     await saveSetting(COMPANION_DISMISSED_KEY, JSON.stringify([...list, suggestionKey(session, authorId)].slice(-200)));
   } catch (e) {
-    Toast.show(e && e.message ? e.message : t('erreur'));
+    toastError(e);
   }
 }
 
@@ -674,7 +674,7 @@ function MemoryBanner({
   const today = localDate(new Date());
   const memory = React.useMemo(() => enabled && people.length ? companionMemory(cachedBACSessions(drinks, weight, gender, bacOpts), people) : null, [enabled, drinks, weight, gender, bacOpts, people, today]);
   if (!memory || settings[MEMORY_SEEN_KEY] === today) return null;
-  const seen = () => saveSetting(MEMORY_SEEN_KEY, today);
+  const seen = () => saveSetting(MEMORY_SEEN_KEY, today).catch(toastError);
   const when = memory.years === 1 ? t('ilYAUnAn') : t('ilYANAns', {
     n: memory.years
   });
@@ -828,8 +828,8 @@ function BacConsentBanner() {
     text: t('courbeExacteQuestion'),
     yes: t('toutPartager'),
     no: t('nePlusPartagerMonTaux'),
-    onYes: () => shareEngine.setShareBac(true),
-    onNo: () => shareEngine.setShareBac(false)
+    onYes: () => shareEngine.setShareBac(true).catch(toastError),
+    onNo: () => shareEngine.setShareBac(false).catch(toastError)
   });
 }
 
@@ -929,7 +929,7 @@ function CompanionsSettings() {
     label: t('souvenirs'),
     sub: t('ilYAUnAn2'),
     on: on,
-    onToggle: () => saveSetting(MEMORIES_ENABLED_KEY, !on),
+    onToggle: () => saveSetting(MEMORIES_ENABLED_KEY, !on).catch(toastError),
     last: !people.length
   }), people.map((p, i) => /*#__PURE__*/React.createElement("div", {
     key: p.uid,

@@ -54,6 +54,13 @@ function sortDrinksByDateDesc(drinks) {
         });
 }
 
+// Une ligne importée garde ses dates (texte ISO dans le JSON) ; une ligne neuve,
+// ou une date illisible, prend l'heure courante.
+function keepDate(value) {
+    const date = new Date(value ?? NaN);
+    return Number.isFinite(date.getTime()) ? date : new Date();
+}
+
 class AlcoNoteDB extends Dexie {
     constructor() {
         super('AlcoNoteDB');
@@ -195,8 +202,8 @@ class AlcoNoteDB extends Dexie {
         // (delta sur updatedAt) ne republiait JAMAIS une correction (« 20
         // EcoCup » corrigé en « 20 cL » : les amis gardaient le taux énorme).
         this.categories.hook('creating', function (primKey, obj, trans) {
-            obj.createdAt = new Date();
-            obj.updatedAt = new Date();
+            obj.createdAt = keepDate(obj.createdAt);
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.categories.hook('updating', function (modifications, primKey, obj, trans) {
@@ -204,8 +211,8 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.drinks.hook('creating', function (primKey, obj, trans) {
-            obj.createdAt = new Date();
-            obj.updatedAt = new Date();
+            obj.createdAt = keepDate(obj.createdAt);
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.drinks.hook('updating', function (modifications, primKey, obj, trans) {
@@ -213,7 +220,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.settings.hook('creating', function (primKey, obj, trans) {
-            obj.updatedAt = new Date();
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.settings.hook('updating', function (modifications, primKey, obj, trans) {
@@ -221,7 +228,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.events.hook('creating', function (primKey, obj, trans) {
-            obj.updatedAt = new Date();
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.events.hook('updating', function (modifications, primKey, obj, trans) {
@@ -229,7 +236,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.people.hook('creating', function (primKey, obj, trans) {
-            obj.updatedAt = new Date();
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.people.hook('updating', function (modifications, primKey, obj, trans) {
@@ -237,7 +244,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.drinkRatings.hook('creating', function (primKey, obj, trans) {
-            obj.updatedAt = new Date();
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.drinkRatings.hook('updating', function (modifications, primKey, obj, trans) {
@@ -406,14 +413,32 @@ class DatabaseManager {
         await this.db.settings.bulkAdd(defaultSettings);
     }
 
+    // Lecture ratée ≠ table vide (Safari perd la connexion IndexedDB au retour
+    // d'arrière-plan) : elle LÈVE, avec un message affichable. Prise pour une
+    // liste vide, elle faisait effacer ou remplacer des données bien présentes.
+    async _read(what, read) {
+        try {
+            return await read();
+        } catch (error) {
+            console.error(`Error getting ${what}:`, error);
+            throw new Error(t('lectureImpossible'));
+        }
+    }
+
+    // Écriture ratée (stockage plein, connexion perdue) ≠ réussite : elle lève aussi.
+    async _write(what, write) {
+        try {
+            await write();
+            return true;
+        } catch (error) {
+            console.error(`Error writing ${what}:`, error);
+            throw new Error(t('ecritureImpossible'));
+        }
+    }
+
     // Category operations
     async getAllCategories() {
-        try {
-            return await this.db.categories.orderBy('drinkCount').reverse().toArray();
-        } catch (error) {
-            console.error('Error getting categories:', error);
-            return [];
-        }
+        return this._read('categories', () => this.db.categories.orderBy('drinkCount').reverse().toArray());
     }
 
     async getCategoryById(id) {
@@ -426,7 +451,7 @@ class DatabaseManager {
     }
 
     async getCategoryByName(name) {
-        try {
+        return this._read('category by name', async () => {
             // Recherche exacte (indexée) d'abord, puis repli CANONIQUE : une
             // ligne dont le nom ne diffère que par la normalisation Unicode
             // ou des espaces reste trouvable. Retourne `undefined` si absente
@@ -438,10 +463,7 @@ class DatabaseManager {
             if (!key) return undefined;
             const all = await this.db.categories.toArray();
             return all.find(c => canonicalName(c.name) === key);
-        } catch (error) {
-            console.error('Error getting category by name:', error);
-            return null;
-        }
+        });
     }
 
     async addCategory(categoryData) {
@@ -570,14 +592,9 @@ class DatabaseManager {
 
     // Drink operations
     async getAllDrinks() {
-        try {
-            // Plus récentes d'abord (cf. sortDrinksByDateDesc — même ordre que
-            // l'ancien orderBy('date').reverse(), sans parcours par curseur).
-            return sortDrinksByDateDesc(await this.db.drinks.toArray());
-        } catch (error) {
-            console.error('Error getting drinks:', error);
-            return [];
-        }
+        // Plus récentes d'abord (cf. sortDrinksByDateDesc — même ordre que
+        // l'ancien orderBy('date').reverse(), sans parcours par curseur).
+        return this._read('drinks', async () => sortDrinksByDateDesc(await this.db.drinks.toArray()));
     }
 
     async getDrinkById(id) {
@@ -590,15 +607,9 @@ class DatabaseManager {
     }
 
     async getDrinksByCategory(category) {
-        try {
-            // Correspondance canonique (cf. canonicalName) : ne rate jamais
-            // une boisson dont la chaîne catégorie a dérivé (NFD, espaces).
-            const key = canonicalName(category);
-            return await this._drinksInCanonicalCategory(key);
-        } catch (error) {
-            console.error('Error getting drinks by category:', error);
-            return [];
-        }
+        // Correspondance canonique (cf. canonicalName) : ne rate jamais
+        // une boisson dont la chaîne catégorie a dérivé (NFD, espaces).
+        return this._read('drinks by category', () => this._drinksInCanonicalCategory(canonicalName(category)));
     }
 
     async getDrinksByName(name) {
@@ -776,13 +787,8 @@ class DatabaseManager {
     // `at` : ISO de l'instant de l'événement. Le moteur d'alcoolémie lit les
     // repas (absorption ralentie) ; le vomi n'a aucun effet sur le taux.
     async getAllEvents() {
-        try {
-            const rows = await this.db.events.toArray();
-            return rows.sort((a, b) => String(a.at).localeCompare(String(b.at)));
-        } catch (error) {
-            console.error('Error getting events:', error);
-            return [];
-        }
+        return this._read('events', async () => (await this.db.events.toArray())
+            .sort((a, b) => String(a.at).localeCompare(String(b.at))));
     }
 
     async addEvent(data) {
@@ -806,13 +812,8 @@ class DatabaseManager {
 
     // ── Compagnons (`people`) ─────────────────────────────────────────────
     async getAllPeople() {
-        try {
-            const rows = await this.db.people.toArray();
-            return rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
-        } catch (error) {
-            console.error('Error getting people:', error);
-            return [];
-        }
+        return this._read('people', async () => (await this.db.people.toArray())
+            .sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr')));
     }
 
     async addPerson(data) {
@@ -898,74 +899,38 @@ class DatabaseManager {
     }
 
     // Settings operations
-    // Une lecture ratée LÈVE (message affichable) : `null` = clé absente, rien
-    // d'autre. Prise pour une liste vide, elle faisait tout réécrire.
+    // `null` = clé absente, rien d'autre (cf. _read).
     async getSetting(key) {
-        try {
-            const setting = await this.db.settings.get(key);
-            return setting ? setting.value : null;
-        } catch (error) {
-            console.error('Error getting setting:', error);
-            throw new Error(t('lectureImpossible'));
-        }
+        const setting = await this._read('setting', () => this.db.settings.get(key));
+        return setting ? setting.value : null;
     }
 
     async setSetting(key, value) {
-        try {
-            if (value === null || value === undefined) {
-                await this.db.settings.delete(key);
-            } else {
-                await this.db.settings.put({ key, value });
-            }
-            return true;
-        } catch (error) {
-            console.error('Error setting setting:', error);
-            return false;
-        }
+        return this._write('setting', () => (value === null || value === undefined
+            ? this.db.settings.delete(key)
+            : this.db.settings.put({ key, value })));
     }
 
     async getAllSettings() {
-        try {
-            const settings = await this.db.settings.toArray();
-            const settingsObj = Object.create(null);
-            settings.forEach(setting => {
-                settingsObj[setting.key] = setting.value;
-            });
-            return settingsObj;
-        } catch (error) {
-            console.error('Error getting all settings:', error);
-            throw new Error(t('lectureImpossible'));
-        }
+        const settings = await this._read('all settings', () => this.db.settings.toArray());
+        const settingsObj = Object.create(null);
+        settings.forEach(setting => {
+            settingsObj[setting.key] = setting.value;
+        });
+        return settingsObj;
     }
 
     // Drink ratings operations
     async setRating(drinkName, rating) {
-        try {
-            await this.db.drinkRatings.put({ drinkName, rating });
-            return true;
-        } catch (error) {
-            console.error('Error setting rating:', error);
-            return false;
-        }
+        return this._write('rating', () => this.db.drinkRatings.put({ drinkName, rating }));
     }
 
     async deleteRating(drinkName) {
-        try {
-            await this.db.drinkRatings.delete(drinkName);
-            return true;
-        } catch (error) {
-            console.error('Error deleting rating:', error);
-            return false;
-        }
+        return this._write('rating', () => this.db.drinkRatings.delete(drinkName));
     }
 
     async getAllRatings() {
-        try {
-            return await this.db.drinkRatings.toArray();
-        } catch (error) {
-            console.error('Error getting all ratings:', error);
-            return [];
-        }
+        return this._read('all ratings', () => this.db.drinkRatings.toArray());
     }
 
     // ── Friends-sharing operations (v5) ─────────────────────────────────────
@@ -983,21 +948,11 @@ class DatabaseManager {
 
     // Outbox: pending outbound mutations, drained by the sync engine.
     async addOutbox(entry) {
-        try {
-            return await this.db.shareOutbox.add({ ...entry, queuedAt: Date.now() });
-        } catch (error) {
-            console.error('Error adding to outbox:', error);
-            return null;
-        }
+        return this._write('outbox', () => this.db.shareOutbox.add({ ...entry, queuedAt: Date.now() }));
     }
 
     async getOutbox() {
-        try {
-            return await this.db.shareOutbox.orderBy('id').toArray();
-        } catch (error) {
-            console.error('Error reading outbox:', error);
-            return [];
-        }
+        return this._read('outbox', () => this.db.shareOutbox.orderBy('id').toArray());
     }
 
     async clearOutbox(ids) {
@@ -1012,32 +967,15 @@ class DatabaseManager {
 
     // sharedPool: READ-ONLY mirror of other members' shared drinks.
     async upsertSharedDrinks(records) {
-        try {
-            await this.db.sharedPool.bulkPut(records);
-            return true;
-        } catch (error) {
-            console.error('Error upserting shared drinks:', error);
-            return false;
-        }
+        return this._write('shared drinks', () => this.db.sharedPool.bulkPut(records));
     }
 
     async getAllSharedDrinks() {
-        try {
-            return await this.db.sharedPool.toArray();
-        } catch (error) {
-            console.error('Error getting shared drinks:', error);
-            return [];
-        }
+        return this._read('shared drinks', () => this.db.sharedPool.toArray());
     }
 
     async deleteSharedByUids(uids) {
-        try {
-            await this.db.sharedPool.bulkDelete(uids);
-            return true;
-        } catch (error) {
-            console.error('Error deleting shared drinks:', error);
-            return false;
-        }
+        return this._write('shared drinks', () => this.db.sharedPool.bulkDelete(uids));
     }
 
     async clearSharedPool() {

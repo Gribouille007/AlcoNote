@@ -126,34 +126,48 @@ const _ICON_ID_PREFIX = 'cat.icon.id.';
 // Settings-key prefix for id-based color (hue 0-359) overrides.
 const _COLOR_ID_PREFIX = 'cat.color.id.';
 
-// Single DB fetch per relevant dataBus.bump. The four providers below
+// Single DB fetch per relevant dataBus.bump. The providers below
 // each own one async load + one state cell; their children read via
 // context. With per-channel subscriptions, a rating write no longer
 // forces drinks/categories/settings to re-fetch — cuts the bump
 // fan-out from 4 fetches to 1 in the common case.
+//
+// `read(db)` rend la nouvelle valeur, `apply` la pose. Lecture ratée : on garde
+// ce qui est déjà affiché et on relit 2 s plus tard (sinon un lancement tombé
+// sur la panne resterait vide).
+function useChannelRead(channels, read, apply) {
+  const v = useDataVersion(channels);
+  React.useEffect(() => {
+    let alive = true,
+      retry;
+    const load = async () => {
+      const db = await waitForDb();
+      if (!db) return;
+      try {
+        const value = await read(db);
+        if (alive) apply(value);
+      } catch {
+        if (alive) retry = setTimeout(load, 2000);
+      }
+    };
+    load();
+    return () => {
+      alive = false;
+      clearTimeout(retry);
+    };
+  }, [v]);
+}
 function DrinksProvider({
   children
 }) {
-  const v = useDataVersion(_CH_DRINKS);
   const [state, setState] = React.useState({
     drinks: [],
     loading: true
   });
-  React.useEffect(() => {
-    let alive = true;
-    (async () => {
-      const db = await waitForDb();
-      if (!db) return;
-      const list = await db.getAllDrinks();
-      if (alive) setState({
-        drinks: list,
-        loading: false
-      });
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [v]);
+  useChannelRead(_CH_DRINKS, db => db.getAllDrinks(), list => setState({
+    drinks: list,
+    loading: false
+  }));
   const uncounted = useSettings()[UNCOUNTED_KEY];
   const value = React.useMemo(() => ({
     drinks: countedDrinks(state.drinks, parseJsonList(uncounted)),
@@ -167,37 +181,27 @@ function DrinksProvider({
 function RatingsProvider({
   children
 }) {
-  const v = useDataVersion(_CH_RATINGS);
   const [map, setMap] = React.useState({});
-  React.useEffect(() => {
-    let alive = true;
-    (async () => {
-      const db = await waitForDb();
-      if (!db) return;
-      // Clean up any legacy non-canonical rows once, then read. The fold
-      // below also guarantees a consistent map even before the migration
-      // has run (or if it failed) — readers never see drifted keys.
-      await canonicalizeRatings();
-      const all = await db.getAllRatings();
-      if (!alive) return;
-      const out = Object.create(null); // canonical key → rating
-      const at = Object.create(null); // canonical key → updatedAt (ms) for tie-breaks
-      for (const r of all) {
-        const k = ratingKey(r.drinkName);
-        const t = +r.updatedAt || 0;
-        // Newest write wins; if timestamps are absent/equal keep the
-        // larger rating so a real score never loses to a stray 0.
-        if (out[k] == null || t > at[k] || t === at[k] && (r.rating || 0) > (out[k] || 0)) {
-          out[k] = r.rating;
-          at[k] = t;
-        }
+  useChannelRead(_CH_RATINGS, async db => {
+    // Clean up any legacy non-canonical rows once, then read. The fold
+    // below also guarantees a consistent map even before the migration
+    // has run (or if it failed) — readers never see drifted keys.
+    await canonicalizeRatings();
+    const all = await db.getAllRatings();
+    const out = Object.create(null); // canonical key → rating
+    const at = Object.create(null); // canonical key → updatedAt (ms) for tie-breaks
+    for (const r of all) {
+      const k = ratingKey(r.drinkName);
+      const t = +r.updatedAt || 0;
+      // Newest write wins; if timestamps are absent/equal keep the
+      // larger rating so a real score never loses to a stray 0.
+      if (out[k] == null || t > at[k] || t === at[k] && (r.rating || 0) > (out[k] || 0)) {
+        out[k] = r.rating;
+        at[k] = t;
       }
-      setMap(out);
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [v]);
+    }
+    return out;
+  }, setMap);
   return React.createElement(RatingsContext.Provider, {
     value: map
   }, children);
@@ -205,30 +209,20 @@ function RatingsProvider({
 function CategoriesProvider({
   children
 }) {
-  const v = useDataVersion(_CH_CATEGORIES);
   const [state, setState] = React.useState({
     categories: [],
     loading: true
   });
-  React.useEffect(() => {
-    let alive = true;
-    (async () => {
-      const db = await waitForDb();
-      if (!db) return;
-      // Normalise les noms hérités (NFC + trim, fusion des doublons) AVANT
-      // la migration d'icônes, qui matche par nom canonique.
-      await normalizeCategoryNamesOnce();
-      await migrateCategoryIconsToId();
-      const list = await db.getAllCategories();
-      if (alive) setState({
-        categories: list,
-        loading: false
-      });
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [v]);
+  useChannelRead(_CH_CATEGORIES, async db => {
+    // Normalise les noms hérités (NFC + trim, fusion des doublons) AVANT
+    // la migration d'icônes, qui matche par nom canonique.
+    await normalizeCategoryNamesOnce();
+    await migrateCategoryIconsToId();
+    return db.getAllCategories();
+  }, list => setState({
+    categories: list,
+    loading: false
+  }));
   return React.createElement(CategoriesContext.Provider, {
     value: state
   }, children);
@@ -236,20 +230,8 @@ function CategoriesProvider({
 function SettingsProvider({
   children
 }) {
-  const v = useDataVersion(_CH_SETTINGS);
   const [s, setS] = React.useState({});
-  React.useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const out = await loadSettings();
-        if (alive) setS(out);
-      } catch {/* lecture ratée : garder les réglages déjà chargés */}
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [v]);
+  useChannelRead(_CH_SETTINGS, loadSettings, setS);
   return React.createElement(SettingsContext.Provider, {
     value: s
   }, children);
@@ -257,26 +239,14 @@ function SettingsProvider({
 function EventsProvider({
   children
 }) {
-  const v = useDataVersion(_CH_EVENTS);
   const [state, setState] = React.useState({
     events: [],
     loading: true
   });
-  React.useEffect(() => {
-    let alive = true;
-    (async () => {
-      const db = await waitForDb();
-      if (!db || typeof db.getAllEvents !== 'function') return;
-      const list = await db.getAllEvents();
-      if (alive) setState({
-        events: list,
-        loading: false
-      });
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [v]);
+  useChannelRead(_CH_EVENTS, db => db.getAllEvents(), list => setState({
+    events: list,
+    loading: false
+  }));
   return React.createElement(EventsContext.Provider, {
     value: state
   }, React.createElement(CalibrationProvider, null, children));
@@ -287,26 +257,14 @@ function useEvents() {
 function PeopleProvider({
   children
 }) {
-  const v = useDataVersion(_CH_PEOPLE);
   const [state, setState] = React.useState({
     people: [],
     loading: true
   });
-  React.useEffect(() => {
-    let alive = true;
-    (async () => {
-      const db = await waitForDb();
-      if (!db || typeof db.getAllPeople !== 'function') return;
-      const list = await db.getAllPeople();
-      if (alive) setState({
-        people: list,
-        loading: false
-      });
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [v]);
+  useChannelRead(_CH_PEOPLE, db => db.getAllPeople(), list => setState({
+    people: list,
+    loading: false
+  }));
   return React.createElement(PeopleContext.Provider, {
     value: state
   }, children);
@@ -558,7 +516,7 @@ async function initLangSetting() {
   if (!db) return;
   const s = await db.getAllSettings();
   if (s[LANG_SETTING_KEY]) return;
-  const existing = (await db.db.drinks.count()) > 0; // lève si illisible, contrairement à getAllDrinks
+  const existing = (await db.db.drinks.count()) > 0;
   await saveSetting(LANG_SETTING_KEY, existing ? 'fr' : 'auto');
 }
 
@@ -641,7 +599,7 @@ async function carryUncounted(from, to) {
   const db = await waitForDb();
   if (!db) return;
   const key = [ratingKey(to.name)];
-  if (isUncounted(from, parseJsonList(await db.getSetting(UNCOUNTED_KEY))) && isUncounted(to, key) && !(await db.db.drinks.toArray()).some(d => isUncounted(d, key))) {
+  if (isUncounted(from, parseJsonList(await db.getSetting(UNCOUNTED_KEY))) && isUncounted(to, key) && !(await db.getAllDrinks()).some(d => isUncounted(d, key))) {
     await setDrinkCounted(to.name, false);
   }
 }
@@ -1430,9 +1388,7 @@ async function canonicalizeRatings() {
         _ratingCanonDone = true;
         return;
       }
-      // Lecture directe : getAllRatings rend [] si elle échoue, et la
-      // migration serait marquée faite sans l'être.
-      const all = await db.db.drinkRatings.toArray();
+      const all = await db.getAllRatings();
       const best = new Map(); // canonical key → { rating, at }
       for (const r of all) {
         const k = ratingKey(r.drinkName);
@@ -1453,9 +1409,7 @@ async function canonicalizeRatings() {
       // the leftover deletes. Freshly-written canonical rows also carry a
       // newer updatedAt, so fold-on-read prefers them over any orphan.
       for (const [k, val] of best) {
-        try {
-          await db.setRating(k, val.rating);
-        } catch (e) {}
+        await db.setRating(k, val.rating); // ratée : on s'arrête, la source reste
       }
       for (const r of all) {
         if (r.drinkName !== ratingKey(r.drinkName)) {
@@ -1525,34 +1479,28 @@ async function deleteCategory(id, options = {}) {
   const cat = await db.getCategoryById(id);
   if (!cat) throw new Error(t('categorieIntrouvable'));
 
-  // Use the real drinks count from the DB, not the cached drinkCount
-  // on the category row — that counter can drift out of sync if drinks
-  // were added through a legacy code path that skipped
-  // updateCategoryDrinkCount. The EditCategorySheet shows the user the
-  // count it read from the cache; we authoritatively re-check here so a
-  // stale 0 doesn't let us call db.deleteCategory on a non-empty
-  // category (which would throw "Impossible de supprimer une catégorie
-  // qui contient des boissons").
-  const drinksOfCat = await db.getDrinksByCategory(cat.name);
-  if (drinksOfCat.length > 0) {
-    if (!options.reassignTo) {
+  // UNE transaction (fermer l'app au milieu ne laisse pas une catégorie à
+  // moitié déplacée), compteurs recalculés une seule fois. Boissons relues en
+  // base : le compteur en cache de la catégorie peut avoir dérivé.
+  const moved = await db.runDrinkBatch(async affected => {
+    const drinksOfCat = await db.getDrinksByCategory(cat.name);
+    if (drinksOfCat.length > 0 && !options.reassignTo) {
       throw new Error(t('cetteCategorieContientDesBoissons'));
     }
-    for (const d of drinksOfCat) {
-      await db.updateDrink(d.id, {
-        category: options.reassignTo
-      });
-    }
-    // Re-sync the cached counter so the legacy delete path sees zero.
-    await db.updateCategoryDrinkCount(cat.name);
-  }
-  await db.deleteCategory(id);
+    for (const d of drinksOfCat) await db.updateDrink(d.id, {
+      category: options.reassignTo
+    }, affected);
+    await db.deleteCategory(id);
+    return drinksOfCat.length;
+  });
 
-  // Drop the id-keyed icon override. A future category reusing the same
-  // name gets a fresh id, so it correctly does NOT inherit this glyph.
-  await db.setSetting(`${_ICON_ID_PREFIX}${id}`, null);
+  // Drop the id-keyed icon and color overrides. A future category reusing the
+  // same name gets a fresh id, so it correctly does NOT inherit them.
+  for (const prefix of [_ICON_ID_PREFIX, _COLOR_ID_PREFIX]) {
+    await db.setSetting(`${prefix}${id}`, null).catch(() => {}); // la catégorie, elle, est bien supprimée
+  }
   dataBus.bump('categories');
-  if (drinksOfCat.length > 0) dataBus.bump('drinks');
+  if (moved > 0) dataBus.bump('drinks');
   dataBus.bump('cat-icons');
 }
 
@@ -1599,9 +1547,7 @@ async function migrateCategoryIconsToId() {
         return;
       }
       const settings = await db.getAllSettings();
-      // Lecture directe : getAllCategories rend [] si elle échoue, et la boucle
-      // ci-dessous effacerait toutes les anciennes icônes.
-      const cats = await db.db.categories.toArray();
+      const cats = await db.getAllCategories();
       const byCanon = new Map();
       for (const c of cats) byCanon.set(canonicalCat(c.name), c.id);
       // First legacy key wins deterministically if two names collapse to
@@ -1668,16 +1614,12 @@ async function normalizeCategoryNamesOnce() {
 
 // Throws on any failure so the EditCategorySheet's catch block can
 // surface a real error message instead of silently displaying "mis à
-// jour" when the write never made it to disk. Three failure modes are
-// covered: DB never initialized, Dexie returning falsy from setSetting
-// (its current contract on quota / serialization errors), or anything
-// else thrown up the stack.
+// jour" when the write never made it to disk.
 async function setCategoryIcon(id, glyph) {
   const db = await waitForDb();
   if (!db) throw new Error(t('baseDeDonneesIndisponible'));
   if (id == null || id === '') throw new Error(t('categorieInvalide'));
-  const ok = await db.setSetting(`${_ICON_ID_PREFIX}${id}`, glyph || null);
-  if (ok === false) throw new Error(t('echecDeLaSauvegardeDe'));
+  await db.setSetting(`${_ICON_ID_PREFIX}${id}`, glyph || null);
   dataBus.bump('cat-icons');
 }
 
@@ -1709,8 +1651,7 @@ async function setCategoryColor(id, hue) {
   if (!db) throw new Error(t('baseDeDonneesIndisponible'));
   if (id == null || id === '') throw new Error(t('categorieInvalide'));
   const val = hue == null || !Number.isFinite(Number(hue)) ? null : String((Math.round(Number(hue)) % 360 + 360) % 360);
-  const ok = await db.setSetting(`${_COLOR_ID_PREFIX}${id}`, val);
-  if (ok === false) throw new Error(t('echecDeLaSauvegardeDe2'));
+  await db.setSetting(`${_COLOR_ID_PREFIX}${id}`, val);
   dataBus.bump('cat-colors');
 }
 
@@ -1723,7 +1664,6 @@ async function setCategoryColor(id, hue) {
 function CategoryIconsProvider({
   children
 }) {
-  const v = useDataVersion(_CH_CAT_APPEARANCE);
   const {
     categories
   } = useCategories();
@@ -1742,21 +1682,10 @@ function CategoryIconsProvider({
     const seed = window.__alcoCatColorsInitial;
     return seed && typeof seed === 'object' ? seed : {};
   });
-  React.useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const [icons, colors] = await Promise.all([loadCategoryIcons(), loadCategoryColors()]);
-        if (alive) {
-          setIdMap(icons);
-          setColorMap(colors);
-        }
-      } catch {/* lecture ratée : garder l'apparence déjà chargée */}
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [v]);
+  useChannelRead(_CH_CAT_APPEARANCE, () => Promise.all([loadCategoryIcons(), loadCategoryColors()]), ([icons, colors]) => {
+    setIdMap(icons);
+    setColorMap(colors);
+  });
   // Join id→glyph with the live id→name list so <CategoryGlyph> keeps its
   // name-based API. Keyed by canonicalCat(name); recomputes whenever the
   // categories list changes (e.g. after a rename) — so renames repaint with
@@ -2211,29 +2140,29 @@ async function backfillMissingAddresses({
     const db = await waitForDb();
     if (!db) return;
     const all = await db.getAllDrinks();
-    const targets = [];
+    // Une requête par lieu (≈ 11 m), pas par boisson.
+    const places = new Map();
     for (const d of all) {
       const c = getDrinkCoords(d);
-      const loc = d.location || null;
-      if (c && loc && (loc.address == null || loc.address === '')) targets.push({
+      if (!c || !d.location || d.location.address) continue;
+      const key = `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`;
+      if (places.has(key)) places.get(key).push({
         d,
         c
-      });
-      if (targets.length >= cap) break;
+      });else if (places.size < cap) places.set(key, [{
+        d,
+        c
+      }]);
     }
     let changed = false;
-    for (const {
-      d,
-      c
-    } of targets) {
-      let address = null;
-      try {
-        address = await reverseGeocodeReliable(c.lat, c.lng, {
-          timeout: 9000,
-          retries: 0
-        });
-      } catch {}
-      if (address) {
+    for (const group of places.values()) {
+      const address = await reverseGeocodeReliable(group[0].c.lat, group[0].c.lng, {
+        retries: 0
+      });
+      for (const {
+        d,
+        c
+      } of address ? group : []) {
         const location = {
           ...d.location,
           latitude: c.lat,
