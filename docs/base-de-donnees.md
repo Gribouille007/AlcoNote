@@ -53,6 +53,9 @@ utilisateur.**
   (`return { updatedAt: new Date() }`) — Dexie 3 IGNORE toute mutation de
   l'argument `modifications` (bug historique : `updatedAt` jamais avancé →
   corrections jamais republiées au groupe). Testé dans `db.test.js`.
+- **Hooks Dexie `creating`** : une date déjà présente sur la ligne est gardée
+  (`keepDate`), sinon l'heure courante. Un import ou une restauration ne
+  redate donc pas le journal.
 - **v6 (cahier v4, lot 4)** : table additive **`events`** (`++id, uid, type,
   at, updatedAt` ; `type` ∈ `snack` / `meal` / `vomit`, `at` ISO), précédée
   du snapshot `backups` **`pre-v6`**. Champ **`drinks.endedAt`** sans index

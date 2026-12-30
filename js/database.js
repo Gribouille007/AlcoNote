@@ -54,6 +54,13 @@ function sortDrinksByDateDesc(drinks) {
         });
 }
 
+// Une ligne importée garde ses dates (texte ISO dans le JSON) ; une ligne neuve,
+// ou une date illisible, prend l'heure courante.
+function keepDate(value) {
+    const date = new Date(value ?? NaN);
+    return Number.isFinite(date.getTime()) ? date : new Date();
+}
+
 class AlcoNoteDB extends Dexie {
     constructor() {
         super('AlcoNoteDB');
@@ -195,8 +202,8 @@ class AlcoNoteDB extends Dexie {
         // (delta sur updatedAt) ne republiait JAMAIS une correction (« 20
         // EcoCup » corrigé en « 20 cL » : les amis gardaient le taux énorme).
         this.categories.hook('creating', function (primKey, obj, trans) {
-            obj.createdAt = new Date();
-            obj.updatedAt = new Date();
+            obj.createdAt = keepDate(obj.createdAt);
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.categories.hook('updating', function (modifications, primKey, obj, trans) {
@@ -204,8 +211,8 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.drinks.hook('creating', function (primKey, obj, trans) {
-            obj.createdAt = new Date();
-            obj.updatedAt = new Date();
+            obj.createdAt = keepDate(obj.createdAt);
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.drinks.hook('updating', function (modifications, primKey, obj, trans) {
@@ -213,7 +220,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.settings.hook('creating', function (primKey, obj, trans) {
-            obj.updatedAt = new Date();
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.settings.hook('updating', function (modifications, primKey, obj, trans) {
@@ -221,7 +228,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.events.hook('creating', function (primKey, obj, trans) {
-            obj.updatedAt = new Date();
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.events.hook('updating', function (modifications, primKey, obj, trans) {
@@ -229,7 +236,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.people.hook('creating', function (primKey, obj, trans) {
-            obj.updatedAt = new Date();
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.people.hook('updating', function (modifications, primKey, obj, trans) {
@@ -237,7 +244,7 @@ class AlcoNoteDB extends Dexie {
         });
 
         this.drinkRatings.hook('creating', function (primKey, obj, trans) {
-            obj.updatedAt = new Date();
+            obj.updatedAt = keepDate(obj.updatedAt);
         });
 
         this.drinkRatings.hook('updating', function (modifications, primKey, obj, trans) {
