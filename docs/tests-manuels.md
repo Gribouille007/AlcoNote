@@ -13,7 +13,7 @@ Catégories et « + » de la barre, Statistiques et Wrapped, export puis import 
 tourne en contexte isolé, à 320 et 430 px, en thème sombre et clair, avec des
 données fictives ; le réseau est coupé hors serveur local et polices, et le
 partage passe sur le transport simulé. S'y ajoutent, à 320 px, la version
-anglaise, les stories du Wrapped et la fiche d'une boisson en mL avec prix (cinq
+anglaise, les stories du Wrapped, la carte des Stats (rond touché, « Tout ») et la fiche d'une boisson en mL avec prix (cinq
 étoiles à l'écran). Première fois sur une machine :
 `npx playwright install chromium`. C'est une **émulation mobile** (viewport,
 tactile) : clavier virtuel, barre d'état iOS, retour haptique, partage

@@ -63,10 +63,10 @@ test('minuit page ouverte : les deux périodes comparées gagnent un jour', asyn
 });
 
 // ── La courbe elle-même ────────────────────────────────────────────
-async function mountChart(props) {
+async function mountChart(props, name = 'SvgBACProjection') {
   const host = ctx.document.body.appendChild(ctx.document.createElement('div'));
   const root = ctx.window.ReactDOM.createRoot(host);
-  await ctx.act(async () => root.render(ctx.window.React.createElement(ctx.window.SvgBACProjection, props)));
+  await ctx.act(async () => root.render(ctx.window.React.createElement(ctx.window[name], props)));
   return { svg: host.querySelector('svg'), done: () => ctx.act(async () => { root.unmount(); host.remove(); }) };
 }
 
@@ -112,4 +112,95 @@ test('doigt après la fin de la courbe : seule la prévision est lue', async () 
   const ball = Number([...svg.querySelectorAll('circle')].pop().getAttribute('cy'));
   assert.ok(Math.abs((baseY - ball) / (baseY - legalY) * 500 - 400) < 1, 'la boule est sur la prévision');
   await done();
+});
+
+test('anneau : une catégorie à 100 % à côté d’une autre à 0 est dessinée', { todo: 'stats-I4' }, async () => {
+  const { svg, done } = await mountChart({ data: [{ name: 'Vin', v: 0 }, { name: 'Bière', v: 3 }] }, 'SvgDonut');
+  const color = ctx.window.catColor('Bière', 65);
+  const drawn = [...svg.querySelectorAll('circle, path')].filter((el) => el.getAttribute('stroke') === color).some((el) => {
+    if (el.tagName === 'circle') return true;
+    // Un arc dont le début et la fin se confondent n'est pas dessiné (SVG 2 § 9.5.1).
+    const n = el.getAttribute('d').match(/-?\d+(\.\d+)?(e-?\d+)?/g).map(Number);
+    return Math.hypot(n[0] - n[n.length - 2], n[1] - n[n.length - 1]) > 0.01;
+  });
+  await done();
+  assert.ok(drawn);
+});
+
+// ── Page restée ouverte d'un jour à l'autre ─────────────────────────
+const period = (name) => ctx.act(async () => {
+  ctx.click(ctx.qa('[role="tablist"] [role="tab"], [role="radio"]').filter((b) => b.textContent === name).pop());
+  await ctx.sleep(300);
+});
+const drink = async (o) => {
+  await ctx.act(async () => {
+    await ctx.window.addDrink({ name: 'Triple', category: 'Bière', quantity: 12.5, unit: 'cL', alcoholContent: 8, ...o });
+    await ctx.sleep(300);
+  });
+  await ctx.act(() => ctx.sleep(300));   // le taux en direct suit au rendu d'après
+};
+
+test('pastille du taux : ouvre l’alcoolémie en direct même si l’utilisateur l’a masquée', async () => {
+  await wakeAt(at(17, 0, 2));
+  await ctx.act(async () => {
+    await ctx.window.dbManager.setSetting(ctx.window.SECTION_HIDDEN_KEY, JSON.stringify(['bac']));
+    ctx.window.dataBus.bump('settings');
+    await ctx.sleep(300);
+  });
+  await ctx.statsView('Alcoolémie');
+  assert.equal(section('bac'), null, 'masquée');
+  await ctx.statsView('Boissons');
+  await ctx.clickAria(/^Voir le détail de mon taux$/, 500);
+  assert.ok(section('bac'), 'affichée sur demande');
+  await ctx.act(async () => {
+    await ctx.window.dbManager.setSetting(ctx.window.SECTION_HIDDEN_KEY, '[]');
+    ctx.window.dataBus.bump('settings');
+    await ctx.sleep(300);
+  });
+});
+
+test('« Tout », page ouverte depuis hier : la boisson du jour est comptée', { todo: 'stats-I1' }, async () => {
+  await ctx.statsView('Général');
+  await period('Tout');
+  const count = () => Number(section('general').querySelector('button[aria-pressed]').textContent.match(/\d+/)[0]);
+  const before = count();
+  await wakeAt(at(18, 12));
+  await drink({ date: '2026-06-18', time: '11:00' });
+  assert.equal(count(), before + 1);
+});
+
+test('« Moyenne mobile », page ouverte depuis hier : la courbe finit aujourd’hui', { todo: 'stats-I2' }, async () => {
+  await ctx.statsView('Tendances');
+  await ctx.clickText(/mobile/, 200);
+  await wakeAt(at(19, 12));
+  assert.equal([...section('trends').querySelectorAll('svg text')].pop().textContent, '19/6');
+});
+
+test('Calendrier, page ouverte depuis hier : aujourd’hui n’est plus un jour à venir', { todo: 'stats-I2' }, async () => {
+  await ctx.statsView('Général');
+  await period('Mois');
+  const future = () => section('heatmap').querySelectorAll('g[opacity]').length;
+  assert.equal(future(), 11, '20 → 30 juin');
+  await wakeAt(at(20, 12));
+  assert.equal(future(), 10);
+});
+
+test('Éthylotest : seules les mesures de la période comptent', { todo: 'stats-I3' }, async () => {
+  await drink({ date: '2026-06-02', time: '20:00' });
+  await ctx.act(async () => {
+    const breath = (ms, value) => ctx.window.addEvent({ type: 'breath', at: new Date(ms).toISOString(), value, unit: 'air_mgl' });
+    await breath(at(2, 21), 1);      // 2000 mg/L, il y a deux semaines
+    await breath(at(16, 21), 0.2);   // 400 mg/L, cette semaine
+    await ctx.sleep(300);
+  });
+  await period('Semaine');
+  await ctx.statsView('Alcoolémie');
+  assert.match(section('sessions').textContent, /Record mesuré400/);
+});
+
+test('liste des consommations : virgule décimale en français', { todo: 'stats-C2' }, async () => {
+  await wakeAt(at(20, 12, 30));
+  await drink({ date: '2026-06-20', time: '12:20' });
+  await ctx.clickText(/prises en compte|consommations prises/i, 200);
+  assert.match(section('projection').textContent, /12,5 cL/);
 });

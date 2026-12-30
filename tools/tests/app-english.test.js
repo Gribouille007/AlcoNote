@@ -62,6 +62,26 @@ test('aucun mot français sur les quatre onglets', async () => {
   }
 });
 
+test('Stats : jours de la semaine et écarts en anglais', { todo: 'stats-I5' }, async () => {
+  const open = (name) => ctx.act(async () => {
+    ctx.click(ctx.qa('[role="tab"], [role="radio"]').filter((b) => b.textContent.trim() === name).pop());
+    await ctx.sleep(300);
+  });
+  const section = (id) => ctx.q(`[data-stats-section="${id}"]`);
+  await open('Stats');
+  await open('Month');
+  await open('Trends');
+  const days = section('temporal').textContent.match(/(Dim|Lun|Mer|Jeu|Ven|Sam)\./g);
+  await open('General');
+  const letters = [...section('heatmap').querySelectorAll('svg text')].map((x) => x.textContent).filter((x) => /^[A-Z]$/.test(x));
+  const host = ctx.document.body.appendChild(ctx.document.createElement('div'));
+  const root = ctx.window.ReactDOM.createRoot(host);
+  await ctx.act(async () => root.render(ctx.window.React.createElement(ctx.window.DeltaBadge, { delta: 12, vs: 'last month' })));
+  const label = host.querySelector('[aria-label]').getAttribute('aria-label');
+  await ctx.act(async () => { root.unmount(); host.remove(); });
+  assert.deepEqual({ days, letters: letters.join(''), delta: label.match(/hausse|baisse/g) }, { days: null, letters: 'MTWTFSS', delta: null });
+});
+
 test('catégorie anglaise « Beer » : icône et teinte de « Bière »', () => {
   const { catColor, defaultCatHue } = ctx.window;
   assert.equal(defaultCatHue('Beer'), defaultCatHue('Bière'));
