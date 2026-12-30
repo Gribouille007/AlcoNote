@@ -67,14 +67,19 @@ test('décochée : hors des sessions, des Stats et du partage, pas du Journal', 
   assert.match(general.textContent, /Boissons\s*2(?!\d)|2\s*Boissons/, 'nombre de boissons');
 });
 
-test('calendrier, vue Sessions : un jour sans session s’ouvre dans le Journal', async () => {
+test('calendrier : la vue Sessions ne montre que ce qui compte, le Journal montre tout', async () => {
+  const cell = (n) => {
+    const day = String(new Date(`${daysAgo(n)}T12:00`).getDate());
+    return [...ctx.qa('[role="group"][aria-label="Calendrier"] button')].find((b) => b.textContent === day);
+  };
   await ctx.clickAria(/^Historique$/, 350);
   await ctx.clickAria(/^Calendrier$/, 300);
-  const day = String(new Date(`${daysAgo(4)}T12:00`).getDate());
-  const cell = [...ctx.qa('[role="group"][aria-label="Calendrier"] button')].find((b) => b.textContent === day);
-  await act(() => ctx.click(cell));
-  assert.ok(ctx.q(`[data-hist-key="${daysAgo(4)}"]`), 'le jour est à l’écran');
-  assert.match(ctx.tabText(), /Zéro/);
+  assert.equal(cell(4).disabled, true, 'seule ce jour-là : pas un jour de session');
+  assert.match(cell(1).getAttribute('aria-label'), /, 1 verre$/, 'autant de verres que sur la carte');
+  await ctx.clickText(/^Journal$/, 300);
+  assert.match(cell(1).getAttribute('aria-label'), /, 2 verres$/);
+  await act(() => ctx.click(cell(4)));
+  assert.match(ctx.q(`[data-hist-key="${daysAgo(4)}"]`).textContent, /Zéro/);
   await ctx.clickText(/^Sessions$/, 300);
 });
 
@@ -99,4 +104,27 @@ test('recochée : tout revient, chez les amis aussi', async () => {
   assert.equal(published().filter((n) => /zéro/i.test(n)).length, 3);
   await ctx.clickAria(/^Historique$/, 350);
   await ctx.waitFor(() => cards().length === 4, { label: 'sessions revenues' });
+});
+
+test('renommer UNE entrée depuis le Journal garde le choix ; devenue alcoolisée, elle compte', async () => {
+  await act(async () => {
+    await add({ name: 'Fanta', date: daysAgo(8) });
+    await ctx.window.setDrinkCounted('Fanta', false);
+  }, 900);
+  assert.equal(cards().length, 4);
+  const edit = async (from, fields) => {
+    await ctx.clickText(/^Journal$/, 300);
+    await ctx.clickAria(new RegExp(`^Modifier ${from}`), 350);
+    for (const [label, v] of Object.entries(fields)) {
+      await ctx.setInput(sheet().querySelector(`input[aria-label="${label}"]`), v);
+    }
+    await ctx.clickText(/^Enregistrer$/, 1200);
+    await ctx.clickText(/^Sessions$/, 300);
+  };
+  await edit('Fanta', { Nom: 'Fanta citron' });
+  assert.equal(cards().length, 4, 'toujours aucune session pour elle seule');
+  assert.ok(!published().some((n) => /fanta/i.test(n)), 'ni chez les amis');
+  await edit('Fanta citron', { Nom: 'Vodka Fanta', 'Degré d\'alcool': '12' });
+  assert.equal(cards().length, 5, 'alcoolisée : elle compte');
+  assert.ok(!(await db().getSetting('stats.uncounted')).includes('vodka'), 'aucun choix caché sous le nouveau nom');
 });

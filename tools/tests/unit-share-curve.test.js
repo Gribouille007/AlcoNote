@@ -403,3 +403,39 @@ test('index de publication illisible : une boisson supprimée finit par dispara�
   await settle([me, a]);
   assert.ok(!(await a.pool('girad')).some(d => d.uid === gone));
 });
+
+test('boisson à 0 % décochée : mes amis comptent les mêmes sessions que moi, à chaque bascule', async () => {
+  const srv = fakeServer();
+  const zero = (ts, minutes) => drink(ts, 33, 0, minutes, { name: 'Zéro' });
+  const me = await owner(srv, {
+    // Seule, seule avec un repas, pendant une soirée, en cours.
+    drinks: [...evening(), zero(at(20, 0, 10), 20), zero(at(12, 30, 15), 20), zero(at(20, 30, 20), 20), zero(at(21, 20), null)],
+    events: [meal(at(14, 15)), meal(at(12, 0, 15))],
+  });
+  const a = await phone(srv, 'a');
+  await group([me, a]);
+  const st = me.db.st;
+  const check = async (viewer, sessions, label) => {
+    const counted = { ...me, db: { st: { ...st, drinks: me.w.countedDrinks(st.drinks, me.w.parseJsonList(st.settings['stats.uncounted'])) } } };
+    const mine = await assertSame(counted, [viewer], NOW, label);
+    assert.equal(mine.sessions.length, sessions, label);
+  };
+  const toggle = (on) => me.w.setDrinkCounted('Zéro', on);
+  await check(a, 4, 'tout compte');
+  await toggle(false);
+  await settle([me, a]);
+  await check(a, 2, 'décochée : plus de session pour elle seule');
+  assert.ok(![...srv.tables.shared_drinks.values()].some(r => r.name === 'Zéro' || (r.deleted && (r.date || r.meals))), 'plus rien d’elle sur le serveur');
+  await toggle(true);
+  await settle([me, a]);
+  await check(a, 4, 'recochée : tout revient');
+  srv.offline.add('girad');
+  for (const on of [false, true, false]) { await toggle(on); await me.sync(); }
+  srv.offline.delete('girad');
+  await settle([me, a]);
+  await check(a, 2, 'bascules hors ligne : la dernière gagne');
+  const b = await phone(srv, 'b');
+  await b.engine.joinGroup('ABCD-EFGH');
+  await b.sync();
+  await check(b, 2, 'ami arrivé après');
+});

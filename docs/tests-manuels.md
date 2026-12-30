@@ -317,6 +317,8 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   et les sessions » (l'interrupteur n'existe pas sur une boisson alcoolisée) :
   sa session disparaît, les Stats et le total du mois baissent, elle reste au
   Journal et dans Catégories ; rallumer remet tout. Un ami ne la voit plus.
+  Calendrier de la vue Sessions : son jour est vide si elle y était seule.
+  Renommer une de ses entrées depuis le Journal ne recrée pas de session.
 - **Correction partagée** : corriger une boisson (ex. 20 EcoCup → 20 cL) ;
   après le prochain pull de l'ami, son appareil affiche le taux corrigé.
 - **Graphe BAC** : avec un taux très élevé (> 1500 mg/L) la courbe garde sa

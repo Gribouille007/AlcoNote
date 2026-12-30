@@ -472,7 +472,7 @@ async function setReferencePrice(family, value) {
 
 // Contenance renommée avec sa boisson : son prix de référence ENREGISTRÉ et son
 // épingle suivent (un prix déjà posé sur la nouvelle identité est gardé), et son
-// « ne pas compter », sauf vers une boisson à 0 % existante : elle garde son choix.
+// « ne pas compter » (carryUncounted).
 async function moveFamilyKeys(oldFamily, newLike) {
   const db = await waitForDb();
   const oldKey = familyPriceKey(oldFamily), newKey = familyPriceKey(newLike);
@@ -483,11 +483,8 @@ async function moveFamilyKeys(oldFamily, newLike) {
     await saveSetting(oldKey, null);
   }
   await renameFavoriteFamily(oldFamily, newLike);
-  const uncounted = parseJsonList(await db.getSetting(UNCOUNTED_KEY));
-  if (isUncounted({ name: oldFamily.name, alcoholContent: oldFamily.alcohol }, uncounted)
-    && !(await db.db.drinks.toArray()).some(d => isUncounted(d, [ratingKey(newLike.name)]))) {
-    await setDrinkCounted(newLike.name, false);
-  }
+  await carryUncounted({ name: oldFamily.name, alcoholContent: oldFamily.alcohol },
+    { name: newLike.name, alcoholContent: newLike.alcohol });
 }
 
 // ── Boissons à 0 % qui ne comptent pas ────────────────────────────
@@ -509,6 +506,17 @@ async function setDrinkCounted(name, counted) {
   const keys = parseJsonList(await db.getSetting(UNCOUNTED_KEY)).filter(k => k !== key);
   if (!counted) keys.push(key);
   await saveSetting(UNCOUNTED_KEY, keys.length ? JSON.stringify(keys) : null);
+}
+// Boisson (ou une seule entrée) renommée, AVANT de l'écrire : le « ne pas compter »
+// suit le nouveau nom, sauf vers une boisson à 0 % existante, qui garde son choix.
+async function carryUncounted(from, to) {
+  const db = await waitForDb();
+  if (!db) return;
+  const key = [ratingKey(to.name)];
+  if (isUncounted(from, parseJsonList(await db.getSetting(UNCOUNTED_KEY))) && isUncounted(to, key)
+    && !(await db.db.drinks.toArray()).some(d => isUncounted(d, key))) {
+    await setDrinkCounted(to.name, false);
+  }
 }
 
 // ── Prix intelligent ──────────────────────────────────────────────
@@ -1949,7 +1957,7 @@ Object.assign(window, {
   applyReferenceToFamily, suggestPriceForVolume,
   FAVORITES_KEY, parseFavorites, isFavoriteFamily, resolveFavorites,
   toggleFavoriteFamily, renameFavoriteFamily, moveFamilyKeys,
-  UNCOUNTED_KEY, isUncounted, countedDrinks, setDrinkCounted,
+  UNCOUNTED_KEY, isUncounted, countedDrinks, setDrinkCounted, carryUncounted,
   SESSION_NAMES_KEY, SESSION_NAME_MAX, sessionDrinkKey, normalizeSessionName, parseSessionNames,
   resolveSessionName, applySessionName, setSessionName, useSessionNames,
   lastUsedCategory, suggestFamiliesForName,

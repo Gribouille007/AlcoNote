@@ -25,12 +25,14 @@ alcoolisée ferait sous-estimer le taux. Activé par défaut (une session
   dernière catégorie, calibration). **Un nouveau chiffre lit `drinks`.** Rien
   d'exclu ⇒ même référence, donc aucun recalcul des sessions.
 - Un 0 % décoché bu pendant une soirée alcoolisée sort aussi de la page de
-  cette session. Dans le calendrier, vue Sessions, un jour qui n'a que des
-  boissons décochées s'ouvre dans le Journal.
-- **Renommer** (`moveFamilyKeys`) : le choix suit le nouveau nom, sauf vers une
-  boisson à 0 % existante, qui garde le sien.
+  cette session. Le calendrier de la vue Sessions ne montre que les boissons
+  d'une session ; celui du Journal les montre toutes.
+- **Renommer** la boisson ou une seule entrée (`carryUncounted`) : le choix suit
+  le nouveau nom, sauf vers une boisson à 0 % existante, qui garde le sien, ou
+  si elle devient alcoolisée.
 - **Amis** : jamais publiée, et retirée si elle l'était (`docs/partage.md`).
-- Tests : `app-uncounted-drinks`, `unit-data`, `db-read-failure`.
+- Tests : `app-uncounted-drinks`, `unit-share-curve` (chez les amis),
+  `unit-data`, `db-read-failure`.
 
 ## Familles : déplacer, prix
 
