@@ -139,7 +139,9 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   la passe s'arrête (pris pour vide, l'index oubliait les boissons supprimées,
   qui restaient chez les amis). `initShare` lit tous les réglages `share.*` d'un
   coup ; ratée, la lecture laisse l'état en mémoire et recommence 2 s après (clé
-  par clé, une lecture ratée remettait en partage un historique retiré).
+  par clé, une lecture ratée remettait en partage un historique retiré). Même règle pour `reconcile` :
+  boissons, notes, repas ou index illisibles ⇒ la passe s'arrête sans rien
+  publier (une liste vide supprimait toutes mes boissons chez les amis).
 - **Watermark d'envoi** : `localDrinkToShared` publie TOUJOURS
   `updatedAt = Date.now()` (jamais le `updatedAt` du drink) — sinon une
   republication au re-join reste sous le cursor des autres membres et
@@ -249,7 +251,8 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     arrière-plan, seulement si ce journal est la copie du compte
     (`alconote.account.owner`) et jamais s'il est vide (base évincée ≠
     journal effacé). À la connexion : téléphone vide ⇒ restauration
-    d'office ; autre journal ⇒ `Confirm` (« Restaurer » / « Garder ce
+    d'office (journal ILLISIBLE ≠ vide : rien n'est touché, on revérifie au
+    lancement suivant) ; autre journal ⇒ `Confirm` (« Restaurer » / « Garder ce
     téléphone »). Restaurer passe par `importData` (snapshot local d'abord).
     « Garder ce téléphone » écraserait la seule version en ligne : une 2e
     `Confirm` (danger) le demande ; refus/fermeture ⇒ rien n'est envoyé et

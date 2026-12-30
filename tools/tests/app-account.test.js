@@ -216,6 +216,29 @@ test('serveur pas encore migré : l’ancienne ligne part et la sauvegarde est r
   assert.deepEqual(liveDrinkNames(me), ['Kwak', 'Leffe', 'Pils']);
 });
 
+test('RÉGRESSION lancement : une lecture ratée du journal ne le fait pas remplacer par la sauvegarde', async () => {
+  const names = async () => (await db().db.drinks.toArray()).map((d) => d.name).sort();
+  await ctx.act(async () => {
+    await W().addDrink({ name: 'Westmalle', category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 7, date: '2026-03-06', time: '21:00' });
+    await ctx.sleep(300);   // affichée, pas encore envoyée (envoi différé)
+  });
+  const { drinks } = db().db, real = drinks.toArray;
+  let failed = 0;
+  drinks.toArray = () => { failed++; delete drinks.toArray; return Promise.reject(new Error('Connection to Indexed Database server lost')); };
+  try { await ctx.act(async () => { await account().reload(); await ctx.sleep(300); }); }
+  finally { delete drinks.toArray; }
+  assert.equal(drinks.toArray, real);
+  assert.equal(failed, 1, 'la lecture du lancement a bien échoué');
+  assert.deepEqual(await names(), ['Kwak', 'Leffe', 'Pils', 'Westmalle'], 'journal gardé');
+  // Relancée, l'app envoie la boisson en attente, puis on la retire pour la suite.
+  await ctx.act(async () => { await account().reload(); await ctx.sleep(300); });
+  assert.ok(liveDrinkNames(W().accountState.user.userId).includes('Westmalle'));
+  await ctx.act(async () => {
+    await W().deleteDrink((await db().getAllDrinks()).find((d) => d.name === 'Westmalle').id);
+    await account().backupNow({ force: true });
+  });
+});
+
 test('nouveau téléphone : connexion ⇒ journal restauré et groupe retrouvé, sans rien saisir', async () => {
   // « Désinstallation » : session, journal et état de partage disparaissent ;
   // le serveur (mock) survit.

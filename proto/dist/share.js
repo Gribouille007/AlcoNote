@@ -228,17 +228,14 @@ const _sharedUid = (map, localUid) => map[localUid] || localUid;
 // Carte canonique nom→note (comme RatingsProvider, mais one-shot).
 async function _ratingsMap(db) {
   const out = {};
-  try {
-    const all = await db.getAllRatings();
-    for (const r of all) {
-      const k = ratingKey(r.drinkName);
-      const t = +r.updatedAt || 0;
-      if (out[k] == null || t >= (out[k]._t || 0)) out[k] = {
-        v: r.rating,
-        _t: t
-      };
-    }
-  } catch (e) {}
+  for (const r of await db.getAllRatings()) {
+    const k = ratingKey(r.drinkName);
+    const t = +r.updatedAt || 0;
+    if (out[k] == null || t >= (out[k]._t || 0)) out[k] = {
+      v: r.rating,
+      _t: t
+    };
+  }
   const flat = {};
   for (const k in out) flat[k] = out[k].v;
   return flat;
@@ -2926,8 +2923,8 @@ function useSharedPool(authorId) {
   React.useEffect(() => {
     let alive = true;
     const load = async () => {
-      const m = await loadPoolByAuthor();
-      if (!alive) return;
+      const m = await loadPoolByAuthor().catch(() => null);
+      if (!alive || !m) return; // null : lecture ratée, refaite au signal suivant
       const drinks = authorId && m.get(authorId) || EMPTY_POOL;
       setState(prev => prev.drinks === drinks && !prev.loading ? prev : {
         drinks,
@@ -2959,8 +2956,8 @@ function usePoolByAuthor() {
   React.useEffect(() => {
     let alive = true;
     const load = async () => {
-      const m = await loadPoolByAuthor();
-      if (!alive) return;
+      const m = await loadPoolByAuthor().catch(() => null);
+      if (!alive || !m) return; // null : lecture ratée, refaite au signal suivant
       setState(prev => prev.byAuthor === m && !prev.loading ? prev : {
         byAuthor: m,
         loading: false
@@ -3061,8 +3058,8 @@ function useFriendsBac(members) {
     const compute = async force => {
       if (!force && lastVersion === _poolVersion) return;
       const version = _poolVersion;
-      const byAuthor = await loadPoolByAuthor();
-      if (!alive) return;
+      const byAuthor = await loadPoolByAuthor().catch(() => null);
+      if (!alive || !byAuthor) return;
       lastVersion = version;
       const next = friendsBacMap(membersRef.current, byAuthor);
       setMap(prev => _sameBacMap(prev, next) ? prev : next);

@@ -406,14 +406,21 @@ class DatabaseManager {
         await this.db.settings.bulkAdd(defaultSettings);
     }
 
+    // Lecture ratée ≠ table vide (Safari perd la connexion IndexedDB au retour
+    // d'arrière-plan) : elle LÈVE, avec un message affichable. Prise pour une
+    // liste vide, elle faisait effacer ou remplacer des données bien présentes.
+    async _read(what, read) {
+        try {
+            return await read();
+        } catch (error) {
+            console.error(`Error getting ${what}:`, error);
+            throw new Error(t('lectureImpossible'));
+        }
+    }
+
     // Category operations
     async getAllCategories() {
-        try {
-            return await this.db.categories.orderBy('drinkCount').reverse().toArray();
-        } catch (error) {
-            console.error('Error getting categories:', error);
-            return [];
-        }
+        return this._read('categories', () => this.db.categories.orderBy('drinkCount').reverse().toArray());
     }
 
     async getCategoryById(id) {
@@ -426,7 +433,7 @@ class DatabaseManager {
     }
 
     async getCategoryByName(name) {
-        try {
+        return this._read('category by name', async () => {
             // Recherche exacte (indexée) d'abord, puis repli CANONIQUE : une
             // ligne dont le nom ne diffère que par la normalisation Unicode
             // ou des espaces reste trouvable. Retourne `undefined` si absente
@@ -438,10 +445,7 @@ class DatabaseManager {
             if (!key) return undefined;
             const all = await this.db.categories.toArray();
             return all.find(c => canonicalName(c.name) === key);
-        } catch (error) {
-            console.error('Error getting category by name:', error);
-            return null;
-        }
+        });
     }
 
     async addCategory(categoryData) {
@@ -570,14 +574,9 @@ class DatabaseManager {
 
     // Drink operations
     async getAllDrinks() {
-        try {
-            // Plus récentes d'abord (cf. sortDrinksByDateDesc — même ordre que
-            // l'ancien orderBy('date').reverse(), sans parcours par curseur).
-            return sortDrinksByDateDesc(await this.db.drinks.toArray());
-        } catch (error) {
-            console.error('Error getting drinks:', error);
-            return [];
-        }
+        // Plus récentes d'abord (cf. sortDrinksByDateDesc — même ordre que
+        // l'ancien orderBy('date').reverse(), sans parcours par curseur).
+        return this._read('drinks', async () => sortDrinksByDateDesc(await this.db.drinks.toArray()));
     }
 
     async getDrinkById(id) {
@@ -590,15 +589,9 @@ class DatabaseManager {
     }
 
     async getDrinksByCategory(category) {
-        try {
-            // Correspondance canonique (cf. canonicalName) : ne rate jamais
-            // une boisson dont la chaîne catégorie a dérivé (NFD, espaces).
-            const key = canonicalName(category);
-            return await this._drinksInCanonicalCategory(key);
-        } catch (error) {
-            console.error('Error getting drinks by category:', error);
-            return [];
-        }
+        // Correspondance canonique (cf. canonicalName) : ne rate jamais
+        // une boisson dont la chaîne catégorie a dérivé (NFD, espaces).
+        return this._read('drinks by category', () => this._drinksInCanonicalCategory(canonicalName(category)));
     }
 
     async getDrinksByName(name) {
@@ -776,13 +769,8 @@ class DatabaseManager {
     // `at` : ISO de l'instant de l'événement. Le moteur d'alcoolémie lit les
     // repas (absorption ralentie) ; le vomi n'a aucun effet sur le taux.
     async getAllEvents() {
-        try {
-            const rows = await this.db.events.toArray();
-            return rows.sort((a, b) => String(a.at).localeCompare(String(b.at)));
-        } catch (error) {
-            console.error('Error getting events:', error);
-            return [];
-        }
+        return this._read('events', async () => (await this.db.events.toArray())
+            .sort((a, b) => String(a.at).localeCompare(String(b.at))));
     }
 
     async addEvent(data) {
@@ -806,13 +794,8 @@ class DatabaseManager {
 
     // ── Compagnons (`people`) ─────────────────────────────────────────────
     async getAllPeople() {
-        try {
-            const rows = await this.db.people.toArray();
-            return rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
-        } catch (error) {
-            console.error('Error getting people:', error);
-            return [];
-        }
+        return this._read('people', async () => (await this.db.people.toArray())
+            .sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr')));
     }
 
     async addPerson(data) {
@@ -898,16 +881,10 @@ class DatabaseManager {
     }
 
     // Settings operations
-    // Une lecture ratée LÈVE (message affichable) : `null` = clé absente, rien
-    // d'autre. Prise pour une liste vide, elle faisait tout réécrire.
+    // `null` = clé absente, rien d'autre (cf. _read).
     async getSetting(key) {
-        try {
-            const setting = await this.db.settings.get(key);
-            return setting ? setting.value : null;
-        } catch (error) {
-            console.error('Error getting setting:', error);
-            throw new Error(t('lectureImpossible'));
-        }
+        const setting = await this._read('setting', () => this.db.settings.get(key));
+        return setting ? setting.value : null;
     }
 
     async setSetting(key, value) {
@@ -925,17 +902,12 @@ class DatabaseManager {
     }
 
     async getAllSettings() {
-        try {
-            const settings = await this.db.settings.toArray();
-            const settingsObj = Object.create(null);
-            settings.forEach(setting => {
-                settingsObj[setting.key] = setting.value;
-            });
-            return settingsObj;
-        } catch (error) {
-            console.error('Error getting all settings:', error);
-            throw new Error(t('lectureImpossible'));
-        }
+        const settings = await this._read('all settings', () => this.db.settings.toArray());
+        const settingsObj = Object.create(null);
+        settings.forEach(setting => {
+            settingsObj[setting.key] = setting.value;
+        });
+        return settingsObj;
     }
 
     // Drink ratings operations
@@ -960,12 +932,7 @@ class DatabaseManager {
     }
 
     async getAllRatings() {
-        try {
-            return await this.db.drinkRatings.toArray();
-        } catch (error) {
-            console.error('Error getting all ratings:', error);
-            return [];
-        }
+        return this._read('all ratings', () => this.db.drinkRatings.toArray());
     }
 
     // ── Friends-sharing operations (v5) ─────────────────────────────────────
@@ -992,12 +959,7 @@ class DatabaseManager {
     }
 
     async getOutbox() {
-        try {
-            return await this.db.shareOutbox.orderBy('id').toArray();
-        } catch (error) {
-            console.error('Error reading outbox:', error);
-            return [];
-        }
+        return this._read('outbox', () => this.db.shareOutbox.orderBy('id').toArray());
     }
 
     async clearOutbox(ids) {
@@ -1022,12 +984,7 @@ class DatabaseManager {
     }
 
     async getAllSharedDrinks() {
-        try {
-            return await this.db.sharedPool.toArray();
-        } catch (error) {
-            console.error('Error getting shared drinks:', error);
-            return [];
-        }
+        return this._read('shared drinks', () => this.db.sharedPool.toArray());
     }
 
     async deleteSharedByUids(uids) {
