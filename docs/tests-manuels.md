@@ -353,6 +353,9 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   détaillé » en mode avion, revenir en ligne → les boissons disparaissent
   chez l’autre, qui voit « Historique non partagé » (liste, fiche, Comparer,
   classement) ; réactiver → tout revient, le choix BAC aussi.
+- **Amis — partage coupé** : couper le partage, noter une boisson, fermer et
+  rouvrir l'app → partage toujours coupé, boisson absente chez l'autre ; idem
+  après « Se déconnecter » puis reconnexion.
 - **Amis — même courbe** (deux téléphones, `schema.sql` ré-exécuté) : A partage
   son alcoolémie, note un repas et des boissons avec une fin → chez B, la fiche
   de A donne le même pic, à la même heure, et les mêmes sessions. Mettre à jour

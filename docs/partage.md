@@ -247,6 +247,9 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     (`my_groups`) → `shareEngine.adoptAccount(uid, groups)` (identité changée
     ⇒ index de publication et curseur remis à zéro, groupe local étranger au
     compte quitté localement), puis réconciliation de la sauvegarde.
+    Le partage ne s'allume tout seul que s'il n'a JAMAIS été réglé sur cet
+    appareil (`share.enabled` absent). Coupé, il le reste à chaque lancement et
+    à chaque reconnexion : le groupe est retrouvé, rien ne part.
   - **Anciennes identités anonymes** (avant les comptes) : elles continuent
     de fonctionner et voient `LinkAccountBanner`. Juste avant la connexion,
     `_prepareLink` dépose le hash d'un ticket aléatoire (256 bits,

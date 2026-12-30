@@ -2336,7 +2336,9 @@ async function _adoptRestored(groups) {
       await _sset('share.shareBac', true);
     }
   }
-  if (!shareState.enabled) {
+  // Partage jamais réglé sur cet appareil (installation neuve) : allumé avec le
+  // groupe. Coupé par l'utilisateur, il le reste, à chaque lancement et connexion.
+  if (!shareState.enabled && (await _sget('share.enabled')) == null) {
     shareState.enabled = true;
     await _sset('share.enabled', true);
   }
@@ -2351,7 +2353,7 @@ async function _adoptRestored(groups) {
   _emit();
   publishMyProfile();
   scheduleReconcile();
-  startTimer();
+  if (shareState.enabled) startTimer();
 }
 
 // « Je suis encore là » (admin : vue admin.members) — au plus toutes les 6 h

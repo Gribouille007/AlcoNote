@@ -101,7 +101,7 @@ const relaunch = () => act(async () => { await engine().reload(); await ctx.wind
 const addPast = (name) => ctx.window.addDrink({ name, category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 5,
   date: '2026-03-01', time: '20:00' });
 
-test('partage coupé : il le reste au lancement suivant, rien de nouveau ne part', { todo: 'partage-I1' }, async () => {
+test('partage coupé : il le reste au lancement suivant, rien de nouveau ne part', async () => {
   await act(() => engine().setEnabled(false));
   try {
     await act(() => addPast('Privée'), 900);
@@ -110,6 +110,20 @@ test('partage coupé : il le reste au lancement suivant, rien de nouveau ne part
     assert.ok(!mine().some(r => r.name === 'Privée'), 'boisson notée partage coupé : jamais publiée');
     assert.equal(engine().state.enabled, false, 'le choix tient après un lancement');
   } finally { await act(() => engine().setEnabled(true), 900); }
+});
+
+test('partage coupé : il le reste après une déconnexion puis une reconnexion', async () => {
+  await act(() => engine().setEnabled(false));
+  const before = mine().length;
+  try {
+    await act(() => ctx.window.accountEngine.signOut());
+    await act(() => addPast('Entre deux connexions'), 900);
+    await act(() => ctx.window.accountEngine.signIn('moi@exemple.test', 'motdepasse'), 1500);
+    assert.equal(engine().state.enabled, false);
+    assert.equal(mine().length, before, 'rien ne part');
+    assert.ok(engine().state.groupId, 'le groupe du compte est retrouvé, prêt à être rallumé');
+  } finally { await act(() => engine().setEnabled(true), 900); }
+  assert.ok(mine().some(r => r.name === 'Entre deux connexions'), 'rallumé : tout repart');
 });
 
 test('nouveau téléphone : historique et notes retirés ne repartent pas à la connexion', { todo: 'partage-I2' }, async () => {
