@@ -24,6 +24,10 @@ l'envoi (un seul uid de remplacement par boisson). Une collision visible dans le
 Refusée même sous un uid neuf ⇒ vrai problème de droits : le lot reste en
 file. Auto-vérification une fois par (groupe, identité) : tout uid du
 pubindex absent du serveur sous MON auteur est republié (`listMyUids`).
+L'inverse, retirer du serveur ce que ce journal ne contient pas, n'a lieu
+qu'une fois la question « Restaurer ta sauvegarde ? » tranchée
+(`claimJournal`, `share.claim` = compte concerné, tenu jusqu'à ce que ce soit
+fait) : avant, un téléphone vide effacerait tout chez les amis.
 
 **Fiche d'un ami = son app en lecture seule** : onglets « Statistiques » /
 « Historique » (`FRIEND_VIEWS`, un onglet visité reste monté). L'historique

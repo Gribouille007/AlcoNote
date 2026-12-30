@@ -467,3 +467,29 @@ test('liaison coupée par le réseau : le ticket est gardé, le lancement suivan
   assert.equal(s.creatorId, s.userId, 'rôle conservé');
   assert.equal(ls().getItem('alconote.account.linkTicket'), null, 'ticket consommé');
 });
+
+test('« Garder ce téléphone » : les amis ne voient plus que ce journal, et pas avant la réponse', async () => {
+  const published = () => JSON.parse(ls().getItem('alconote.mock.server')).mine.filter((r) => !r.deleted).map((r) => r.name).sort();
+  await ctx.act(async () => { await account().backupNow(); await share().refreshNow(); });
+  assert.ok(published().length > 1);
+  // Second téléphone, même compte, autre journal.
+  await ctx.act(async () => { await account().signOut(); await ctx.sleep(100); });
+  for (const k of Object.keys(ls())) if (k.startsWith('alconote.account.')) ls().removeItem(k);
+  await ctx.act(async () => {
+    await W().clearAllData();
+    await share().reload();
+    await W().addDrink(past('Autre téléphone'));
+    await ctx.sleep(100);
+  });
+  let done;
+  await ctx.act(async () => { done = account().signIn('liaison@exemple.test', 'motdepasse'); await ctx.sleep(900); });
+  await answerConfirm(false);   // « Garder ce téléphone »
+  await answerConfirm(false);   // annulé : pas de réponse
+  await ctx.act(async () => { await done; await share().refreshNow(); });
+  assert.ok(published().length > 1, 'rien n’est retiré chez les amis');
+  await ctx.act(async () => { done = account().reload(); await ctx.sleep(300); });
+  await answerConfirm(false);
+  await answerConfirm(true);    // « Remplacer »
+  await ctx.act(async () => { await done; await ctx.sleep(900); });
+  assert.deepEqual(published(), ['Autre téléphone']);
+});

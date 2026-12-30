@@ -1281,7 +1281,7 @@ async function _reconcileOnce() {
     const ratings = await _ratingsMap(db);
     const idx = await _loadPubIndex();
     const map = await _loadUidMap();
-    await _verifyPublished(idx, map);
+    const onServer = await _verifyPublished(idx, map);
     // uid déjà porté par la boisson d'un AUTRE membre (visible dans le pool) :
     // uid de remplacement AVANT d'envoyer, sinon la RLS refuserait la ligne.
     const foreign = new Set();
@@ -1326,8 +1326,13 @@ async function _reconcileOnce() {
     for (const uid of Object.keys(idx)) {
       if (!seen.has(uid)) { tombs.push(_sharedUid(map, uid)); delete idx[uid]; }
     }
+    if (onServer) {
+      const kept = new Set([...seen].map(uid => _sharedUid(map, uid)).concat(tombs));
+      tombs.push(...[...onServer].filter(uid => !kept.has(uid)));
+    }
     if (upserts.length) await db.addOutbox({ op: 'upsert', records: upserts });
     if (tombs.length) await db.addOutbox({ op: 'tomb', uids: tombs });
+    if (onServer) await _sset(CLAIM_KEY, null);
     await _savePubIndex(idx);
     if (upserts.length || tombs.length) await flushOutbox();
     // β calibré : il suit les mesures d'éthylotest et les boissons.
@@ -1373,21 +1378,24 @@ async function _pushUpsertsResilient(records) {
 // « publiée » dans share.pubindex mais absente du serveur sous MON auteur
 // (lot jadis abandonné, changement d'identité, purge) est republiée.
 // Aucun résidu : ce que je crois partagé l'est vraiment, sous le bon compte.
-const VERIFY_TAG = 'v1';
+//
+// Renvoie, une fois après `claimJournal`, tout ce que le serveur a sous mon
+// nom (sinon null) : ce que CE journal ne contient pas en sera retiré.
+const VERIFY_TAG = 'v1', CLAIM_KEY = 'share.claim';
 async function _verifyPublished(idx, map) {
   const key = `share.verified.${shareState.groupId}.${shareState.userId}`;
-  if ((await _sget(key)) === VERIFY_TAG) return false;
+  const claimed = (await _sget(CLAIM_KEY)) === shareState.userId;
+  if (!claimed && (await _sget(key)) === VERIFY_TAG) return null;
   const tr = getTransport();
-  if (!tr.listMyUids) return false;
+  if (!tr.listMyUids) return null;
   let onServer;
   try { onServer = new Set(await tr.listMyUids(shareState.groupId)); }
-  catch (e) { return false; }   // hors-ligne : on réessaiera au prochain reconcile
-  let healed = false;
+  catch (e) { return null; }   // hors-ligne : on réessaiera au prochain reconcile
   for (const uid of Object.keys(idx)) {
-    if (!onServer.has(_sharedUid(map, uid))) { delete idx[uid]; healed = true; }
+    if (!onServer.has(_sharedUid(map, uid))) delete idx[uid];
   }
   await _sset(key, VERIFY_TAG);
-  return healed;
+  return claimed ? onServer : null;
 }
 
 async function flushOutbox(attempt) {
@@ -2234,6 +2242,15 @@ const shareEngine = {
     else if (shareState.groupId) await _resetGroupLocal();
     _emit();
     if (shareState.enabled && shareState.groupId) await pull();
+  },
+
+  // Ce journal est désormais LE journal du compte (question « Restaurer ? »
+  // tranchée) : ce qu'un autre téléphone avait publié et qu'il ne contient pas
+  // est retiré, sinon les amis additionnent les deux. Jamais avant la réponse :
+  // un téléphone vide effacerait tout chez eux. Noté, donc fait même plus tard.
+  async claimJournal(userId) {
+    await _sset(CLAIM_KEY, userId);
+    scheduleReconcile();
   },
 
   // Déconnexion : le groupe appartient au compte, il quitte CET appareil

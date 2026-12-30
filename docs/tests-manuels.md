@@ -353,6 +353,9 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   détaillé » en mode avion, revenir en ligne → les boissons disparaissent
   chez l’autre, qui voit « Historique non partagé » (liste, fiche, Comparer,
   classement) ; réactiver → tout revient, le choix BAC aussi.
+- **Amis — second téléphone, autre journal** : se connecter au même compte,
+  « Garder ce téléphone » puis « Remplacer » → les amis ne voient plus que les
+  boissons de ce téléphone ; « Annuler » → rien ne disparaît chez eux.
 - **Amis — quitter hors ligne** : mode avion, « Quitter le groupe » → message
   « Réseau indisponible », toujours dans le groupe ; idem pour « Rejoindre un
   autre groupe » ; en ligne, les deux passent.

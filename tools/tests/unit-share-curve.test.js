@@ -479,7 +479,7 @@ test('groupe retrouvé par son code sur un nouveau téléphone : historique reti
   assert.equal(srv.row('shared_profiles', 'girad', 'g1').share_enabled, false);
 });
 
-test('second téléphone avec un autre journal : les amis voient le journal de ce téléphone, pas les deux', { todo: 'partage-I7' }, async () => {
+test('second téléphone avec un autre journal : les amis voient le journal de ce téléphone, pas les deux', async () => {
   const srv = fakeServer();
   const old = await phone(srv, 'girad', { drinks: [drink(at(20, 0, 20), 33, 5, 30, { name: 'Ancien journal' })] });
   const a = await phone(srv, 'a');
@@ -488,5 +488,14 @@ test('second téléphone avec un autre journal : les amis voient le journal de c
   const now = await phone(srv, 'girad', { drinks: [drink(at(20, 0, 21), 33, 5, 30, { name: 'Nouveau journal' })] });
   await now.engine.adoptAccount('girad', [{ groupId: 'g1', createdBy: null }]);
   await settle([now, a]);
-  assert.deepEqual([...(await a.pool('girad'))].map(d => d.name), ['Nouveau journal']);
+  const seen = async () => [...(await a.pool('girad'))].map(d => d.name).sort();
+  assert.ok((await seen()).includes('Ancien journal'), 'question « Restaurer ? » sans réponse : rien n’est retiré');
+  // Réponse donnée hors ligne : appliquée au retour du réseau.
+  srv.offline.add('girad');
+  await now.engine.claimJournal('girad');
+  await now.sync();
+  srv.offline.delete('girad');
+  await settle([now, a]);
+  assert.deepEqual(await seen(), ['Nouveau journal']);
+  assert.equal(now.db.st.settings['share.claim'], undefined, 'une seule fois');
 });

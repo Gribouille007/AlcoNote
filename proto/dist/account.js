@@ -508,6 +508,7 @@ async function restoreFromAccount() {
     // Ce téléphone devient la copie : l'empreinte reprend l'état du serveur.
     if (sum) await _rebaseBackupManifest();
     _lsSet(ACCOUNT_KEYS.owner, u.userId);
+    await shareEngine.claimJournal(u.userId);
     await shareEngine.reload();
     _lsSet(ACCOUNT_KEYS.dirty, changes === _changes ? 0 : 1); // boisson notée pendant ce temps
     dataBus.bump();
@@ -571,6 +572,7 @@ async function _reconcileBackup(u) {
     }
     _lsSet(ACCOUNT_KEYS.owner, u.userId);
     _lsSet(ACCOUNT_KEYS.dirty, 1);
+    if (replaced) await shareEngine.claimJournal(u.userId);
   } else if (meta && meta.records) {
     // Contrôle de cohérence à chaque lancement : écart ⇒ resynchronisation.
     const local = backupSummaryOf([...(await db.getBackupManifest()).values()]);
