@@ -545,6 +545,30 @@ test('getPeriodRange — jour de changement d’heure (DST) : start à minuit', 
   assert.deepEqual(ymd(r.start), [2026, 9, 25]);
 });
 
+test('changement d’heure à Bruxelles : ni jour perdu, ni verre perdu', () => {
+  const tz = process.env.TZ;
+  process.env.TZ = 'Europe/Brussels';
+  try {
+    assert.equal(new Date(2026, 2, 30) - new Date(2026, 2, 29), 23 * HOUR, 'fuseau bien appliqué');
+    // Mars 2026 perd une heure le 29, octobre en gagne une le 25.
+    for (const [month, day] of [[2, 29], [9, 25]]) {
+      const range = getPeriodRange('month', new Date(2026, month, day, 12));
+      const iso = (d) => localDate(new Date(2026, month, d));
+      const drinks = [beer(iso(day), '00:10'), beer(iso(day), '02:30'), beer(iso(day), '23:50'), beer(iso(day + 1), '00:10'), beer(iso(31), '23:59')];
+      assert.equal(elapsedDays(range, new Date(2026, month + 1, 15)), 31);
+      const perDay = bucketDrinks(drinks, 'month', range, () => 1).data.map(b => b.v);
+      assert.equal(perDay.length, 31);
+      assert.deepEqual([perDay[day - 1], perDay[day], perDay[30]], [3, 1, 1]);
+      const cum = buildCumulativeComparison(drinks, [], range, null, 'count', new Date(2026, month + 1, 15)).cur;
+      assert.deepEqual([cum[day - 2], cum[day - 1], cum[day], cum[30]], [0, 3, 4, 5]);
+      const one = getPeriodRange('today', new Date(2026, month, day, 12));
+      const hours = bucketDrinks(drinks.slice(0, 3), 'today', one, () => 1).data;
+      assert.equal(hours.length, 24);
+      assert.equal(hours.reduce((s, b) => s + b.v, 0), 3);
+    }
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+});
+
 // ── Barres d'une période ────────────────────────────────────────────
 
 test('periodBuckets — la période entière, à la bonne granularité', () => {
@@ -977,6 +1001,35 @@ test('computeBacForecast — arrêt estimé sur les sessions au moins aussi long
   const b2 = computeBacOverTime(more, 70, 'male', { nowMs: late });
   const f2 = computeBacForecast(b2.current, computeBACSessions(more, 70, 'male', { nowMs: late }), 70, 'male', late);
   assert.equal(f2.estStopMs, late);
+});
+
+test('computeBacForecast — sans verre de plus, la prévision EST la courbe en direct', () => {
+  const now = new Date(2026, 5, 20, 23, 0).getTime();
+  const all = [beer('2026-06-20', '20:30'), beer('2026-06-20', '22:00'), beer('2026-06-20', '22:50')];
+  const live = computeBacOverTime(all, 70, 'male', { nowMs: now });
+  const fc = computeBacForecast(live.current, computeBACSessions(all, 70, 'male', { nowMs: now }), 70, 'male', now);
+  assert.equal(fc.estStopMs, now, 'première session : aucun verre supposé');
+  const future = live.points.filter(p => p.t >= 0);
+  assert.ok(future.length > 10);
+  for (const p of future) {
+    const i = fc.projectedPoints.findIndex(q => q.t >= p.t - 1e-6);
+    if (i < 0) { assert.ok(p.bac < BAC_SOBER, 'au-delà : déjà sobre'); continue; }
+    const b = fc.projectedPoints[i], a = fc.projectedPoints[Math.max(0, i - 1)];
+    const y = b.t === a.t ? b.bac : a.bac + (b.bac - a.bac) * (p.t - a.t) / (b.t - a.t);
+    assert.ok(Math.abs(y - p.bac) < 1, `t=${p.t} : prévision ${y}, direct ${p.bac}`);
+  }
+});
+
+test('computeBacForecast — une session restée à 0 ne compte pas dans les habitudes', () => {
+  const now = new Date(2026, 5, 20, 21, 0).getTime();
+  const water = { ...beer('2026-06-05', '12:00'), alcoholContent: 0 };
+  const all = [water, beer('2026-06-02', '20:00'), beer('2026-06-02', '22:00'), beer('2026-06-20', '20:30')];
+  const run = (drinks) => computeBacForecast(computeBacOverTime(drinks, 70, 'male', { nowMs: now }).current,
+    computeBACSessions(drinks, 70, 'male', { nowMs: now }), 70, 'male', now);
+  const withWater = run(all), without = run(all.slice(1));
+  assert.ok(without.meanPeakBac > 0);
+  assert.equal(withWater.meanPeakBac, without.meanPeakBac);
+  assert.equal(withWater.meanDrinkingMs, without.meanDrinkingMs);
 });
 
 test('computeBacForecast — pas de session en cours → vide', () => {

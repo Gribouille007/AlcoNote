@@ -138,3 +138,17 @@ test('partage : boissons d’un ami pas enregistrées = le curseur n’avance pa
   await ctx.act(() => engine().refreshNow());
   assert.equal(await pool(), total);
 });
+
+test('supprimer un compagnon : l’échec est dit', { todo: 'stats-C1' }, async () => {
+  await ctx.act(async () => { await ctx.window.addPerson({ name: 'Léa' }); await ctx.sleep(300); });
+  await noToast();
+  await ctx.clickAria(/^Ouvrir les paramètres$/, 300);
+  const real = db().deletePerson;
+  db().deletePerson = () => Promise.reject(new Error('Stockage plein'));
+  try {
+    await ctx.clickAria(/^Supprimer Léa$/, 250);
+    await ctx.clickText(/^Supprimer$/, 400);
+  } finally { db().deletePerson = real; }
+  assert.equal((await db().getAllPeople()).length, 1, 'toujours là');
+  assert.match(ctx.text(), /Enregistrement impossible|Stockage plein/);
+});

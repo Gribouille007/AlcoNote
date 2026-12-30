@@ -14,7 +14,7 @@ loadDist('shared', 'data', 'stats-charts', 'categories', 'history', 'bac-engine'
 const {
   drinkEndedAtFor, shiftedEndedAt, suggestDrinkEnd, liveDrinks, groupEventsByDay, mergeTimeline, bacModelLine,
   countEventsInRange, vomitSessionStats, drinkDurationByCategory, sessionEventMarkers,
-  computeBACSessions, DRINK_MAX_OPEN_H,
+  computeBACSessions, DRINK_MAX_OPEN_H, breathStats, curveBacAt,
 } = global;
 const H = 3600_000;
 
@@ -124,4 +124,30 @@ test('drinkDurationByCategory — boissons terminées seulement, débit cL/min',
   assert.equal(out[0].n, 2);
   assert.equal(out[0].meanMin, 25);
   assert.equal(out[0].clPerMin, 75 / 50);
+});
+
+test('breathStats — record mesuré, écart app − mesure, mesures hors session comptées sans écart', () => {
+  const at = (s) => new Date(s).toISOString();
+  const breath = (s, value, unit = 'air_mgl') => ({ type: 'breath', at: at(s), value, unit });
+  assert.equal(breathStats([{ type: 'meal', at: at('2026-06-10T20:00') }], []), null);
+  // Courbe plate à 300 mg/L de 20 h à 23 h.
+  const t0 = new Date('2026-06-10T20:00').getTime();
+  const flat = { startTs: t0, endTs: t0 + 3 * H, curve: [{ ts: t0, bac: 300 }, { ts: t0 + 3 * H, bac: 300 }] };
+  assert.equal(curveBacAt(flat.curve, t0 + H), 300);
+  const out = breathStats([
+    breath('2026-06-10T21:00', 0.1),          // 200 mg/L : l'app est 100 au-dessus
+    breath('2026-06-10T22:00', 0.24, 'blood_gl'),   // 240 mg/L : 60 au-dessus
+    breath('2026-06-12T12:00', 0.45),         // 900 mg/L, hors session
+  ], [flat]);
+  assert.equal(out.count, 3);
+  assert.equal(out.compared, 2);
+  assert.ok(Math.abs(out.record - 900) < 1e-9);
+  assert.ok(Math.abs(out.meanGap - 80) < 1e-9, `écart ${out.meanGap}`);
+});
+
+test('groupDrinksForMap — même boisson regroupée, contenance et degré distingués, la plus fréquente d’abord', () => {
+  const d = (o) => ({ name: 'Pils', category: 'Bière', quantity: 25, unit: 'cL', alcoholContent: 5, ...o });
+  const out = global.groupDrinksForMap([d({ quantity: 50 }), d(), d({ name: ' PILS ', unit: 'CL' }), d({ alcoholContent: 6 })]);
+  assert.deepEqual(out.map((g) => [g.name, g.quantity, g.alcohol, g.count]), [['Pils', 25, 5, 2], ['Pils', 50, 5, 1], ['Pils', 25, 6, 1]]);
+  assert.deepEqual(global.groupDrinksForMap(null), []);
 });
