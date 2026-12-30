@@ -1,7 +1,7 @@
 ---
 name: revue-app
-description: Revue qualité d'AlcoNote - trouver, reproduire et classer les bugs de l'app, puis les corriger sur demande. À lancer uniquement quand l'utilisateur tape /revue-app.
-argument-hint: "[audit|corrige] [db|donnees|stats|ui|animations|partage|plateforme|sw]"
+description: Revue qualité d'AlcoNote - trouver, reproduire et classer les bugs de l'app, écrire les tests qui manquent, puis corriger sur demande. À lancer uniquement quand l'utilisateur tape /revue-app.
+argument-hint: "[audit|tests|corrige] [db|donnees|stats|partage|ui|animations|sw|plateforme|tout]"
 disable-model-invocation: true
 ---
 
@@ -10,9 +10,17 @@ disable-model-invocation: true
 Arguments reçus : `$ARGUMENTS`
 
 - `audit` ou rien → **AUDIT** : rapport seulement, aucun fichier de l'app modifié.
-- `corrige` → **CORRIGE** : part du rapport le plus récent de `docs/revue/` (fait
-  l'audit s'il n'y en a pas), puis corrige « Bloquant » et « Important ».
-- Une zone (tableau § 3) limite la revue ; sans zone, toutes, dans l'ordre.
+- `tests` → **TESTS** : l'audit, puis les tests permanents qui manquent (§ 6). Aucun
+  bug corrigé.
+- `corrige` → **CORRIGE** : part du rapport le plus récent de la zone dans
+  `docs/revue/` (fait l'audit s'il n'y en a pas), puis corrige « Bloquant » et
+  « Important » (§ 7).
+
+**Une zone par session** (tableau § 3) : tout lire d'un coup donne une lecture
+superficielle. Sans zone, prendre la première du tableau qui n'a pas de rapport ;
+si toutes en ont un, celle dont les fichiers ont le plus changé depuis le sien.
+En `corrige` sans zone, prendre le rapport qui a les constats ouverts les plus
+graves. Annoncer la zone choisie. `tout` les enchaîne toutes, dans l'ordre.
 
 **But : des bugs réels, reproduits, que l'utilisateur peut comprendre.** C'est
 une revue de fonctionnement du propre code de l'utilisateur : l'app fait-elle ce
@@ -30,7 +38,7 @@ des données fictives et le partage simulé : jamais le vrai Supabase.
    constat ; il reste à dire lequel des deux a tort.
 3. `git log --oneline -30` : les zones récemment touchées passent en premier. Un
    fichier corrigé plusieurs fois de suite cache souvent une cause non traitée.
-4. Ancien rapport : `docs/revue/`, sinon `git log --all --oneline -- docs/revue`.
+4. Anciens rapports : `docs/revue/`, et ceux d'autres branches : `git log --all --oneline -- docs/revue`.
    Vérifier que ses constats sont bien corrigés, sans les recopier.
 
 ## 2. Ce que les outils trouvent
@@ -60,11 +68,11 @@ ils surchargent la machine et rendent des tests instables.
 | db | `js/database.js` | `docs/base-de-donnees.md` |
 | donnees | `proto/data.jsx`, `proto/modals.jsx`, `js/scanner/` | `docs/donnees.md` |
 | stats | `proto/bac-engine.jsx`, `stats.jsx`, `stats-charts.jsx`, `stats-map.jsx`, `companions.jsx`, `sessions.jsx`, `wrapped.jsx` | `docs/stats.md` |
+| partage | `proto/share.jsx`, `account.jsx`, `friends.jsx`, `compare.jsx`, `leaderboard.jsx`, `js/share-config.js`, `supabase/schema.sql` | `docs/partage.md` |
 | ui | `proto/shared.jsx`, `i18n.jsx`, `app.jsx`, `history.jsx`, `categories.jsx` | `docs/ui.md`, `DESIGN.md` |
 | animations | gestes et sheets de `shared.jsx`, `history.jsx`, `wrapped.jsx` | `DESIGN.md`, `CLAUDE.md` § DA |
-| partage | `proto/share.jsx`, `account.jsx`, `friends.jsx`, `compare.jsx`, `leaderboard.jsx`, `js/share-config.js`, `supabase/schema.sql` | `docs/partage.md` |
-| plateforme | `index.html`, `manifest.json`, `js/pwa.js` | `docs/plateforme.md` |
 | sw | `sw.js` | `CLAUDE.md` § Service worker |
+| plateforme | `index.html`, `manifest.json`, `js/pwa.js` | `docs/plateforme.md` |
 
 Pour chaque zone : lister les actions de l'utilisateur, suivre chacune du tap
 jusqu'à l'écriture puis au réaffichage, et poser les questions ci-dessous. Ce
@@ -103,7 +111,7 @@ Pour chaque soupçon, dans l'ordre :
 **Confirmé** = vu échouer. **Plausible** = chaîne lue de bout en bout, non
 reproduite ; dire pourquoi. Le reste ne va pas dans le rapport.
 
-## 5. Rapport : `docs/revue/AAAA-MM-JJ.md`
+## 5. Rapport : `docs/revue/AAAA-MM-JJ-<zone>.md`
 
 1. Résumé : résultat de chaque commande du § 2, nombre de constats par priorité,
    les trois principaux en une phrase chacun.
@@ -113,10 +121,11 @@ reproduite ; dire pourquoi. Le reste ne va pas dans le rapport.
 3. Non vérifié : zones non lues, départs « partiel » de la sonde, vrai téléphone,
    vrai Supabase.
 
-Chaque constat (exemple réel, corrigé en 3.60.1) :
+Chaque constat porte un numéro préfixé par sa zone, que son test reprend. Exemple
+réel, corrigé en 3.60.1 :
 
 ```markdown
-#### I1 - La 5e étoile sort de l'écran · Confirmé
+#### donnees-I1 - La 5e étoile sort de l'écran · Confirmé
 - **Où** : `proto/modals.jsx:741` (`FactCell`)
 - **Étapes** : écran de 320 px, boisson en mL avec un prix, ouvrir sa fiche.
 - **Obtenu / attendu** : l'étoile finit à 330 px / les cinq étoiles visibles.
@@ -128,12 +137,44 @@ Chaque constat (exemple réel, corrigé en 3.60.1) :
 En AUDIT : committer ce seul rapport, puis présenter les Bloquants et Importants
 en langage courant (ce que l'utilisateur voit, pas le code).
 
-## 6. Corriger (mode CORRIGE seulement)
+## 6. Écrire les tests qui manquent (mode TESTS seulement)
+
+Fichiers modifiables : `tools/tests/`, `tools/e2e/`, le rapport, et les docs que
+`CLAUDE.md` impose. Jamais le code de l'app, même pour une correction évidente.
+
+1. **Chercher les trous.** Pour chaque comportement promis par le doc et chaque
+   action de l'utilisateur (§ 3), noter le test qui le vérifie, ou « aucun ». Un
+   test qui exécute le code sans contrôler le résultat compte pour « aucun ».
+2. **Choisir.** Données perdues, puis chiffre faux, puis écran cassé. Dix tests
+   utiles valent mieux que cent évidents. Les trous laissés vont au rapport.
+3. **Écrire**, dans le fichier de test existant du sujet, avec les helpers du § 4
+   et une horloge fixée. Le résultat attendu vient du doc ou d'un calcul
+   indépendant, **jamais de ce que le code renvoie aujourd'hui** : sinon le test
+   gèle le bug.
+4. **Prouver que chaque test sert.** Poser un défaut plausible (condition inversée,
+   `await` retiré, borne décalée) dans une copie, jamais dans le dépôt. Le test
+   doit y échouer, sur son `assert` ; sinon le réécrire ou le supprimer.
+
+   ```bash
+   # COPIE = un dossier neuf du scratchpad ; lancer depuis la racine du dépôt
+   mkdir "$COPIE" && tar --exclude=./node_modules --exclude=./.git -cf - . | tar -xf - -C "$COPIE"
+   ln -s "$PWD/node_modules" "$COPIE/node_modules"
+   # poser le défaut dans $COPIE, puis (les tests lisent proto/dist : rebâtir) :
+   (cd "$COPIE" && node tools/build.js && node --test tools/tests/<fichier>.test.js)
+   ```
+5. **Un test qui révèle un bug reste**, marqué `{ todo: 'stats-I1' }` : il échoue
+   sans rendre `npm test` rouge. Jamais `todo` sur un test existant, ni sur un
+   échec inexpliqué. Si rien ne dit qui du doc ou du code a tort, demander.
+6. `npm test` vert, puis un commit : tests, rapport, docs. Le rapport gagne une
+   section « Tests ajoutés » : comportement, test, défaut posé qu'il a détecté.
+
+## 7. Corriger (mode CORRIGE seulement)
 
 Un constat à la fois, Bloquants d'abord :
 
-1. Écrire le test qui reproduit, le **voir échouer**, corriger la cause (pas le
-   symptôme), le voir passer.
+1. Reprendre le test marqué `todo` à ce numéro, sinon l'écrire ; le **voir
+   échouer**, corriger la cause (pas le symptôme), le voir passer, **retirer
+   `todo`** (sinon une régression ne rendrait plus la suite rouge).
 2. Chercher le même motif ailleurs et le corriger dans le même commit.
 3. `npm test` vert ; relancer la sonde si l'écran change.
 4. Obligations de `CLAUDE.md` : jamais `proto/dist/` à la main, version de `sw.js`
@@ -144,8 +185,15 @@ Un constat à la fois, Bloquants d'abord :
 **Demander avant** : formule gelée, migration Dexie, `supabase/schema.sql`, ou
 comportement qui relève d'un choix. Les Confort attendent une demande.
 
-À la fin : ce qui est corrigé, ce qui reste, et les parcours de
+À la fin : ce qui est corrigé, ce qui reste (dont `grep -rn "todo:" tools/tests
+tools/e2e`), et les parcours de
 `docs/tests-manuels.md` à refaire sur un vrai téléphone.
+
+## Fin de session
+
+Dire les zones qui ont un rapport, celles qui restent, et la commande suivante à
+taper. Les rapports et les tests doivent être fusionnés avant la session suivante :
+elle repart de la branche principale.
 
 ## Si la revue est interrompue
 
