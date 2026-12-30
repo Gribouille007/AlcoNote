@@ -2152,29 +2152,29 @@ async function backfillMissingAddresses({
     const db = await waitForDb();
     if (!db) return;
     const all = await db.getAllDrinks();
-    const targets = [];
+    // Une requête par lieu (≈ 11 m), pas par boisson.
+    const places = new Map();
     for (const d of all) {
       const c = getDrinkCoords(d);
-      const loc = d.location || null;
-      if (c && loc && (loc.address == null || loc.address === '')) targets.push({
+      if (!c || !d.location || d.location.address) continue;
+      const key = `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`;
+      if (places.has(key)) places.get(key).push({
         d,
         c
-      });
-      if (targets.length >= cap) break;
+      });else if (places.size < cap) places.set(key, [{
+        d,
+        c
+      }]);
     }
     let changed = false;
-    for (const {
-      d,
-      c
-    } of targets) {
-      let address = null;
-      try {
-        address = await reverseGeocodeReliable(c.lat, c.lng, {
-          timeout: 9000,
-          retries: 0
-        });
-      } catch {}
-      if (address) {
+    for (const group of places.values()) {
+      const address = await reverseGeocodeReliable(group[0].c.lat, group[0].c.lng, {
+        retries: 0
+      });
+      for (const {
+        d,
+        c
+      } of address ? group : []) {
         const location = {
           ...d.location,
           latitude: c.lat,

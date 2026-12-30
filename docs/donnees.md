@@ -193,7 +193,8 @@ re-demander une permission ailleurs :
 - **Hors-ligne** : le GPS matériel marche sans réseau — on garde
   TOUJOURS les coordonnées et on laisse `address: null` ; le libellé est
   rattrapé par `backfillMissingAddresses` (au boot en idle ET au retour
-  du réseau via l'event 'online'). Ne jamais bloquer un ajout sur le
+  du réseau via l'event 'online'), une requête par lieu (≈ 11 m) et non par
+  boisson. Ne jamais bloquer un ajout sur le
   reverse-geocode.
 - **Cache de position** : `getPosition()` passe `maximumAge: 300000`
   (5 min) — plusieurs ajouts au même endroit réutilisent le fix sans
