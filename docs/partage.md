@@ -126,7 +126,10 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   file (`publishMyProfile`), la dernière valeur gagne. `reconcile()` est lui
   aussi **sérialisé** : deux passes parallèles pouvaient laisser l'ancienne
   version d'une boisson sur le serveur. Le SDK Supabase
-  passe par `_timedFetch` (20 s).
+  passe par `_timedFetch` (20 s). Il est hébergé (`assets/vendor/supabase.js`,
+  2.121.0) et chargé à la demande, hors précache. Changer de version :
+  `npm pack @supabase/supabase-js@x.y.z`, copier `dist/umd/supabase.js` et
+  `LICENSE`, mettre à jour le numéro ici et dans `ensureSupabaseSdk`.
 - **Delta d'envoi = empreinte du CONTENU** : `reconcile()` republie une
   boisson quand `sharedFingerprint(d, extras)` (tous les champs publiés) diffère de
   celle mémorisée dans `share.pubindex` (`{ u, h, r }`, `sharedNeedsPublish`)

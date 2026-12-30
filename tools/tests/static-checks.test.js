@@ -415,6 +415,19 @@ test('sw.js : lancement depuis le shell en CACHE (jamais bloqué par un wifi fai
   assert.ok(staticFiles().includes('/index.html'), 'shell précaché');
 });
 
+test('dépendances hébergées : aucun script venu d’ailleurs, SDK Supabase compris', () => {
+  // Un script tiers voit tout le journal. `@2` sur un CDN = une version choisie
+  // par le CDN, différente d'un téléphone à l'autre et jamais testée ici.
+  const csp = read('index.html').match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.match(csp, /(^|; )script-src 'self';/);
+  for (const f of ['index.html', 'sw.js', ...jsxFiles.map((n) => `proto/${n}`)]) {
+    assert.doesNotMatch(read(f), /cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.|esm\.sh/, f);
+  }
+  const path_ = read('proto/share.jsx').match(/s\.src = '(assets\/vendor\/[\w.-]+\.js)'/)[1];
+  const sdk = new Function(`${read(path_)};return supabase;`)();
+  assert.equal(typeof sdk.createClient, 'function');
+});
+
 test('dépendances hébergées : polices et Leaflet servis et précachés localement', () => {
   const html = read('index.html');
   const src = [html, read('sw.js'), ...jsxFiles.map((f) => read(path.join('proto', f)))].join('\n');
@@ -430,7 +443,7 @@ test('dépendances hébergées : polices et Leaflet servis et précachés locale
     assert.ok(files.includes(f), `${f} précaché`);
   }
   for (const l of ['fonts/geist', 'fonts/geist-mono', 'fonts/instrument-serif', 'vendor/leaflet/leaflet',
-    'vendor/leaflet/leaflet.markercluster', 'vendor/leaflet/leaflet.heat']) {
+    'vendor/leaflet/leaflet.markercluster', 'vendor/leaflet/leaflet.heat', 'vendor/supabase']) {
     assert.ok(fs.existsSync(path.join(ROOT, 'assets', `${l}.LICENSE`)), `avis de licence ${l}`);
   }
 });

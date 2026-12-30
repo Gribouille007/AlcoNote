@@ -855,15 +855,15 @@ function MockShareTransport() {
   };
 }
 
-// Charge le SDK Supabase à la demande (zéro coût en mode mock). jsdelivr est
-// déjà autorisé par la CSP script-src.
+// Charge le SDK Supabase à la demande (zéro coût en mode mock). Hébergé avec
+// l'app (2.121.0) : ce script voit tout le journal, sa version se choisit ici.
 let _sdkPromise = null;
 function ensureSupabaseSdk() {
   if (window.supabase && window.supabase.createClient) return Promise.resolve();
   if (_sdkPromise) return _sdkPromise;
   _sdkPromise = new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
+    s.src = 'assets/vendor/supabase.js';
     s.async = true;
     const timer = setTimeout(fail, 20000);
     function fail() {
