@@ -389,7 +389,7 @@ test('gros journal, coupure entre deux lots : la reprise envoie le reste, et seu
   assert.equal((await db().getBackupOutbox()).length, 0);
 });
 
-test('boisson ajoutée PENDANT l’envoi : elle part ensuite', { todo: 'partage-I4' }, async () => {
+test('boisson ajoutée PENDANT l’envoi : elle part ensuite', async () => {
   const me = W().accountState.user.userId;
   const t = W().getTransport();
   const real = t.pushRecords;
@@ -402,9 +402,33 @@ test('boisson ajoutée PENDANT l’envoi : elle part ensuite', { todo: 'partage-
     await ctx.act(async () => { await W().addDrink(past('Avant')); await account().backupNow(); await ctx.sleep(100); });
   } finally { t.pushRecords = real; }
   assert.ok(liveDrinkNames(me).includes('Avant'));
+  assert.equal(ls().getItem('alconote.account.dirty'), '1', 'il reste du travail');
   // Ce que fait le lancement suivant (et l'envoi différé) : envoyer s'il reste du travail.
   await ctx.act(async () => { await account().reload(); await ctx.sleep(300); });
   assert.ok(liveDrinkNames(me).includes('Pendant'), 'sauvegardée au plus tard au lancement suivant');
+  assert.equal(ls().getItem('alconote.account.dirty'), '0');
+});
+
+test('boisson ajoutée pendant la fin d’une restauration : elle part aussi', async () => {
+  const me = W().accountState.user.userId;
+  const t = W().getTransport();
+  const real = t.pullRecords;
+  t.pullRecords = async (o) => { if (!o.withPayload) await W().addDrink(past('Pendant la restauration')); return real.call(t, o); };
+  try { await ctx.act(async () => { await account().restoreFromAccount(); }); }
+  finally { t.pullRecords = real; }
+  await ctx.act(async () => { await account().reload(); await ctx.sleep(300); });
+  assert.ok(liveDrinkNames(me).includes('Pendant la restauration'));
+});
+
+test('envoi en cours : le travail reste noté « à faire » jusqu’à l’accusé (app fermée au milieu)', async () => {
+  const t = W().getTransport();
+  const real = t.pushRecords;
+  let during;
+  t.pushRecords = async (rows) => { during = ls().getItem('alconote.account.dirty'); return real.call(t, rows); };
+  try { await ctx.act(async () => { await W().addDrink(past('Coupée')); await account().backupNow(); }); }
+  finally { t.pushRecords = real; }
+  assert.equal(during, '1');
+  assert.equal(ls().getItem('alconote.account.dirty'), '0');
 });
 
 test('un réglage trop gros pour le serveur n’empêche pas les boissons de partir', { todo: 'partage-C1' }, async () => {

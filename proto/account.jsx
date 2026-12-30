@@ -228,8 +228,12 @@ let _backupTimer = null, _backupPromise = null, _restoring = false;
 // prochain lancement (ou recalage sur le serveur), sans reposer la question
 // à chaque envoi.
 let _keepRemoteDeletes = false;
+// Compte les changements du journal : un changement survenu PENDANT un envoi
+// n'y est pas, `dirty` doit donc survivre à la fin de cet envoi.
+let _changes = 0;
 
 function markBackupDirty() {
+  _changes++;
   if (_restoring) return;
   _lsSet(ACCOUNT_KEYS.dirty, 1);
   if (!hasAccount()) return;
@@ -303,6 +307,7 @@ function backupNow({ force = false, confirmed = false } = {}) {
     if (!force && _lsGet(ACCOUNT_KEYS.dirty) !== '1') return false;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
     const db = await waitForDb();
+    const changes = _changes;
     const data = JSON.parse(await db.exportData());
     if (!data.drinks.length) return false;
     accountState.backingUp = true; _accountEmit();
@@ -317,7 +322,7 @@ function backupNow({ force = false, confirmed = false } = {}) {
         // une sauvegarde réussie (pas d'« Échec » affiché).
         if (!legacy || !backupBackendMissing(e)) throw e;
       }
-      _lsSet(ACCOUNT_KEYS.dirty, 0);
+      if (changes === _changes) _lsSet(ACCOUNT_KEYS.dirty, 0);
       accountState.backupAt = Date.now();
       accountState.backupError = false;
       _lsSet(ACCOUNT_KEYS.backupAt, accountState.backupAt);
@@ -369,11 +374,12 @@ async function restoreFromAccount() {
   _restoring = true;
   try {
     await db.importData(JSON.stringify(data));
+    const changes = _changes;
     // Ce téléphone devient la copie : l'empreinte reprend l'état du serveur.
     if (sum) await _rebaseBackupManifest();
     _lsSet(ACCOUNT_KEYS.owner, u.userId);
-    _lsSet(ACCOUNT_KEYS.dirty, 0);
     await shareEngine.reload();
+    _lsSet(ACCOUNT_KEYS.dirty, changes === _changes ? 0 : 1);   // boisson notée pendant ce temps
     dataBus.bump();
   } finally { _restoring = false; }
   return true;

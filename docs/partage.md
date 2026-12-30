@@ -272,7 +272,8 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   - **Sauvegarde en ligne** (`personal_backups`, une ligne par compte, RLS
     propriétaire + `account_is_permanent()`) : le JSON de `exportData()`
     (sans `share.*`), envoyé 60 s après un `dataBus.bump` et au passage en
-    arrière-plan, seulement si ce journal est la copie du compte
+    arrière-plan (un changement survenu pendant un envoi laisse le journal « à
+    envoyer »), seulement si ce journal est la copie du compte
     (`alconote.account.owner`) et jamais s'il est vide (base évincée ≠
     journal effacé). À la connexion : téléphone vide ⇒ restauration
     d'office (journal ILLISIBLE ≠ vide : rien n'est touché, on revérifie au
