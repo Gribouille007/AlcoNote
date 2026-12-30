@@ -87,6 +87,19 @@ test('partage : un choix pas enregistré ne prend pas effet, il reviendrait au p
   }
 });
 
+test('partage du taux : choix écrit à moitié = il ne s’active pas tout seul au lancement suivant', async () => {
+  const settings = db().db.settings, put = settings.put;
+  const published = () => JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server')).myProfile.shareBac;
+  for (const key of ['share.shareBac', 'share.bacConsent']) {
+    settings.put = function (row, ...rest) { return row.key === key ? lost() : put.call(this, row, ...rest); };
+    try { await ctx.act(() => assert.rejects(() => engine().setShareBac(true), NOT_SAVED, key)); }
+    finally { delete settings.put; }
+    await ctx.act(async () => { await engine().reload(); await engine().refreshNow(); });
+    assert.equal(engine().state.shareBac, false, `${key} ratée`);
+    assert.equal(!!published(), false, `${key} ratée : rien de publié`);
+  }
+});
+
 test('partage : envoi pas mis en file = la boisson part à la passe suivante', async () => {
   const mine = () => JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server')).mine.filter((r) => !r.deleted).map((r) => r.name);
   db().db.shareOutbox.add = lost;

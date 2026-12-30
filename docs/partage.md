@@ -63,6 +63,8 @@ plus haut et plus tôt (512 à 17:10 au lieu de 393 à 17:49). Désormais :
 - *Accord* : `share.bacConsent`. Qui partageait déjà n'avait accepté que
   « poids et sexe » : rien de plus ne part avant sa réponse au bandeau
   `BacConsentBanner` (« Partager » / « Ne plus partager mon taux »).
+  `setShareBac` écrit l'accord AVANT `share.shareBac` : interrompu entre les
+  deux, rien ne s'active au lancement suivant.
 - *Serveur pas encore migré* : `share.bacColumns` passe à vrai quand le pull
   voit la colonne `bac_beta` ; avant, aucune requête ne nomme les nouvelles
   colonnes (PostgREST refuserait tout le lot). À la bascule, `reconcile` et le

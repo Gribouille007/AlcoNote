@@ -2005,8 +2005,10 @@ const shareEngine = {
 
   // Activer vaut accord sur la liste complète (affichée avant par l'UI).
   async setShareBac(on) {
-    await _ssetChoice('share.shareBac', !!on);
+    // Accord d'abord : coupée entre les deux, l'écriture laisse le partage du
+    // taux tel qu'il était, jamais allumé alors que l'app a annoncé un échec.
     await _ssetChoice('share.bacConsent', !!on);
+    await _ssetChoice('share.shareBac', !!on);
     shareState.shareBac = shareState.bacConsent = !!on;
     _emit();
     publishMyProfile();
