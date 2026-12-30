@@ -54,7 +54,8 @@ function fakeServer({ migrated = true, latency = () => 0 } = {}) {
         let rows = [...tables[table].values()].filter(keep);
         rows.sort((a, b) => { for (const k of q.order) if (a[k] !== b[k]) return a[k] < b[k] ? -1 : 1; return 0; });
         if (q.range) rows = rows.slice(q.range[0], q.range[1] + 1);
-        return { data: JSON.parse(JSON.stringify(rows.slice(0, Math.min(q.limit, 1000)).map(r => view(table, r)))), error: null };
+        const data = JSON.parse(JSON.stringify(rows.slice(0, Math.min(q.limit, 1000)).map(r => view(table, r))));
+        return { data: q.single ? data[0] || null : data, error: null };
       };
       const unknown = (row) => Object.keys(row).find(c => !columns(table).includes(c));
       const refuse = (c) => ({ data: null, error: { code: 'PGRST204', message: `Could not find the '${c}' column of '${table}' in the schema cache` } });
@@ -71,7 +72,7 @@ function fakeServer({ migrated = true, latency = () => 0 } = {}) {
         order: (c) => { q.order.push(c); return b; },
         limit: (n) => { q.limit = n; return b; },
         range: (a, z) => { q.range = [a, z]; return b; },
-        maybeSingle: () => b,
+        maybeSingle: () => { q.single = true; return b; },
         upsert: (body) => {
           const rows = JSON.parse(JSON.stringify([].concat(body)));
           srv.maxRows = Math.max(srv.maxRows || 0, rows.length);

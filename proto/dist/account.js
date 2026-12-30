@@ -605,9 +605,13 @@ function _afterSignIn() {
         groups = await t.myGroups();
       } catch (e) {
         groups = null;
-      }
+      } // au prochain lancement
     }
-    if (groups) await shareEngine.adoptAccount(u.userId, groups);
+    if (groups) {
+      try {
+        await shareEngine.adoptAccount(u.userId, groups);
+      } catch (e) {/* idem */}
+    }
     try {
       await _reconcileBackup(u);
     } catch (e) {/* hors ligne : au prochain lancement */}

@@ -440,6 +440,29 @@ test('boisson à 0 % décochée : mes amis comptent les mêmes sessions que moi,
   await check(b, 2, 'ami arrivé après');
 });
 
+test('groupe retrouvé par son code sur un nouveau téléphone : historique retiré, rien ne part', async () => {
+  const srv = fakeServer();
+  const drinks = [drink(at(20, 0, 20), 33, 5, 30)];
+  const old = await phone(srv, 'girad', { drinks });
+  await group([old]);
+  await old.engine.setShareHistory(false);
+  await settle([old]);
+  const live = () => [...srv.tables.shared_drinks.values()].filter(r => !r.deleted).length;
+  assert.equal(live(), 0);
+  const now = await phone(srv, 'girad', { drinks });
+  srv.offline.add('girad');
+  await assert.rejects(() => now.engine.joinGroup('ABCD-EFGH'));
+  srv.offline.delete('girad');
+  await now.engine.joinGroup('ABCD-EFGH');
+  await settle([now]);
+  assert.equal(live(), 0);
+  assert.equal(srv.row('shared_profiles', 'girad', 'g1').share_history, false);
+  // Partage coupé : le serveur le retient, sans rien recevoir d'autre.
+  await now.engine.setEnabled(false);
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(srv.row('shared_profiles', 'girad', 'g1').share_enabled, false);
+});
+
 test('second téléphone avec un autre journal : les amis voient le journal de ce téléphone, pas les deux', { todo: 'partage-I7' }, async () => {
   const srv = fakeServer();
   const old = await phone(srv, 'girad', { drinks: [drink(at(20, 0, 20), 33, 5, 30, { name: 'Ancien journal' })] });

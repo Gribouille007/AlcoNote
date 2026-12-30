@@ -452,9 +452,9 @@ function _afterSignIn() {
       catch (e) { if (!/fetch|network|load failed|offline|timeout|abort/i.test(String(e && e.message))) _lsSet(ACCOUNT_KEYS.ticket, null); }
     }
     if (!groups) {
-      try { groups = await t.myGroups(); } catch (e) { groups = null; }
+      try { groups = await t.myGroups(); } catch (e) { groups = null; }   // au prochain lancement
     }
-    if (groups) await shareEngine.adoptAccount(u.userId, groups);
+    if (groups) { try { await shareEngine.adoptAccount(u.userId, groups); } catch (e) { /* idem */ } }
     try { await _reconcileBackup(u); } catch (e) { /* hors ligne : au prochain lancement */ }
   })().finally(() => { _afterPromise = null; });
   return _afterPromise;

@@ -987,7 +987,22 @@ function MockShareTransport() {
         bacBirthDate: p.bacBirthDate,
         bacBeta: p.bacBeta
       };
+      srv.shareEnabled = p.shareEnabled !== false;
       write(srv);
+    },
+    async myProfile() {
+      const srv = read();
+      return srv && srv.myProfile ? {
+        shareEnabled: srv.shareEnabled,
+        shareHistory: srv.myProfile.shareHistory
+      } : null;
+    },
+    async stopSharing() {
+      const srv = read();
+      if (srv) {
+        srv.shareEnabled = false;
+        write(srv);
+      }
     },
     async createGroup() {
       const groupId = 'grp-' + _uid().slice(0, 8);
@@ -1297,6 +1312,29 @@ function SupabaseShareTransport(cfg) {
           onConflict: 'user_id,group_id'
         }));
       }
+      if (error) throw error;
+    },
+    // Ma ligne dans ce groupe (null = jamais publiée).
+    async myProfile(groupId, userId) {
+      const sb = await ensureClient();
+      const {
+        data,
+        error
+      } = await sb.from('shared_profiles').select('*').eq('group_id', groupId).eq('user_id', userId).maybeSingle();
+      if (error) throw error;
+      return data && {
+        shareEnabled: data.share_enabled !== false,
+        shareHistory: data.share_history !== false
+      };
+    },
+    async stopSharing(groupId) {
+      const sb = await ensureClient();
+      const {
+        error
+      } = await sb.from('shared_profiles').update({
+        share_enabled: false,
+        updated_at: Date.now()
+      }).eq('group_id', groupId).eq('user_id', shareState.userId);
       if (error) throw error;
     },
     async createGroup() {
@@ -2314,12 +2352,22 @@ async function ensureIdentityNow() {
   return userId;
 }
 
+// Choix de confidentialité faits sur un AUTRE téléphone, relus dans mon profil
+// publié avant d'envoyer quoi que ce soit : ici, tout vaut « partagé » par
+// défaut. Ils ne font que restreindre. Le serveur ne connaît pas le choix sur
+// les notes : elles restent retirées avec l'historique.
+async function _applyPublishedChoices(profile) {
+  if (!profile || profile.shareHistory) return;
+  await _ssetChoice('share.shareHistory', false);
+  await _ssetChoice('share.shareRatings', false);
+  shareState.shareHistory = shareState.shareRatings = false;
+}
+
 // À la connexion : adopte le groupe et le rôle du compte, reprend son
 // pseudo/BAC si cet appareil n'en a pas (installation neuve), puis republie
 // TOUT mon historique local sous le compte et retélécharge celui des amis.
-async function _adoptRestored(groups) {
-  const g = pickRestoredGroup(groups, shareState.groupId);
-  if (!g) return;
+async function _adoptRestored(g, profile) {
+  await _applyPublishedChoices(profile);
   if (shareState.groupId && shareState.groupId !== g.groupId) {
     // L'identité NEUVE avait rejoint un autre groupe : on le quitte (l'ancienne
     // identité — et son rôle — priment), comme un changement de groupe.
@@ -2339,8 +2387,8 @@ async function _adoptRestored(groups) {
   // Partage jamais réglé sur cet appareil (installation neuve) : allumé avec le
   // groupe. Coupé par l'utilisateur, il le reste, à chaque lancement et connexion.
   if (!shareState.enabled && (await _sget('share.enabled')) == null) {
-    shareState.enabled = true;
-    await _sset('share.enabled', true);
+    shareState.enabled = !profile || profile.shareEnabled;
+    await _sset('share.enabled', shareState.enabled);
   }
   shareState.groupId = g.groupId;
   shareState.creatorId = g.createdBy || null;
@@ -2351,9 +2399,11 @@ async function _adoptRestored(groups) {
   await _sset(`share.cursor.${g.groupId}`, 0);
   await _savePubIndex({});
   _emit();
-  publishMyProfile();
   scheduleReconcile();
-  if (shareState.enabled) startTimer();
+  if (shareState.enabled) {
+    publishMyProfile();
+    startTimer();
+  } else _publishSharingOff();
 }
 
 // « Je suis encore là » (admin : vue admin.members) — au plus toutes les 6 h
@@ -2463,6 +2513,16 @@ let _publishedSig = null;
 let _profileJob = Promise.resolve();
 function publishMyProfile() {
   return _profileJob = _profileJob.then(_publishProfileNow);
+}
+// Partage coupé : le serveur le retient pour mon prochain téléphone. Redit à
+// chaque lancement (coupé hors ligne) ; aucune autre donnée ne part.
+function _publishSharingOff() {
+  return _profileJob = _profileJob.then(async () => {
+    if (shareState.enabled || !shareState.groupId) return;
+    try {
+      await getTransport().stopSharing(shareState.groupId);
+    } catch (e) {/* au prochain lancement */}
+  });
 }
 async function _publishProfileNow() {
   if (!shareState.enabled || !shareState.groupId) return;
@@ -2587,6 +2647,7 @@ const shareEngine = {
       pull();
     } else {
       stopTimer();
+      _publishSharingOff();
       if (shareState.proximity) await this._stopNearby();
     }
   },
@@ -2701,6 +2762,9 @@ const shareEngine = {
     const res = await getTransport().joinGroup(formatInviteCode(norm));
     const groupId = res && res.groupId;
     if (!groupId) throw new Error('invalid invite');
+    // Groupe retrouvé par son code sur un nouveau téléphone : lecture ratée ⇒
+    // rien n'a changé ici, rien n'est publié, on peut réessayer.
+    if (groupId !== prevGroupId) await _applyPublishedChoices(await getTransport().myProfile(groupId, shareState.userId));
     // 3. Changement de groupe : on quitte proprement l'ANCIEN (serveur puis
     //    purge locale) avant d'adopter le nouveau. Sans ça le sharedPool
     //    garderait les boissons des anciens amis, et le cursor de l'ancien
@@ -2785,6 +2849,9 @@ const shareEngine = {
   // groupe local qui n'appartient pas au compte est quitté localement.
   async adoptAccount(userId, groups) {
     if (!userId) return;
+    const g = pickRestoredGroup(groups, shareState.groupId);
+    // Lu AVANT tout changement : ratée, l'adoption attend le prochain lancement.
+    const profile = g && g.groupId !== shareState.groupId ? await getTransport().myProfile(g.groupId, userId) : null;
     const changed = userId !== shareState.userId;
     if (changed) {
       shareState.userId = userId;
@@ -2792,8 +2859,7 @@ const shareEngine = {
       await _savePubIndex({});
       if (shareState.groupId) await _sset(`share.cursor.${shareState.groupId}`, 0);
     }
-    const list = Array.isArray(groups) ? groups : [];
-    if (pickRestoredGroup(list, shareState.groupId)) await _adoptRestored(list);else if (shareState.groupId) await _resetGroupLocal();
+    if (g) await _adoptRestored(g, profile);else if (shareState.groupId) await _resetGroupLocal();
     _emit();
     if (shareState.enabled && shareState.groupId) await pull();
   },
