@@ -389,7 +389,8 @@ signifie ici qu’aucune consommation alcoolisée n’a été enregistrée.
 Un jour va de **minuit à minuit**, à la date saisie (décision utilisateur :
 pas de coupure au petit matin). `StatsTab` déduit le jour en cours (`dayMs`) de
 son tick minute : page ouverte à minuit, la période en cours ET la période
-comparée gagnent un jour ensemble. « Tout » finit toujours à ce jour ;
+comparée gagnent un jour ensemble. Calendrier et Tendances reçoivent ce `dayMs`
+(prop de `sp`) au lieu de lire la date eux-mêmes. « Tout » finit toujours à ce jour ;
 « Jour », « Semaine »… restent sur la période choisie, avec « Revenir à
 aujourd'hui ».
 

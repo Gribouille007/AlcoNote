@@ -758,6 +758,7 @@ function StatsTab({
     sober,
     prevSober,
     nowMs,
+    dayMs,
     weight,
     gender,
     bacOpts,
@@ -2201,6 +2202,7 @@ function HeatmapSection({
   range,
   anchor,
   sober,
+  dayMs,
   collapsed,
   toggleSection,
   onPickPeriod
@@ -2208,7 +2210,7 @@ function HeatmapSection({
   // « Jour » affiche le mois entier de l'ancre : il lui faut tout
   // l'historique — les drinks de la période ne couvrent qu'UN jour.
   const source = period === 'today' ? allDrinks || drinks : drinks;
-  const model = React.useMemo(() => buildCalendarModel(source, period, range, anchor), [source, period, range, anchor]);
+  const model = React.useMemo(() => buildCalendarModel(source, period, range, anchor, new Date(dayMs)), [source, period, range, anchor, dayMs]);
   const [active, setActive] = React.useState(null);
   // Nouvelle période / ancre → la sélection ne pointe plus rien de visible.
   React.useEffect(() => {
@@ -4239,12 +4241,13 @@ function TrendsSection({
   prevFullDrinks,
   range,
   prevFullRange,
+  dayMs,
   collapsed,
   toggleSection
 }) {
   const [picked, setPicked] = React.useState('month');
   const monthly = React.useMemo(() => {
-    const m = computeMonthlyTrends(allDrinks);
+    const m = computeMonthlyTrends(allDrinks, new Date(dayMs));
     return {
       ...m,
       data: m.labels.map((label, i) => ({
@@ -4254,11 +4257,11 @@ function TrendsSection({
         count: m.drinks[i]
       }))
     };
-  }, [allDrinks]);
-  const rolling = React.useMemo(() => computeRollingDaily(allDrinks), [allDrinks]);
+  }, [allDrinks, dayMs]);
+  const rolling = React.useMemo(() => computeRollingDaily(allDrinks, new Date(dayMs)), [allDrinks, dayMs]);
   // Période précédente COMPLÈTE : la courbe montre où elle a fini (les
   // badges Δ%, eux, comparent « à date »).
-  const cum = React.useMemo(() => prevFullDrinks && prevFullRange ? buildCumulativeComparison(drinks, prevFullDrinks, range, prevFullRange, 'grams') : null, [drinks, prevFullDrinks, range, prevFullRange]);
+  const cum = React.useMemo(() => prevFullDrinks && prevFullRange ? buildCumulativeComparison(drinks, prevFullDrinks, range, prevFullRange, 'grams', new Date(dayMs)) : null, [drinks, prevFullDrinks, range, prevFullRange, dayMs]);
   const available = {
     month: monthly.data.length >= 2,
     rolling: rolling.some(x => x.daily > 0),
@@ -4378,7 +4381,7 @@ const monthTooltip = d => [d.fullLabel, `${d.v} ${t('gDAlcool2')}`, tn('nVerres'
 // Accumulateur glissant : chaque somme courante gagne le jour courant et perd
 // le jour qui sort de sa fenêtre → O(jours) au lieu de O(jours × 30). Renvoie
 // les 30 derniers jours `{ date, daily, r7, r30 }`.
-function computeRollingDaily(allDrinks) {
+function computeRollingDaily(allDrinks, now = new Date()) {
   const byDay = {};
   for (const d of allDrinks) {
     if (!d.date) continue;
@@ -4389,7 +4392,7 @@ function computeRollingDaily(allDrinks) {
   // 'T00:00' : `new Date('YYYY-MM-DD')` parse en UTC minuit — dans un
   // fuseau négatif la série démarrait la veille.
   const start = new Date(days[0] + 'T00:00:00');
-  const end = new Date();
+  const end = new Date(now);
   end.setHours(0, 0, 0, 0);
   const out = [];
   for (let d = new Date(start); d <= end; d = _addDays(d, 1)) {
