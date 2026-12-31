@@ -354,26 +354,17 @@ class DatabaseManager {
     async maybeAutoBackup({ intervalMs = 24 * 3600 * 1000, keep = 5 } = {}) {
         try {
             const last = Number(await this.getSetting('backup.lastAutoAt')) || 0;
-            if (Date.now() - last < intervalMs) return false;
-            const [categories, drinks, settings, drinkRatings] = await Promise.all([
-                this.db.categories.toArray(),
-                this.db.drinks.toArray(),
-                this.db.settings.toArray(),
-                this.db.drinkRatings.toArray()
-            ]);
-            if (drinks.length === 0 && categories.length === 0) {
+            const age = Date.now() - last; // négatif : l'horloge a été un temps dans le futur
+            if (age >= 0 && age < intervalMs) return false;
+            const data = await this.db.transaction('r', this._personalTables(), () => this._readPersonalTables());
+            if (![data.categories, data.drinks, data.events, data.people].some(rows => rows.length)) {
                 await this.setSetting('backup.lastAutoAt', Date.now());
                 return false;
             }
             await this.db.backups.add({
                 createdAt: new Date(),
                 label: 'auto',
-                json: JSON.stringify({
-                    version: '1.0',
-                    exportDate: new Date().toISOString(),
-                    reason: 'auto-backup',
-                    categories, drinks, settings, drinkRatings
-                })
+                json: JSON.stringify({ ...data, reason: 'auto-backup' })
             });
             const all = await this.db.backups.toArray();
             const autos = all.filter(b => b.label === 'auto').sort((a, b) => a.id - b.id);
@@ -1146,8 +1137,8 @@ class DatabaseManager {
     }
 
     // Valide AVANT toute écriture, puis remplace sous snapshot (abandon si le
-    // snapshot échoue). Une table absente du fichier (snapshot de normalisation)
-    // garde l’état courant au lieu d’être vidée.
+    // snapshot échoue). Une table absente garde l’état courant, sauf `events` et
+    // `people` à l’import d’un ancien fichier : il peut venir d’un autre journal.
     async _writeBackupData(data, label) {
         if (!isBackupData(data)) throw new Error(t('formatDeDonneesInvalide'));
         // Les exports antérieurs à v5 n'ont pas encore d'identité de partage.
@@ -1164,10 +1155,10 @@ class DatabaseManager {
             await this.db.drinks.bulkAdd(drinks);
             await this.db.settings.bulkAdd(settings);
             await this.db.drinkRatings.bulkAdd(data.drinkRatings ?? previous.drinkRatings);
-            // Fichier antérieur à v6 (sans `events`) : accepté, table vide.
-            await this.db.events.bulkAdd((data.events || []).map(e => e.uid ? e : { ...e, uid: genUid() }));
-            // Fichier antérieur à v8 (sans `people`) : accepté, table vide.
-            await this.db.people.bulkAdd((data.people || []).map(p => p.uid ? p : { ...p, uid: genUid() }));
+            for (const name of ['events', 'people']) {
+                const rows = data[name] ?? (label === 'pre-restore' ? previous[name] : []);
+                await this.db[name].bulkAdd(rows.map(row => row.uid ? row : { ...row, uid: genUid() }));
+            }
         });
     }
 
@@ -1189,7 +1180,11 @@ class DatabaseManager {
     }
 
     async clearAllData() {
-        return this._replacePersonalTables('pre-clear', () => this.initializeDefaultSettings());
+        return this._replacePersonalTables('pre-clear', async previous => {
+            await this.initializeDefaultSettings();
+            // Sans `lang`, le journal repris passerait pour un journal d'avant la 3.56 : français.
+            await this.db.settings.bulkAdd(previous.settings.filter(row => row.key === 'lang'));
+        });
     }
 
 }

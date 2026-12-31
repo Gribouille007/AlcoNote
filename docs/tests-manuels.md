@@ -74,6 +74,8 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   anglais ne déborde (boutons, puces, onglets) ; une catégorie « Beer »
   a l'icône de la bière ; scanner : nom du produit en anglais si
   OpenFoodFacts l'a.
+  Réinitialiser le journal, ajouter une boisson, relancer : la langue ne
+  change pas.
 - **Recherche Catégories** : taper le « + » sur un résultat de recherche
   ajoute bien la boisson (régression historique).
 - **Recherche tolérante** : « BIERE », « biere » et « Bière » donnent la même
@@ -159,7 +161,9 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
 - **Sauvegardes locales** — Paramètres › Sauvegardes locales : la liste
   montre date, type et nombre de boissons. Ouvrir une sauvegarde, annuler la
   restauration (rien ne change), puis restaurer : le journal revient à cet
-  état et une copie « Avant restauration » apparaît en tête de liste.
+  état et une copie « Avant restauration » apparaît en tête de liste. Les repas,
+  mesures d’éthylotest et compagnons sont encore là après avoir restauré une
+  copie automatique.
 - **BAC — prévision de session** : juste après un verre, le pointillé gris
   MONTE d'abord puis redescend, au-dessus de la courbe « Sans nouvelle
   boisson » ; rien n'est coupé au bord droit. « Masquée » le retire. Glisser

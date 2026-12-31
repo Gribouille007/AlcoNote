@@ -328,7 +328,9 @@ première langue du navigateur qu'on sait afficher, sinon l'anglais.
 Au premier lancement de la 3.56 (`initLangSetting`, une seule fois : tant
 que `settings.lang` est absent), un journal déjà rempli reçoit `fr` (l'app
 n'existait qu'en français : pas de bascule surprise sur un téléphone en
-néerlandais) ; un nouvel utilisateur reçoit `auto`.
+néerlandais) ; un nouvel utilisateur reçoit `auto`. « Réinitialiser le journal »
+garde `lang`, seul réglage perso conservé : effacé, il faisait prendre le journal
+repris pour un journal d'avant la 3.56, donc français au lancement suivant.
 
 - **Dictionnaires** : `proto/i18n.jsx` (chargé avant `shared.jsx`),
   `STRINGS.fr` / `STRINGS.en`, une clé par texte, **mêmes clés et mêmes
