@@ -357,7 +357,7 @@ test('carte : toucher un rond liste ses boissons regroupées, « Tout » ajoute 
   try {
     const bar = { latitude: 50.8466, longitude: 4.3528 };
     await seed(page, { drinks: [
-      sample({ time: '00:01', location: bar }), sample({ time: '00:02', location: bar }),
+      sample({ time: '00:01', quantity: 12.5, alcoholContent: 4.75, location: bar }), sample({ time: '00:02', location: bar }),
       sample({ name: 'Rouge fictif', category: 'Vin', time: '00:03', location: bar }),
       sample({ name: 'Ancienne fictive', date: '2020-01-15', location: bar }),
     ] });
@@ -377,6 +377,7 @@ test('carte : toucher un rond liste ses boissons regroupées, « Tout » ajoute 
     await map.scrollIntoViewIfNeeded();
     let list = await open(3);
     assert.match(await list.textContent(), /Pils fictive.*Rouge fictif/);
+    assert.match(await list.textContent(), /12,5 cL · 4,75%/);
     assert.doesNotMatch(await list.textContent(), /Ancienne/);
     await list.getByRole('button', { name: 'Fermer' }).click();
     await list.waitFor({ state: 'hidden' });

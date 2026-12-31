@@ -639,6 +639,11 @@ test('categoryTotals / topSessionsByPeak — totaux par catégorie, records', ()
   assert.deepEqual([b.name, b.count, b.spend, b.volume], ['Bière', 2, 3, 1]);
   assert.deepEqual([v.name, v.count, v.avgAbv, v.fav], ['Vin', 1, 12, 'Rouge']);
   assert.deepEqual(categoryTotals([]), []);
+  // Degré moyen pondéré par le volume, 0 % compris : 25 cL à 5 % + 50 cL à 8 % + 25 cL à 0 %.
+  const mix = [[25, 5], [50, 8], [25, 0]].map(([quantity, alcoholContent]) => beer('2026-06-01', '20:00', { quantity, alcoholContent }));
+  assert.equal(categoryTotals(mix.slice(0, 2))[0].avgAbv, 7);
+  assert.equal(categoryTotals(mix)[0].avgAbv, 5.25);
+  assert.equal(categoryTotals([beer('2026-06-01', '20:00', { quantity: 0 })])[0].avgAbv, 0, 'volume nul');
   const S = (peakBac) => ({ peakBac });
   assert.deepEqual(topSessionsByPeak([S(300), S(199), S(900), S(200), S(500)]).map(s => s.peakBac), [900, 500, 300]);
 });

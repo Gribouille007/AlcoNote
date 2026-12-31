@@ -29,6 +29,7 @@ width)` garantit que la dernière colonne touche le bord droit et expose
 case active (infobulle collante + lien « Voir … ») ; 2e tap sur la même
 case (ou le lien) = `onPickPeriod` → ouvre ce jour (ou ce mois). Jamais
 de pick sur une case future ; un geste annulé (défilement) ne choisit rien.
+La grille s'affiche dès qu'une boisson existe, même à 0 % (jours sobres visibles).
 
 **Le spec `CHART`** (stats-charts.jsx, `Object.freeze`) est la SOURCE
 UNIQUE de toute géométrie/typo/trait de la famille : tailles de police
@@ -394,6 +395,9 @@ comparée gagnent un jour ensemble. Calendrier et Tendances reçoivent ce `dayMs
 (prop de `sp`) au lieu de lire la date eux-mêmes. « Tout » finit toujours à ce jour ;
 « Jour », « Semaine »… restent sur la période choisie, avec « Revenir à
 aujourd'hui ».
+
+**Degré moyen** d'une catégorie (`categoryTotals`) : pondéré par le volume,
+boissons à 0 % comprises, comme dans Comparer (25 cL à 5 % + 25 cL à 0 % = 2,5 %).
 
 **Calories** : `ethanolKcal(drinks)` (shared.jsx) = Σ grammes d’éthanol ×
 `ETHANOL_KCAL_PER_G` (7, gelé), sans arrondi intermédiaire ; seul

@@ -232,7 +232,7 @@ function buildFavoriteCard(drinks, favKeys = []) {
   const variants = [...fam.values()].sort((a, b) => b.count - a.count);
   const fmtVariant = v => {
     const abv = Number(v.abv);
-    return `${v.quantity != null ? v.quantity : '—'} ${v.unit || ''} · ${Number.isFinite(abv) ? fmtDecimal(abv, 3) : '—'} %`.replace(/\s+·/, ' ·');
+    return `${v.quantity != null ? fmtDecimal(v.quantity, 3) : '—'} ${v.unit || ''} · ${Number.isFinite(abv) ? fmtDecimal(abv, 3) : '—'} %`.replace(/\s+·/, ' ·');
   };
   const lines = [];
   if (variants.length > 1) lines.push(t('variantesContenanceOuDegre', {

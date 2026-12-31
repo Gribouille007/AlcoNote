@@ -1511,7 +1511,7 @@ function HeatmapSection({ drinks, allDrinks, period, range, anchor, sober, dayMs
   const pick = React.useCallback((cell) => {
     if (cell && cell.pick && onPickPeriod) onPickPeriod(cell.pick.period, cell.pick.anchor);
   }, [onPickPeriod]);
-  const hasData = model.cells.some(c => c.grams > 0);
+  const hasData = model.cells.some(c => c.count > 0);
   // Hauteur réservée avant la 1re mesure = hauteur réelle à la largeur
   // de repli (la grille dérive sa hauteur de la largeur) : pas de vide sous
   // une grille courte (« Tout » avec peu d'années).
@@ -2135,20 +2135,22 @@ function categoryTotals(drinks) {
   const map = {};
   for (const d of (drinks || [])) {
     const cat = canonicalCat(d.category) || 'Autre';
-    const e = map[cat] || (map[cat] = { name: cat, count: 0, volume: 0, grams: 0, spend: 0, abvSum: 0, abvN: 0, names: {} });
+    const e = map[cat] || (map[cat] = { name: cat, count: 0, volume: 0, grams: 0, spend: 0, clAbv: 0, names: {} });
     e.count++;
-    e.volume += toCl(d.quantity, d.unit) / 100;
+    const cl = toCl(d.quantity, d.unit);
+    e.volume += cl / 100;
+    // Degré moyen pondéré par le volume, 0 % compris, comme Comparer.
+    e.clAbv += cl * (Number(d.alcoholContent) || 0);
     e.grams += drinkAlcoholGrams(d);
     if (isPricedDrink(d)) e.spend += Number(d.price);
-    if (d.alcoholContent) { e.abvSum += d.alcoholContent; e.abvN++; }
     // Clé normalisée (comme Top boissons / « Boissons diff. ») : la
     // favorite ne se scinde pas sur une variante de casse/espaces.
     const k = drinkNameKey(d.name);
     const rec = e.names[k] || (e.names[k] = { name: (d.name || '').trim(), count: 0 });
     rec.count++;
   }
-  return Object.values(map).map(({ names, abvSum, abvN, ...e }) => ({
-    ...e, avgVolume: e.volume / e.count, avgAbv: abvN ? abvSum / abvN : 0,
+  return Object.values(map).map(({ names, clAbv, ...e }) => ({
+    ...e, avgVolume: e.volume / e.count, avgAbv: e.volume ? clAbv / (e.volume * 100) : 0,
     fav: Object.values(names).sort((a, b) => b.count - a.count)[0].name,
   })).sort((a, b) => b.count - a.count);
 }
@@ -2490,7 +2492,7 @@ function ProjectionSection({ collapsed, toggleSection, allSessions, weight, gend
             <div style={{ display: 'grid', gap: 6, marginTop: 12 }}>
               {counted.slice().reverse().map((d, i) => (
                 <StatRow key={d.id || i} truncateLabel label={d.name}
-                  value={`${d.quantity} ${d.unit} · ${fmtDecimal(d.alcoholContent || 0)}% · ${fmtElapsedSince(bacInfo.nowMs - drinkStartMs(d))}`} />
+                  value={`${fmtDecimal(d.quantity, 3)} ${d.unit} · ${fmtDecimal(d.alcoholContent || 0)}% · ${fmtElapsedSince(bacInfo.nowMs - drinkStartMs(d))}`} />
               ))}
             </div>
           )}

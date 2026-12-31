@@ -56,13 +56,14 @@ test('période incomplète : bornes observées et phrase de portée', () => {
 
 test('boisson favorite : concorde avec Top boissons, variantes, épingles', () => {
   const ds = [
-    drink('2026-12-01'), drink('2026-12-02', { name: 'jupiler ', quantity: 50 }), drink('2026-12-03'),
+    drink('2026-12-01'), drink('2026-12-02', { name: 'jupiler ', quantity: 12.5 }), drink('2026-12-03'),
     drink('2026-12-03', { name: 'Orval', alcoholContent: 6.2 }),
   ];
   const c = buildFavoriteCard(ds, []);
   assert.equal(c.title, topDrinksByName(ds)[0].name);
   assert.equal(c.figure, '3');
-  assert.equal(c.rows.length, 2, 'deux variantes (25 cL / 50 cL)');
+  assert.equal(c.rows.length, 2, 'deux variantes (25 cL / 12,5 cL)');
+  assert.match(c.rows[1].label, /^12,5 cL/);
   assert.match(c.lines.join(' '), /2 variantes/);
   assert.match(c.note, /favoris épinglés n’entrent pas/);
   assert.doesNotMatch(c.lines.join(' '), /aussi partie/);

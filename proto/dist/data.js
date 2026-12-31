@@ -1316,13 +1316,17 @@ async function addPerson(payload) {
   return r;
 }
 
-// La personne liée à un ami du partage, créée au premier choix.
-async function ensurePersonForFriend(member, people) {
-  const hit = (people || []).find(p => p.friendAuthorId && p.friendAuthorId === member.userId);
-  return hit || addPerson({
+// La personne liée à un ami du partage, créée au premier choix. Cherchée puis
+// créée dans une seule transaction : un double tap ne crée qu'une personne.
+async function ensurePersonForFriend(member) {
+  const db = await waitForDb();
+  if (!db) throw new Error(t('dbIndisponible'));
+  const person = await db.db.transaction('rw', db.db.people, async () => (await db.getAllPeople()).find(p => p.friendAuthorId && p.friendAuthorId === member.userId) || db.addPerson({
     name: member.displayName || t('ami'),
     friendAuthorId: member.userId
-  });
+  }));
+  dataBus.bump('people');
+  return person;
 }
 
 // Supprime la personne et la retire de toutes les boissons.

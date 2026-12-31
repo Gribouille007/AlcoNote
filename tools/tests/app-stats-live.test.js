@@ -54,6 +54,22 @@ test('temps bourré : suit l’horloge', async () => {
   assert.notEqual(tile(), before);
 });
 
+test('Calendrier : la grille s’affiche avec seulement des boissons à 0 %, pas « Aucune donnée »', async () => {
+  const day = (alcoholContent) => ({ drinks: [{ date: '2026-06-16', time: '12:00', quantity: 25, unit: 'cL', alcoholContent }],
+    period: 'week', range: ctx.window.getPeriodRange('week', at(16, 12)), anchor: at(16, 12), dayMs: at(16, 0), sober: 2, collapsed: new Set() });
+  const Comp = ctx.window.STATS_SECTIONS.find((s) => s.id === 'heatmap').Comp;
+  const show = async (props) => {
+    const host = ctx.document.body.appendChild(ctx.document.createElement('div'));
+    const root = ctx.window.ReactDOM.createRoot(host);
+    await ctx.act(async () => root.render(ctx.window.React.createElement(Comp, props)));
+    const out = [!!host.querySelector('svg[role="img"]'), /Aucune donnée/.test(host.textContent)];
+    await ctx.act(async () => { root.unmount(); host.remove(); });
+    return out;
+  };
+  assert.deepEqual(await show(day(0)), [true, false]);
+  assert.deepEqual(await show({ ...day(0), drinks: [] }), [false, true], 'aucune boisson : le message reste');
+});
+
 test('minuit page ouverte : les deux périodes comparées gagnent un jour', async () => {
   const row = () => [...section('recap').querySelectorAll('[role="group"]')].slice(-2)
     .map((el) => el.getAttribute('aria-label'));
@@ -227,7 +243,7 @@ test('Éthylotest : seules les mesures de la période comptent', async () => {
   assert.match(section('sessions').textContent, /Mesures3Record mesuré3/);
 });
 
-test('liste des consommations : virgule décimale en français', { todo: 'stats-C2' }, async () => {
+test('liste des consommations : virgule décimale en français', async () => {
   await wakeAt(at(20, 12, 30));
   await drink({ date: '2026-06-20', time: '12:20' });
   await ctx.clickText(/prises en compte|consommations prises/i, 200);
