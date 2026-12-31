@@ -221,8 +221,9 @@ re-demander une permission ailleurs :
 ## Compagnons (`people`, `drinks.with`)
 
 - Une **personne** est un contact libre ou un ami du partage
-  (`friendAuthorId` = son `userId`). `ensurePersonForFriend(member, people)`
-  crée la personne liée au premier choix de l'ami, puis la réutilise.
+  (`friendAuthorId` = son `userId`). `ensurePersonForFriend(member)`
+  crée la personne liée au premier choix de l'ami, puis la réutilise (lecture et
+  création dans une seule transaction : un double tap n'en crée qu'une).
 - `drinks.with` stocke des **uid** de `people`, sur chaque boisson (pas sur la
   session, dont l'id n'est pas stable). La page de session applique la même
   liste à toutes ses boissons (`setDrinksCompanions`).

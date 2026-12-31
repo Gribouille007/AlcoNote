@@ -232,7 +232,7 @@ function buildFavoriteCard(drinks, favKeys = []) {
   const variants = [...fam.values()].sort((a, b) => b.count - a.count);
   const fmtVariant = v => {
     const abv = Number(v.abv);
-    return `${v.quantity != null ? v.quantity : '—'} ${v.unit || ''} · ${Number.isFinite(abv) ? fmtDecimal(abv, 3) : '—'} %`.replace(/\s+·/, ' ·');
+    return `${v.quantity != null ? fmtDecimal(v.quantity, 3) : '—'} ${v.unit || ''} · ${Number.isFinite(abv) ? fmtDecimal(abv, 3) : '—'} %`.replace(/\s+·/, ' ·');
   };
   const lines = [];
   if (variants.length > 1) lines.push(t('variantesContenanceOuDegre', {
@@ -499,7 +499,9 @@ function wrappedBuckets(period, w) {
       out.push({
         start: new Date(cur),
         end: bEnd,
-        label: `S${i}`,
+        label: t('semaineCourt', {
+          n: i
+        }),
         fullLabel: t('semaineDu', {
           _wDayLabel: _wDayLabel(cur)
         }),
@@ -649,12 +651,16 @@ function buildSoberCard(drinks, w) {
   if (r.best.len > 0) {
     rows.push({
       label: t('plusLongueSuiteSansAlcool'),
-      value: `${r.best.len} j`
+      value: t('joursCourt', {
+        n: r.best.len
+      })
     });
   }
   if (r.bestDrink > 0) rows.push({
     label: t('plusLongueSuiteAvecAlcool'),
-    value: `${r.bestDrink} j`
+    value: t('joursCourt', {
+      n: r.bestDrink
+    })
   });
   const lines = [];
   if (r.best.len > 1) lines.push(t('duAu2', {

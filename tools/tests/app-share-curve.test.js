@@ -130,9 +130,15 @@ test('proximité : désactivée par défaut, réglage avec explication, question
   await act(async () => { const d = await add('21:30', 25, 5, null); id = d.id; await w.attachLocationToDrink(d.id, d.uid); }, 600);
   assert.deepEqual({ ...calls.find(Boolean) }, { lat: 50.847, lng: 4.353 }, 'position arrondie avant de quitter le téléphone');
   await ctx.waitFor(() => /Tu es avec Léa \?/.test(ctx.text()) && /21:30/.test(ctx.text()), { label: 'question' });
+  const real2 = w.dbManager.setDrinksCompanions;
+  w.dbManager.setDrinksCompanions = () => Promise.reject(new Error('QuotaExceededError'));
+  try { await ctx.clickText(/^Oui$/, 400); } finally { w.dbManager.setDrinksCompanions = real2; }
+  assert.match(ctx.text(), /Enregistrement impossible/, 'échec dit');
+  assert.match(ctx.text(), /Tu es avec Léa \?/, 'la question reste');
   await ctx.clickText(/^Oui$/, 300);
   await ctx.waitFor(() => !/Tu es avec Léa \?/.test(ctx.text()), { label: 'réponse prise en compte' });
-  const [person] = await w.dbManager.getAllPeople();
+  const [person, ...twice] = await w.dbManager.getAllPeople();
+  assert.equal(twice.length, 0, 'réessayer ne crée pas une seconde Léa');
   assert.equal(person.friendAuthorId, 'mock-lea');
   assert.deepEqual([...(await w.dbManager.getDrinkById(id)).with], [person.uid]);
   // Boisson saisie après coup : la position actuelle ne dit rien d'hier.
@@ -143,4 +149,28 @@ test('proximité : désactivée par défaut, réglage avec explication, question
   await act(() => engine().setProximity(false));
   assert.deepEqual([...server().nearby], []);
   assert.equal(await w.dbManager.getSetting('share.proximity'), null);
+});
+
+test('double tap sur « Oui » : une seule personne pour un ami', async () => {
+  const w = ctx.window, member = { userId: 'mock-double', displayName: 'Double' };
+  const [a, b] = await Promise.all([w.ensurePersonForFriend(member), w.ensurePersonForFriend(member)]);
+  assert.equal(a.uid, b.uid);
+  assert.equal((await w.dbManager.getAllPeople()).filter((p) => p.friendAuthorId === 'mock-double').length, 1);
+  await act(() => w.deletePerson(a.id));
+});
+
+test('page d’une session : « Tu étais avec… », l’échec est dit', async () => {
+  const db = ctx.window.dbManager, real = db.setDrinksCompanions;
+  await act(async () => { twin(); await engine().refreshNow(); });
+  await ctx.clickText(/^Historique$/, 400);
+  await act(() => ctx.click(ctx.buttons().find((b) => /^Statistiques de la session/.test(b.getAttribute('aria-label') || ''))), 600);
+  const yes = () => ctx.qa('[aria-label="Suggestion : Jumeau"] button, [aria-label*="Jumeau"][role="group"] button').find((b) => b.textContent === 'Oui');
+  assert.ok(yes(), 'suggestion affichée');
+  await ctx.waitFor(() => !/Enregistrement impossible/.test(ctx.text()), { label: 'message précédent parti', timeout: 9000 });
+  db.setDrinksCompanions = () => Promise.reject(new Error('QuotaExceededError'));
+  try { await act(() => ctx.click(yes())); } finally { db.setDrinksCompanions = real; }
+  assert.match(ctx.text(), /Enregistrement impossible/);
+  assert.doesNotMatch(ctx.text(), /Jumeau ajouté/);
+  assert.ok(yes(), 'la suggestion reste');
+  await ctx.clickAria(/^Retour$/, 600);   // écritures et relectures finies avant la fermeture
 });

@@ -166,7 +166,7 @@ function MapDrinksSheet({ drinks, onClose }) {
                   }}>{g.name}</div>
                   <div style={{
                     fontFamily: fontNum, fontSize: 11, color: T.muted, marginTop: 2,
-                  }}>{g.quantity} {g.unit} · {g.alcohol}%</div>
+                  }}>{fmtDecimal(g.quantity, 3)} {g.unit} · {fmtDecimal(g.alcohol, 2)}%</div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 2, flexShrink: 0 }}>
                   <span style={{ color: T.muted, fontFamily: fontNum, fontSize: 12 }}>×</span>

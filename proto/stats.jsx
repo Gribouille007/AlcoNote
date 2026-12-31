@@ -405,8 +405,9 @@ function fmtBourreTime(ms) {
   const days = Math.floor(totalMin / 1440);
   const h = Math.round((totalMin - days * 1440) / 60);
   // The rounded hour can hit 24 (e.g. 1j 23h45 → "1j 24h"); carry it.
-  if (h === 24) return `${days + 1}j`;
-  return h === 0 ? `${days}j` : `${days}j ${h}h`;
+  if (h === 24) return t('joursCompact', { n: days + 1 });
+  const d = t('joursCompact', { n: days });
+  return h === 0 ? d : `${d} ${h}h`;
 }
 
 // Durée en heures → "2h16" (formateur UNIQUE des contextes BAC : cellules
@@ -521,7 +522,9 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
     });
   };
 
-  const range = React.useMemo(() => getPeriodRange(period, anchor), [period, anchor]);
+  // « Tout » finit aujourd'hui, pas au jour où l'onglet a été ouvert.
+  const rangeDay = period === 'all' ? dayMs : anchor;
+  const range = React.useMemo(() => getPeriodRange(period, rangeDay), [period, rangeDay]);
   const allRange = React.useMemo(() => {
     if (period !== 'all') return range;
     if (drinks.length === 0) return range;
@@ -621,7 +624,7 @@ function StatsTab({ storageScope = '', hideMap = false, hideBac = false, hidePri
     prevFullDrinks: inPrevFullRange, prevFullRange,
     settings, range: allRange, anchor, onPickPeriod: pickPeriod,
     agg, prevAgg, sessions, prevSessions, allSessions,
-    streak, streakRecord, bourreMs, prevBourreMs, sober, prevSober, nowMs,
+    streak, streakRecord, bourreMs, prevBourreMs, sober, prevSober, nowMs, dayMs,
     weight, gender, bacOpts, bacAvailable, hidePrice, onOpenSession,
   };
 
@@ -1404,7 +1407,7 @@ function buildCalendarModel(drinks, period, range, anchor, now = new Date()) {
     };
   }
 
-  const weekLetters = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+  const weekLetters = [1, 2, 3, 4, 5, 6, 0].map(i => FR_DAYS_SHORT[i][0].toUpperCase());
   if (period === 'week') {
     const start = midnight(range.start);
     for (let col = 0; col < 7; col++) {
@@ -1494,13 +1497,13 @@ function calendarCellTitle(cell) {
 // Premier tap sur une case : infobulle (date, boissons, grammes) + lien
 // « Voir … » sous la grille ; second tap sur la même case (ou le lien) :
 // ouvre ce jour (ou ce mois, en « Tout ») dans l'onglet.
-function HeatmapSection({ drinks, allDrinks, period, range, anchor, sober, collapsed, toggleSection, onPickPeriod }) {
+function HeatmapSection({ drinks, allDrinks, period, range, anchor, sober, dayMs, collapsed, toggleSection, onPickPeriod }) {
   // « Jour » affiche le mois entier de l'ancre : il lui faut tout
   // l'historique — les drinks de la période ne couvrent qu'UN jour.
   const source = period === 'today' ? (allDrinks || drinks) : drinks;
   const model = React.useMemo(
-    () => buildCalendarModel(source, period, range, anchor),
-    [source, period, range, anchor]
+    () => buildCalendarModel(source, period, range, anchor, new Date(dayMs)),
+    [source, period, range, anchor, dayMs]
   );
   const [active, setActive] = React.useState(null);
   // Nouvelle période / ancre → la sélection ne pointe plus rien de visible.
@@ -1508,7 +1511,7 @@ function HeatmapSection({ drinks, allDrinks, period, range, anchor, sober, colla
   const pick = React.useCallback((cell) => {
     if (cell && cell.pick && onPickPeriod) onPickPeriod(cell.pick.period, cell.pick.anchor);
   }, [onPickPeriod]);
-  const hasData = model.cells.some(c => c.grams > 0);
+  const hasData = model.cells.some(c => c.count > 0);
   // Hauteur réservée avant la 1re mesure = hauteur réelle à la largeur
   // de repli (la grille dérive sa hauteur de la largeur) : pas de vide sous
   // une grille courte (« Tout » avec peu d'années).
@@ -1564,7 +1567,7 @@ function HeatmapSection({ drinks, allDrinks, period, range, anchor, sober, colla
 // Nombre et taux moyen, puis la liste : les plus récentes, ou les records de
 // la période (3 pics les plus hauts ≥ BAC_RECORD_MIN). Un tap ouvre la page
 // de la session (`onOpenSession`, monté par StatsTab).
-function SessionsSection({ sessions, prevSessions, period, collapsed, toggleSection, onOpenSession }) {
+function SessionsSection({ sessions, prevSessions, period, range, collapsed, toggleSection, onOpenSession }) {
   const [mode, setMode] = React.useState('recent');
   const [showAll, setShowAll] = React.useState(false);
   const total = (sessions || []).length;
@@ -1579,7 +1582,7 @@ function SessionsSection({ sessions, prevSessions, period, collapsed, toggleSect
   const nowMs = useSessionEndTick(sessions);
   const { events } = useEvents();
   const vomit = React.useMemo(() => vomitSessionStats(events, sessions), [events, sessions]);
-  const breath = React.useMemo(() => breathStats(events, sessions), [events, sessions]);
+  const breath = React.useMemo(() => breathStats(events, sessions, period === 'all' ? null : range), [events, sessions, period, range]);
   const detail = (title, rows) => (
     <div style={{ marginTop: 14 }}>
       <div style={{ color: T.ink, fontSize: 12.5, fontWeight: 500, marginBottom: 8, letterSpacing: -0.1 }}>{title}</div>
@@ -1778,15 +1781,19 @@ function vomitSessionStats(events, sessions) {
 
 // Mesures d'éthylotest (cahier v4 § 5.4, bonus) : record mesuré et écart
 // moyen app − éthylotest (> 0 : l'app surestime, le sens voulu) sur les
-// mesures tombées dans une session. null sans mesure.
-function breathStats(events, sessions) {
+// mesures tombées dans une session. null sans mesure. `range` : garde les
+// mesures de ces jours, plus celles de `sessions` prises après minuit.
+function breathStats(events, sessions, range = null) {
+  const a = range && range.start.getTime(), b = range && _addDays(range.end, 1).getTime();
+  const sessionAt = (ts) => (sessions || []).find(x => ts >= x.startTs && ts <= x.endTs);
   const pts = (events || []).filter(e => e.type === 'breath')
     .map(e => ({ ts: eventTs(e), bac: breathToBlood(e.value, e.unit) }))
-    .filter(p => Number.isFinite(p.ts) && Number.isFinite(p.bac));
+    .filter(p => Number.isFinite(p.ts) && Number.isFinite(p.bac))
+    .filter(p => !range || (p.ts >= a && p.ts < b) || sessionAt(p.ts));
   if (!pts.length) return null;
   let gap = 0, n = 0;
   for (const p of pts) {
-    const s = (sessions || []).find(x => p.ts >= x.startTs && p.ts <= x.endTs);
+    const s = sessionAt(p.ts);
     if (s) { gap += curveBacAt(s.curve, p.ts) - p.bac; n++; }
   }
   return { count: pts.length, record: Math.max(...pts.map(p => p.bac)), meanGap: n ? gap / n : null, compared: n };
@@ -1984,7 +1991,7 @@ const countTooltip = (d) => [d.fullLabel || d.label, tn('nBoissons', d.v)];
 
 // ── 2. Analyse temporelle ─────────────────────────────────────────
 function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessions, bacAvailable = true }) {
-  const dayNames = ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.'];
+  const dayName = (i) => `${FR_DAYS_SHORT[i][0].toUpperCase()}${FR_DAYS_SHORT[i].slice(1)}.`;
   // Sur « Jour », les métriques multi-jours n'ont pas de sens (un seul jour
   // de données) : jour de pointe, écart entre sessions et radar hebdo sont
   // masqués — restent l'heure de pointe, la durée de session et le bar horaire.
@@ -2031,7 +2038,7 @@ function TemporalSection({ drinks, period, collapsed, toggleSection, agg, sessio
   const hourTitle = t('parHeure');
   const cells = [
     { v: peakHour != null ? `${peakHour}h` : '—', l: t('heureDePointe') },
-    ...(multiDay ? [{ v: peakDow != null ? dayNames[peakDow] : '—', l: t('jourDePointe') }] : []),
+    ...(multiDay ? [{ v: peakDow != null ? dayName(peakDow) : '—', l: t('jourDePointe') }] : []),
     // Durées de session = modèle BAC (poids/sexe) : masquées pour un ami qui
     // ne partage pas son BAC (sinon poids par défaut → valeurs fausses).
     ...(bacAvailable ? [{ v: fmtH(avgDuration), l: t('dureeMoySession') }] : []),
@@ -2099,7 +2106,7 @@ function DeltaBadge({ delta, vs = t('periodePrecedente2') }) {
            : positive ? T.deltaPosBg : T.deltaNegBg;
   const value = `${Math.abs(delta).toFixed(0)}%`;
   const arrowIcon = flat ? Ic.trendFlat : rising ? Ic.trendUp : Ic.trendDown;
-  const ariaDir = flat ? 'stable' : (rising ? 'hausse' : 'baisse');
+  const ariaDir = flat ? 'stable' : (rising ? t('enHausse') : t('enBaisse'));
   return (
     <div style={{
       display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0,
@@ -2128,20 +2135,22 @@ function categoryTotals(drinks) {
   const map = {};
   for (const d of (drinks || [])) {
     const cat = canonicalCat(d.category) || 'Autre';
-    const e = map[cat] || (map[cat] = { name: cat, count: 0, volume: 0, grams: 0, spend: 0, abvSum: 0, abvN: 0, names: {} });
+    const e = map[cat] || (map[cat] = { name: cat, count: 0, volume: 0, grams: 0, spend: 0, clAbv: 0, names: {} });
     e.count++;
-    e.volume += toCl(d.quantity, d.unit) / 100;
+    const cl = toCl(d.quantity, d.unit);
+    e.volume += cl / 100;
+    // Degré moyen pondéré par le volume, 0 % compris, comme Comparer.
+    e.clAbv += cl * (Number(d.alcoholContent) || 0);
     e.grams += drinkAlcoholGrams(d);
     if (isPricedDrink(d)) e.spend += Number(d.price);
-    if (d.alcoholContent) { e.abvSum += d.alcoholContent; e.abvN++; }
     // Clé normalisée (comme Top boissons / « Boissons diff. ») : la
     // favorite ne se scinde pas sur une variante de casse/espaces.
     const k = drinkNameKey(d.name);
     const rec = e.names[k] || (e.names[k] = { name: (d.name || '').trim(), count: 0 });
     rec.count++;
   }
-  return Object.values(map).map(({ names, abvSum, abvN, ...e }) => ({
-    ...e, avgVolume: e.volume / e.count, avgAbv: abvN ? abvSum / abvN : 0,
+  return Object.values(map).map(({ names, clAbv, ...e }) => ({
+    ...e, avgVolume: e.volume / e.count, avgAbv: e.volume ? clAbv / (e.volume * 100) : 0,
     fav: Object.values(names).sort((a, b) => b.count - a.count)[0].name,
   })).sort((a, b) => b.count - a.count);
 }
@@ -2483,7 +2492,7 @@ function ProjectionSection({ collapsed, toggleSection, allSessions, weight, gend
             <div style={{ display: 'grid', gap: 6, marginTop: 12 }}>
               {counted.slice().reverse().map((d, i) => (
                 <StatRow key={d.id || i} truncateLabel label={d.name}
-                  value={`${d.quantity} ${d.unit} · ${fmtDecimal(d.alcoholContent || 0)}% · ${fmtElapsedSince(bacInfo.nowMs - drinkStartMs(d))}`} />
+                  value={`${fmtDecimal(d.quantity, 3)} ${d.unit} · ${fmtDecimal(d.alcoholContent || 0)}% · ${fmtElapsedSince(bacInfo.nowMs - drinkStartMs(d))}`} />
               ))}
             </div>
           )}
@@ -2617,18 +2626,18 @@ function buildCumulativeComparison(curDrinks, prevDrinks, range, prevRange, metr
 
 // Une carte, trois lectures : par mois et moyenne mobile (tout l'historique,
 // quelle que soit la période), cumul face à la période précédente.
-function TrendsSection({ allDrinks, drinks, prevFullDrinks, range, prevFullRange, collapsed, toggleSection }) {
+function TrendsSection({ allDrinks, drinks, prevFullDrinks, range, prevFullRange, dayMs, collapsed, toggleSection }) {
   const [picked, setPicked] = React.useState('month');
   const monthly = React.useMemo(() => {
-    const m = computeMonthlyTrends(allDrinks);
+    const m = computeMonthlyTrends(allDrinks, new Date(dayMs));
     return { ...m, data: m.labels.map((label, i) => ({ label, fullLabel: m.fullLabels[i], v: m.alcoholG[i], count: m.drinks[i] })) };
-  }, [allDrinks]);
-  const rolling = React.useMemo(() => computeRollingDaily(allDrinks), [allDrinks]);
+  }, [allDrinks, dayMs]);
+  const rolling = React.useMemo(() => computeRollingDaily(allDrinks, new Date(dayMs)), [allDrinks, dayMs]);
   // Période précédente COMPLÈTE : la courbe montre où elle a fini (les
   // badges Δ%, eux, comparent « à date »).
   const cum = React.useMemo(
-    () => (prevFullDrinks && prevFullRange ? buildCumulativeComparison(drinks, prevFullDrinks, range, prevFullRange, 'grams') : null),
-    [drinks, prevFullDrinks, range, prevFullRange]
+    () => (prevFullDrinks && prevFullRange ? buildCumulativeComparison(drinks, prevFullDrinks, range, prevFullRange, 'grams', new Date(dayMs)) : null),
+    [drinks, prevFullDrinks, range, prevFullRange, dayMs]
   );
   const available = {
     month: monthly.data.length >= 2,
@@ -2705,7 +2714,7 @@ const monthTooltip = (d) => [d.fullLabel, `${d.v} ${t('gDAlcool2')}`, tn('nVerre
 // Accumulateur glissant : chaque somme courante gagne le jour courant et perd
 // le jour qui sort de sa fenêtre → O(jours) au lieu de O(jours × 30). Renvoie
 // les 30 derniers jours `{ date, daily, r7, r30 }`.
-function computeRollingDaily(allDrinks) {
+function computeRollingDaily(allDrinks, now = new Date()) {
   const byDay = {};
   for (const d of allDrinks) {
     if (!d.date) continue;
@@ -2716,7 +2725,7 @@ function computeRollingDaily(allDrinks) {
   // 'T00:00' : `new Date('YYYY-MM-DD')` parse en UTC minuit — dans un
   // fuseau négatif la série démarrait la veille.
   const start = new Date(days[0] + 'T00:00:00');
-  const end = new Date(); end.setHours(0, 0, 0, 0);
+  const end = new Date(now); end.setHours(0, 0, 0, 0);
   const out = [];
   for (let d = new Date(start); d <= end; d = _addDays(d, 1)) {
     const k = _fmtIso(d);
