@@ -267,6 +267,7 @@ test('groupFamilies / variantLabel — une ligne par nom et catégorie, contenan
   assert.deepEqual(jup.variants.map((v) => variantLabel(v, jup.degrees.length > 1)), ['1 EcoCup', '50 cL'],
     '1 EcoCup = 25 cL, avant 50 cL');
   assert.equal(jup.main.quantity, 50, 'fiche de la plus bue');
+  assert.equal(variantLabel({ quantity: 0.125, unit: 'L' }), '0,125 L', 'un verre de 12,5 cL saisi en litres');
   assert.deepEqual(chouffe.variants.map((v) => variantLabel(v, chouffe.degrees.length > 1)), ['33 cL · 8°', '33 cL · 10°']);
   assert.deepEqual(groupFamilies(fams, { keepOrder: true })[0].name, 'Orval', 'ordre reçu conservé (recherche)');
   const cup = jup.variants.find((v) => v.unit === 'EcoCup');

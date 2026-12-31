@@ -1038,7 +1038,7 @@ const EventEditor = {
 
 // Heure de fin proposée pour « Tu as fini ta X ? » (helper pur) : début +
 // durée moyenne des boissons finies de la même catégorie (30 min à défaut),
-// jamais après maintenant.
+// jamais après maintenant ni avant le début.
 function suggestDrinkEnd(drink, drinks, nowMs = Date.now()) {
   const start = new Date(`${drink.date}T${drink.time}`).getTime();
   let sum = 0,
@@ -1053,7 +1053,7 @@ function suggestDrinkEnd(drink, drinks, nowMs = Date.now()) {
     }
   }
   const dur = n ? sum / n : 30 * 60_000;
-  return Math.min(nowMs, start + dur);
+  return Math.max(start, Math.min(nowMs, start + dur));
 }
 
 // Boissons en cours triées par début : [{ drink, start }].

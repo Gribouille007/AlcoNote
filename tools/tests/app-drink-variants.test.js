@@ -262,6 +262,25 @@ test('nouveau prix de référence : appliqué aux boissons sauf aux prix perso, 
   assert.equal(await price(like('Chimay', 33, 9)), 6, 'les prochains ajouts à 6 €');
 });
 
+// donnees-C3 : le prix revient (repli de buildFamilies), l'écran le dit avant.
+test('prix de référence vidé sans toucher aux boissons : l’écran prévient qu’il sera repris', async () => {
+  const hint = /Laissé vide, le prix reste celui de la dernière boisson \(5 €\)/;
+  await editDrink('Chimay', '33 cL');
+  assert.doesNotMatch(ctx.text(), hint);
+  await ctx.setInput(ctx.findInputByAria(/^Prix de référence$/), '');
+  assert.doesNotMatch(ctx.text(), hint, 'option active : le prix part vraiment');
+  await ctx.act(async () => { ctx.click(ctx.q('[role="switch"][aria-label="Mettre à jour les boissons existantes"]')); await ctx.sleep(80); });
+  assert.match(ctx.text(), hint);
+  await ctx.clickText(/^Enregistrer$/, 600);
+  await editDrink('Chimay', '33 cL');
+  assert.equal(ctx.findInputByAria(/^Prix de référence$/).value, '5', 'comme annoncé');
+  await ctx.setInput(ctx.findInputByAria(/^Prix de référence$/), '');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  await editDrink('Chimay', '33 cL');
+  assert.equal(ctx.findInputByAria(/^Prix de référence$/).value, '', 'option active : enlevé');
+  await ctx.clickText(/^Annuler$/, 400);
+});
+
 test('« Supprimer toutes les entrées » : la contenance affichée seulement ; « Annuler » rend tout', async () => {
   const lieu = { latitude: 50, longitude: 4, address: 'Rue Fictive' };
   await ctx.act(async () => {
@@ -278,4 +297,25 @@ test('« Supprimer toutes les entrées » : la contenance affichée seulement ; 
   assert.deepEqual((await rows()).map((d) => d.quantity), [75]);
   await ctx.clickText(/^Annuler$/, 600);
   assert.deepEqual(await rows(), before);
+});
+
+// donnees-I9 : le tap sur la ligne arrive avant que la liste se soit relue.
+test('toucher une entrée pendant sa suppression : la modification se ferme, sans « non trouvée »', async () => {
+  await addAll([['Fugace', 33, 6], ['Fugace', 33, 6]]);
+  await ctx.waitFor(() => ctx.q('[aria-label="Voir les détails de Fugace"]'), { label: 'Fugace listée' });
+  await ctx.clickAria(/^Voir les détails de Fugace$/, 300);
+  const row = sheet().querySelector('[aria-label^="Modifier l\'entrée du"]');
+  await ctx.act(async () => {
+    ctx.click(sheet().querySelector('[aria-label="Supprimer cette entrée"]'));
+    ctx.click(row);
+    await ctx.sleep(700);
+  });
+  assert.equal((await pils('Fugace')).length, 1);
+  await ctx.waitFor(() => !ctx.findInputByAria(/^Heure de fin$/), { label: 'plus rien à modifier : fermée' });
+  assert.ok(sheet(), 'la fiche, elle, reste ouverte');
+  await ctx.clickAria(/^Modifier l'entrée du/, 300);
+  assert.ok(ctx.findInputByAria(/^Heure de fin$/), 'l’autre entrée se modifie toujours');
+  await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '40');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  assert.equal((await pils('Fugace'))[0].quantity, 40);
 });

@@ -42,7 +42,7 @@ test('drinkEndedAtFor — en cours, fin saisie, passage de minuit, ouverture > 4
   assert.equal(DRINK_MAX_OPEN_H, 4);
 });
 
-test('drinkEndedAtFor — nuit du changement d’heure : la fin reste l’heure saisie', { todo: 'donnees-C2' }, () => {
+test('drinkEndedAtFor — nuit du changement d’heure : la fin reste l’heure saisie', () => {
   const tz = process.env.TZ;
   process.env.TZ = 'Europe/Brussels';
   try {
@@ -57,6 +57,7 @@ test('suggestDrinkEnd — durée moyenne de la catégorie, 30 min par défaut, b
   const drink = { date: '2026-06-10', time: '21:00', category: 'Bière' };
   const start = new Date('2026-06-10T21:00').getTime();
   assert.equal(suggestDrinkEnd(drink, [], start + 5 * H), start + 30 * 60_000);
+  assert.equal(suggestDrinkEnd(drink, [], start - H), start, 'début à venir : jamais une fin avant le début');
   const hist = [
     { date: '2026-06-01', time: '20:00', category: 'Bière', endedAt: new Date('2026-06-01T20:20').toISOString() },
     { date: '2026-06-02', time: '20:00', category: 'Bière', endedAt: new Date('2026-06-02T20:40').toISOString() },

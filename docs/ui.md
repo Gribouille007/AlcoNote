@@ -35,8 +35,10 @@ Définies dans `shared.jsx` (chargé en premier, donc disponibles partout) :
   d'origine (édition), jamais sur une date/heure fantôme.
 
 Les sheets d'add/édition (`AddDrinkSheet`, `EditEntrySheet`,
-`EditFamilySheet`) et le poids (Paramètres › `ProfileRow numeric`)
-composent uniquement avec ces primitives. Les sheets montées dans
+`EditFamilySheet`), le poids et la taille (Paramètres › `ProfileRow numeric`)
+composent uniquement avec ces primitives. `ProfileRow` enregistre à la perte de
+focus (`SettingsDrawer` la provoque à la fermeture : Retour, Échap) et refuse une valeur hors `min` / `max` (30–200 kg, 50–250 cm) : toast, et
+l'ancienne valeur revient. Les sheets montées dans
 `app.jsx` / `history.jsx` portent un `key={…id}` pour un remount propre
 quand la cible change (évite des champs figés sur l'ancienne cible).
 
@@ -123,7 +125,9 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   n'ont donc plus de marge réservée en bas. Les tests passent par `ctx.openAddDrink()`.
 - **Début / fin d'une boisson** : le bouton principal d'`AddDrinkSheet` est
   « Je commence » (`endedAt: null`) ; « Déjà finie ? » ouvre Début / Fin
-  (`drinkEndedAtFor`, fin avant début ⇒ lendemain ; début > 4 h ⇒ bolus) et
+  (`drinkEndedAtFor`, fin avant début ⇒ lendemain ; début > 4 h ⇒ bolus ; fin pas
+  touchée ⇒ elle suit le début : `suggestDrinkEnd`, durée moyenne de la catégorie
+  ou 30 min, jamais après maintenant — choix du propriétaire) et
   le bouton redevient « Enregistrer ». `EditEntrySheet` montre la fin
   (« Fin (en cours) ») ; tant qu'on n'y touche pas, elle suit le début
   (`shiftedEndedAt`, même durée).

@@ -257,7 +257,8 @@ Export/import JSON : les nouvelles tables sont incluses. Un import ancien
 
 - **Ajout** : le bouton principal devient « Je commence » (boisson en cours).
   Un lien secondaire « Déjà finie » ouvre les champs Début / Fin, préremplis
-  avec maintenant / maintenant.
+  avec maintenant / maintenant. (Depuis la 3.61.13, la fin suit le début tant
+  qu'on n'y touche pas : `docs/ui.md`.)
 - **Bandeau « En cours »** sous l'en-tête, persistant, sur tous les onglets :
   « Pinte Leffe · depuis 21:14 · 23 min » avec un bouton **Fini**. Avec
   plusieurs boissons en cours, une ligne par boisson, plus un bouton

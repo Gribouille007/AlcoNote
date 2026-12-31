@@ -33,7 +33,8 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   « Je commence » ; le bandeau « En cours » montre la boisson, « Fini » la
   clôt ; après 1 h 30 la question « Tu as fini ta X ? » apparaît ; Retour
   système depuis le panneau du « + » le referme sans quitter l'app.
-- **v4 — « Déjà finie ? »** : Début / Fin saisis, fin avant le début = le
+- **v4 — « Déjà finie ? »** : dater d'hier 21:00 → la fin proposée suit (vers
+  21:30), pas l'heure actuelle ; Début / Fin saisis, fin avant le début = le
   lendemain ; l'entrée affiche sa fin dans « Modifier l'entrée ».
 - **Terminer soi-même** : Paramètres › Boissons › couper « Terminer mes boissons
   moi-même » → « + » et formulaire (« Enregistrer ») ajoutent sans bandeau « En
@@ -54,7 +55,8 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   supprimée ; mode avion pendant un envoi puis retour en ligne ⇒ l'envoi
   reprend.
 - **v4 — profil** : taille + date de naissance → « Modèle : Watson » dans
-  Paramètres ; date future refusée ; le jour J, « Joyeux anniversaire »
+  Paramètres ; date future refusée ; taille « 1,80 » refusée avec un message ;
+  un poids tapé puis Retour (ou la croix, sur iPhone) est gardé ; le jour J, « Joyeux anniversaire »
   une seule fois.
 - **v4 — compagnons** : « Avec… » → « Autre » → Léa → « Je commence »
   (sans toucher « Ajouter » : Léa est gardée) ; page d'une session passée →
@@ -214,8 +216,11 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   complète toute seule au retour du réseau. En wifi très faible (PWA
   déjà visitée), le lancement est immédiat : le shell vient du cache, sans
   attendre le réseau.
+- **Boisson notée après coup** : datée d'hier, elle n'a pas de lieu ; datée de
+  maintenant, elle en a un.
 - **Permissions** : le dialogue de consentement géoloc n'apparaît
-  qu'UNE fois (puis plus jamais, quel que soit le choix) ; refuser la
+  qu'UNE fois à l'ajout, quel que soit le choix ; après « Non merci », seul
+  « Localiser » (champ « Lieu ») la repose ; refuser la
   permission navigateur ne redéclenche plus aucune invite ; le scanner
   ne demande la caméra qu'à sa première ouverture.
 - **Amis — admin** : le panneau « Administration du groupe » n'apparaît
