@@ -2320,6 +2320,16 @@ function EditEntrySheet({
   const removingRef = React.useRef(false);
   // Fermeture animée (sortie de sheet).
   const [closing, close] = useSheetClose(onClose);
+  // Entrée touchée pendant sa suppression : la liste ne s'était pas encore
+  // relue, il n'y a plus rien à modifier.
+  const {
+    all,
+    loading
+  } = useDrinks();
+  const gone = !loading && !all.some(d => d.id === raw.id);
+  React.useEffect(() => {
+    if (gone) close();
+  }, [gone, close]);
   const save = async () => {
     if (savingRef.current || removingRef.current) return;
     setErr('');

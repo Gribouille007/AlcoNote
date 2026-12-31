@@ -216,8 +216,7 @@ re-demander une permission ailleurs :
   quand l'utilisateur ouvre le scanner. `checkCameraPermission()`
   n'utilise QUE la Permissions API (jamais un `getUserMedia` « pour
   vérifier » — c'est une invite + un flash de caméra).
-- Tests : `app-geolocation`, `db-backfill-address` ; constats ouverts :
-  `docs/revue/2026-12-30-donnees.md`.
+- Tests : `app-geolocation`, `db-backfill-address` .
 
 ## Compagnons (`people`, `drinks.with`)
 

@@ -298,3 +298,24 @@ test('« Supprimer toutes les entrées » : la contenance affichée seulement ; 
   await ctx.clickText(/^Annuler$/, 600);
   assert.deepEqual(await rows(), before);
 });
+
+// donnees-I9 : le tap sur la ligne arrive avant que la liste se soit relue.
+test('toucher une entrée pendant sa suppression : la modification se ferme, sans « non trouvée »', async () => {
+  await addAll([['Fugace', 33, 6], ['Fugace', 33, 6]]);
+  await ctx.waitFor(() => ctx.q('[aria-label="Voir les détails de Fugace"]'), { label: 'Fugace listée' });
+  await ctx.clickAria(/^Voir les détails de Fugace$/, 300);
+  const row = sheet().querySelector('[aria-label^="Modifier l\'entrée du"]');
+  await ctx.act(async () => {
+    ctx.click(sheet().querySelector('[aria-label="Supprimer cette entrée"]'));
+    ctx.click(row);
+    await ctx.sleep(700);
+  });
+  assert.equal((await pils('Fugace')).length, 1);
+  await ctx.waitFor(() => !ctx.findInputByAria(/^Heure de fin$/), { label: 'plus rien à modifier : fermée' });
+  assert.ok(sheet(), 'la fiche, elle, reste ouverte');
+  await ctx.clickAria(/^Modifier l'entrée du/, 300);
+  assert.ok(ctx.findInputByAria(/^Heure de fin$/), 'l’autre entrée se modifie toujours');
+  await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '40');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  assert.equal((await pils('Fugace'))[0].quantity, 40);
+});
