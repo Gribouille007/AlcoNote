@@ -140,6 +140,39 @@ test('boisson datée de plus d’une heure : pas de lieu automatique ni de deman
   assert.equal(asked, 1, 'position jamais demandée');
 });
 
+// donnees-I4 (choix du propriétaire) : « Localiser » est un geste volontaire.
+test('« Localiser » après « Non merci » : la question revient, et « Autoriser » vaut pour la suite', async () => {
+  permission = 'prompt';
+  const id = await addWithPlace('Refusée');
+  await ctx.clickText(/^Non merci$/, 300);
+  permission = 'granted';   // même si le téléphone, lui, a déjà dit oui
+  assert.equal(await place(await addWithPlace('Ajout automatique')), null);
+  assert.equal(dialogs(), 0, 'jamais pour l’ajout automatique');
+  await ctx.waitFor(() => ctx.q('[aria-label^="Voir les détails de Refusée"]'), { label: 'Refusée listée' });
+  await ctx.clickAria(/^Voir les détails de Refusée/, 300);
+  await ctx.clickAria(/^Modifier l'entrée/, 300);
+  await ctx.clickAria(/^Localiser$/, 300);
+  assert.equal(dialogs(), 1, 'question reposée');
+  await ctx.clickText(/^Non merci$/, 300);
+  assert.equal(asked, 0, 'deuxième refus respecté');
+  gps = fail(3);
+  await ctx.clickAria(/^Localiser$/, 300);
+  await ctx.clickText(/^Autoriser$/, 300);
+  gps = fix(50);
+  await ctx.clickAria(/^Localiser$/, 300);
+  assert.equal(dialogs(), 0, 'accord gardé même si le GPS s’est tu');
+  await ctx.clickText(/^Enregistrer$/, 500);
+  assert.equal((await place(id))?.latitude, 50);
+  assert.equal((await place(await addWithPlace('Ensuite')))?.latitude, 50, 'ajout automatique réactivé');
+});
+
+test('« Localiser », refusé par le téléphone : aucune question, aucune tentative', async () => {
+  permission = 'denied';
+  assert.equal(await W().captureLocationForDrink(), null);
+  assert.equal(dialogs(), 0);
+  assert.equal(asked, 0);
+});
+
 // Voisins de donnees-I2 : l'adresse arrive en second, sans rien écraser.
 test('réseau lent : l’adresse complète ensuite la position déjà enregistrée', async () => {
   let answer;

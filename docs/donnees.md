@@ -189,7 +189,9 @@ re-demander une permission ailleurs :
   du ressort du navigateur ; on ne la déclenche qu'à l'acquisition, et
   `geoPermissionState()` (Permissions API, sans invite) court-circuite :
   refus navigateur ⇒ consentement app 'denied' (plus aucune tentative),
-  accord navigateur ⇒ pas de double dialogue app.
+  accord navigateur ⇒ pas de double dialogue app. Après un « Non merci », seul
+  « Localiser » (`captureLocationForDrink`, geste volontaire) repose la question
+  (choix du propriétaire) ; « Autoriser » y réactive aussi l'ajout automatique.
 - **Hors-ligne** : le GPS matériel marche sans réseau — on garde
   TOUJOURS les coordonnées et on laisse `address: null` ; le libellé est
   rattrapé par `backfillMissingAddresses` (au boot en idle ET au retour

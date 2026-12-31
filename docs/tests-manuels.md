@@ -214,7 +214,8 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
 - **Boisson notée après coup** : datée d'hier, elle n'a pas de lieu ; datée de
   maintenant, elle en a un.
 - **Permissions** : le dialogue de consentement géoloc n'apparaît
-  qu'UNE fois (puis plus jamais, quel que soit le choix) ; refuser la
+  qu'UNE fois à l'ajout, quel que soit le choix ; après « Non merci », seul
+  « Localiser » (champ « Lieu ») la repose ; refuser la
   permission navigateur ne redéclenche plus aucune invite ; le scanner
   ne demande la caméra qu'à sa première ouverture.
 - **Amis — admin** : le panneau « Administration du groupe » n'apparaît

@@ -1917,8 +1917,12 @@ async function geoPermissionState() {
 // reste gérée par l'invite native du navigateur, à l'acquisition.
 // `_geoConsentPromise` déduplique deux ajouts rapprochés pour éviter
 // d'empiler deux dialogues.
+// `again` : « Localiser » touché, geste volontaire → repose la question après un
+// « Non merci ». Jamais pour l'ajout automatique.
 let _geoConsentPromise = null;
-async function ensureGeoConsent() {
+async function ensureGeoConsent({
+  again = false
+} = {}) {
   if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return false;
   // Permission navigateur déjà tranchée ? On s'aligne sans rien afficher :
   // refus navigateur = refus app (inutile de demander, l'acquisition
@@ -1935,7 +1939,7 @@ async function ensureGeoConsent() {
   }
   const stored = getGeoConsent();
   if (stored === 'granted') return true;
-  if (stored === 'denied') return false;
+  if (stored === 'denied' && !again) return false;
   if (_geoConsentPromise) return _geoConsentPromise;
   _geoConsentPromise = (async () => {
     const ok = await Confirm.ask({
@@ -1944,11 +1948,8 @@ async function ensureGeoConsent() {
       confirmText: t('autoriser'),
       cancelText: t('nonMerci')
     });
-    if (!ok) {
-      setGeoConsent('denied');
-      return false;
-    }
-    return true;
+    setGeoConsent(ok ? 'granted' : 'denied');
+    return ok;
   })();
   try {
     return await _geoConsentPromise;
@@ -2066,9 +2067,11 @@ const LAST_POS_MAX_AGE_MS = 15 * 60000;
 // Acquiert la position courante pour l'attacher à une boisson. Retourne
 // { latitude, longitude, accuracy, address: null, capturedAt } ou null (refus,
 // indispo, timeout sans position de repli).
-async function capturePosition() {
+async function capturePosition(again) {
   try {
-    if (!(await ensureGeoConsent())) return null;
+    if (!(await ensureGeoConsent({
+      again
+    }))) return null;
     let pos;
     try {
       pos = await getPosition();
@@ -2111,8 +2114,10 @@ async function withAddress(loc) {
     address
   } : loc;
 }
+
+// Champ « Lieu », bouton « Localiser » (`LocationField`).
 async function captureLocationForDrink() {
-  return withAddress(await capturePosition());
+  return withAddress(await capturePosition(true));
 }
 
 // Capture la position et l'attache à un drink DÉJÀ créé. Module-scope : la
