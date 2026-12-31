@@ -93,7 +93,8 @@ function buildCompareProfile(drinks, opts = {}, period = 'month', anchor = new D
     bacOpts = null
   } = opts;
   const all = drinks || [];
-  const range = compareRangeFor(all, period, anchor);
+  // « Tout » finit aujourd'hui, pas au jour où la vue a été ouverte.
+  const range = compareRangeFor(all, period, period === 'all' ? now : anchor);
   const inRange = range ? filterDrinksInRange(all, range.start, range.end) : [];
   const agg = aggregateGeneral(inRange);
   const multiDay = period !== 'today';
@@ -543,7 +544,9 @@ function compareVerdict(pa, pb, A, B) {
       name: L.name
     });
   }
-  const subj = L.isMe ? t('tuAsBu') : `${L.name} a bu`;
+  const subj = L.isMe ? t('tuAsBu') : t('aBu', {
+    name: L.name
+  });
   const obj = O.isMe ? t('toi') : O.name;
   // Au-delà du double, le rapport se lit mieux que « +250% » seul.
   const ratio = d.pct >= 100 ? ` (×${_fmt1(1 + d.pct / 100)})` : '';
@@ -1317,7 +1320,7 @@ function cachedSharedRatings(drinks) {
   return b.ratings;
 }
 function _cmpProfileKey(drinks, opts, period, anchor, now) {
-  const r = getPeriodRange(period, anchor);
+  const r = getPeriodRange(period, period === 'all' ? now : anchor);
   return [period, +r.start, +r.end, _cmpDayKey(now), opts.weight, opts.gender, opts.bacAvailable ? 1 : 0, opts.ratings ? 1 : 0, _cmpOptsKey(opts.bacOpts), _cmpLiveKey(drinks)].join('|');
 }
 
@@ -1558,11 +1561,7 @@ function CompareView({
   });
   const [anchor, setAnchor] = React.useState(() => new Date());
   const [collapsed, setCollapsed] = React.useState(_loadCompareCollapsed);
-  const [minute, setMinute] = React.useState(0);
-  React.useEffect(() => {
-    const id = setInterval(() => setMinute(m => m + 1), 60000);
-    return () => clearInterval(id);
-  }, []);
+  const minute = Math.floor(useMinuteTick(true) / 60000);
   React.useEffect(() => {
     try {
       localStorage.setItem(COMPARE_PERIOD_KEY, period);

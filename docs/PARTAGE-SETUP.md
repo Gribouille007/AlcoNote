@@ -109,7 +109,9 @@ Le SDK Supabase est chargé automatiquement à la demande (rien à ajouter).
    séparément. Pour que les autres voient « Historique non partagé », la
    colonne `shared_profiles.share_history` doit exister : ré-exécute
    `supabase/schema.sql` (l’app reste compatible sans elle, mais l’indication
-   n’apparaît alors pas chez les autres).
+   n’apparaît alors pas chez les autres). La colonne `share_ratings` (3.61.13)
+   se crée de la même façon : sans elle, des notes retirées seules repartent
+   depuis un nouveau téléphone.
 
 ## Réinstallation, nouveau téléphone
 Tout est lié au **compte** : après une réinstallation, il suffit de se

@@ -368,6 +368,26 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   détaillé » en mode avion, revenir en ligne → les boissons disparaissent
   chez l’autre, qui voit « Historique non partagé » (liste, fiche, Comparer,
   classement) ; réactiver → tout revient, le choix BAC aussi.
+- **Compte — restauration** : icône et couleur changées sur deux catégories,
+  « Dernière sauvegarde », puis « Restaurer depuis le compte » (ou un autre
+  téléphone) → chaque catégorie garde les siennes.
+- **Amis — second téléphone, autre journal** : se connecter au même compte,
+  « Garder ce téléphone » puis « Remplacer » → les amis ne voient plus que les
+  boissons de ce téléphone ; « Annuler » → rien ne disparaît chez eux.
+- **Amis — quitter hors ligne** : mode avion, « Quitter le groupe » → message
+  « Réseau indisponible », toujours dans le groupe ; idem pour « Rejoindre un
+  autre groupe » ; en ligne, les deux passent.
+- **Amis — partage coupé** : couper le partage, noter une boisson, fermer et
+  rouvrir l'app → partage toujours coupé, boisson absente chez l'autre ; idem
+  après « Se déconnecter » puis reconnexion. Même chose sur un second téléphone
+  connecté au même compte : partage coupé, historique retiré, ou notes seules
+  retirées (`schema.sql` relancé), il le reste.
+- **Amis — supprimer déconnecté** : « Se déconnecter », supprimer une boisson
+  partagée, se reconnecter → elle disparaît aussi chez l'autre, le reste non.
+- **Compte — hors ligne** : mode avion, toucher « Dernière sauvegarde » → « Pas
+  de connexion Internet », jamais « Rien à sauvegarder ».
+- **Comparer, Classement — minuit** : « Tout », laisser l'app ouverte jusqu'au
+  lendemain, noter une boisson → elle est comptée.
 - **Amis — même courbe** (deux téléphones, `schema.sql` ré-exécuté) : A partage
   son alcoolémie, note un repas et des boissons avec une fin → chez B, la fiche
   de A donne le même pic, à la même heure, et les mêmes sessions. Mettre à jour

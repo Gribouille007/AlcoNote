@@ -75,6 +75,20 @@ test('reconstruction : enregistrements → export restaurable, suppressions et m
   assert.equal(out.personalOnly, true);
 });
 
+test('icône et couleur de catégorie : rattachées par le nom, jamais à une autre catégorie', () => {
+  const rows = [...backupRecordsFromExport({
+    drinks: [], categories: [{ id: 9, name: 'Vin' }, { id: 4, name: 'Bière' }],
+    settings: [{ key: 'cat.icon.id.9', value: 'Cocktail' }, { key: 'cat.color.id.4', value: '0' }, { key: 'cat.icon.id.77', value: 'Vin' }],
+  }).values()];
+  // Envoyés par une ancienne version (sans nom), ou gardés en ligne d'un autre journal.
+  const old = (uid, payload) => ({ kind: 'setting', uid, payload: { key: uid, ...payload } });
+  rows.unshift(old('cat.color.id.1', { value: '200' }), old('cat.icon.id.3', { value: 'Pinte', category: 'Vin' }));
+  const out = backupExportFromRecords(rows);
+  const idOf = Object.fromEntries(out.categories.map(c => [c.name, c.id]));
+  assert.notEqual(idOf.Vin, idOf['Bière']);
+  assert.deepEqual(out.settings, [{ key: `cat.icon.id.${idOf.Vin}`, value: 'Cocktail' }, { key: `cat.color.id.${idOf['Bière']}`, value: '0' }]);
+});
+
 test('lots de 500, ordre conservé', () => {
   const parts = chunk([...Array(1201).keys()], BACKUP_BATCH);
   assert.deepEqual(parts.map(p => p.length), [500, 500, 201]);
@@ -86,4 +100,20 @@ test('garde-fou des suppressions : au-delà de 50 % des enregistrements distants
   assert.equal(needsDeleteConfirm(6, 10), true);
   assert.equal(needsDeleteConfirm(0, 10), false);
   assert.equal(needsDeleteConfirm(3, 0), false, 'rien en ligne');
+});
+
+test('réglage trop long : en morceaux de moins de 16 Ko, recomposé à l’identique', () => {
+  const value = JSON.stringify(Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`uid-${i}`, `Soirée 🍻 "${i}"`])));
+  const recs = [...backupRecordsFromExport({ drinks: [], categories: [], settings: [{ key: 'session.names', value }] }).values()];
+  assert.ok(recs.length > 2);
+  for (const r of recs) {
+    assert.ok(Buffer.byteLength(JSON.stringify(r.payload)) < 16 * 1024);
+    assert.ok(JSON.stringify(r.payload).isWellFormed(), 'aucun emoji coupé');
+  }
+  assert.deepEqual(backupExportFromRecords(recs).settings, [{ key: 'session.names', value }]);
+  // Raccourci depuis : la clé fait foi, un vieux morceau gardé en ligne est ignoré.
+  const short = { kind: 'setting', uid: 'session.names', payload: { key: 'session.names', value: '{}' } };
+  assert.deepEqual(backupExportFromRecords([...recs.filter(r => /#/.test(r.uid)), short]).settings, [{ key: 'session.names', value: '{}' }]);
+  // Envoi coupé : réglage écarté, sans faire échouer la restauration.
+  assert.deepEqual(backupExportFromRecords(recs.filter(r => !r.uid.endsWith('#1'))).settings, []);
 });

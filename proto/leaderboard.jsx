@@ -338,10 +338,11 @@ function LeaderboardView({ onClose, onOpenFriend }) {
   // Même stratégie que Comparer : la page est peinte seule à la 1re image,
   // le classement (profils en général déjà préchauffés) à la suivante.
   const warm = useProgressiveStages(1) >= 1;
+  const minute = Math.floor(useMinuteTick(true) / 60000);
   const entries = React.useMemo(() => (warm && !loading ? people.map(p => ({
     id: p.id, name: p.name, isMe: p.isMe, bacAvailable: p.bacAvailable, historyHidden: p.historyHidden, member: p.member,
     profile: cachedCompareProfile(p.drinks, compareProfileOpts(p, null, p.drinks), period, anchor),
-  })) : null), [warm, loading, people, period, anchor]);
+  })) : null), [warm, loading, people, period, anchor, minute]);
   const board = React.useMemo(() => (entries ? rankLeaderboard(entries, stat) : null), [entries, stat]);
   const note = entries ? leaderboardAllNote(period, stat, entries) : null;
 

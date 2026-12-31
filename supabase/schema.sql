@@ -138,6 +138,10 @@ create table if not exists public.shared_profiles (
 -- Les clients tolèrent un backend où la colonne manque encore.
 alter table public.shared_profiles
   add column if not exists share_history boolean not null default true;
+-- Choix « Notes ». Les notes elles-mêmes sont déjà retirées des boissons ; la
+-- colonne le retient pour le prochain téléphone du même compte.
+alter table public.shared_profiles
+  add column if not exists share_ratings boolean not null default true;
 -- Reste du profil utilisé par le calcul (équation de Watson, élimination
 -- calibrée), publié seulement par qui partage son alcoolémie. `bac_beta`
 -- renseigné = profil complet : la courbe des amis est exactement la sienne.

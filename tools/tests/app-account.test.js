@@ -389,7 +389,7 @@ test('gros journal, coupure entre deux lots : la reprise envoie le reste, et seu
   assert.equal((await db().getBackupOutbox()).length, 0);
 });
 
-test('boisson ajoutée PENDANT l’envoi : elle part ensuite', { todo: 'partage-I4' }, async () => {
+test('boisson ajoutée PENDANT l’envoi : elle part ensuite', async () => {
   const me = W().accountState.user.userId;
   const t = W().getTransport();
   const real = t.pushRecords;
@@ -402,18 +402,45 @@ test('boisson ajoutée PENDANT l’envoi : elle part ensuite', { todo: 'partage-
     await ctx.act(async () => { await W().addDrink(past('Avant')); await account().backupNow(); await ctx.sleep(100); });
   } finally { t.pushRecords = real; }
   assert.ok(liveDrinkNames(me).includes('Avant'));
+  assert.equal(ls().getItem('alconote.account.dirty'), '1', 'il reste du travail');
   // Ce que fait le lancement suivant (et l'envoi différé) : envoyer s'il reste du travail.
   await ctx.act(async () => { await account().reload(); await ctx.sleep(300); });
   assert.ok(liveDrinkNames(me).includes('Pendant'), 'sauvegardée au plus tard au lancement suivant');
+  assert.equal(ls().getItem('alconote.account.dirty'), '0');
 });
 
-test('un réglage trop gros pour le serveur n’empêche pas les boissons de partir', { todo: 'partage-C1' }, async () => {
+test('boisson ajoutée pendant la fin d’une restauration : elle part aussi', async () => {
+  const me = W().accountState.user.userId;
+  const t = W().getTransport();
+  const real = t.pullRecords;
+  t.pullRecords = async (o) => { if (!o.withPayload) await W().addDrink(past('Pendant la restauration')); return real.call(t, o); };
+  try { await ctx.act(async () => { await account().restoreFromAccount(); }); }
+  finally { t.pullRecords = real; }
+  await ctx.act(async () => { await account().reload(); await ctx.sleep(300); });
+  assert.ok(liveDrinkNames(me).includes('Pendant la restauration'));
+});
+
+test('envoi en cours : le travail reste noté « à faire » jusqu’à l’accusé (app fermée au milieu)', async () => {
+  const t = W().getTransport();
+  const real = t.pushRecords;
+  let during;
+  t.pushRecords = async (rows) => { during = ls().getItem('alconote.account.dirty'); return real.call(t, rows); };
+  try { await ctx.act(async () => { await W().addDrink(past('Coupée')); await account().backupNow(); }); }
+  finally { t.pushRecords = real; }
+  assert.equal(during, '1');
+  assert.equal(ls().getItem('alconote.account.dirty'), '0');
+});
+
+test('un réglage trop gros pour le serveur n’empêche pas les boissons de partir', async () => {
   const me = W().accountState.user.userId;
   await db().setSetting('session.names', JSON.stringify(Object.fromEntries(
     Array.from({ length: 420 }, (_, i) => [`session-${i}`, `Anniversaire de Camille ${i}`]))));
   try {
     await ctx.act(async () => { await W().addDrink(past('Après le gros réglage')); await account().backupNow().catch(() => {}); });
     assert.ok(liveDrinkNames(me).includes('Après le gros réglage'));
+    const names = await db().getSetting('session.names');
+    await ctx.act(async () => { await account().restoreFromAccount(); await ctx.sleep(300); });
+    assert.equal(await db().getSetting('session.names'), names, 'restauré à l’identique');
   } finally {
     await db().setSetting('session.names', null);
     await ctx.act(async () => { await account().backupNow(); });
@@ -442,4 +469,67 @@ test('liaison coupée par le réseau : le ticket est gardé, le lancement suivan
   assert.equal(s.groupId, gid, 'groupe retrouvé');
   assert.equal(s.creatorId, s.userId, 'rôle conservé');
   assert.equal(ls().getItem('alconote.account.linkTicket'), null, 'ticket consommé');
+});
+
+test('restauration : chaque catégorie retrouve SON icône et SA couleur', async () => {
+  const looks = async () => {
+    const st = await db().getAllSettings();
+    return Object.fromEntries((await db().getAllCategories()).map((c) => [c.name, [st[`cat.icon.id.${c.id}`], st[`cat.color.id.${c.id}`]]])
+      .filter(([, v]) => v[0] != null || v[1] != null));
+  };
+  const idOf = async (name) => (await db().getAllCategories()).find((c) => c.name === name).id;
+  await ctx.act(async () => {
+    await W().ensureCategory('Vin'); await W().ensureCategory('Hydromel'); await W().ensureCategory('Aquavit');
+    await W().setCategoryIcon(await idOf('Vin'), 'Cocktail');
+    await W().setCategoryColor(await idOf('Vin'), 120);
+    await W().setCategoryColor(await idOf('Hydromel'), 0);
+    await account().backupNow();
+  });
+  const before = await looks();
+  assert.deepEqual(before, { Vin: ['Cocktail', '120'], Hydromel: [undefined, '0'] });
+  for (let i = 0; i < 2; i++) {   // deux fois : les id d'une restauration resservent
+    await ctx.act(async () => { assert.equal(await account().restoreFromAccount(), true); await ctx.sleep(100); });
+    assert.deepEqual(await looks(), before);
+    await ctx.act(async () => { await account().backupNow(); });
+  }
+});
+
+test('« Garder ce téléphone » : les amis ne voient plus que ce journal, et pas avant la réponse', async () => {
+  const published = () => JSON.parse(ls().getItem('alconote.mock.server')).mine.filter((r) => !r.deleted).map((r) => r.name).sort();
+  await ctx.act(async () => { await account().backupNow(); await share().refreshNow(); });
+  assert.ok(published().length > 1);
+  // Second téléphone, même compte, autre journal.
+  await ctx.act(async () => { await account().signOut(); await ctx.sleep(100); });
+  for (const k of Object.keys(ls())) if (k.startsWith('alconote.account.')) ls().removeItem(k);
+  await ctx.act(async () => {
+    await W().clearAllData();
+    await share().reload();
+    await W().addDrink(past('Autre téléphone'));
+    await ctx.sleep(100);
+  });
+  let done;
+  await ctx.act(async () => { done = account().signIn('liaison@exemple.test', 'motdepasse'); await ctx.sleep(900); });
+  await answerConfirm(false);   // « Garder ce téléphone »
+  await answerConfirm(false);   // annulé : pas de réponse
+  await ctx.act(async () => { await done; await share().refreshNow(); });
+  assert.ok(published().length > 1, 'rien n’est retiré chez les amis');
+  await ctx.act(async () => { done = account().reload(); await ctx.sleep(300); });
+  await answerConfirm(false);
+  await answerConfirm(true);    // « Remplacer »
+  await ctx.act(async () => { await done; await ctx.sleep(900); });
+  assert.deepEqual(published(), ['Autre téléphone']);
+});
+
+test('« Dernière sauvegarde » touché hors ligne : dit que le réseau manque', async () => {
+  const nav = W().navigator;
+  await ctx.act(async () => { await W().addDrink(past('Hors ligne')); await ctx.sleep(300); });
+  await ctx.clickAria(/^Ouvrir les paramètres$/, 400);
+  Object.defineProperty(nav, 'onLine', { value: false, configurable: true });
+  try {
+    await ctx.clickText(/^Dernière sauvegarde/, 300);
+    assert.match(ctx.text(), /Pas de connexion Internet/);
+    assert.ok(!/Rien à sauvegarder/.test(ctx.text()));
+  } finally { delete nav.onLine; }
+  await ctx.clickText(/^Dernière sauvegarde/, 400);
+  assert.match(ctx.text(), /Sauvegarde envoyée/);
 });
