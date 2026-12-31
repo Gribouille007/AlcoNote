@@ -65,7 +65,8 @@ function drinkEndedAtFor(date, time, endTime, nowMs = Date.now()) {
   }
   let end = new Date(`${date}T${endTime}`).getTime();
   if (!Number.isFinite(end)) end = start;
-  if (end < start) end += 86400_000;
+  // Un jour de calendrier, pas 24 h : la nuit du changement d'heure en a 23 ou 25.
+  if (end < start) end = new Date(end).setDate(new Date(end).getDate() + 1);
   return new Date(end).toISOString();
 }
 

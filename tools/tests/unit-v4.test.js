@@ -42,7 +42,7 @@ test('drinkEndedAtFor — en cours, fin saisie, passage de minuit, ouverture > 4
   assert.equal(DRINK_MAX_OPEN_H, 4);
 });
 
-test('drinkEndedAtFor — nuit du changement d’heure : la fin reste l’heure saisie', { todo: 'donnees-C2' }, () => {
+test('drinkEndedAtFor — nuit du changement d’heure : la fin reste l’heure saisie', () => {
   const tz = process.env.TZ;
   process.env.TZ = 'Europe/Brussels';
   try {
