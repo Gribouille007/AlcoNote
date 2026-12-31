@@ -137,6 +137,11 @@ function recordHash(payload) {
 // le référencent : leur réglage part avec le NOM de la catégorie. Les réglages
 // propres à l'appareil (`share.*`, `backup.*`) restent hors ligne.
 const CAT_SETTING_RE = /^(cat\.(?:icon|color)\.id\.)(\d+)$/;
+// Le serveur refuse un enregistrement de plus de 16 Ko, et tout son lot avec.
+// Un réglage long (noms de sessions) part donc en morceaux `clé#1`… ; la clé
+// elle-même n'en dit que le nombre. En caractères entiers (un emoji coupé en
+// deux serait refusé), 4 octets au plus chacun.
+const SETTING_PART_CHARS = 3500;
 function backupRecordsFromExport(data) {
   const out = new Map();
   const catName = new Map((data.categories || []).map(c => [String(c.id), c.name]));
@@ -152,7 +157,12 @@ function backupRecordsFromExport(data) {
   for (const st of data.settings || []) {
     if (/^(share|backup)\./.test(st.key) || st.key.startsWith('__')) continue;
     const m = CAT_SETTING_RE.exec(st.key);
-    add('setting', st.key, m ? { ...st, category: catName.get(m[2]) } : st);
+    const text = Array.from(JSON.stringify(st.value) || '');
+    if (text.length > SETTING_PART_CHARS) {
+      const parts = chunk(text, SETTING_PART_CHARS);
+      parts.forEach((p, i) => add('setting', `${st.key}#${i + 1}`, { key: `${st.key}#${i + 1}`, part: p.join('') }));
+      add('setting', st.key, { key: st.key, value: null, parts: parts.length });
+    } else add('setting', st.key, m ? { ...st, category: catName.get(m[2]) } : st);
   }
   for (const e of data.events || []) add('event', e.uid, e);
   for (const p of data.people || []) add('person', p.uid, p);
@@ -215,9 +225,15 @@ function backupExportFromRecords(rows) {
   const idOf = new Map();
   data.categories = data.categories.map((c, i) => { idOf.set(c.name, i + 1); return { ...c, id: i + 1 }; });
   const settings = new Map();
+  const partOf = new Map(data.settings.filter(st => st.part != null).map(st => [st.key, st.part]));
   for (const st of data.settings) {
+    if (st.part != null) continue;
     const m = CAT_SETTING_RE.exec(st.key);
-    if (!m) settings.set(st.key, st);
+    if (st.parts) {
+      // Morceau manquant (envoi coupé) : réglage écarté, le journal se restaure.
+      const text = Array.from({ length: st.parts }, (_, i) => partOf.get(`${st.key}#${i + 1}`)).join('');
+      try { settings.set(st.key, { key: st.key, value: JSON.parse(text) }); } catch (e) {}
+    } else if (!m) settings.set(st.key, st);
     else if (idOf.has(st.category)) {
       const key = m[1] + idOf.get(st.category);
       settings.set(key, { key, value: st.value });
@@ -324,7 +340,10 @@ function backupNow({ force = false, confirmed = false } = {}) {
     const u = accountState.user;
     if (!hasAccount() || _lsGet(ACCOUNT_KEYS.owner) !== u.userId) return false;
     if (!force && _lsGet(ACCOUNT_KEYS.dirty) !== '1') return false;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (force) throw new Error('offline');   // demandé par l'utilisateur : il doit le savoir
+      return false;
+    }
     const db = await waitForDb();
     const changes = _changes;
     const data = JSON.parse(await db.exportData());
@@ -481,7 +500,7 @@ function _afterSignIn() {
     if (!groups) {
       try { groups = await t.myGroups(); } catch (e) { groups = null; }   // au prochain lancement
     }
-    if (groups) { try { await shareEngine.adoptAccount(u.userId, groups); } catch (e) { /* idem */ } }
+    if (groups) { try { await shareEngine.adoptAccount(u.userId, groups, { sameJournal: _lsGet(ACCOUNT_KEYS.owner) === u.userId }); } catch (e) { /* idem */ } }
     try { await _reconcileBackup(u); } catch (e) { /* hors ligne : au prochain lancement */ }
   })().finally(() => { _afterPromise = null; });
   return _afterPromise;
@@ -759,7 +778,7 @@ function AccountSettings() {
       </SettingsGroup>
     );
   }
-  const status = a.backingUp ? 'Envoi…' : a.backupError ? t('echecReessaie') : a.backupAt ? fmtBackupDate(new Date(a.backupAt)) : '—';
+  const status = a.backingUp ? t('envoi') : a.backupError ? t('echecReessaie') : a.backupAt ? fmtBackupDate(new Date(a.backupAt)) : '—';
   return (
     <SettingsGroup label={t('compte2')}>
       <SettingRow label={t('connecteE')} value={accountLabel(a.user)} />

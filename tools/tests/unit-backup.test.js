@@ -101,3 +101,19 @@ test('garde-fou des suppressions : au-delà de 50 % des enregistrements distants
   assert.equal(needsDeleteConfirm(0, 10), false);
   assert.equal(needsDeleteConfirm(3, 0), false, 'rien en ligne');
 });
+
+test('réglage trop long : en morceaux de moins de 16 Ko, recomposé à l’identique', () => {
+  const value = JSON.stringify(Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`uid-${i}`, `Soirée 🍻 "${i}"`])));
+  const recs = [...backupRecordsFromExport({ drinks: [], categories: [], settings: [{ key: 'session.names', value }] }).values()];
+  assert.ok(recs.length > 2);
+  for (const r of recs) {
+    assert.ok(Buffer.byteLength(JSON.stringify(r.payload)) < 16 * 1024);
+    assert.ok(JSON.stringify(r.payload).isWellFormed(), 'aucun emoji coupé');
+  }
+  assert.deepEqual(backupExportFromRecords(recs).settings, [{ key: 'session.names', value }]);
+  // Raccourci depuis : la clé fait foi, un vieux morceau gardé en ligne est ignoré.
+  const short = { kind: 'setting', uid: 'session.names', payload: { key: 'session.names', value: '{}' } };
+  assert.deepEqual(backupExportFromRecords([...recs.filter(r => /#/.test(r.uid)), short]).settings, [{ key: 'session.names', value: '{}' }]);
+  // Envoi coupé : réglage écarté, sans faire échouer la restauration.
+  assert.deepEqual(backupExportFromRecords(recs.filter(r => !r.uid.endsWith('#1'))).settings, []);
+});

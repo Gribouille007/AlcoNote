@@ -63,7 +63,7 @@ test('Historique retiré hors ligne : en file, puis appliqué au retour du rése
   for (const k of ['name', 'date', 'time', 'quantity', 'alcoholContent', 'category', 'rating', 'tsUtc']) {
     assert.equal(tomb[k], null, `serveur : ${k} effacé`);
   }
-  assert.deepEqual(server().myProfile, { shareBac: false, shareHistory: false, bacWeight: null, bacGender: null,
+  assert.deepEqual(server().myProfile, { shareBac: false, shareHistory: false, shareRatings: true, bacWeight: null, bacGender: null,
     bacHeight: null, bacBirthDate: null, bacBeta: null },
     'profil : ni historique, ni aucune donnée du calcul');
   // Une nouvelle boisson n'est pas publiée non plus.
@@ -126,7 +126,7 @@ test('partage coupé : il le reste après une déconnexion puis une reconnexion'
   assert.ok(mine().some(r => r.name === 'Entre deux connexions'), 'rallumé : tout repart');
 });
 
-test('boisson supprimée pendant que je suis déconnecté : elle disparaît aussi chez les amis', { todo: 'partage-I9' }, async () => {
+test('boisson supprimée pendant que je suis déconnecté : elle disparaît aussi chez les amis', async () => {
   await act(() => addPast('Supprimée déconnecté'), 900);
   assert.ok(mine().some(r => r.name === 'Supprimée déconnecté'));
   await act(() => ctx.window.accountEngine.signOut());
@@ -187,4 +187,55 @@ test('nouveau téléphone : historique et notes retirés ne repartent pas à la 
   assert.equal(server().myProfile.shareHistory, false, 'toujours « Historique non partagé » chez les amis');
   await act(() => engine().setShareHistory(true), 900);
   assert.ok(mine().length > 0 && mine().every(r => r.rating === 0), 'historique rendu : les notes restent retirées');
+});
+
+test('nouveau téléphone : notes retirées seules, elles le restent et l’historique repart', async () => {
+  const { window: w } = ctx;
+  await act(() => w.saveRating('Pils', 4));
+  await act(() => engine().setShareRatings(false), 900);
+  assert.equal(server().myProfile.shareRatings, false, 'le serveur retient le choix');
+  await newPhone();
+  await signIn();
+  assert.equal(engine().state.shareRatings, false);
+  assert.equal(engine().state.shareHistory, true);
+  assert.ok(mine().length > 0 && mine().every(r => r.rating === 0));
+  await act(() => engine().setShareRatings(true), 900);
+  assert.equal(server().myProfile.shareRatings, true);
+  assert.ok(mine().some(r => r.rating === 4), 'rallumées par l’utilisateur');
+});
+
+const signOut = () => act(() => ctx.window.accountEngine.signOut());
+const remove = (name) => act(async () => ctx.window.deleteDrink((await ctx.window.dbManager.getAllDrinks()).find(d => d.name === name).id));
+
+test('suppression hors ligne pas encore partie, puis déconnexion : retirée à la reconnexion', async () => {
+  const tr = ctx.window.getTransport();
+  await act(() => addPast('Retrait en attente'), 900);
+  const real = tr.pushTombstones;
+  tr.pushTombstones = async () => { throw new TypeError('Failed to fetch'); };
+  try { await remove('Retrait en attente'); await act(() => engine().refreshNow()); await signOut(); }
+  finally { tr.pushTombstones = real; }
+  assert.ok(mine().some(r => r.name === 'Retrait en attente'));
+  await signIn();
+  await act(() => engine().refreshNow());
+  assert.ok(!mine().some(r => r.name === 'Retrait en attente'));
+  assert.equal(await ctx.window.dbManager.getSetting('share.signedOut'), null, 'une seule fois');
+});
+
+test('base vidée par le navigateur pendant la déconnexion : rien n’est retiré chez les amis', async () => {
+  const { window: w } = ctx;
+  const before = mine().map(r => r.uid).sort();
+  assert.ok(before.length > 1);
+  await signOut();
+  await act(async () => { await Promise.all(w.dbManager.db.tables.map(t => t.clear())); await engine().reload(); });
+  await act(() => addPast('Seule après la purge'));
+  // Pas de restauration : la sauvegarde en ligne est illisible.
+  const tr = w.getTransport();
+  const real = tr.recordsSummary;
+  tr.recordsSummary = async () => { throw new TypeError('Failed to fetch'); };
+  try {
+    await signIn();
+    await act(async () => { if (!engine().state.enabled) await engine().setEnabled(true); await engine().refreshNow(); }, 900);
+    const now = new Set(mine().map(r => r.uid));
+    assert.deepEqual(before.filter(uid => !now.has(uid)), []);
+  } finally { tr.recordsSummary = real; }
 });

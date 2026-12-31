@@ -203,6 +203,15 @@ async function _loadUidMap() {
 async function _saveUidMap(map) { await _sset('share.uidmap', JSON.stringify(map)); }
 const _sharedUid = (map, localUid) => map[localUid] || localUid;
 
+// uid locaux publiés, retraits encore en file compris (l'index les a oubliés).
+const SIGNED_OUT_KEY = 'share.signedOut';
+async function _publishedUids() {
+  const map = await _loadUidMap();
+  const localOf = Object.fromEntries(Object.entries(map).map(([local, shared]) => [shared, local]));
+  const waiting = (await (await waitForDb()).getOutbox()).filter(it => it.op === 'tomb').flatMap(it => it.uids || []);
+  return [...new Set([...Object.keys(await _loadPubIndex()), ...waiting.map(uid => localOf[uid] || uid)])];
+}
+
 // Carte canonique nom→note (comme RatingsProvider, mais one-shot).
 async function _ratingsMap(db) {
   const out = {};
@@ -725,14 +734,14 @@ function MockShareTransport() {
     async setProfile(p) {
       // Miroir de shared_profiles : ce que le groupe voit de moi.
       const srv = read(); if (!srv) return;
-      srv.myProfile = { shareBac: !!p.shareBac, shareHistory: p.shareHistory !== false,
+      srv.myProfile = { shareBac: !!p.shareBac, shareHistory: p.shareHistory !== false, shareRatings: p.shareRatings !== false,
         bacWeight: p.bacWeight, bacGender: p.bacGender, bacHeight: p.bacHeight, bacBirthDate: p.bacBirthDate, bacBeta: p.bacBeta };
       srv.shareEnabled = p.shareEnabled !== false;
       write(srv);
     },
     async myProfile() {
       const srv = read();
-      return srv && srv.myProfile ? { shareEnabled: srv.shareEnabled, shareHistory: srv.myProfile.shareHistory } : null;
+      return srv && srv.myProfile ? { ...srv.myProfile, shareEnabled: srv.shareEnabled } : null;
     },
     async stopSharing() { const srv = read(); if (srv) { srv.shareEnabled = false; write(srv); } },
     async createGroup() {
@@ -942,16 +951,16 @@ function SupabaseShareTransport(cfg) {
         user_id: p.userId, group_id: p.groupId, display_name: p.displayName,
         share_enabled: p.shareEnabled, share_bac: p.shareBac,
         bac_weight: p.bacWeight, bac_gender: p.bacGender,
-        share_history: p.shareHistory !== false,
+        share_history: p.shareHistory !== false, share_ratings: p.shareRatings !== false,
         updated_at: Date.now(),
         ...(shareState.bacColumns ? { bac_height: p.bacHeight, bac_birth_date: p.bacBirthDate, bac_beta: p.bacBeta } : null),
       };
-      let { error } = await sb.from('shared_profiles').upsert(row, { onConflict: 'user_id,group_id' });
-      // Backend pas encore migré (colonne share_history absente, PGRST204) :
+      const send = () => sb.from('shared_profiles').upsert(row, { onConflict: 'user_id,group_id' });
+      let { error } = await send();
+      // Backend pas encore migré (colonne absente, PGRST204, une par réponse) :
       // on publie le reste du profil plutôt que rien.
-      if (error && /share_history/.test(error.message || '')) {
-        delete row.share_history;
-        ({ error } = await sb.from('shared_profiles').upsert(row, { onConflict: 'user_id,group_id' }));
+      for (const col of ['share_ratings', 'share_history']) {
+        if (error && (error.message || '').includes(col)) { delete row[col]; ({ error } = await send()); }
       }
       if (error) throw error;
     },
@@ -961,7 +970,7 @@ function SupabaseShareTransport(cfg) {
       const { data, error } = await sb.from('shared_profiles').select('*')
         .eq('group_id', groupId).eq('user_id', userId).maybeSingle();
       if (error) throw error;
-      return data && { shareEnabled: data.share_enabled !== false, shareHistory: data.share_history !== false };
+      return data && { shareEnabled: data.share_enabled !== false, shareHistory: data.share_history !== false, shareRatings: data.share_ratings !== false };
     },
     async stopSharing(groupId) {
       const sb = await ensureClient();
@@ -1063,7 +1072,7 @@ function SupabaseShareTransport(cfg) {
       // boucle de drainage multi-pages repasse ici avec withMeta=false et
       // n'interroge alors QUE les boissons (sobriété données mobiles).
       const metaQueries = withMeta ? [
-        // `*` : share_history n'existe pas sur un backend pas encore migré.
+        // `*` : share_history et share_ratings manquent sur un backend pas encore migré.
         sb.from('shared_profiles').select('*').eq('group_id', gid),
         sb.from('group_members').select('user_id, display_name').eq('group_id', gid),
         sb.from('groups').select('created_by').eq('id', gid).maybeSingle(),
@@ -1098,7 +1107,7 @@ function SupabaseShareTransport(cfg) {
               // Le pseudo vit dans shared_profiles (l'utilisateur le change) ;
               // group_members.display_name reste vide (rempli par aucune RPC).
               userId: mm.user_id, displayName: pr.display_name || mm.display_name || '',
-              shareBac: !!pr.share_bac, shareHistory: pr.share_history !== false,
+              shareBac: !!pr.share_bac, shareHistory: pr.share_history !== false, shareRatings: pr.share_ratings !== false,
               bacWeight: pr.bac_weight, bacGender: pr.bac_gender,
               bacHeight: pr.bac_height, bacBirthDate: pr.bac_birth_date, bacBeta: pr.bac_beta,
             };
@@ -1780,19 +1789,22 @@ async function ensureIdentityNow() {
 
 // Choix de confidentialité faits sur un AUTRE téléphone, relus dans mon profil
 // publié avant d'envoyer quoi que ce soit : ici, tout vaut « partagé » par
-// défaut. Ils ne font que restreindre. Le serveur ne connaît pas le choix sur
-// les notes : elles restent retirées avec l'historique.
+// défaut. Ils ne font que restreindre. Historique retiré : les notes le sont
+// aussi, un serveur sans la colonne share_ratings ne dit rien d'elles.
 async function _applyPublishedChoices(profile) {
-  if (!profile || profile.shareHistory) return;
-  await _ssetChoice('share.shareHistory', false);
+  if (!profile || (profile.shareHistory && profile.shareRatings)) return;
+  if (!profile.shareHistory) {
+    await _ssetChoice('share.shareHistory', false);
+    shareState.shareHistory = false;
+  }
   await _ssetChoice('share.shareRatings', false);
-  shareState.shareHistory = shareState.shareRatings = false;
+  shareState.shareRatings = false;
 }
 
 // À la connexion : adopte le groupe et le rôle du compte, reprend son
 // pseudo/BAC si cet appareil n'en a pas (installation neuve). Groupe nouveau
 // pour l'appareil : republie TOUT mon historique et retélécharge celui des amis.
-async function _adoptRestored(g, profile) {
+async function _adoptRestored(g, profile, published) {
   const known = shareState.groupId === g.groupId;
   await _applyPublishedChoices(profile);
   if (shareState.groupId && shareState.groupId !== g.groupId) {
@@ -1822,9 +1834,11 @@ async function _adoptRestored(g, profile) {
   // Groupe déjà connu d'ici : index et curseur restent justes. Les effacer à
   // chaque lancement renvoyait tout le journal, et oubliait une suppression pas
   // encore publiée (la boisson restait chez les amis).
+  // `published` : envoyées avant une déconnexion. Sans empreinte, celles que le
+  // journal a encore repartent, les autres sont retirées.
   if (!known) {
     await _sset(`share.cursor.${g.groupId}`, 0);
-    await _savePubIndex({});
+    await _savePubIndex(Object.fromEntries((published || []).map(uid => [uid, {}])));
   }
   _emit();
   scheduleReconcile();
@@ -1904,7 +1918,8 @@ async function _expectedProfile(db) {
     beta = calib ? calib.beta : BAC_BETA0;
   }
   return {
-    displayName: shareState.displayName, shareBac: on, shareHistory: shareState.shareHistory,
+    displayName: shareState.displayName, shareBac: on,
+    shareHistory: shareState.shareHistory, shareRatings: shareState.shareRatings,
     bacWeight: on ? (Number(s.userWeight) || null) : null,
     bacGender: on ? (s.userGender || null) : null,
     ...(shareState.bacColumns ? {
@@ -1950,7 +1965,7 @@ async function _publishProfileNow() {
 function profileNeedsRepublish(serverRow, expected) {
   if (!serverRow || !expected) return false;
   if (!!serverRow.shareBac !== !!expected.shareBac) return true;
-  if ((serverRow.shareHistory !== false) !== (expected.shareHistory !== false)) return true;
+  if (['shareHistory', 'shareRatings'].some(k => (serverRow[k] !== false) !== (expected[k] !== false))) return true;
   if ((serverRow.displayName || '') !== (expected.displayName || '')) return true;
   if (!expected.shareBac) return false;
   const w = (v) => (Number(v) > 0 ? Number(v) : null);
@@ -2081,6 +2096,7 @@ const shareEngine = {
     await _ssetChoice('share.shareRatings', on ? null : false);
     shareState.shareRatings = !!on;
     _emit();
+    publishMyProfile();
     await reconcile();
   },
   async setShareHistory(on) {
@@ -2232,14 +2248,18 @@ const shareEngine = {
   // groupes côté serveur (après fusion éventuelle de l'ancienne identité
   // anonyme). Une identité qui change republie tout sous le nouveau uid ; un
   // groupe local qui n'appartient pas au compte est quitté localement.
-  async adoptAccount(userId, groups) {
+  // `sameJournal` : ce journal est la copie de ce compte (account.jsx). Sinon,
+  // ce qui avait été publié avant la déconnexion ne dit rien de lui.
+  async adoptAccount(userId, groups, { sameJournal = false } = {}) {
     if (!userId) return;
     const g = pickRestoredGroup(groups, shareState.groupId);
     // Lu AVANT tout changement : ratée, l'adoption attend le prochain lancement.
     const profile = g && g.groupId !== shareState.groupId ? await getTransport().myProfile(g.groupId, userId) : null;
+    const before = JSON.parse((await _sget(SIGNED_OUT_KEY)) || 'null');
     await _setIdentity(userId);
-    if (g) await _adoptRestored(g, profile);
+    if (g) await _adoptRestored(g, profile, sameJournal && before && before.userId === userId && before.groupId === g.groupId ? before.uids : null);
     else if (shareState.groupId) await _resetGroupLocal();
+    if (before) await _sset(SIGNED_OUT_KEY, null);
     _emit();
     if (shareState.enabled && shareState.groupId) await pull();
   },
@@ -2254,9 +2274,15 @@ const shareEngine = {
   },
 
   // Déconnexion : le groupe appartient au compte, il quitte CET appareil
-  // (rien n'est supprimé côté serveur). Le journal local reste intact.
+  // (rien n'est supprimé côté serveur). Le journal local reste intact. Ce qui
+  // était publié est noté : supprimé d'ici là, ce sera retiré à la reconnexion.
+  // Rangé avec le journal : une base vidée par le navigateur perd aussi cette
+  // liste, donc ne retire rien chez les amis.
   async signedOut() {
+    const { userId, groupId } = shareState;
+    const uids = groupId ? await _publishedUids().catch(() => []) : [];
     await _resetGroupLocal();
+    await _sset(SIGNED_OUT_KEY, uids.length ? JSON.stringify({ userId, groupId, uids }) : null);
     shareState.userId = null;
     await _sset('share.userId', null);
     _emit();

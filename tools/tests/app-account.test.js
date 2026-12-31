@@ -431,13 +431,16 @@ test('envoi en cours : le travail reste noté « à faire » jusqu’à l’accu
   assert.equal(ls().getItem('alconote.account.dirty'), '0');
 });
 
-test('un réglage trop gros pour le serveur n’empêche pas les boissons de partir', { todo: 'partage-C1' }, async () => {
+test('un réglage trop gros pour le serveur n’empêche pas les boissons de partir', async () => {
   const me = W().accountState.user.userId;
   await db().setSetting('session.names', JSON.stringify(Object.fromEntries(
     Array.from({ length: 420 }, (_, i) => [`session-${i}`, `Anniversaire de Camille ${i}`]))));
   try {
     await ctx.act(async () => { await W().addDrink(past('Après le gros réglage')); await account().backupNow().catch(() => {}); });
     assert.ok(liveDrinkNames(me).includes('Après le gros réglage'));
+    const names = await db().getSetting('session.names');
+    await ctx.act(async () => { await account().restoreFromAccount(); await ctx.sleep(300); });
+    assert.equal(await db().getSetting('session.names'), names, 'restauré à l’identique');
   } finally {
     await db().setSetting('session.names', null);
     await ctx.act(async () => { await account().backupNow(); });
@@ -515,4 +518,18 @@ test('« Garder ce téléphone » : les amis ne voient plus que ce journal, et p
   await answerConfirm(true);    // « Remplacer »
   await ctx.act(async () => { await done; await ctx.sleep(900); });
   assert.deepEqual(published(), ['Autre téléphone']);
+});
+
+test('« Dernière sauvegarde » touché hors ligne : dit que le réseau manque', async () => {
+  const nav = W().navigator;
+  await ctx.act(async () => { await W().addDrink(past('Hors ligne')); await ctx.sleep(300); });
+  await ctx.clickAria(/^Ouvrir les paramètres$/, 400);
+  Object.defineProperty(nav, 'onLine', { value: false, configurable: true });
+  try {
+    await ctx.clickText(/^Dernière sauvegarde/, 300);
+    assert.match(ctx.text(), /Pas de connexion Internet/);
+    assert.ok(!/Rien à sauvegarder/.test(ctx.text()));
+  } finally { delete nav.onLine; }
+  await ctx.clickText(/^Dernière sauvegarde/, 400);
+  assert.match(ctx.text(), /Sauvegarde envoyée/);
 });

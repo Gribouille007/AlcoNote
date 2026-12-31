@@ -499,3 +499,30 @@ test('second téléphone avec un autre journal : les amis voient le journal de c
   assert.deepEqual(await seen(), ['Nouveau journal']);
   assert.equal(now.db.st.settings['share.claim'], undefined, 'une seule fois');
 });
+
+test('notes retirées seules : un serveur sans la colonne reçoit le reste du profil, puis le choix une fois migré', async () => {
+  const srv = fakeServer({ migrated: false });
+  const me = await phone(srv, 'girad', { drinks: [drink(at(20, 0, 20), 33, 5, 30)] });
+  await group([me]);
+  await me.engine.setShareRatings(false);
+  await settle([me]);
+  const row = () => srv.row('shared_profiles', 'girad', 'g1');
+  assert.equal(row().share_history, true);
+  assert.equal(row().share_ratings, undefined);
+  srv.migrate();
+  const relaunched = await phone(srv, 'girad', { drinks: me.db.st.drinks, settings: me.db.st.settings });
+  await settle([relaunched]);
+  assert.equal(row().share_ratings, false);
+});
+
+test('autre journal sur ce téléphone après une déconnexion : rien n’est retiré sans question', async () => {
+  const srv = fakeServer();
+  const mine = drink(at(20, 0, 20), 33, 5, 30, { name: 'À moi' });
+  const me = await phone(srv, 'girad', { drinks: [mine] });
+  await group([me]);
+  await me.engine.signedOut();
+  me.db.st.drinks = [drink(at(20, 0, 21), 33, 5, 30, { name: 'Autre journal' })];
+  await me.engine.adoptAccount('girad', [{ groupId: 'g1', createdBy: null }], { sameJournal: false });
+  await settle([me]);
+  assert.ok(!srv.row('shared_drinks', mine.uid).deleted);
+});

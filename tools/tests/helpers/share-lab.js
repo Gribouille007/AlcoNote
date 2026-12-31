@@ -21,7 +21,7 @@ const BASE = {
 };
 const ADDED = {
   shared_drinks: ['ended_at', 'meals'],
-  shared_profiles: ['bac_height', 'bac_birth_date', 'bac_beta'],
+  shared_profiles: ['bac_height', 'bac_birth_date', 'bac_beta', 'share_ratings'],
 };
 const KEYS = { shared_drinks: ['uid'], shared_profiles: ['user_id', 'group_id'] };
 
