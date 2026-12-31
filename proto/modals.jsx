@@ -223,7 +223,6 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   // a scanner result) are converted correctly instead of being treated
   // as cL by a local case-sensitive ternary.
   const volCl = toCl(qtyNum, unit);
-  const g = +(ethanolGrams(volCl, alcNum)).toFixed(1);
 
   const submit = async () => {
     if (submittingRef.current) return;
@@ -358,7 +357,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
                 {nameSuggestions.map((f, i) => (
                   <button key={f.id} type="button" role="option" aria-selected={false}
                     onClick={() => applySuggestion(f)}
-                    aria-label={t('utiliser', { name: f.name, quantity: f.quantity, unit: f.unit, alcohol: f.alcohol })}
+                    aria-label={t('utiliser', { name: f.name, quantity: fmtDecimal(f.quantity, 2), unit: f.unit, alcohol: fmtDecimal(f.alcohol, 2) })}
                     style={{
                       ...ghostButton, width: '100%', display: 'flex', alignItems: 'center', gap: 10,
                       padding: '10px 12px', textAlign: 'left',
@@ -374,7 +373,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
                         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                       }}>{f.name}</div>
                       <div style={{ fontSize: 11, color: T.muted, marginTop: 2, fontFamily: fontNum }}>
-                        {f.quantity} {f.unit} · {f.alcohol}°{f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : ''}
+                        {fmtDecimal(f.quantity, 2)} {f.unit} · {fmtDecimal(f.alcohol, 2)}°{f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : ''}
                       </div>
                     </div>
                     <span style={{ fontSize: 10, color: T.muted, fontFamily: fontNum, flexShrink: 0 }}>
@@ -436,7 +435,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
                 <SvgIcon icon={Ic.check} size={11} color={T.accent} />
                 {suggestion.exact
                   ? t('prixHabituelDeCetteBoisson')
-                  : <>{t('suggereDApres', { quantity: suggestion.source.quantity, unit: suggestion.source.unit, price: fmtPrice(suggestion.source.referencePrice) })} · <span style={{ fontFamily: fontNum }}>{fmtPrice(suggestion.perLiter)}/L</span></>}
+                  : <>{t('suggereDApres', { quantity: fmtDecimal(suggestion.source.quantity, 2), unit: suggestion.source.unit, price: fmtPrice(suggestion.source.referencePrice) })} · <span style={{ fontFamily: fontNum }}>{fmtPrice(suggestion.perLiter)}/L</span></>}
               </div>
             )}
             {/* Après une saisie manuelle, la suggestion reste à un tap : ce
@@ -509,8 +508,8 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
             marginTop: 8, padding: 14, background: T.surface, borderRadius: 14,
             border: `1px solid ${T.rule}`, display: 'flex', justifyContent: 'space-around',
           }}>
-            <ImpactStat big={t('cl', { volCl: volCl })} unit={t('volume2')} />
-            <ImpactStat big={alcoholError(alc) ? '—' : g + 'g'} unit={t('alcoolPur2')} accent />
+            <ImpactStat big={t('cl', { volCl: fmtDecimal(volCl, 2) })} unit={t('volume2')} />
+            <ImpactStat big={alcoholError(alc) ? '—' : fmtDecimal(ethanolGrams(volCl, alcNum)) + 'g'} unit={t('alcoolPur2')} accent />
           </div>
 
           {err && (
@@ -726,8 +725,8 @@ function ScannerSheet({ onClose, onScanned }) {
               {product.source === 'local' && <div>{t('dansTonHistorique')}</div>}
               {product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) &&
                 <div>{product.brand}</div>}
-              <div>{product.alcoholContent == null ? t('degreARenseigner') : product.alcoholContent + ' %'}
-                {' · '}{product.servingQuantity} {product.servingUnit}{' '}{t('proposes')}</div>
+              <div>{product.alcoholContent == null ? t('degreARenseigner') : fmtDecimal(product.alcoholContent, 2) + ' %'}
+                {' · '}{fmtDecimal(product.servingQuantity, 2)} {product.servingUnit}{' '}{t('proposes')}</div>
               <div>{t('verifieLeDegreEtLa')}</div>
             </>}
             {mode === 'result' && !found && (product.unavailable
@@ -938,12 +937,12 @@ function DrinkDetailSheet({ family, onClose, onAddAgain, onAddNow, onEdit }) {
           )}
 
           <div className="alco-facts" style={{ display: 'flex', marginTop: 18 }}>
-            <FactCell label={t('quantite')} value={`${f.quantity} ${f.unit}`} />
-            <FactCell label={t('alcool')} value={`${f.alcohol}°`} />
+            <FactCell label={t('quantite')} value={`${fmtDecimal(f.quantity, 2)} ${f.unit}`} />
+            <FactCell label={t('alcool')} value={`${fmtDecimal(f.alcohol, 2)}°`} />
             {/* Conversion en cL seulement quand l'unité n'est pas déjà le cL
                 (sinon « 25 cL » puis « 25 » : doublon sans information). */}
             {String(f.unit || '').toLowerCase() !== 'cl' && (
-              <FactCell label="cL" value={toCl(f.quantity, f.unit).toFixed(0)} />
+              <FactCell label="cL" value={fmtDecimal(toCl(f.quantity, f.unit))} />
             )}
             {f.referencePrice != null && <FactCell label={t('prix')} value={fmtPrice(f.referencePrice)} />}
             <FactCell label={t('note')} value={<Stars n={myRating} size={11} interactive onChange={rate}/>} last />

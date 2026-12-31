@@ -315,7 +315,7 @@ test('double tap sur « Je commence » : une seule boisson', async () => {
   assert.equal((await db().getAllDrinks()).filter((d) => d.name === 'Doublon').length, 1);
 });
 
-test('volume affiché : 0,57 L = 57 cL, sans décimales parasites', { todo: 'donnees-C1' }, async () => {
+test('volume affiché : 0,57 L = 57 cL, sans décimales parasites', async () => {
   await openAddSheet();
   await ctx.setInput(ctx.findInputByAria(/^Quantité$/), '0,57');
   await pickRadio('L');
@@ -358,4 +358,26 @@ test('note choisie avant la suggestion : gardée si la boisson n’en a pas', as
   await ctx.act(async () => { ctx.click(option); await ctx.sleep(100); });
   await ctx.clickText(/^Je commence$/, 500);
   assert.equal((await db().db.drinkRatings.get('yakima'))?.rating, 3);
+});
+
+// donnees-C4 : nombres affichés dans la langue de l'app, de la suggestion à la fiche.
+test('virgule décimale en français : suggestion, impact et fiche', async () => {
+  await ctx.act(async () => {
+    await ctx.window.addDrink({ name: 'Virgule', category: 'Bière', quantity: 0.57, unit: 'L', alcoholContent: 5.25, date: '2026-01-05', time: '20:00' });
+    await ctx.sleep(350);
+  });
+  await openAddSheet();
+  await ctx.setInput(ctx.findInputByAria(/^Boisson$/), 'virg', 150);
+  const option = ctx.qa('[role="option"]').find((o) => o.textContent.includes('Virgule'));
+  assert.match(option.textContent, /0,57 L · 5,25°/);
+  assert.match(option.getAttribute('aria-label'), /0,57 L, 5,25°/);
+  await ctx.act(async () => { ctx.click(option); await ctx.sleep(100); });
+  assert.match(ctx.text(), /57 cL.*23,6g/s);   // 570 mL × 5,25 % × 0,789
+  await ctx.clickText(/^Annuler$/, 400);
+  await ctx.clickAria(/^Voir les détails de Virgule/, 300);
+  const facts = ctx.q('.alco-facts').textContent;
+  assert.match(facts, /0,57 L/);
+  assert.match(facts, /5,25°/);
+  assert.match(facts, /cL57/);
+  await ctx.clickAria(/^Fermer$/, 400);
 });

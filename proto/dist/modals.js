@@ -275,7 +275,6 @@ function AddDrinkSheet({
   // a scanner result) are converted correctly instead of being treated
   // as cL by a local case-sensitive ternary.
   const volCl = toCl(qtyNum, unit);
-  const g = +ethanolGrams(volCl, alcNum).toFixed(1);
   const submit = async () => {
     if (submittingRef.current) return;
     setErr('');
@@ -536,9 +535,9 @@ function AddDrinkSheet({
     onClick: () => applySuggestion(f),
     "aria-label": t('utiliser', {
       name: f.name,
-      quantity: f.quantity,
+      quantity: fmtDecimal(f.quantity, 2),
       unit: f.unit,
-      alcohol: f.alcohol
+      alcohol: fmtDecimal(f.alcohol, 2)
     }),
     style: {
       ...ghostButton,
@@ -586,7 +585,7 @@ function AddDrinkSheet({
       marginTop: 2,
       fontFamily: fontNum
     }
-  }, f.quantity, " ", f.unit, " \xB7 ", f.alcohol, "\xB0", f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : '')), /*#__PURE__*/React.createElement("span", {
+  }, fmtDecimal(f.quantity, 2), " ", f.unit, " \xB7 ", fmtDecimal(f.alcohol, 2), "\xB0", f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : '')), /*#__PURE__*/React.createElement("span", {
     style: {
       fontSize: 10,
       color: T.muted,
@@ -691,7 +690,7 @@ function AddDrinkSheet({
     size: 11,
     color: T.accent
   }), suggestion.exact ? t('prixHabituelDeCetteBoisson') : /*#__PURE__*/React.createElement(React.Fragment, null, t('suggereDApres', {
-    quantity: suggestion.source.quantity,
+    quantity: fmtDecimal(suggestion.source.quantity, 2),
     unit: suggestion.source.unit,
     price: fmtPrice(suggestion.source.referencePrice)
   }), " \xB7 ", /*#__PURE__*/React.createElement("span", {
@@ -821,11 +820,11 @@ function AddDrinkSheet({
     }
   }, /*#__PURE__*/React.createElement(ImpactStat, {
     big: t('cl', {
-      volCl: volCl
+      volCl: fmtDecimal(volCl, 2)
     }),
     unit: t('volume2')
   }), /*#__PURE__*/React.createElement(ImpactStat, {
-    big: alcoholError(alc) ? '—' : g + 'g',
+    big: alcoholError(alc) ? '—' : fmtDecimal(ethanolGrams(volCl, alcNum)) + 'g',
     unit: t('alcoolPur2'),
     accent: true
   })), err && /*#__PURE__*/React.createElement("div", {
@@ -1175,7 +1174,7 @@ function ScannerSheet({
       color: T.ink,
       margin: '8px 0'
     }
-  }, mode === 'lookup' ? t('rechercheEnCours') : found ? product.name : t('codeLu')), found && /*#__PURE__*/React.createElement(React.Fragment, null, product.source === 'local' && /*#__PURE__*/React.createElement("div", null, t('dansTonHistorique')), product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) && /*#__PURE__*/React.createElement("div", null, product.brand), /*#__PURE__*/React.createElement("div", null, product.alcoholContent == null ? t('degreARenseigner') : product.alcoholContent + ' %', ' · ', product.servingQuantity, " ", product.servingUnit, ' ', t('proposes')), /*#__PURE__*/React.createElement("div", null, t('verifieLeDegreEtLa'))), mode === 'result' && !found && (product.unavailable ? navigator.onLine === false ? t('horsLigneLeCatalogueDe') : t('rechercheIndisponibleTuPeuxCompleter') : t('produitInconnuRenseigneLaBoisson'))), /*#__PURE__*/React.createElement("button", {
+  }, mode === 'lookup' ? t('rechercheEnCours') : found ? product.name : t('codeLu')), found && /*#__PURE__*/React.createElement(React.Fragment, null, product.source === 'local' && /*#__PURE__*/React.createElement("div", null, t('dansTonHistorique')), product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) && /*#__PURE__*/React.createElement("div", null, product.brand), /*#__PURE__*/React.createElement("div", null, product.alcoholContent == null ? t('degreARenseigner') : fmtDecimal(product.alcoholContent, 2) + ' %', ' · ', fmtDecimal(product.servingQuantity, 2), " ", product.servingUnit, ' ', t('proposes')), /*#__PURE__*/React.createElement("div", null, t('verifieLeDegreEtLa'))), mode === 'result' && !found && (product.unavailable ? navigator.onLine === false ? t('horsLigneLeCatalogueDe') : t('rechercheIndisponibleTuPeuxCompleter') : t('produitInconnuRenseigneLaBoisson'))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     style: primary,
     onClick: () => {
@@ -1509,13 +1508,13 @@ function DrinkDetailSheet({
     }
   }, /*#__PURE__*/React.createElement(FactCell, {
     label: t('quantite'),
-    value: `${f.quantity} ${f.unit}`
+    value: `${fmtDecimal(f.quantity, 2)} ${f.unit}`
   }), /*#__PURE__*/React.createElement(FactCell, {
     label: t('alcool'),
-    value: `${f.alcohol}°`
+    value: `${fmtDecimal(f.alcohol, 2)}°`
   }), String(f.unit || '').toLowerCase() !== 'cl' && /*#__PURE__*/React.createElement(FactCell, {
     label: "cL",
-    value: toCl(f.quantity, f.unit).toFixed(0)
+    value: fmtDecimal(toCl(f.quantity, f.unit))
   }), f.referencePrice != null && /*#__PURE__*/React.createElement(FactCell, {
     label: t('prix'),
     value: fmtPrice(f.referencePrice)
