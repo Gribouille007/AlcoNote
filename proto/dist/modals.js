@@ -2857,6 +2857,8 @@ function EditFamilySheet({
   const liveNewVal = Number.isFinite(liveRefNum) ? liveRefNum : null;
   const liveOldVal = family.referencePrice != null ? family.referencePrice : null;
   const refDirty = liveNewVal !== liveOldVal;
+  // Prix que `buildFamilies` reprendra si la référence est vidée sans toucher aux boissons.
+  const fallback = family.entries.find(e => e.raw && e.raw.price != null && !e.raw.priceIsCustom);
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
@@ -3004,7 +3006,16 @@ function EditFamilySheet({
     style: {
       fontFamily: fontNum
     }
-  }, "\u2192 ", liveNewVal != null ? fmtPrice(liveNewVal) : t('sansPrix')))) : /*#__PURE__*/React.createElement("div", {
+  }, "\u2192 ", liveNewVal != null ? fmtPrice(liveNewVal) : t('sansPrix'))), liveNewVal == null && !applyToExisting && fallback && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 6,
+      color: T.muted,
+      fontSize: 11,
+      lineHeight: 1.4
+    }
+  }, t('prixVideRepris', {
+    price: fmtPrice(fallback.raw.price)
+  }))) : /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 6,
       color: T.muted,

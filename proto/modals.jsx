@@ -1746,6 +1746,8 @@ function EditFamilySheet({ family, onClose }) {
   const liveNewVal = Number.isFinite(liveRefNum) ? liveRefNum : null;
   const liveOldVal = family.referencePrice != null ? family.referencePrice : null;
   const refDirty = liveNewVal !== liveOldVal;
+  // Prix que `buildFamilies` reprendra si la référence est vidée sans toucher aux boissons.
+  const fallback = family.entries.find(e => e.raw && e.raw.price != null && !e.raw.priceIsCustom);
 
   return (
     <SheetOverlay onClose={close} closing={closing} label={t('modifierLaBoisson')}>
@@ -1808,6 +1810,11 @@ function EditFamilySheet({ family, onClose }) {
                     marginTop: 6, color: T.accent, fontSize: 11, letterSpacing: 0.2,
                   }}>
                     {tn('nBoissons', refPricedCount)} <span style={{ fontFamily: fontNum }}>→ {liveNewVal != null ? fmtPrice(liveNewVal) : t('sansPrix')}</span>
+                  </div>
+                )}
+                {liveNewVal == null && !applyToExisting && fallback && (
+                  <div style={{ marginTop: 6, color: T.muted, fontSize: 11, lineHeight: 1.4 }}>
+                    {t('prixVideRepris', { price: fmtPrice(fallback.raw.price) })}
                   </div>
                 )}
               </div>

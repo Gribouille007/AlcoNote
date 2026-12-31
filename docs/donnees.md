@@ -59,6 +59,9 @@ alcoolisée ferait sous-estimer le taux. Activé par défaut (une session
   `priceIsCustom` : « perso » seulement si l'utilisateur a changé le prix dans
   `EditEntrySheet`, pas en modifiant l'heure ou un autre champ) ; le prix de **référence** d'une famille vit en setting
   `price.ref.<clé famille>` (repris par le « + » / « Ajouter à nouveau »).
+  Vidé, il retombe sur le prix de la dernière boisson non « perso »
+  (`buildFamilies`) ; `EditFamilySheet` le dit quand « Mettre à jour les
+  boissons existantes » est coupé.
   **Prix intelligent** : `suggestPriceForVolume(families, name, volCl,
   abv)` dérive un €/L des familles homonymes tarifées (priorité :
   contenant exact > même degré > première famille tarifée) et suggère le

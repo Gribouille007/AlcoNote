@@ -262,6 +262,25 @@ test('nouveau prix de référence : appliqué aux boissons sauf aux prix perso, 
   assert.equal(await price(like('Chimay', 33, 9)), 6, 'les prochains ajouts à 6 €');
 });
 
+// donnees-C3 : le prix revient (repli de buildFamilies), l'écran le dit avant.
+test('prix de référence vidé sans toucher aux boissons : l’écran prévient qu’il sera repris', async () => {
+  const hint = /Laissé vide, le prix reste celui de la dernière boisson \(5 €\)/;
+  await editDrink('Chimay', '33 cL');
+  assert.doesNotMatch(ctx.text(), hint);
+  await ctx.setInput(ctx.findInputByAria(/^Prix de référence$/), '');
+  assert.doesNotMatch(ctx.text(), hint, 'option active : le prix part vraiment');
+  await ctx.act(async () => { ctx.click(ctx.q('[role="switch"][aria-label="Mettre à jour les boissons existantes"]')); await ctx.sleep(80); });
+  assert.match(ctx.text(), hint);
+  await ctx.clickText(/^Enregistrer$/, 600);
+  await editDrink('Chimay', '33 cL');
+  assert.equal(ctx.findInputByAria(/^Prix de référence$/).value, '5', 'comme annoncé');
+  await ctx.setInput(ctx.findInputByAria(/^Prix de référence$/), '');
+  await ctx.clickText(/^Enregistrer$/, 600);
+  await editDrink('Chimay', '33 cL');
+  assert.equal(ctx.findInputByAria(/^Prix de référence$/).value, '', 'option active : enlevé');
+  await ctx.clickText(/^Annuler$/, 400);
+});
+
 test('« Supprimer toutes les entrées » : la contenance affichée seulement ; « Annuler » rend tout', async () => {
   const lieu = { latitude: 50, longitude: 4, address: 'Rue Fictive' };
   await ctx.act(async () => {
