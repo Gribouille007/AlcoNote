@@ -261,10 +261,12 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     « partagé » par défaut. Avant d'adopter un groupe que l'appareil ne connaît
     pas (connexion, ou code d'invitation), mon profil publié est relu
     (`myProfile`) : `share_history` faux ⇒ historique ET notes restent retirés ;
+    `share_ratings` faux ⇒ les notes seules ;
     `share_enabled` faux (posé par `stopSharing` quand on coupe le partage) ⇒ il
     reste coupé. Lecture ratée ⇒ rien n'est adopté ni publié, réessai au
-    lancement suivant. *Limite* : les notes retirées SEULES ne sont pas connues
-    du serveur, elles repartent.
+    lancement suivant. *Limites* : sans la colonne `share_ratings`
+    (`schema.sql` pas relancé), les notes retirées seules repartent ; un
+    téléphone déjà dans le groupe ne relit pas les choix faits ailleurs.
   - **Anciennes identités anonymes** (avant les comptes) : elles continuent
     de fonctionner et voient `LinkAccountBanner`. Juste avant la connexion,
     `_prepareLink` dépose le hash d'un ticket aléatoire (256 bits,
@@ -273,7 +275,12 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     (appartenances, rôle, invitations, boissons, bans) puis suppression du
     compte anonyme. Le ticket survit à la redirection OAuth (localStorage).
   - **Déconnexion** (`shareEngine.signedOut`) : le groupe quitte l'appareil
-    (rien n'est supprimé côté serveur), le journal reste.
+    (rien n'est supprimé côté serveur), le journal reste. Les uid publiés, et
+    ceux dont le retrait attendait encore, sont notés dans `share.signedOut`.
+    À la reconnexion du MÊME compte au même groupe, si le journal est toujours
+    sa copie (`owner`), ils servent d'index : une boisson supprimée entre-temps
+    est retirée chez les amis. La liste vit dans la même base que le journal :
+    vidée par le navigateur, elle disparaît avec lui et rien n'est retiré.
   - **Sauvegarde en ligne** (`personal_backups`, une ligne par compte, RLS
     propriétaire + `account_is_permanent()`) : le JSON de `exportData()`
     (sans `share.*`), envoyé 60 s après un `dataBus.bump` et au passage en
@@ -295,7 +302,10 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     `share.*`/`backup.*` exclus). Les `id` locaux ne partent pas : une icône ou
     une couleur (`cat.icon.id.<id>`) emporte le NOM de sa catégorie, et la
     restauration refait la clé avec le nouvel id ; sans nom (sauvegarde d'avant
-    3.61.13, jusqu'au prochain envoi), elle est écartée. `planBackupDiff` compare à l'empreinte
+    3.61.13, jusqu'au prochain envoi), elle est écartée. Un réglage long
+    (`session.names`) part en morceaux `clé#1`… (`SETTING_PART_CHARS`), la clé
+    n'en donnant que le nombre : au-delà de 16 Ko, le serveur refuserait tout
+    le lot, boissons comprises. `planBackupDiff` compare à l'empreinte
     locale `backupSent` (Dexie v7) et remplit `backupOutbox` (upsert / delete,
     FIFO) ; envoi par lots de 500 (`pushRecords`), une ligne quittant
     l'outbox seulement à l'accusé (`ackBackupBatch`) ⇒ reprise après coupure.
@@ -376,7 +386,7 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   - *Hors ligne* : le retrait est une entrée de `shareOutbox` (persistante),
     vidée par le prochain `flushOutbox` (pull au premier plan, retry) ; le
     profil non publié est réparé au pull suivant (`profileNeedsRepublish`
-    compare aussi `shareHistory`).
+    compare aussi `shareHistory` et `shareRatings`).
   - *Côté serveur* : une tombstone ne garde que uid, groupe, auteur,
     `deleted` et `updated_at` (`scrubTombstone` / `scrubTombstoneRow`) — vrai
     aussi pour une simple suppression de boisson. *Chez les autres* : le pull
@@ -386,9 +396,13 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     partagé » dans la liste et le classement — non classé —, note dans la
     fiche ami et Comparer) au lieu d’afficher des zéros. Pas d’agrégats
     envoyés à la place.
-  - *Compatibilité* : colonne `shared_profiles.share_history` (schema.sql).
-    Le pull lit `select('*')` et `setProfile` réessaie sans la colonne si le
-    backend ne la connaît pas encore : rien ne casse avant la migration.
+  - *Compatibilité* : colonnes `shared_profiles.share_history` et
+    `share_ratings` (schema.sql). Le pull lit `select('*')` et `setProfile`
+    réessaie sans la colonne que le backend ne connaît pas encore : rien ne
+    casse avant la migration, le choix part au premier lancement qui la suit.
+- **Comparer et Classement laissés ouverts** : tick minute et retour au premier
+  plan (`useMinuteTick`) ; « Tout » finit aujourd'hui, pas au jour où la vue a
+  été ouverte (`cachedCompareProfile`). Les autres périodes gardent le choix.
 - **Mode « Comparer »** (`proto/compare.jsx`, `CompareView`) : deux
   personnes côte à côte — par défaut MOI (gauche, ambre `T.accent`) face à un
   ami (droite, vert `T.good`, = couleurs des pastilles BAC). Entrées : carte

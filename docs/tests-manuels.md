@@ -365,7 +365,14 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
 - **Amis — partage coupé** : couper le partage, noter une boisson, fermer et
   rouvrir l'app → partage toujours coupé, boisson absente chez l'autre ; idem
   après « Se déconnecter » puis reconnexion. Même chose sur un second téléphone
-  connecté au même compte : partage coupé, ou historique retiré, il le reste.
+  connecté au même compte : partage coupé, historique retiré, ou notes seules
+  retirées (`schema.sql` relancé), il le reste.
+- **Amis — supprimer déconnecté** : « Se déconnecter », supprimer une boisson
+  partagée, se reconnecter → elle disparaît aussi chez l'autre, le reste non.
+- **Compte — hors ligne** : mode avion, toucher « Dernière sauvegarde » → « Pas
+  de connexion Internet », jamais « Rien à sauvegarder ».
+- **Comparer, Classement — minuit** : « Tout », laisser l'app ouverte jusqu'au
+  lendemain, noter une boisson → elle est comptée.
 - **Amis — même courbe** (deux téléphones, `schema.sql` ré-exécuté) : A partage
   son alcoolémie, note un repas et des boissons avec une fin → chez B, la fiche
   de A donne le même pic, à la même heure, et les mêmes sessions. Mettre à jour

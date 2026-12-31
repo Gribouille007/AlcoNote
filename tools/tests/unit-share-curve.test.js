@@ -526,3 +526,31 @@ test('autre journal sur ce téléphone après une déconnexion : rien n’est re
   await settle([me]);
   assert.ok(!srv.row('shared_drinks', mine.uid).deleted);
 });
+
+test('app fermée pendant la déconnexion ou la reconnexion : la suppression faite entre-temps part quand même', async () => {
+  for (const [step, cut] of [['déconnexion', 'share.groupId'], ['reconnexion', 'share.creatorId']]) {
+    const srv = fakeServer();
+    const [kept, gone] = [20, 21].map(h => drink(at(20, 0, h), 33, 5, 30));
+    let me = await phone(srv, 'girad', { drinks: [kept, gone] });
+    await group([me]);
+    // App tuée : plus aucune écriture n'aboutit une fois `cut` atteint et écrit.
+    const killAt = async (fn) => {
+      const real = me.db.setSetting;
+      let dead = null;
+      const died = new Promise(r => { dead = r; });
+      me.db.setSetting = async (k, v) => { await real(k, v); if (k === cut) { dead(); me.db.setSetting = () => new Promise(() => {}); await new Promise(() => {}); } };
+      fn();
+      await died;
+      me = await phone(srv, 'girad', { drinks: me.db.st.drinks, settings: me.db.st.settings });
+    };
+    if (step === 'déconnexion') await killAt(() => me.engine.signedOut());
+    else await me.engine.signedOut();
+    me.db.st.drinks = [kept];
+    const adopt = () => me.engine.adoptAccount('girad', [{ groupId: 'g1', createdBy: null }], { sameJournal: true });
+    if (step === 'reconnexion') await killAt(adopt);
+    await adopt();
+    await settle([me]);
+    assert.equal(srv.row('shared_drinks', gone.uid).deleted, true, step);
+    assert.equal(srv.row('shared_drinks', kept.uid).deleted, false, step);
+  }
+});

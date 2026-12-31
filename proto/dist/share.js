@@ -2401,7 +2401,7 @@ async function _applyPublishedChoices(profile) {
 async function _adoptRestored(g, profile, published) {
   const known = shareState.groupId === g.groupId;
   await _applyPublishedChoices(profile);
-  if (shareState.groupId && shareState.groupId !== g.groupId) {
+  if (shareState.groupId && !known) {
     // Le compte n'est pas membre du groupe local : rien à quitter côté serveur.
     await _resetGroupLocal();
   }
@@ -2419,21 +2419,22 @@ async function _adoptRestored(g, profile, published) {
     shareState.enabled = !profile || profile.shareEnabled;
     await _sset('share.enabled', shareState.enabled);
   }
+  // Groupe déjà connu d'ici : index et curseur restent justes. Les effacer à
+  // chaque lancement renvoyait tout le journal, et oubliait une suppression pas
+  // encore publiée (la boisson restait chez les amis).
+  // `published` : envoyées avant une déconnexion. Sans empreinte, celles que le
+  // journal a encore repartent, les autres sont retirées.
+  // Écrit AVANT le groupe : app fermée entre les deux, tout est refait.
+  if (!known) {
+    await _sset(`share.cursor.${g.groupId}`, 0);
+    await _savePubIndex(Object.fromEntries((published || []).map(uid => [uid, {}])));
+  }
   shareState.groupId = g.groupId;
   shareState.creatorId = g.createdBy || null;
   if (g.inviteCode) shareState.inviteCode = formatInviteCode(g.inviteCode);
   await _sset('share.groupId', g.groupId);
   await _sset('share.creatorId', shareState.creatorId);
   if (shareState.inviteCode) await _sset('share.inviteCode', shareState.inviteCode);
-  // Groupe déjà connu d'ici : index et curseur restent justes. Les effacer à
-  // chaque lancement renvoyait tout le journal, et oubliait une suppression pas
-  // encore publiée (la boisson restait chez les amis).
-  // `published` : envoyées avant une déconnexion. Sans empreinte, celles que le
-  // journal a encore repartent, les autres sont retirées.
-  if (!known) {
-    await _sset(`share.cursor.${g.groupId}`, 0);
-    await _savePubIndex(Object.fromEntries((published || []).map(uid => [uid, {}])));
-  }
   _emit();
   scheduleReconcile();
   if (shareState.enabled) {
@@ -2915,12 +2916,12 @@ const shareEngine = {
       groupId
     } = shareState;
     const uids = groupId ? await _publishedUids().catch(() => []) : [];
-    await _resetGroupLocal();
     await _sset(SIGNED_OUT_KEY, uids.length ? JSON.stringify({
       userId,
       groupId,
       uids
     }) : null);
+    await _resetGroupLocal();
     shareState.userId = null;
     await _sset('share.userId', null);
     _emit();
