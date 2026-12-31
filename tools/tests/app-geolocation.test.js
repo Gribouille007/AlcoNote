@@ -124,6 +124,22 @@ test('modifier le prix pendant la recherche du GPS ne l’efface pas', async () 
   assert.equal((await place(id))?.latitude, 50);
 });
 
+// donnees-I3 (choix du propriétaire) : le lieu d'aujourd'hui n'est pas celui d'hier.
+test('boisson datée de plus d’une heure : pas de lieu automatique ni de demande', async () => {
+  permission = 'prompt';
+  ctx.setClock(NOW + 54 * MIN);   // bue à 20:55, il est 21:54
+  await addWithPlace('Encore là');
+  assert.equal(dialogs(), 1, 'moins d’une heure : la question est posée');
+  await ctx.clickText(/^Autoriser$/, 300);
+  assert.equal(asked, 1);
+  ctx.setClock(NOW + 56 * MIN);
+  assert.equal(await place(await addWithPlace('Après coup')), null);
+  W().localStorage.removeItem('alconote.geoConsent');
+  await addWithPlace('Après coup encore');
+  assert.equal(dialogs(), 0, 'aucune question');
+  assert.equal(asked, 1, 'position jamais demandée');
+});
+
 // Voisins de donnees-I2 : l'adresse arrive en second, sans rien écraser.
 test('réseau lent : l’adresse complète ensuite la position déjà enregistrée', async () => {
   let answer;

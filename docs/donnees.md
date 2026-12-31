@@ -197,6 +197,9 @@ re-demander une permission ailleurs :
   boisson. Ne jamais bloquer un ajout sur le
   reverse-geocode : `attachLocationToDrink` écrit d'abord les coordonnées
   (`capturePosition`), puis l'adresse (`withAddress`, jusqu'à 19 s).
+- **Notée après coup** (choix du propriétaire) : une boisson commencée il y a
+  plus d'une heure ne reçoit aucun lieu automatique, et ne déclenche ni question
+  ni GPS ; « Localiser » reste possible.
 - **Modifier une entrée** : `EditEntrySheet` n'écrit `location` que si
   l'utilisateur a touché au champ « Lieu » ; le GPS ou l'adresse peuvent
   arriver pendant que la feuille est ouverte.

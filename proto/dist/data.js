@@ -2122,13 +2122,15 @@ async function captureLocationForDrink() {
 async function attachLocationToDrink(drinkId, uid) {
   if (drinkId == null) return;
   try {
-    const loc = await capturePosition();
-    if (!loc) return;
     const db = await waitForDb();
     const drink = await db.getDrinkById(drinkId);
-    if (uid == null) uid = drink?.uid;
-    // Proximité entre amis (option) : seulement pour une boisson bue maintenant.
-    if (drink && Date.now() - new Date(`${drink.date}T${drink.time}`) < 3600_000) shareEngine.reportPosition(loc);
+    // Notée après coup : je ne suis sans doute plus où je l'ai bue. Vaut aussi
+    // pour la proximité entre amis.
+    if (!drink || !(Date.now() - new Date(`${drink.date}T${drink.time}`) < 3600_000)) return;
+    const loc = await capturePosition();
+    if (!loc) return;
+    if (uid == null) uid = drink.uid;
+    shareEngine.reportPosition(loc);
     // Coordonnées d'abord : l'adresse peut prendre 19 s, l'app être fermée avant.
     if (!uid || !(await db.updateLocationIfUnchanged(drinkId, uid, null, loc))) return;
     dataBus.bump('drinks');

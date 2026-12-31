@@ -211,6 +211,8 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   complète toute seule au retour du réseau. En wifi très faible (PWA
   déjà visitée), le lancement est immédiat : le shell vient du cache, sans
   attendre le réseau.
+- **Boisson notée après coup** : datée d'hier, elle n'a pas de lieu ; datée de
+  maintenant, elle en a un.
 - **Permissions** : le dialogue de consentement géoloc n'apparaît
   qu'UNE fois (puis plus jamais, quel que soit le choix) ; refuser la
   permission navigateur ne redéclenche plus aucune invite ; le scanner
