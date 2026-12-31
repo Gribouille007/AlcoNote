@@ -354,7 +354,8 @@ class DatabaseManager {
     async maybeAutoBackup({ intervalMs = 24 * 3600 * 1000, keep = 5 } = {}) {
         try {
             const last = Number(await this.getSetting('backup.lastAutoAt')) || 0;
-            if (Date.now() - last < intervalMs) return false;
+            const age = Date.now() - last; // négatif : l'horloge a été un temps dans le futur
+            if (age >= 0 && age < intervalMs) return false;
             const data = await this.db.transaction('r', this._personalTables(), () => this._readPersonalTables());
             if (![data.categories, data.drinks, data.events, data.people].some(rows => rows.length)) {
                 await this.setSetting('backup.lastAutoAt', Date.now());
@@ -1136,10 +1137,8 @@ class DatabaseManager {
     }
 
     // Valide AVANT toute écriture, puis remplace sous snapshot (abandon si le
-    // snapshot échoue). Réglages ou notes absents : l’état courant est gardé.
-    // `events` (v6) et `people` (v8) absents : gardés aussi à la restauration d’une
-    // copie locale (les copies automatiques les ont longtemps omis), mais vides à
-    // l’import d’un ancien fichier, qui peut venir d’un autre journal.
+    // snapshot échoue). Une table absente garde l’état courant, sauf `events` et
+    // `people` à l’import d’un ancien fichier : il peut venir d’un autre journal.
     async _writeBackupData(data, label) {
         if (!isBackupData(data)) throw new Error(t('formatDeDonneesInvalide'));
         // Les exports antérieurs à v5 n'ont pas encore d'identité de partage.

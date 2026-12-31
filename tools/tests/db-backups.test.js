@@ -187,8 +187,9 @@ test('copie automatique : au plus une par 24 h, aucune pour une base vide', asyn
   assert.equal(await dbm.db.backups.count(), copies, 'une base vide ne pousse pas une vraie copie dehors');
 });
 
-test('horloge du téléphone un temps dans le futur, puis remise à l’heure : la copie quotidienne reprend', { todo: 'db-C1' }, async () => {
+test('horloge du téléphone un temps dans le futur, puis remise à l’heure : la copie quotidienne reprend', async () => {
   await fullJournal();
   await dbm.setSetting('backup.lastAutoAt', Date.now() + 365 * 24 * 3600e3);
   assert.equal(await dbm.maybeAutoBackup(), true);
+  assert.equal(await dbm.maybeAutoBackup(), false, 'horloge recalée : pas une copie à chaque lancement');
 });

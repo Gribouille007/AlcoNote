@@ -30,6 +30,7 @@ utilisateur.**
   dans `backups` (label `'auto'`, garde-fou `backup.lastAutoAt`), via
   `_readPersonalTables` comme l'export : une nouvelle table perso y entre seule
   (une liste écrite à la main avait oublié `events` et `people` jusqu'à la 3.61.13).
+  Un `lastAutoAt` dans le futur (horloge avancée un temps) est ignoré.
   Rétention : les 5 snapshots `'auto'` les plus récents ; les snapshots
   de migration (`pre-v5`, `pre-normalize-categories`, `pre-import`,
   `pre-clear`…) ne sont JAMAIS purgés par cette rotation.
