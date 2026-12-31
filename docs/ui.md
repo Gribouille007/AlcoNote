@@ -125,7 +125,9 @@ Material). Ces règles sont couvertes par `app-ux-flows.test.js` :
   n'ont donc plus de marge réservée en bas. Les tests passent par `ctx.openAddDrink()`.
 - **Début / fin d'une boisson** : le bouton principal d'`AddDrinkSheet` est
   « Je commence » (`endedAt: null`) ; « Déjà finie ? » ouvre Début / Fin
-  (`drinkEndedAtFor`, fin avant début ⇒ lendemain ; début > 4 h ⇒ bolus) et
+  (`drinkEndedAtFor`, fin avant début ⇒ lendemain ; début > 4 h ⇒ bolus ; fin pas
+  touchée ⇒ elle suit le début : `suggestDrinkEnd`, durée moyenne de la catégorie
+  ou 30 min, jamais après maintenant — choix du propriétaire) et
   le bouton redevient « Enregistrer ». `EditEntrySheet` montre la fin
   (« Fin (en cours) ») ; tant qu'on n'y touche pas, elle suit le début
   (`shiftedEndedAt`, même durée).

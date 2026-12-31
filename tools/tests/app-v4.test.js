@@ -73,6 +73,38 @@ test('« Déjà finie ? » : saisie début / fin, enregistrée terminée', async
   assert.ok(d && typeof d.endedAt === 'string', 'endedAt ISO');
 });
 
+// donnees-I8 (choix du propriétaire) : fin proposée = début + durée moyenne de la
+// catégorie, tant qu'on n'y touche pas.
+test('« Déjà finie ? » sur une boisson d’hier : la fin suit le début, puis reste celle saisie', async () => {
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return ctx.window.localDate(d); };
+  const radio = (text) => ctx.act(async () => { ctx.click(ctx.qa('[role="radio"]').find((b) => b.textContent === text)); await ctx.sleep(60); });
+  const end = () => ctx.findInputByAria(/^Heure de fin$/);
+  await ctx.act(async () => {
+    await ctx.window.addDrink({ name: 'Rouge lent', category: 'Vin', quantity: 12, unit: 'cL', alcoholContent: 12,
+      date: day(5), time: '20:00', endedAt: new Date(`${day(5)}T20:50`).toISOString() });
+    await ctx.sleep(350);
+  });
+  await addDrink('Rouge d’hier');
+  await radio('Cocktail');
+  await ctx.clickText(/^Déjà finie \?$/, 150);
+  await ctx.setInput(ctx.findInputByAria(/^Date$/), day(1));
+  await ctx.setInput(ctx.findInputByAria(/^Heure$/), '23:45');
+  assert.equal(end().value, '00:15', '30 min à défaut');
+  await radio('Vin');
+  assert.equal(end().value, '00:35', 'durée moyenne du vin');
+  await ctx.clickText(/^Enregistrer$/, 450);
+  const saved = async (name) => (await db().getAllDrinks()).find((x) => x.name === name);
+  assert.equal((await saved('Rouge d’hier')).endedAt, new Date(`${day(0)}T00:35`).toISOString());
+
+  await addDrink('Rouge corrigé');
+  await ctx.clickText(/^Déjà finie \?$/, 150);
+  await ctx.setInput(ctx.findInputByAria(/^Date$/), day(1));
+  await ctx.setInput(end(), '22:10');
+  await ctx.setInput(ctx.findInputByAria(/^Heure$/), '21:00');
+  assert.equal(end().value, '22:10', 'fin saisie : elle ne bouge plus');
+  await ctx.clickText(/^Annuler$/, 400);
+});
+
 test('« Terminer mes boissons moi-même » coupé : ajoutée = finie, plus rien à fermer', async () => {
   await ctx.clickAria(/Ouvrir les paramètres/, 350);
   await ctx.clickAria(/^Terminer mes boissons moi-même$/, 300);

@@ -116,7 +116,8 @@ function AddDrinkSheet({
   // est EN COURS (endedAt = null) jusqu'au bouton « Fini » du bandeau.
   // Option « Terminer mes boissons moi-même » coupée : finie à son début.
   const [already, setAlready] = React.useState(false);
-  const [endTime, setEndTime] = React.useState(() => _now().time);
+  // `endEdit` null = fin pas touchée : elle suit le début (suggestDrinkEnd).
+  const [endEdit, setEndTime] = React.useState(null);
   // `ratingTouched` : note choisie à la main, qu'une suggestion sans note garde.
   const [rating, setRating] = React.useState(0);
   const [ratingTouched, setRatingTouched] = React.useState(false);
@@ -162,7 +163,7 @@ function AddDrinkSheet({
     setErr('');
     setBusy(false);
     setAlready(false);
-    setEndTime(n.time);
+    setEndTime(null);
     submittingRef.current = false;
     setLoc(null);
     setLocTouched(false);
@@ -258,6 +259,12 @@ function AddDrinkSheet({
     if (!open || !priceAuto) return;
     setPrice(suggestion ? String(suggestion.price) : '');
   }, [open, priceAuto, suggestion]);
+  const proposedEnd = React.useMemo(() => already ? localTime(new Date(suggestDrinkEnd({
+    date: date || _now().date,
+    time: time || _now().time,
+    category: cat
+  }, all))) : '', [already, date, time, cat, all]);
+  const endTime = endEdit != null ? endEdit : proposedEnd;
   if (!open) return null;
 
   // parseDecimal accepts a comma OR a dot (see shared.jsx) — `Number()`

@@ -33,7 +33,8 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   « Je commence » ; le bandeau « En cours » montre la boisson, « Fini » la
   clôt ; après 1 h 30 la question « Tu as fini ta X ? » apparaît ; Retour
   système depuis le panneau du « + » le referme sans quitter l'app.
-- **v4 — « Déjà finie ? »** : Début / Fin saisis, fin avant le début = le
+- **v4 — « Déjà finie ? »** : dater d'hier 21:00 → la fin proposée suit (vers
+  21:30), pas l'heure actuelle ; Début / Fin saisis, fin avant le début = le
   lendemain ; l'entrée affiche sa fin dans « Modifier l'entrée ».
 - **Terminer soi-même** : Paramètres › Boissons › couper « Terminer mes boissons
   moi-même » → « + » et formulaire (« Enregistrer ») ajoutent sans bandeau « En
