@@ -33,7 +33,8 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   « Je commence » ; le bandeau « En cours » montre la boisson, « Fini » la
   clôt ; après 1 h 30 la question « Tu as fini ta X ? » apparaît ; Retour
   système depuis le panneau du « + » le referme sans quitter l'app.
-- **v4 — « Déjà finie ? »** : Début / Fin saisis, fin avant le début = le
+- **v4 — « Déjà finie ? »** : dater d'hier 21:00 → la fin proposée suit (vers
+  21:30), pas l'heure actuelle ; Début / Fin saisis, fin avant le début = le
   lendemain ; l'entrée affiche sa fin dans « Modifier l'entrée ».
 - **Terminer soi-même** : Paramètres › Boissons › couper « Terminer mes boissons
   moi-même » → « + » et formulaire (« Enregistrer ») ajoutent sans bandeau « En
@@ -54,7 +55,8 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   supprimée ; mode avion pendant un envoi puis retour en ligne ⇒ l'envoi
   reprend.
 - **v4 — profil** : taille + date de naissance → « Modèle : Watson » dans
-  Paramètres ; date future refusée ; le jour J, « Joyeux anniversaire »
+  Paramètres ; date future refusée ; taille « 1,80 » refusée avec un message ;
+  un poids tapé puis Retour (ou la croix, sur iPhone) est gardé ; le jour J, « Joyeux anniversaire »
   une seule fois.
 - **v4 — compagnons** : « Avec… » → « Autre » → Léa → « Je commence »
   (sans toucher « Ajouter » : Léa est gardée) ; page d'une session passée →
@@ -74,6 +76,8 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   anglais ne déborde (boutons, puces, onglets) ; une catégorie « Beer »
   a l'icône de la bière ; scanner : nom du produit en anglais si
   OpenFoodFacts l'a.
+  Réinitialiser le journal, ajouter une boisson, relancer : la langue ne
+  change pas.
 - **Recherche Catégories** : taper le « + » sur un résultat de recherche
   ajoute bien la boisson (régression historique).
 - **Recherche tolérante** : « BIERE », « biere » et « Bière » donnent la même
@@ -159,7 +163,9 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
 - **Sauvegardes locales** — Paramètres › Sauvegardes locales : la liste
   montre date, type et nombre de boissons. Ouvrir une sauvegarde, annuler la
   restauration (rien ne change), puis restaurer : le journal revient à cet
-  état et une copie « Avant restauration » apparaît en tête de liste.
+  état et une copie « Avant restauration » apparaît en tête de liste. Les repas,
+  mesures d’éthylotest et compagnons sont encore là après avoir restauré une
+  copie automatique.
 - **BAC — prévision de session** : juste après un verre, le pointillé gris
   MONTE d'abord puis redescend, au-dessus de la courbe « Sans nouvelle
   boisson » ; rien n'est coupé au bord droit. « Masquée » le retire. Glisser
@@ -175,6 +181,12 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   Année = 12 grandes cases mois, Tout = années × 2 lignes de 6 mois) ; 1er tap → infobulle + « Voir … »,
   2e tap → ouvre ce jour/mois ; la liste Sessions montre date, durée, pic ;
   une soirée qui passe minuit a le même pic sur les deux jours.
+- **Stats — app laissée ouverte une nuit** : ouvrir Stats le soir, rouvrir
+  l'app le lendemain sans la fermer : la case du jour s'ouvre dans le
+  Calendrier, « Tout » compte une boisson ajoutée, Tendances va jusqu'à
+  aujourd'hui.
+- **Stats — éthylotest** : la carte « Éthylotest » d'Alcoolémie ne montre que
+  les mesures de la période ; celle d'après minuit reste avec sa soirée.
 - **Badges Δ%** : jamais par-dessus la valeur ; sur une période en cours,
   la comparaison est « à date » (pas de fausse baisse en début de mois).
 - **Période vide** : seule l'Alcoolémie s'affiche, puis « Pas de données
@@ -210,8 +222,11 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   complète toute seule au retour du réseau. En wifi très faible (PWA
   déjà visitée), le lancement est immédiat : le shell vient du cache, sans
   attendre le réseau.
+- **Boisson notée après coup** : datée d'hier, elle n'a pas de lieu ; datée de
+  maintenant, elle en a un.
 - **Permissions** : le dialogue de consentement géoloc n'apparaît
-  qu'UNE fois (puis plus jamais, quel que soit le choix) ; refuser la
+  qu'UNE fois à l'ajout, quel que soit le choix ; après « Non merci », seul
+  « Localiser » (champ « Lieu ») la repose ; refuser la
   permission navigateur ne redéclenche plus aucune invite ; le scanner
   ne demande la caméra qu'à sa première ouverture.
 - **Amis — admin** : le panneau « Administration du groupe » n'apparaît
@@ -353,6 +368,26 @@ contrôle coupé ou sans nom) à reproduire ; il ne remplace pas ces parcours.
   détaillé » en mode avion, revenir en ligne → les boissons disparaissent
   chez l’autre, qui voit « Historique non partagé » (liste, fiche, Comparer,
   classement) ; réactiver → tout revient, le choix BAC aussi.
+- **Compte — restauration** : icône et couleur changées sur deux catégories,
+  « Dernière sauvegarde », puis « Restaurer depuis le compte » (ou un autre
+  téléphone) → chaque catégorie garde les siennes.
+- **Amis — second téléphone, autre journal** : se connecter au même compte,
+  « Garder ce téléphone » puis « Remplacer » → les amis ne voient plus que les
+  boissons de ce téléphone ; « Annuler » → rien ne disparaît chez eux.
+- **Amis — quitter hors ligne** : mode avion, « Quitter le groupe » → message
+  « Réseau indisponible », toujours dans le groupe ; idem pour « Rejoindre un
+  autre groupe » ; en ligne, les deux passent.
+- **Amis — partage coupé** : couper le partage, noter une boisson, fermer et
+  rouvrir l'app → partage toujours coupé, boisson absente chez l'autre ; idem
+  après « Se déconnecter » puis reconnexion. Même chose sur un second téléphone
+  connecté au même compte : partage coupé, historique retiré, ou notes seules
+  retirées (`schema.sql` relancé), il le reste.
+- **Amis — supprimer déconnecté** : « Se déconnecter », supprimer une boisson
+  partagée, se reconnecter → elle disparaît aussi chez l'autre, le reste non.
+- **Compte — hors ligne** : mode avion, toucher « Dernière sauvegarde » → « Pas
+  de connexion Internet », jamais « Rien à sauvegarder ».
+- **Comparer, Classement — minuit** : « Tout », laisser l'app ouverte jusqu'au
+  lendemain, noter une boisson → elle est comptée.
 - **Amis — même courbe** (deux téléphones, `schema.sql` ré-exécuté) : A partage
   son alcoolémie, note un repas et des boissons avec une fin → chez B, la fiche
   de A donne le même pic, à la même heure, et les mêmes sessions. Mettre à jour

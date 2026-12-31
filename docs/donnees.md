@@ -59,6 +59,9 @@ alcoolisée ferait sous-estimer le taux. Activé par défaut (une session
   `priceIsCustom` : « perso » seulement si l'utilisateur a changé le prix dans
   `EditEntrySheet`, pas en modifiant l'heure ou un autre champ) ; le prix de **référence** d'une famille vit en setting
   `price.ref.<clé famille>` (repris par le « + » / « Ajouter à nouveau »).
+  Vidé, il retombe sur le prix de la dernière boisson non « perso »
+  (`buildFamilies`) ; `EditFamilySheet` le dit quand « Mettre à jour les
+  boissons existantes » est coupé.
   **Prix intelligent** : `suggestPriceForVolume(families, name, volCl,
   abv)` dérive un €/L des familles homonymes tarifées (priorité :
   contenant exact > même degré > première famille tarifée) et suggère le
@@ -189,13 +192,22 @@ re-demander une permission ailleurs :
   du ressort du navigateur ; on ne la déclenche qu'à l'acquisition, et
   `geoPermissionState()` (Permissions API, sans invite) court-circuite :
   refus navigateur ⇒ consentement app 'denied' (plus aucune tentative),
-  accord navigateur ⇒ pas de double dialogue app.
+  accord navigateur ⇒ pas de double dialogue app. Après un « Non merci », seul
+  « Localiser » (`captureLocationForDrink`, geste volontaire) repose la question
+  (choix du propriétaire) ; « Autoriser » y réactive aussi l'ajout automatique.
 - **Hors-ligne** : le GPS matériel marche sans réseau — on garde
   TOUJOURS les coordonnées et on laisse `address: null` ; le libellé est
   rattrapé par `backfillMissingAddresses` (au boot en idle ET au retour
   du réseau via l'event 'online'), une requête par lieu (≈ 11 m) et non par
   boisson. Ne jamais bloquer un ajout sur le
-  reverse-geocode.
+  reverse-geocode : `attachLocationToDrink` écrit d'abord les coordonnées
+  (`capturePosition`), puis l'adresse (`withAddress`, jusqu'à 19 s).
+- **Notée après coup** (choix du propriétaire) : une boisson commencée il y a
+  plus d'une heure ne reçoit aucun lieu automatique, et ne déclenche ni question
+  ni GPS ; « Localiser » reste possible.
+- **Modifier une entrée** : `EditEntrySheet` n'écrit `location` que si
+  l'utilisateur a touché au champ « Lieu » ; le GPS ou l'adresse peuvent
+  arriver pendant que la feuille est ouverte.
 - **Cache de position** : `getPosition()` passe `maximumAge: 300000`
   (5 min) — plusieurs ajouts au même endroit réutilisent le fix sans
   nouvelle acquisition ; la dernière position est persistée
@@ -204,14 +216,14 @@ re-demander une permission ailleurs :
   quand l'utilisateur ouvre le scanner. `checkCameraPermission()`
   n'utilise QUE la Permissions API (jamais un `getUserMedia` « pour
   vérifier » — c'est une invite + un flash de caméra).
-- Tests : `app-geolocation`, `db-backfill-address` ; constats ouverts :
-  `docs/revue/2026-12-30-donnees.md`.
+- Tests : `app-geolocation`, `db-backfill-address` .
 
 ## Compagnons (`people`, `drinks.with`)
 
 - Une **personne** est un contact libre ou un ami du partage
-  (`friendAuthorId` = son `userId`). `ensurePersonForFriend(member, people)`
-  crée la personne liée au premier choix de l'ami, puis la réutilise.
+  (`friendAuthorId` = son `userId`). `ensurePersonForFriend(member)`
+  crée la personne liée au premier choix de l'ami, puis la réutilise (lecture et
+  création dans une seule transaction : un double tap n'en crée qu'une).
 - `drinks.with` stocke des **uid** de `people`, sur chaque boisson (pas sur la
   session, dont l'id n'est pas stable). La page de session applique la même
   liste à toutes ses boissons (`setDrinksCompanions`).

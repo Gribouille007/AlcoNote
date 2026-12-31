@@ -440,7 +440,46 @@ test('boisson à 0 % décochée : mes amis comptent les mêmes sessions que moi,
   await check(b, 2, 'ami arrivé après');
 });
 
-test('second téléphone avec un autre journal : les amis voient le journal de ce téléphone, pas les deux', { todo: 'partage-I7' }, async () => {
+test('autre compte du même groupe sur ce téléphone : journal republié sous lui, ancien compte vu comme un ami', async () => {
+  const srv = fakeServer();
+  const before = await phone(srv, 'avant', { drinks: [drink(at(20, 0, 20), 33, 5, 30, { name: 'À l’ancien compte' })] });
+  await group([before]);
+  const mine = drink(at(20, 0, 21), 33, 5, 30, { name: 'À moi' });
+  srv.members.add('girad');
+  // Retour de connexion : la session est déjà celle du nouveau compte au démarrage.
+  const now = await phone(srv, 'girad', { drinks: [mine], settings: {
+    'share.userId': 'avant', 'share.groupId': 'g1', 'share.cursor.g1': Date.now() + 3600_000,
+    'share.pubindex': JSON.stringify({ [mine.uid]: { u: 0, h: before.w.sharedFingerprint(mine), r: 0 } }) } });
+  await now.engine.adoptAccount('girad', [{ groupId: 'g1', createdBy: null }]);
+  await settle([now]);
+  assert.equal(srv.row('shared_drinks', mine.uid).author_id, 'girad');
+  assert.deepEqual([...(await now.pool('avant'))].map(d => d.name), ['À l’ancien compte']);
+});
+
+test('groupe retrouvé par son code sur un nouveau téléphone : historique retiré, rien ne part', async () => {
+  const srv = fakeServer();
+  const drinks = [drink(at(20, 0, 20), 33, 5, 30)];
+  const old = await phone(srv, 'girad', { drinks });
+  await group([old]);
+  await old.engine.setShareHistory(false);
+  await settle([old]);
+  const live = () => [...srv.tables.shared_drinks.values()].filter(r => !r.deleted).length;
+  assert.equal(live(), 0);
+  const now = await phone(srv, 'girad', { drinks });
+  srv.offline.add('girad');
+  await assert.rejects(() => now.engine.joinGroup('ABCD-EFGH'));
+  srv.offline.delete('girad');
+  await now.engine.joinGroup('ABCD-EFGH');
+  await settle([now]);
+  assert.equal(live(), 0);
+  assert.equal(srv.row('shared_profiles', 'girad', 'g1').share_history, false);
+  // Partage coupé : le serveur le retient, sans rien recevoir d'autre.
+  await now.engine.setEnabled(false);
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(srv.row('shared_profiles', 'girad', 'g1').share_enabled, false);
+});
+
+test('second téléphone avec un autre journal : les amis voient le journal de ce téléphone, pas les deux', async () => {
   const srv = fakeServer();
   const old = await phone(srv, 'girad', { drinks: [drink(at(20, 0, 20), 33, 5, 30, { name: 'Ancien journal' })] });
   const a = await phone(srv, 'a');
@@ -449,5 +488,69 @@ test('second téléphone avec un autre journal : les amis voient le journal de c
   const now = await phone(srv, 'girad', { drinks: [drink(at(20, 0, 21), 33, 5, 30, { name: 'Nouveau journal' })] });
   await now.engine.adoptAccount('girad', [{ groupId: 'g1', createdBy: null }]);
   await settle([now, a]);
-  assert.deepEqual([...(await a.pool('girad'))].map(d => d.name), ['Nouveau journal']);
+  const seen = async () => [...(await a.pool('girad'))].map(d => d.name).sort();
+  assert.ok((await seen()).includes('Ancien journal'), 'question « Restaurer ? » sans réponse : rien n’est retiré');
+  // Réponse donnée hors ligne : appliquée au retour du réseau.
+  srv.offline.add('girad');
+  await now.engine.claimJournal('girad');
+  await now.sync();
+  srv.offline.delete('girad');
+  await settle([now, a]);
+  assert.deepEqual(await seen(), ['Nouveau journal']);
+  assert.equal(now.db.st.settings['share.claim'], undefined, 'une seule fois');
+});
+
+test('notes retirées seules : un serveur sans la colonne reçoit le reste du profil, puis le choix une fois migré', async () => {
+  const srv = fakeServer({ migrated: false });
+  const me = await phone(srv, 'girad', { drinks: [drink(at(20, 0, 20), 33, 5, 30)] });
+  await group([me]);
+  await me.engine.setShareRatings(false);
+  await settle([me]);
+  const row = () => srv.row('shared_profiles', 'girad', 'g1');
+  assert.equal(row().share_history, true);
+  assert.equal(row().share_ratings, undefined);
+  srv.migrate();
+  const relaunched = await phone(srv, 'girad', { drinks: me.db.st.drinks, settings: me.db.st.settings });
+  await settle([relaunched]);
+  assert.equal(row().share_ratings, false);
+});
+
+test('autre journal sur ce téléphone après une déconnexion : rien n’est retiré sans question', async () => {
+  const srv = fakeServer();
+  const mine = drink(at(20, 0, 20), 33, 5, 30, { name: 'À moi' });
+  const me = await phone(srv, 'girad', { drinks: [mine] });
+  await group([me]);
+  await me.engine.signedOut();
+  me.db.st.drinks = [drink(at(20, 0, 21), 33, 5, 30, { name: 'Autre journal' })];
+  await me.engine.adoptAccount('girad', [{ groupId: 'g1', createdBy: null }], { sameJournal: false });
+  await settle([me]);
+  assert.ok(!srv.row('shared_drinks', mine.uid).deleted);
+});
+
+test('app fermée pendant la déconnexion ou la reconnexion : la suppression faite entre-temps part quand même', async () => {
+  for (const [step, cut] of [['déconnexion', 'share.groupId'], ['reconnexion', 'share.creatorId']]) {
+    const srv = fakeServer();
+    const [kept, gone] = [20, 21].map(h => drink(at(20, 0, h), 33, 5, 30));
+    let me = await phone(srv, 'girad', { drinks: [kept, gone] });
+    await group([me]);
+    // App tuée : plus aucune écriture n'aboutit une fois `cut` atteint et écrit.
+    const killAt = async (fn) => {
+      const real = me.db.setSetting;
+      let dead = null;
+      const died = new Promise(r => { dead = r; });
+      me.db.setSetting = async (k, v) => { await real(k, v); if (k === cut) { dead(); me.db.setSetting = () => new Promise(() => {}); await new Promise(() => {}); } };
+      fn();
+      await died;
+      me = await phone(srv, 'girad', { drinks: me.db.st.drinks, settings: me.db.st.settings });
+    };
+    if (step === 'déconnexion') await killAt(() => me.engine.signedOut());
+    else await me.engine.signedOut();
+    me.db.st.drinks = [kept];
+    const adopt = () => me.engine.adoptAccount('girad', [{ groupId: 'g1', createdBy: null }], { sameJournal: true });
+    if (step === 'reconnexion') await killAt(adopt);
+    await adopt();
+    await settle([me]);
+    assert.equal(srv.row('shared_drinks', gone.uid).deleted, true, step);
+    assert.equal(srv.row('shared_drinks', kept.uid).deleted, false, step);
+  }
 });

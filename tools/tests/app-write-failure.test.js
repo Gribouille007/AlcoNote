@@ -139,7 +139,7 @@ test('partage : boissons d’un ami pas enregistrées = le curseur n’avance pa
   assert.equal(await pool(), total);
 });
 
-test('supprimer un compagnon : l’échec est dit', { todo: 'stats-C1' }, async () => {
+test('supprimer un compagnon : l’échec est dit', async () => {
   await ctx.act(async () => { await ctx.window.addPerson({ name: 'Léa' }); await ctx.sleep(300); });
   await noToast();
   await ctx.clickAria(/^Ouvrir les paramètres$/, 300);
@@ -150,5 +150,5 @@ test('supprimer un compagnon : l’échec est dit', { todo: 'stats-C1' }, async 
     await ctx.clickText(/^Supprimer$/, 400);
   } finally { db().deletePerson = real; }
   assert.equal((await db().getAllPeople()).length, 1, 'toujours là');
-  assert.match(ctx.text(), /Enregistrement impossible|Stockage plein/);
+  assert.match(ctx.text(), NOT_SAVED);
 });

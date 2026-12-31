@@ -42,7 +42,7 @@ test('drinkEndedAtFor — en cours, fin saisie, passage de minuit, ouverture > 4
   assert.equal(DRINK_MAX_OPEN_H, 4);
 });
 
-test('drinkEndedAtFor — nuit du changement d’heure : la fin reste l’heure saisie', { todo: 'donnees-C2' }, () => {
+test('drinkEndedAtFor — nuit du changement d’heure : la fin reste l’heure saisie', () => {
   const tz = process.env.TZ;
   process.env.TZ = 'Europe/Brussels';
   try {
@@ -57,6 +57,7 @@ test('suggestDrinkEnd — durée moyenne de la catégorie, 30 min par défaut, b
   const drink = { date: '2026-06-10', time: '21:00', category: 'Bière' };
   const start = new Date('2026-06-10T21:00').getTime();
   assert.equal(suggestDrinkEnd(drink, [], start + 5 * H), start + 30 * 60_000);
+  assert.equal(suggestDrinkEnd(drink, [], start - H), start, 'début à venir : jamais une fin avant le début');
   const hist = [
     { date: '2026-06-01', time: '20:00', category: 'Bière', endedAt: new Date('2026-06-01T20:20').toISOString() },
     { date: '2026-06-02', time: '20:00', category: 'Bière', endedAt: new Date('2026-06-02T20:40').toISOString() },
@@ -154,6 +155,24 @@ test('breathStats — record mesuré, écart app − mesure, mesures hors sessio
   assert.equal(out.compared, 2);
   assert.ok(Math.abs(out.record - 900) < 1e-9);
   assert.ok(Math.abs(out.meanGap - 80) < 1e-9, `écart ${out.meanGap}`);
+});
+
+test('breathStats — période : mesures de ses jours et de ses sessions, rien d’autre', () => {
+  const breath = (s, value) => ({ type: 'breath', at: new Date(s).toISOString(), value, unit: 'air_mgl' });
+  const day = (s) => new Date(`${s}T00:00`);
+  const t0 = new Date('2026-06-13T22:00').getTime();
+  const night = { startTs: t0, endTs: t0 + 6 * H, curve: [{ ts: t0, bac: 500 }, { ts: t0 + 6 * H, bac: 500 }] };
+  const events = [
+    breath('2026-06-01T21:00', 1),       // autre semaine
+    breath('2026-06-13T12:00', 0.1),     // samedi, hors session
+    breath('2026-06-14T01:00', 0.2),     // dimanche 1 h, session de samedi soir
+    breath('2026-06-14T23:59', 0.05),    // dernière minute du dimanche
+  ];
+  const on = (a, b, sessions) => { const r = breathStats(events, sessions, { start: day(a), end: day(b) }); return r && [r.count, Math.round(r.record), r.compared]; };
+  assert.deepEqual(on('2026-06-13', '2026-06-13', [night]), [2, 400, 1], 'samedi : la mesure d’après minuit suit sa session');
+  assert.deepEqual(on('2026-06-08', '2026-06-14', [night]), [3, 400, 1], 'semaine : le dernier jour compte en entier');
+  assert.equal(on('2026-06-15', '2026-06-21', []), null, 'semaine sans mesure');
+  assert.equal(breathStats(events, [night]).count, 4, 'sans période : tout');
 });
 
 test('groupDrinksForMap — même boisson regroupée, contenance et degré distingués, la plus fréquente d’abord', () => {

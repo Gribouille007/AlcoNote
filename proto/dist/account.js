@@ -153,10 +153,18 @@ function recordHash(payload) {
 }
 
 // Export JSON (dbManager.exportData) → Map key → { key, kind, uid, payload, hash }.
-// L'`id` local n'est pas sauvegardé (rien ne le référence) ; les réglages
+// L'`id` local n'est pas sauvegardé. Seuls l'icône et la couleur d'une catégorie
+// le référencent : leur réglage part avec le NOM de la catégorie. Les réglages
 // propres à l'appareil (`share.*`, `backup.*`) restent hors ligne.
+const CAT_SETTING_RE = /^(cat\.(?:icon|color)\.id\.)(\d+)$/;
+// Le serveur refuse un enregistrement de plus de 16 Ko, et tout son lot avec.
+// Un réglage long (noms de sessions) part donc en morceaux `clé#1`… ; la clé
+// elle-même n'en dit que le nombre. En caractères entiers (un emoji coupé en
+// deux serait refusé), 4 octets au plus chacun.
+const SETTING_PART_CHARS = 3500;
 function backupRecordsFromExport(data) {
   const out = new Map();
+  const catName = new Map((data.categories || []).map(c => [String(c.id), c.name]));
   const add = (kind, uid, row) => {
     if (uid == null || String(uid) === '') return;
     const {
@@ -177,7 +185,23 @@ function backupRecordsFromExport(data) {
   for (const r of data.drinkRatings || []) add('rating', r.drinkName, r);
   for (const st of data.settings || []) {
     if (/^(share|backup)\./.test(st.key) || st.key.startsWith('__')) continue;
-    add('setting', st.key, st);
+    const m = CAT_SETTING_RE.exec(st.key);
+    const text = Array.from(JSON.stringify(st.value) || '');
+    if (text.length > SETTING_PART_CHARS) {
+      const parts = chunk(text, SETTING_PART_CHARS);
+      parts.forEach((p, i) => add('setting', `${st.key}#${i + 1}`, {
+        key: `${st.key}#${i + 1}`,
+        part: p.join('')
+      }));
+      add('setting', st.key, {
+        key: st.key,
+        value: null,
+        parts: parts.length
+      });
+    } else add('setting', st.key, m ? {
+      ...st,
+      category: catName.get(m[2])
+    } : st);
   }
   for (const e of data.events || []) add('event', e.uid, e);
   for (const p of data.people || []) add('person', p.uid, p);
@@ -269,6 +293,42 @@ function backupExportFromRecords(rows) {
     if (r.kind === 'setting' && String(r.uid).startsWith('__')) continue;
     data[table[r.kind]].push(r.payload);
   }
+  // Nouveaux id, et icônes / couleurs rattachées par le nom. Sans nom (envoyée
+  // par une ancienne version) ou sans catégorie, une surcharge est écartée :
+  // son ancien id désignerait une autre catégorie.
+  const idOf = new Map();
+  data.categories = data.categories.map((c, i) => {
+    idOf.set(c.name, i + 1);
+    return {
+      ...c,
+      id: i + 1
+    };
+  });
+  const settings = new Map();
+  const partOf = new Map(data.settings.filter(st => st.part != null).map(st => [st.key, st.part]));
+  for (const st of data.settings) {
+    if (st.part != null) continue;
+    const m = CAT_SETTING_RE.exec(st.key);
+    if (st.parts) {
+      // Morceau manquant (envoi coupé) : réglage écarté, le journal se restaure.
+      const text = Array.from({
+        length: st.parts
+      }, (_, i) => partOf.get(`${st.key}#${i + 1}`)).join('');
+      try {
+        settings.set(st.key, {
+          key: st.key,
+          value: JSON.parse(text)
+        });
+      } catch (e) {}
+    } else if (!m) settings.set(st.key, st);else if (idOf.has(st.category)) {
+      const key = m[1] + idOf.get(st.category);
+      settings.set(key, {
+        key,
+        value: st.value
+      });
+    }
+  }
+  data.settings = [...settings.values()];
   return data;
 }
 
@@ -293,7 +353,11 @@ let _backupTimer = null,
 // prochain lancement (ou recalage sur le serveur), sans reposer la question
 // à chaque envoi.
 let _keepRemoteDeletes = false;
+// Compte les changements du journal : un changement survenu PENDANT un envoi
+// n'y est pas, `dirty` doit donc survivre à la fin de cet envoi.
+let _changes = 0;
 function markBackupDirty() {
+  _changes++;
   if (_restoring) return;
   _lsSet(ACCOUNT_KEYS.dirty, 1);
   if (!hasAccount()) return;
@@ -414,8 +478,12 @@ function backupNow({
     const u = accountState.user;
     if (!hasAccount() || _lsGet(ACCOUNT_KEYS.owner) !== u.userId) return false;
     if (!force && _lsGet(ACCOUNT_KEYS.dirty) !== '1') return false;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (force) throw new Error('offline'); // demandé par l'utilisateur : il doit le savoir
+      return false;
+    }
     const db = await waitForDb();
+    const changes = _changes;
     const data = JSON.parse(await db.exportData());
     if (!data.drinks.length) return false;
     accountState.backingUp = true;
@@ -434,7 +502,7 @@ function backupNow({
         // une sauvegarde réussie (pas d'« Échec » affiché).
         if (!legacy || !backupBackendMissing(e)) throw e;
       }
-      _lsSet(ACCOUNT_KEYS.dirty, 0);
+      if (changes === _changes) _lsSet(ACCOUNT_KEYS.dirty, 0);
       accountState.backupAt = Date.now();
       accountState.backupError = false;
       _lsSet(ACCOUNT_KEYS.backupAt, accountState.backupAt);
@@ -499,11 +567,13 @@ async function restoreFromAccount() {
   _restoring = true;
   try {
     await db.importData(JSON.stringify(data));
+    const changes = _changes;
     // Ce téléphone devient la copie : l'empreinte reprend l'état du serveur.
     if (sum) await _rebaseBackupManifest();
     _lsSet(ACCOUNT_KEYS.owner, u.userId);
-    _lsSet(ACCOUNT_KEYS.dirty, 0);
+    await shareEngine.claimJournal(u.userId);
     await shareEngine.reload();
+    _lsSet(ACCOUNT_KEYS.dirty, changes === _changes ? 0 : 1); // boisson notée pendant ce temps
     dataBus.bump();
   } finally {
     _restoring = false;
@@ -565,6 +635,7 @@ async function _reconcileBackup(u) {
     }
     _lsSet(ACCOUNT_KEYS.owner, u.userId);
     _lsSet(ACCOUNT_KEYS.dirty, 1);
+    if (replaced) await shareEngine.claimJournal(u.userId);
   } else if (meta && meta.records) {
     // Contrôle de cohérence à chaque lancement : écart ⇒ resynchronisation.
     const local = backupSummaryOf([...(await db.getBackupManifest()).values()]);
@@ -605,9 +676,15 @@ function _afterSignIn() {
         groups = await t.myGroups();
       } catch (e) {
         groups = null;
-      }
+      } // au prochain lancement
     }
-    if (groups) await shareEngine.adoptAccount(u.userId, groups);
+    if (groups) {
+      try {
+        await shareEngine.adoptAccount(u.userId, groups, {
+          sameJournal: _lsGet(ACCOUNT_KEYS.owner) === u.userId
+        });
+      } catch (e) {/* idem */}
+    }
     try {
       await _reconcileBackup(u);
     } catch (e) {/* hors ligne : au prochain lancement */}
@@ -1051,7 +1128,7 @@ function AccountSettings() {
       intro: t('tonJournalEstSauvegardeEn')
     })));
   }
-  const status = a.backingUp ? 'Envoi…' : a.backupError ? t('echecReessaie') : a.backupAt ? fmtBackupDate(new Date(a.backupAt)) : '—';
+  const status = a.backingUp ? t('envoi') : a.backupError ? t('echecReessaie') : a.backupAt ? fmtBackupDate(new Date(a.backupAt)) : '—';
   return /*#__PURE__*/React.createElement(SettingsGroup, {
     label: t('compte2')
   }, /*#__PURE__*/React.createElement(SettingRow, {

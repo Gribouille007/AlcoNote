@@ -349,7 +349,7 @@ const relaunch = () => ctx.act(async () => {
 const past = (name) => ({ name, category: 'Bière', quantity: 33, unit: 'cL', alcoholContent: 5, date: '2026-03-01', time: '20:00' });
 const onServer = () => JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server')).mine.filter((r) => !r.deleted).map((r) => r.name);
 
-test('lancement sans changement : ni journal renvoyé, ni pool des amis retéléchargé', { todo: 'partage-I5' }, async () => {
+test('lancement sans changement : ni journal renvoyé, ni pool des amis retéléchargé', async () => {
   await ctx.act(async () => { await ctx.window.addDrink(past('Déjà partie')); await ctx.sleep(900); });
   assert.ok(onServer().includes('Déjà partie'));
   await relaunch();   // le tout premier lancement republie une fois (share.fullResync.v1) : voulu
@@ -363,7 +363,7 @@ test('lancement sans changement : ni journal renvoyé, ni pool des amis retélé
   assert.ok(spy.calls.length && spy.calls.every((c) => c.cursor > 0), 'pull incrémental, pas depuis zéro');
 });
 
-test('boisson supprimée pendant que le compte se vérifie : elle disparaît aussi chez les amis', { todo: 'partage-I5' }, async () => {
+test('boisson supprimée pendant que le compte se vérifie : elle disparaît aussi chez les amis', async () => {
   await ctx.act(async () => { await ctx.window.addDrink(past('Erreur de saisie')); await ctx.sleep(900); });
   assert.ok(onServer().includes('Erreur de saisie'));
   const tr = ctx.window.getTransport();
@@ -381,7 +381,7 @@ test('boisson supprimée pendant que le compte se vérifie : elle disparaît aus
   assert.ok(!onServer().includes('Erreur de saisie'), 'retirée du serveur');
 });
 
-test('envoi refusé mais lecture qui marche : « Rafraîchir » dit que mes boissons ne partent pas', { todo: 'partage-I6' }, async () => {
+test('envoi refusé mais lecture qui marche : « Rafraîchir » dit que mes boissons ne partent pas', async () => {
   const tr = ctx.window.getTransport();
   const real = tr.pushUpserts;
   tr.pushUpserts = async () => { throw { code: '42501', message: 'permission denied for table shared_drinks' }; };
@@ -392,6 +392,10 @@ test('envoi refusé mais lecture qui marche : « Rafraîchir » dit que mes bois
     assert.ok(shown && engine().state.errorDetail, 'l’échec d’envoi reste affiché après la lecture');
   } finally {
     tr.pushUpserts = real;
-    await ctx.act(async () => { await engine().refreshNow(); });
   }
+  // Droits rétablis : le réessai programmé suffit, le message part tout seul.
+  await ctx.flush(5000);
+  assert.equal((await dbm().getOutbox()).length, 0, 'partie');
+  assert.equal(engine().state.errorDetail, null, 'message effacé');
+  assert.ok(!/Droits manquants/.test(ctx.text()));
 });

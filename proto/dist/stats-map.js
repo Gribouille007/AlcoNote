@@ -254,7 +254,7 @@ function MapDrinksSheet({
       color: T.muted,
       marginTop: 2
     }
-  }, g.quantity, " ", g.unit, " \xB7 ", g.alcohol, "%")), /*#__PURE__*/React.createElement("div", {
+  }, fmtDecimal(g.quantity, 3), " ", g.unit, " \xB7 ", fmtDecimal(g.alcohol, 2), "%")), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'baseline',

@@ -47,7 +47,8 @@ function drinkEndedAtFor(date, time, endTime, nowMs = Date.now()) {
   }
   let end = new Date(`${date}T${endTime}`).getTime();
   if (!Number.isFinite(end)) end = start;
-  if (end < start) end += 86400_000;
+  // Un jour de calendrier, pas 24 h : la nuit du changement d'heure en a 23 ou 25.
+  if (end < start) end = new Date(end).setDate(new Date(end).getDate() + 1);
   return new Date(end).toISOString();
 }
 
@@ -84,8 +85,11 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   // est EN COURS (endedAt = null) jusqu'au bouton « Fini » du bandeau.
   // Option « Terminer mes boissons moi-même » coupée : finie à son début.
   const [already, setAlready] = React.useState(false);
-  const [endTime, setEndTime] = React.useState(() => _now().time);
+  // `endEdit` null = fin pas touchée : elle suit le début (suggestDrinkEnd).
+  const [endEdit, setEndTime] = React.useState(null);
+  // `ratingTouched` : note choisie à la main, qu'une suggestion sans note garde.
   const [rating, setRating] = React.useState(0);
+  const [ratingTouched, setRatingTouched] = React.useState(false);
   // Compagnons (uid de `people`) : repris de la boisson précédente tant que
   // la session est ouverte (cf. companionsCarryOver).
   const [companions, setCompanions] = React.useState([]);
@@ -124,11 +128,11 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
     if (!open) return;
     const n = _now();
     setDate(n.date); setTime(n.time); setErr(''); setBusy(false);
-    setAlready(false); setEndTime(n.time);
+    setAlready(false); setEndTime(null);
     submittingRef.current = false;
     setLoc(null); setLocTouched(false);
     setBarcode(null);
-    setPriceAuto(true);
+    setPriceAuto(true); setRatingTouched(false);
     setSuggestOpen(false);
     {
       const { weight, gender } = widmarkParams(settingsForBac);
@@ -186,7 +190,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
     setQty(f.quantity != null ? String(f.quantity) : '');
     setUnit(f.unit || 'cL');
     setAlc(f.alcohol != null ? String(f.alcohol) : '');
-    if (f.rating) setRating(f.rating);
+    if (f.rating || !ratingTouched) { setRating(f.rating || 0); setRatingTouched(false); }
     setPriceAuto(true);
     setSuggestOpen(false);
   };
@@ -204,6 +208,11 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
     setPrice(suggestion ? String(suggestion.price) : '');
   }, [open, priceAuto, suggestion]);
 
+  const proposedEnd = React.useMemo(() => already ? localTime(new Date(suggestDrinkEnd(
+    { date: date || _now().date, time: time || _now().time, category: cat }, all))) : '',
+    [already, date, time, cat, all]);
+  const endTime = endEdit != null ? endEdit : proposedEnd;
+
   if (!open) return null;
 
   // parseDecimal accepts a comma OR a dot (see shared.jsx) — `Number()`
@@ -214,7 +223,6 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
   // a scanner result) are converted correctly instead of being treated
   // as cL by a local case-sensitive ternary.
   const volCl = toCl(qtyNum, unit);
-  const g = +(ethanolGrams(volCl, alcNum)).toFixed(1);
 
   const submit = async () => {
     if (submittingRef.current) return;
@@ -349,7 +357,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
                 {nameSuggestions.map((f, i) => (
                   <button key={f.id} type="button" role="option" aria-selected={false}
                     onClick={() => applySuggestion(f)}
-                    aria-label={t('utiliser', { name: f.name, quantity: f.quantity, unit: f.unit, alcohol: f.alcohol })}
+                    aria-label={t('utiliser', { name: f.name, quantity: fmtDecimal(f.quantity, 3), unit: f.unit, alcohol: fmtDecimal(f.alcohol, 2) })}
                     style={{
                       ...ghostButton, width: '100%', display: 'flex', alignItems: 'center', gap: 10,
                       padding: '10px 12px', textAlign: 'left',
@@ -365,7 +373,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
                         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                       }}>{f.name}</div>
                       <div style={{ fontSize: 11, color: T.muted, marginTop: 2, fontFamily: fontNum }}>
-                        {f.quantity} {f.unit} · {f.alcohol}°{f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : ''}
+                        {fmtDecimal(f.quantity, 3)} {f.unit} · {fmtDecimal(f.alcohol, 2)}°{f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : ''}
                       </div>
                     </div>
                     <span style={{ fontSize: 10, color: T.muted, fontFamily: fontNum, flexShrink: 0 }}>
@@ -427,7 +435,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
                 <SvgIcon icon={Ic.check} size={11} color={T.accent} />
                 {suggestion.exact
                   ? t('prixHabituelDeCetteBoisson')
-                  : <>{t('suggereDApres', { quantity: suggestion.source.quantity, unit: suggestion.source.unit, price: fmtPrice(suggestion.source.referencePrice) })} · <span style={{ fontFamily: fontNum }}>{fmtPrice(suggestion.perLiter)}/L</span></>}
+                  : <>{t('suggereDApres', { quantity: fmtDecimal(suggestion.source.quantity, 3), unit: suggestion.source.unit, price: fmtPrice(suggestion.source.referencePrice) })} · <span style={{ fontFamily: fontNum }}>{fmtPrice(suggestion.perLiter)}/L</span></>}
               </div>
             )}
             {/* Après une saisie manuelle, la suggestion reste à un tap : ce
@@ -485,7 +493,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
           )}
 
           <FieldGroup label={t('noteOptionnelle')}>
-            <RatingField value={rating} onChange={setRating} />
+            <RatingField value={rating} onChange={(v) => { setRating(v); setRatingTouched(true); }} />
           </FieldGroup>
 
           <FieldGroup label={t('avec2')}>
@@ -500,8 +508,8 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
             marginTop: 8, padding: 14, background: T.surface, borderRadius: 14,
             border: `1px solid ${T.rule}`, display: 'flex', justifyContent: 'space-around',
           }}>
-            <ImpactStat big={t('cl', { volCl: volCl })} unit={t('volume2')} />
-            <ImpactStat big={alcoholError(alc) ? '—' : g + 'g'} unit={t('alcoolPur2')} accent />
+            <ImpactStat big={t('cl', { volCl: fmtDecimal(volCl, 2) })} unit={t('volume2')} />
+            <ImpactStat big={alcoholError(alc) ? '—' : fmtDecimal(ethanolGrams(volCl, alcNum)) + 'g'} unit={t('alcoolPur2')} accent />
           </div>
 
           {err && (
@@ -717,8 +725,8 @@ function ScannerSheet({ onClose, onScanned }) {
               {product.source === 'local' && <div>{t('dansTonHistorique')}</div>}
               {product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) &&
                 <div>{product.brand}</div>}
-              <div>{product.alcoholContent == null ? t('degreARenseigner') : product.alcoholContent + ' %'}
-                {' · '}{product.servingQuantity} {product.servingUnit}{' '}{t('proposes')}</div>
+              <div>{product.alcoholContent == null ? t('degreARenseigner') : fmtDecimal(product.alcoholContent, 2) + ' %'}
+                {' · '}{fmtDecimal(product.servingQuantity, 3)} {product.servingUnit}{' '}{t('proposes')}</div>
               <div>{t('verifieLeDegreEtLa')}</div>
             </>}
             {mode === 'result' && !found && (product.unavailable
@@ -929,12 +937,12 @@ function DrinkDetailSheet({ family, onClose, onAddAgain, onAddNow, onEdit }) {
           )}
 
           <div className="alco-facts" style={{ display: 'flex', marginTop: 18 }}>
-            <FactCell label={t('quantite')} value={`${f.quantity} ${f.unit}`} />
-            <FactCell label={t('alcool')} value={`${f.alcohol}°`} />
+            <FactCell label={t('quantite')} value={`${fmtDecimal(f.quantity, 3)} ${f.unit}`} />
+            <FactCell label={t('alcool')} value={`${fmtDecimal(f.alcohol, 2)}°`} />
             {/* Conversion en cL seulement quand l'unité n'est pas déjà le cL
                 (sinon « 25 cL » puis « 25 » : doublon sans information). */}
             {String(f.unit || '').toLowerCase() !== 'cl' && (
-              <FactCell label="cL" value={toCl(f.quantity, f.unit).toFixed(0)} />
+              <FactCell label="cL" value={fmtDecimal(toCl(f.quantity, f.unit))} />
             )}
             {f.referencePrice != null && <FactCell label={t('prix')} value={fmtPrice(f.referencePrice)} />}
             <FactCell label={t('note')} value={<Stars n={myRating} size={11} interactive onChange={rate}/>} last />
@@ -1373,7 +1381,10 @@ function EditEntrySheet({ entry, onClose }) {
   const [rating, setRating] = React.useState(initialRating);
   // Lieu de CETTE entrée (par entrée, pas par famille). Rend la position
   // éditable depuis l'Historique : définir / re-localiser / retirer.
+  // Écrite seulement si l'utilisateur y a touché : le GPS ou l'adresse peuvent
+  // arriver pendant que la feuille est ouverte.
   const [loc, setLoc] = React.useState(raw.location || null);
+  const [locTouched, setLocTouched] = React.useState(false);
   // Prix de CETTE entrée uniquement (ne touche jamais la référence de famille
   // ni les autres entrées).
   const [price, setPrice] = React.useState(raw.price != null ? String(raw.price) : '');
@@ -1386,6 +1397,11 @@ function EditEntrySheet({ entry, onClose }) {
   const removingRef = React.useRef(false);
   // Fermeture animée (sortie de sheet).
   const [closing, close] = useSheetClose(onClose);
+  // Entrée touchée pendant sa suppression : la liste ne s'était pas encore
+  // relue, il n'y a plus rien à modifier.
+  const { all, loading } = useDrinks();
+  const gone = !loading && !all.some(d => d.id === raw.id);
+  React.useEffect(() => { if (gone) close(); }, [gone, close]);
 
   const save = async () => {
     if (savingRef.current || removingRef.current) return;
@@ -1416,7 +1432,7 @@ function EditEntrySheet({ entry, onClose }) {
         // Fin saisie → recalculée sur le (nouveau) début ; pas touchée → elle
         // le suit ; vide → inchangée.
         ...(endTime ? { endedAt: endEdit != null ? drinkEndedAtFor(date || raw.date, time || raw.time, endTime) : shifted } : null),
-        location: loc,
+        ...(locTouched ? { location: loc } : null),
         price: hasPrice ? priceNum : null,
         // Saisir un AUTRE prix sur UNE entrée la rend personnalisée (protégée
         // des cascades de prix de référence) ; prix inchangé → statut inchangé.
@@ -1538,7 +1554,7 @@ function EditEntrySheet({ entry, onClose }) {
           </FieldGroup>
 
           <FieldGroup label={t('lieu')}>
-            <LocationField value={loc} onChange={setLoc} />
+            <LocationField value={loc} onChange={(v) => { setLoc(v); setLocTouched(true); }} />
           </FieldGroup>
 
           {err && (
@@ -1735,6 +1751,8 @@ function EditFamilySheet({ family, onClose }) {
   const liveNewVal = Number.isFinite(liveRefNum) ? liveRefNum : null;
   const liveOldVal = family.referencePrice != null ? family.referencePrice : null;
   const refDirty = liveNewVal !== liveOldVal;
+  // Prix repris si la référence est vidée sans toucher aux boissons.
+  const fallback = lastPricedEntry(family.entries);
 
   return (
     <SheetOverlay onClose={close} closing={closing} label={t('modifierLaBoisson')}>
@@ -1797,6 +1815,11 @@ function EditFamilySheet({ family, onClose }) {
                     marginTop: 6, color: T.accent, fontSize: 11, letterSpacing: 0.2,
                   }}>
                     {tn('nBoissons', refPricedCount)} <span style={{ fontFamily: fontNum }}>→ {liveNewVal != null ? fmtPrice(liveNewVal) : t('sansPrix')}</span>
+                  </div>
+                )}
+                {liveNewVal == null && !applyToExisting && fallback && (
+                  <div style={{ marginTop: 6, color: T.muted, fontSize: 11, lineHeight: 1.4 }}>
+                    {t('prixVideRepris', { price: fmtPrice(fallback.raw.price) })}
                   </div>
                 )}
               </div>
@@ -2046,7 +2069,10 @@ function SettingsDrawer({ open, onClose }) {
   // SW is registered (browser preview, file://).
   const swVersion = useSWVersion();
   // Fermeture animée (le tiroir repart vers la gauche) — ré-armée à l'ouverture.
-  const [closing, close] = useSheetClose(onClose, open);
+  const [closing, startClose] = useSheetClose(onClose, open);
+  // Retour système, Échap ou glisser : le champ disparaîtrait sans perdre le
+  // focus, donc sans enregistrer (`ProfileRow`).
+  const close = () => { document.activeElement?.blur(); startClose(); };
 
   if (!open) return null;
 
@@ -2225,6 +2251,17 @@ function BirthDateRow({ value, onSave, last }) {
 function ProfileRow({ label, value, onSave, last, numeric, step, min, max, ...inputProps }) {
   const [v, setV] = React.useState(value);
   React.useEffect(() => setV(value), [value]);
+  // Hors bornes (taille « 1,80 ») : refusé, l'ancienne valeur revient. Un toast,
+  // visible aussi quand c'est la fermeture du tiroir qui valide le champ.
+  const commit = () => {
+    const n = parseDecimal(v);
+    if (numeric && v && !(n >= min && n <= max)) {
+      setV(value);
+      Toast.show(t('valeurHorsLimites', { label, min, max }));
+      return;
+    }
+    onSave(v);
+  };
   return (
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -2235,11 +2272,11 @@ function ProfileRow({ label, value, onSave, last, numeric, step, min, max, ...in
       {numeric ? (
         // Numeric profile fields (e.g. weight) get the decimal keypad and
         // accept a comma or a dot. Save on blur (the input's blur bubbles).
-        <NumberField value={v} onChange={setV} onBlur={() => onSave(v)}
+        <NumberField value={v} onChange={setV} onBlur={commit}
           ariaLabel={label} step={step} min={min} max={max} placeholder=""
           style={{ width: 80, padding: '6px 10px', fontSize: 13, textAlign: 'right', borderRadius: 8 }} />
       ) : (
-        <input value={v} onChange={(e) => setV(e.target.value)} onBlur={() => onSave(v)}
+        <input value={v} onChange={(e) => setV(e.target.value)} onBlur={commit}
           aria-label={label}
           {...inputProps}
           style={{

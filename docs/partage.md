@@ -24,6 +24,10 @@ l'envoi (un seul uid de remplacement par boisson). Une collision visible dans le
 Refusée même sous un uid neuf ⇒ vrai problème de droits : le lot reste en
 file. Auto-vérification une fois par (groupe, identité) : tout uid du
 pubindex absent du serveur sous MON auteur est republié (`listMyUids`).
+L'inverse, retirer du serveur ce que ce journal ne contient pas, n'a lieu
+qu'une fois la question « Restaurer ta sauvegarde ? » tranchée
+(`claimJournal`, `share.claim` = compte concerné, tenu jusqu'à ce que ce soit
+fait) : avant, un téléphone vide effacerait tout chez les amis.
 
 **Fiche d'un ami = son app en lecture seule** : onglets « Statistiques » /
 « Historique » (`FRIEND_VIEWS`, un onglet visité reste monté). L'historique
@@ -185,13 +189,15 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     remplacement (elle sortirait l'utilisateur de son groupe) — on retombe
     sur l'identité connue.
 - **Cycle de vie du groupe** :
-  - *Quitter* : `leave_group` (RPC) supprime MES lignes serveur ;
+  - *Quitter* : `leave_group` (RPC) supprime MES lignes serveur ; en échec
+    (hors ligne), l'erreur s'affiche et je reste membre, ici comme là-bas ;
     `_resetGroupLocal()` purge l'état local (sharedPool, cursor, clés
     `share.*` de groupe, pubindex) sans toucher aux tables perso.
   - *Revenir* : `joinGroup` remet `share.pubindex` à zéro → `reconcile()`
     republie TOUT le catalogue local — « ses données le suivent ».
   - *Changer de groupe* : `joinGroup` sur un AUTRE groupe quitte d'abord
-    l'ancien côté serveur puis `_resetGroupLocal()` (sinon le pool garde les
+    l'ancien côté serveur (échec ⇒ erreur, je reste dans l'ancien) puis
+    `_resetGroupLocal()` (sinon le pool garde les
     boissons des anciens amis) et remet `creatorId` à null — le pull le
     reconfirmera. Deux entrées UI vers `JoinGroupForm` (friends.jsx) :
     l'écran d'amorçage hors groupe, et « Rejoindre un autre groupe » au pied
@@ -244,9 +250,23 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   … »). Se reconnecter après une réinstallation redonne le même uid, donc
   groupe et rôle.
   - **Après chaque connexion** (`_afterSignIn`) : groupes du compte
-    (`my_groups`) → `shareEngine.adoptAccount(uid, groups)` (identité changée
-    ⇒ index de publication et curseur remis à zéro, groupe local étranger au
-    compte quitté localement), puis réconciliation de la sauvegarde.
+    (`my_groups`) → `shareEngine.adoptAccount(uid, groups)` (identité ou
+    groupe changé ⇒ index de publication et curseur remis à zéro ; sinon ils sont
+    gardés, un lancement ne renvoie rien ; groupe local étranger au compte
+    quitté localement), puis réconciliation de la sauvegarde.
+    Le partage ne s'allume tout seul que s'il n'a JAMAIS été réglé sur cet
+    appareil (`share.enabled` absent). Coupé, il le reste à chaque lancement et
+    à chaque reconnexion : le groupe est retrouvé, rien ne part.
+    **Nouveau téléphone** : `share.*` n'est pas sauvegardé et tout vaut
+    « partagé » par défaut. Avant d'adopter un groupe que l'appareil ne connaît
+    pas (connexion, ou code d'invitation), mon profil publié est relu
+    (`myProfile`) : `share_history` faux ⇒ historique ET notes restent retirés ;
+    `share_ratings` faux ⇒ les notes seules ;
+    `share_enabled` faux (posé par `stopSharing` quand on coupe le partage) ⇒ il
+    reste coupé. Lecture ratée ⇒ rien n'est adopté ni publié, réessai au
+    lancement suivant. *Limites* : sans la colonne `share_ratings`
+    (`schema.sql` pas relancé), les notes retirées seules repartent ; un
+    téléphone déjà dans le groupe ne relit pas les choix faits ailleurs.
   - **Anciennes identités anonymes** (avant les comptes) : elles continuent
     de fonctionner et voient `LinkAccountBanner`. Juste avant la connexion,
     `_prepareLink` dépose le hash d'un ticket aléatoire (256 bits,
@@ -255,11 +275,17 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     (appartenances, rôle, invitations, boissons, bans) puis suppression du
     compte anonyme. Le ticket survit à la redirection OAuth (localStorage).
   - **Déconnexion** (`shareEngine.signedOut`) : le groupe quitte l'appareil
-    (rien n'est supprimé côté serveur), le journal reste.
+    (rien n'est supprimé côté serveur), le journal reste. Les uid publiés, et
+    ceux dont le retrait attendait encore, sont notés dans `share.signedOut`.
+    À la reconnexion du MÊME compte au même groupe, si le journal est toujours
+    sa copie (`owner`), ils servent d'index : une boisson supprimée entre-temps
+    est retirée chez les amis. La liste vit dans la même base que le journal :
+    vidée par le navigateur, elle disparaît avec lui et rien n'est retiré.
   - **Sauvegarde en ligne** (`personal_backups`, une ligne par compte, RLS
     propriétaire + `account_is_permanent()`) : le JSON de `exportData()`
     (sans `share.*`), envoyé 60 s après un `dataBus.bump` et au passage en
-    arrière-plan, seulement si ce journal est la copie du compte
+    arrière-plan (un changement survenu pendant un envoi laisse le journal « à
+    envoyer »), seulement si ce journal est la copie du compte
     (`alconote.account.owner`) et jamais s'il est vide (base évincée ≠
     journal effacé). À la connexion : téléphone vide ⇒ restauration
     d'office (journal ILLISIBLE ≠ vide : rien n'est touché, on revérifie au
@@ -273,7 +299,13 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     deleted, updated_at serveur)`, même RLS. `backupRecordsFromExport`
     découpe l'export en enregistrements (`kind|uid` : catégorie par nom,
     boisson et événement par `uid`, note par `drinkName`, réglage par clé ;
-    `share.*`/`backup.*` exclus). `planBackupDiff` compare à l'empreinte
+    `share.*`/`backup.*` exclus). Les `id` locaux ne partent pas : une icône ou
+    une couleur (`cat.icon.id.<id>`) emporte le NOM de sa catégorie, et la
+    restauration refait la clé avec le nouvel id ; sans nom (sauvegarde d'avant
+    3.61.13, jusqu'au prochain envoi), elle est écartée. Un réglage long
+    (`session.names`) part en morceaux `clé#1`… (`SETTING_PART_CHARS`), la clé
+    n'en donnant que le nombre : au-delà de 16 Ko, le serveur refuserait tout
+    le lot, boissons comprises. `planBackupDiff` compare à l'empreinte
     locale `backupSent` (Dexie v7) et remplit `backupOutbox` (upsert / delete,
     FIFO) ; envoi par lots de 500 (`pushRecords`), une ligne quittant
     l'outbox seulement à l'accusé (`ackBackupBatch`) ⇒ reprise après coupure.
@@ -310,6 +342,9 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
 - **Activité des membres** : `group_members.last_seen_at`, posé par la RPC
   `touch_member` (au plus 1×/6 h par appareil, après un pull sain ; 1×/h
   côté serveur). Lu UNIQUEMENT par l'administration (`admin.members`).
+- **Erreur affichée** (`shareState.error`) : `'sync'` (envoi) ne s'efface que
+  quand la file est partie, `'pull'` (lecture) qu'après une lecture réussie. Une
+  lecture qui marche ne cache jamais un envoi refusé.
 - **Pull sérialisé** : un seul `pull()` en vol (`_pullPromise`) ; un appel
   concurrent demande une passe de plus et attend la MÊME promesse (jamais de
   retour à vide ni de pulls parallèles). `pullFullHistory` attend le pull en
@@ -351,7 +386,7 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
   - *Hors ligne* : le retrait est une entrée de `shareOutbox` (persistante),
     vidée par le prochain `flushOutbox` (pull au premier plan, retry) ; le
     profil non publié est réparé au pull suivant (`profileNeedsRepublish`
-    compare aussi `shareHistory`).
+    compare aussi `shareHistory` et `shareRatings`).
   - *Côté serveur* : une tombstone ne garde que uid, groupe, auteur,
     `deleted` et `updated_at` (`scrubTombstone` / `scrubTombstoneRow`) — vrai
     aussi pour une simple suppression de boisson. *Chez les autres* : le pull
@@ -361,9 +396,13 @@ lignes périmées sont effacées au prochain appel de n'importe quel membre.
     partagé » dans la liste et le classement — non classé —, note dans la
     fiche ami et Comparer) au lieu d’afficher des zéros. Pas d’agrégats
     envoyés à la place.
-  - *Compatibilité* : colonne `shared_profiles.share_history` (schema.sql).
-    Le pull lit `select('*')` et `setProfile` réessaie sans la colonne si le
-    backend ne la connaît pas encore : rien ne casse avant la migration.
+  - *Compatibilité* : colonnes `shared_profiles.share_history` et
+    `share_ratings` (schema.sql). Le pull lit `select('*')` et `setProfile`
+    réessaie sans la colonne que le backend ne connaît pas encore : rien ne
+    casse avant la migration, le choix part au premier lancement qui la suit.
+- **Comparer et Classement laissés ouverts** : tick minute et retour au premier
+  plan (`useMinuteTick`) ; « Tout » finit aujourd'hui, pas au jour où la vue a
+  été ouverte (`cachedCompareProfile`). Les autres périodes gardent le choix.
 - **Mode « Comparer »** (`proto/compare.jsx`, `CompareView`) : deux
   personnes côte à côte — par défaut MOI (gauche, ambre `T.accent`) face à un
   ami (droite, vert `T.good`, = couleurs des pastilles BAC). Entrées : carte

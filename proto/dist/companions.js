@@ -221,7 +221,7 @@ async function resolveCompanionKeys(keys, people, members) {
     let uid = k;
     if (k.startsWith('friend:')) {
       const m = members.find(x => x.userId === k.slice(7));
-      uid = m ? (await ensurePersonForFriend(m, people)).uid : null;
+      uid = m ? (await ensurePersonForFriend(m)).uid : null;
     } else if (k.startsWith('new:')) {
       // Déjà créée par un enregistrement qui a échoué ensuite : reprise.
       const same = people.find(p => foldSearchText(p.name) === foldSearchText(k.slice(4)));
@@ -501,6 +501,9 @@ function useFriendSessions(members) {
     return out;
   }, [members, byAuthor]);
 }
+
+// Les erreurs de ces écritures sont celles du navigateur, illisibles : un seul message.
+const companionWriteFailed = () => Toast.show(t('ecritureImpossible'));
 function SessionCompanionsRow({
   session,
   onEdit
@@ -515,7 +518,7 @@ function SessionCompanionsRow({
   const dismissed = parseJsonList(settings[COMPANION_DISMISSED_KEY]);
   const suggestions = companionSuggestions(session, members, friendSessions, people, dismissed);
   const accept = async m => {
-    const p = await ensurePersonForFriend(m, people);
+    const p = await ensurePersonForFriend(m);
     await setDrinksCompanions((session.drinks || []).map(d => d.id), [...uids, p.uid]);
     Toast.show(t('ajouteALaSession', {
       v: m.displayName || t('ami')
@@ -559,7 +562,7 @@ function SessionCompanionsRow({
     }
   }, t('tuEtaisAvec'), ' ', m.displayName || t('cetAmi'), " ?"), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    onClick: () => accept(m),
+    onClick: () => accept(m).catch(companionWriteFailed),
     style: {
       border: 'none',
       fontFamily: 'inherit',
@@ -883,7 +886,7 @@ function NearbyQuestion({
   } = ask;
   const name = member.displayName || t('cetAmi');
   const yes = async () => {
-    const p = await ensurePersonForFriend(member, people);
+    const p = await ensurePersonForFriend(member);
     await setDrinksCompanions((session.drinks || []).map(d => d.id), [...uids, p.uid]);
     Toast.show(t('ajouteALaSession', {
       v: name
@@ -896,7 +899,7 @@ function NearbyQuestion({
     }),
     yes: t('oui'),
     no: t('non'),
-    onYes: yes,
+    onYes: () => yes().catch(companionWriteFailed),
     onNo: () => dismissSuggestion(session, member.userId)
   });
 }
@@ -957,7 +960,7 @@ function CompanionsSettings() {
     }
   }, ' ', t('amiDuPartage2'))), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    onClick: () => remove(p),
+    onClick: () => remove(p).catch(companionWriteFailed),
     "aria-label": t('supprimer4', {
       name: p.name
     }),

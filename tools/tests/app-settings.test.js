@@ -41,13 +41,42 @@ test('poids vidé : la clé est SUPPRIMÉE (pas de 0 fantôme)', async () => {
   assert.ok(!('userWeight' in all), 'clé réellement supprimée');
 });
 
-test('taille « 1,80 » (en mètres) : jamais enregistrée comme 2 cm', { todo: 'donnees-I6' }, async () => {
+test('taille « 1,80 » (en mètres) : jamais enregistrée comme 2 cm', async () => {
   const input = ctx.findInputByAria(/^Taille \(cm\)$/);
   await ctx.setInput(input, '1,80');
   await ctx.blurInput(input, 250);
   const height = await db().getSetting('userHeight');
   await ctx.act(() => ctx.window.saveSetting('userHeight', null));
   assert.ok(height == null || height === 180, `enregistrée : ${height} cm`);
+});
+
+// Voisins de donnees-I6 : bornes incluses acceptées, au-delà l'ancienne valeur
+// reste et l'écran le dit.
+test('poids et taille hors bornes : refusés avec un message, l’ancienne valeur reste', async () => {
+  const type = async (re, value) => {
+    const input = ctx.findInputByAria(re);
+    await ctx.setInput(input, value);
+    await ctx.blurInput(input, 250);
+    return input;
+  };
+  for (const [re, key, label, min, max] of [
+    [/^Poids \(kg\)$/, 'userWeight', 'Poids (kg)', 30, 200],
+    [/^Taille \(cm\)$/, 'userHeight', 'Taille (cm)', 50, 250],
+  ]) {
+    for (const ok of [min, max]) {
+      const input = await type(re, `${ok},0`);
+      await ctx.waitFor(() => input.value === String(ok), { label: 'champ resynchronisé' });
+      assert.equal(await db().getSetting(key), ok);
+    }
+    for (const bad of [String(min - 1), String(max + 1), '0', ',']) {
+      const input = await type(re, bad);
+      assert.equal(await db().getSetting(key), max, `${key} « ${bad} »`);
+      assert.equal(input.value, String(max), 'le champ montre la valeur gardée');
+      assert.ok(ctx.text().includes(`${label} : entre ${min} et ${max}`), 'message affiché');
+    }
+    await type(re, '');
+    assert.equal(await db().getSetting(key), null, 'champ vidé : valeur retirée');
+  }
 });
 
 test('sexe : sélection persistée', async () => {
@@ -143,4 +172,24 @@ test('sauvegardes locales — liste, aperçu, annulation puis restauration confi
   await ctx.waitFor(async () => !(await names()).includes('Récente'), { label: 'restaurée' });
   assert.ok((await names()).includes('Ancienne'));
   assert.equal((await db().listBackups())[0].label, 'pre-restore');
+});
+
+// donnees-I7, en dernier : ces tests ferment le tiroir.
+test('Échap en cours de saisie : poids enregistré ; hors bornes, refusé avec un message', async () => {
+  const escape = async (value) => {
+    const input = ctx.findInputByAria(/^Poids \(kg\)$/);
+    await ctx.act(async () => { input.focus(); });
+    await ctx.setInput(input, value);
+    await ctx.act(async () => {
+      ctx.document.dispatchEvent(new ctx.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await ctx.sleep(500);
+    });
+    assert.ok(!ctx.findInputByAria(/^Poids \(kg\)$/), 'tiroir fermé');
+  };
+  await escape('82');
+  assert.equal(await db().getSetting('userWeight'), 82);
+  await ctx.clickAria(/Ouvrir les paramètres/, 350);
+  await escape('7');
+  assert.equal(await db().getSetting('userWeight'), 82, 'ancienne valeur gardée');
+  assert.ok(ctx.text().includes('Poids (kg) : entre 30 et 200'), 'message visible tiroir fermé');
 });

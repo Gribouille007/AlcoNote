@@ -102,14 +102,14 @@ test('refus du téléphone : la dernière position ne sert pas, et plus aucune t
   assert.equal(asked, before);
 });
 
-test('réseau lent : les coordonnées sont enregistrées sans attendre l’adresse', { todo: 'donnees-I2' }, async () => {
+test('réseau lent : les coordonnées sont enregistrées sans attendre l’adresse', async () => {
   geocoder = () => new Promise(() => {});
   const loc = await place(await addWithPlace('Bar au fond', 500));
   assert.ok(loc, 'app fermée maintenant : le lieu serait perdu');
   assert.equal(loc.latitude, 50);
 });
 
-test('modifier le prix pendant la recherche du GPS ne l’efface pas', { todo: 'donnees-I1' }, async () => {
+test('modifier le prix pendant la recherche du GPS ne l’efface pas', async () => {
   let answer;
   gps = (ok) => { answer = () => fix(50)(ok); };
   const id = await addWithPlace('Brune');
@@ -122,4 +122,93 @@ test('modifier le prix pendant la recherche du GPS ne l’efface pas', { todo: '
   await ctx.clickText(/^Enregistrer$/, 500);
   assert.equal((await db().getDrinkById(id)).price, 4);
   assert.equal((await place(id))?.latitude, 50);
+});
+
+// donnees-I3 (choix du propriétaire) : le lieu d'aujourd'hui n'est pas celui d'hier.
+test('boisson datée de plus d’une heure : pas de lieu automatique ni de demande', async () => {
+  permission = 'prompt';
+  ctx.setClock(NOW + 54 * MIN);   // bue à 20:55, il est 21:54
+  await addWithPlace('Encore là');
+  assert.equal(dialogs(), 1, 'moins d’une heure : la question est posée');
+  await ctx.clickText(/^Autoriser$/, 300);
+  assert.equal(asked, 1);
+  ctx.setClock(NOW + 56 * MIN);
+  assert.equal(await place(await addWithPlace('Après coup')), null);
+  W().localStorage.removeItem('alconote.geoConsent');
+  await addWithPlace('Après coup encore');
+  assert.equal(dialogs(), 0, 'aucune question');
+  assert.equal(asked, 1, 'position jamais demandée');
+});
+
+// donnees-I4 (choix du propriétaire) : « Localiser » est un geste volontaire.
+test('« Localiser » après « Non merci » : la question revient, et « Autoriser » vaut pour la suite', async () => {
+  permission = 'prompt';
+  const id = await addWithPlace('Refusée');
+  await ctx.clickText(/^Non merci$/, 300);
+  permission = 'granted';   // même si le téléphone, lui, a déjà dit oui
+  assert.equal(await place(await addWithPlace('Ajout automatique')), null);
+  assert.equal(dialogs(), 0, 'jamais pour l’ajout automatique');
+  await ctx.waitFor(() => ctx.q('[aria-label^="Voir les détails de Refusée"]'), { label: 'Refusée listée' });
+  await ctx.clickAria(/^Voir les détails de Refusée/, 300);
+  await ctx.clickAria(/^Modifier l'entrée/, 300);
+  await ctx.clickAria(/^Localiser$/, 300);
+  assert.equal(dialogs(), 1, 'question reposée');
+  await ctx.clickText(/^Non merci$/, 300);
+  assert.equal(asked, 0, 'deuxième refus respecté');
+  gps = fail(3);
+  await ctx.clickAria(/^Localiser$/, 300);
+  await ctx.clickText(/^Autoriser$/, 300);
+  gps = fix(50);
+  await ctx.clickAria(/^Localiser$/, 300);
+  assert.equal(dialogs(), 0, 'accord gardé même si le GPS s’est tu');
+  await ctx.clickText(/^Enregistrer$/, 500);
+  assert.equal((await place(id))?.latitude, 50);
+  assert.equal((await place(await addWithPlace('Ensuite')))?.latitude, 50, 'ajout automatique réactivé');
+});
+
+test('« Localiser », refusé par le téléphone : aucune question, aucune tentative', async () => {
+  permission = 'denied';
+  assert.equal(await W().captureLocationForDrink(), null);
+  assert.equal(dialogs(), 0);
+  assert.equal(asked, 0);
+});
+
+// Voisins de donnees-I2 : l'adresse arrive en second, sans rien écraser.
+test('réseau lent : l’adresse complète ensuite la position déjà enregistrée', async () => {
+  let answer;
+  geocoder = () => new Promise((ok) => { answer = () => ok(found()); });
+  const id = await addWithPlace('Terrasse', 300);
+  await ctx.act(async () => { answer(); await ctx.sleep(300); });
+  const loc = await place(id);
+  assert.equal(loc.address, 'Rue Fictive, Ville');
+  assert.equal(loc.latitude, 50);
+  assert.equal(loc.accuracy, 10);
+});
+
+test('réseau lent : un lieu retiré avant l’arrivée de l’adresse ne revient pas', async () => {
+  let answer;
+  geocoder = () => new Promise((ok) => { answer = () => ok(found()); });
+  const id = await addWithPlace('Discrète', 300);
+  await ctx.act(async () => {
+    await W().updateDrink(id, { location: null });
+    answer(); await ctx.sleep(300);
+  });
+  assert.equal(await place(id), null);
+});
+
+// Voisin de donnees-I1 : ne plus réécrire le lieu ne doit pas empêcher de le changer.
+test('modifier une entrée : « Retirer le lieu » puis « Localiser » sont bien enregistrés', async () => {
+  const id = await addWithPlace('Rousse');
+  const edit = async (action) => {
+    await ctx.waitFor(() => ctx.q('[aria-label^="Voir les détails de Rousse"]'), { label: 'Rousse listée' });
+    await ctx.clickAria(/^Voir les détails de Rousse/, 300);
+    await ctx.clickAria(/^Modifier l'entrée/, 300);
+    await ctx.clickAria(action, 300);
+    await ctx.clickText(/^Enregistrer$/, 500);
+  };
+  await edit(/^Retirer le lieu$/);
+  assert.equal(await place(id), null);
+  gps = fix(48);
+  await edit(/^Localiser$/);
+  assert.equal((await place(id))?.latitude, 48);
 });

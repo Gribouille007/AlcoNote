@@ -54,6 +54,22 @@ test('temps bourré : suit l’horloge', async () => {
   assert.notEqual(tile(), before);
 });
 
+test('Calendrier : la grille s’affiche avec seulement des boissons à 0 %, pas « Aucune donnée »', async () => {
+  const day = (alcoholContent) => ({ drinks: [{ date: '2026-06-16', time: '12:00', quantity: 25, unit: 'cL', alcoholContent }],
+    period: 'week', range: ctx.window.getPeriodRange('week', at(16, 12)), anchor: at(16, 12), dayMs: at(16, 0), sober: 2, collapsed: new Set() });
+  const Comp = ctx.window.STATS_SECTIONS.find((s) => s.id === 'heatmap').Comp;
+  const show = async (props) => {
+    const host = ctx.document.body.appendChild(ctx.document.createElement('div'));
+    const root = ctx.window.ReactDOM.createRoot(host);
+    await ctx.act(async () => root.render(ctx.window.React.createElement(Comp, props)));
+    const out = [!!host.querySelector('svg[role="img"]'), /Aucune donnée/.test(host.textContent)];
+    await ctx.act(async () => { root.unmount(); host.remove(); });
+    return out;
+  };
+  assert.deepEqual(await show(day(0)), [true, false]);
+  assert.deepEqual(await show({ ...day(0), drinks: [] }), [false, true], 'aucune boisson : le message reste');
+});
+
 test('minuit page ouverte : les deux périodes comparées gagnent un jour', async () => {
   const row = () => [...section('recap').querySelectorAll('[role="group"]')].slice(-2)
     .map((el) => el.getAttribute('aria-label'));
@@ -114,7 +130,7 @@ test('doigt après la fin de la courbe : seule la prévision est lue', async () 
   await done();
 });
 
-test('anneau : une catégorie à 100 % à côté d’une autre à 0 est dessinée', { todo: 'stats-I4' }, async () => {
+test('anneau : une catégorie à 100 % à côté d’une autre à 0 est dessinée', async () => {
   const { svg, done } = await mountChart({ data: [{ name: 'Vin', v: 0 }, { name: 'Bière', v: 3 }] }, 'SvgDonut');
   const color = ctx.window.catColor('Bière', 65);
   const drawn = [...svg.querySelectorAll('circle, path')].filter((el) => el.getAttribute('stroke') === color).some((el) => {
@@ -125,6 +141,27 @@ test('anneau : une catégorie à 100 % à côté d’une autre à 0 est dessiné
   });
   await done();
   assert.ok(drawn);
+});
+
+test('anneau : la catégorie choisie vaut 0 → son nom et 0 % au centre', async () => {
+  const { svg, done } = await mountChart({ data: [{ name: 'Vin', v: 0 }, { name: 'Bière', v: 3 }], activeName: 'Vin' }, 'SvgDonut');
+  const center = [...svg.querySelectorAll('text')].map((x) => x.textContent);
+  await done();
+  assert.deepEqual(center, ['VIN', '0%']);
+});
+
+test('en français : « Mar. », L M M J V S D, « hausse » et « baisse »', async () => {
+  await ctx.statsView('Tendances');
+  assert.match(section('temporal').textContent, /Mar\./);
+  const cal = ctx.window.buildCalendarModel([], 'week', ctx.window.getPeriodRange('week', at(16, 12)), at(16, 12));
+  assert.equal(cal.colLabels.join(''), 'LMMJVSD');
+  for (const [delta, label] of [[12, 'hausse de 12% vs hier'], [-12, 'baisse de 12% vs hier'], [0, 'stable de 0% vs hier']]) {
+    const host = ctx.document.body.appendChild(ctx.document.createElement('div'));
+    const root = ctx.window.ReactDOM.createRoot(host);
+    await ctx.act(async () => root.render(ctx.window.React.createElement(ctx.window.DeltaBadge, { delta, vs: 'hier' })));
+    assert.equal(host.querySelector('[aria-label]').getAttribute('aria-label'), label);
+    await ctx.act(async () => { root.unmount(); host.remove(); });
+  }
 });
 
 // ── Page restée ouverte d'un jour à l'autre ─────────────────────────
@@ -159,7 +196,7 @@ test('pastille du taux : ouvre l’alcoolémie en direct même si l’utilisateu
   });
 });
 
-test('« Tout », page ouverte depuis hier : la boisson du jour est comptée', { todo: 'stats-I1' }, async () => {
+test('« Tout », page ouverte depuis hier : la boisson du jour est comptée', async () => {
   await ctx.statsView('Général');
   await period('Tout');
   const count = () => Number(section('general').querySelector('button[aria-pressed]').textContent.match(/\d+/)[0]);
@@ -169,14 +206,14 @@ test('« Tout », page ouverte depuis hier : la boisson du jour est comptée', {
   assert.equal(count(), before + 1);
 });
 
-test('« Moyenne mobile », page ouverte depuis hier : la courbe finit aujourd’hui', { todo: 'stats-I2' }, async () => {
+test('« Moyenne mobile », page ouverte depuis hier : la courbe finit aujourd’hui', async () => {
   await ctx.statsView('Tendances');
   await ctx.clickText(/mobile/, 200);
   await wakeAt(at(19, 12));
   assert.equal([...section('trends').querySelectorAll('svg text')].pop().textContent, '19/6');
 });
 
-test('Calendrier, page ouverte depuis hier : aujourd’hui n’est plus un jour à venir', { todo: 'stats-I2' }, async () => {
+test('Calendrier, page ouverte depuis hier : aujourd’hui n’est plus un jour à venir', async () => {
   await ctx.statsView('Général');
   await period('Mois');
   const future = () => section('heatmap').querySelectorAll('g[opacity]').length;
@@ -185,7 +222,7 @@ test('Calendrier, page ouverte depuis hier : aujourd’hui n’est plus un jour 
   assert.equal(future(), 10);
 });
 
-test('Éthylotest : seules les mesures de la période comptent', { todo: 'stats-I3' }, async () => {
+test('Éthylotest : seules les mesures de la période comptent', async () => {
   await drink({ date: '2026-06-02', time: '20:00' });
   await ctx.act(async () => {
     const breath = (ms, value) => ctx.window.addEvent({ type: 'breath', at: new Date(ms).toISOString(), value, unit: 'air_mgl' });
@@ -196,11 +233,72 @@ test('Éthylotest : seules les mesures de la période comptent', { todo: 'stats-
   await period('Semaine');
   await ctx.statsView('Alcoolémie');
   assert.match(section('sessions').textContent, /Record mesuré400/);
+  // « Tout » : même une mesure d'avant la première boisson du journal.
+  await ctx.act(async () => {
+    await ctx.window.addEvent({ type: 'breath', at: new Date(2026, 4, 1, 12).toISOString(), value: 1.5, unit: 'air_mgl' });
+    await ctx.sleep(300);
+  });
+  assert.match(section('sessions').textContent, /Mesures1Record mesuré400/);
+  await period('Tout');
+  assert.match(section('sessions').textContent, /Mesures3Record mesuré3/);
 });
 
-test('liste des consommations : virgule décimale en français', { todo: 'stats-C2' }, async () => {
+test('liste des consommations : virgule décimale en français', async () => {
   await wakeAt(at(20, 12, 30));
   await drink({ date: '2026-06-20', time: '12:20' });
   await ctx.clickText(/prises en compte|consommations prises/i, 200);
   assert.match(section('projection').textContent, /12,5 cL/);
+});
+
+test('« Jour » choisi hier : reste sur hier, avec le retour à aujourd’hui', async () => {
+  const back = () => ctx.qa('button').some((b) => /revenir à aujourd/i.test(b.textContent + (b.getAttribute('aria-label') || '')));
+  await ctx.statsView('Général');
+  await period('Jour');
+  assert.equal(back(), false);
+  const count = () => Number(section('general').querySelector('button[aria-pressed]').textContent.match(/\d+/)[0]);
+  const before = count();
+  await wakeAt(at(21, 0, 5));
+  assert.equal(count(), before);
+  assert.equal(back(), true);
+});
+
+test('« Cumul », page ouverte depuis hier : la courbe actuelle gagne un jour', async () => {
+  await wakeAt(at(23, 12));
+  await drink({ date: '2026-06-22', time: '20:00' });
+  await ctx.statsView('Tendances');
+  await period('Semaine');
+  await ctx.clickText(/^Cumul$/, 200);
+  const steps = () => Math.max(...[...section('trends').querySelectorAll('path')]
+    .filter((p) => p.getAttribute('stroke') === ctx.window.T.accent)
+    .map((p) => (p.getAttribute('d').match(/L/g) || []).length));
+  assert.equal(steps(), 1, 'lundi → mardi');
+  await wakeAt(at(24, 12));
+  assert.equal(steps(), 2, 'lundi → mercredi');
+});
+
+test('Calendrier : la case choisie le reste au tick minute', async () => {
+  await ctx.statsView('Général');
+  await period('Mois');
+  const svg = section('heatmap').querySelector('svg[role="img"]');
+  const [, , w, h] = svg.getAttribute('viewBox').split(' ').map(Number);
+  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: w, height: h });
+  const cell = [...svg.querySelectorAll('text')].find((x) => x.textContent === '16');
+  const point = { bubbles: true, clientX: Number(cell.getAttribute('x')), clientY: Number(cell.getAttribute('y')) };
+  for (const type of ['pointerdown', 'pointerup']) {
+    await ctx.act(async () => { svg.dispatchEvent(new ctx.window.MouseEvent(type, point)); await ctx.sleep(50); });
+  }
+  assert.match(section('heatmap').textContent, /Voir 16 juin/);
+  await wakeAt(at(24, 12, 1));
+  assert.match(section('heatmap').textContent, /Voir 16 juin/);
+});
+
+test('« Par mois », page ouverte depuis le mois dernier : le nouveau mois apparaît', async () => {
+  await drink({ date: '2026-05-10', time: '20:00' });
+  await wakeAt(at(30, 12));
+  await ctx.statsView('Tendances');
+  await ctx.clickText(/^Par mois$/, 200);
+  const last = () => [...section('trends').querySelectorAll('svg text')].map((x) => x.textContent).filter((x) => /^[A-Z]/.test(x)).pop();
+  assert.equal(last(), 'Juin');
+  await wakeAt(at(31, 12));   // 1er juillet
+  assert.equal(last(), 'Jul');
 });

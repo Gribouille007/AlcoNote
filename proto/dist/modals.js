@@ -65,7 +65,8 @@ function drinkEndedAtFor(date, time, endTime, nowMs = Date.now()) {
   }
   let end = new Date(`${date}T${endTime}`).getTime();
   if (!Number.isFinite(end)) end = start;
-  if (end < start) end += 86400_000;
+  // Un jour de calendrier, pas 24 h : la nuit du changement d'heure en a 23 ou 25.
+  if (end < start) end = new Date(end).setDate(new Date(end).getDate() + 1);
   return new Date(end).toISOString();
 }
 
@@ -115,8 +116,11 @@ function AddDrinkSheet({
   // est EN COURS (endedAt = null) jusqu'au bouton « Fini » du bandeau.
   // Option « Terminer mes boissons moi-même » coupée : finie à son début.
   const [already, setAlready] = React.useState(false);
-  const [endTime, setEndTime] = React.useState(() => _now().time);
+  // `endEdit` null = fin pas touchée : elle suit le début (suggestDrinkEnd).
+  const [endEdit, setEndTime] = React.useState(null);
+  // `ratingTouched` : note choisie à la main, qu'une suggestion sans note garde.
   const [rating, setRating] = React.useState(0);
+  const [ratingTouched, setRatingTouched] = React.useState(false);
   // Compagnons (uid de `people`) : repris de la boisson précédente tant que
   // la session est ouverte (cf. companionsCarryOver).
   const [companions, setCompanions] = React.useState([]);
@@ -159,12 +163,13 @@ function AddDrinkSheet({
     setErr('');
     setBusy(false);
     setAlready(false);
-    setEndTime(n.time);
+    setEndTime(null);
     submittingRef.current = false;
     setLoc(null);
     setLocTouched(false);
     setBarcode(null);
     setPriceAuto(true);
+    setRatingTouched(false);
     setSuggestOpen(false);
     {
       const {
@@ -234,7 +239,10 @@ function AddDrinkSheet({
     setQty(f.quantity != null ? String(f.quantity) : '');
     setUnit(f.unit || 'cL');
     setAlc(f.alcohol != null ? String(f.alcohol) : '');
-    if (f.rating) setRating(f.rating);
+    if (f.rating || !ratingTouched) {
+      setRating(f.rating || 0);
+      setRatingTouched(false);
+    }
     setPriceAuto(true);
     setSuggestOpen(false);
   };
@@ -251,6 +259,12 @@ function AddDrinkSheet({
     if (!open || !priceAuto) return;
     setPrice(suggestion ? String(suggestion.price) : '');
   }, [open, priceAuto, suggestion]);
+  const proposedEnd = React.useMemo(() => already ? localTime(new Date(suggestDrinkEnd({
+    date: date || _now().date,
+    time: time || _now().time,
+    category: cat
+  }, all))) : '', [already, date, time, cat, all]);
+  const endTime = endEdit != null ? endEdit : proposedEnd;
   if (!open) return null;
 
   // parseDecimal accepts a comma OR a dot (see shared.jsx) — `Number()`
@@ -261,7 +275,6 @@ function AddDrinkSheet({
   // a scanner result) are converted correctly instead of being treated
   // as cL by a local case-sensitive ternary.
   const volCl = toCl(qtyNum, unit);
-  const g = +ethanolGrams(volCl, alcNum).toFixed(1);
   const submit = async () => {
     if (submittingRef.current) return;
     setErr('');
@@ -522,9 +535,9 @@ function AddDrinkSheet({
     onClick: () => applySuggestion(f),
     "aria-label": t('utiliser', {
       name: f.name,
-      quantity: f.quantity,
+      quantity: fmtDecimal(f.quantity, 3),
       unit: f.unit,
-      alcohol: f.alcohol
+      alcohol: fmtDecimal(f.alcohol, 2)
     }),
     style: {
       ...ghostButton,
@@ -572,7 +585,7 @@ function AddDrinkSheet({
       marginTop: 2,
       fontFamily: fontNum
     }
-  }, f.quantity, " ", f.unit, " \xB7 ", f.alcohol, "\xB0", f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : '')), /*#__PURE__*/React.createElement("span", {
+  }, fmtDecimal(f.quantity, 3), " ", f.unit, " \xB7 ", fmtDecimal(f.alcohol, 2), "\xB0", f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : '')), /*#__PURE__*/React.createElement("span", {
     style: {
       fontSize: 10,
       color: T.muted,
@@ -677,7 +690,7 @@ function AddDrinkSheet({
     size: 11,
     color: T.accent
   }), suggestion.exact ? t('prixHabituelDeCetteBoisson') : /*#__PURE__*/React.createElement(React.Fragment, null, t('suggereDApres', {
-    quantity: suggestion.source.quantity,
+    quantity: fmtDecimal(suggestion.source.quantity, 3),
     unit: suggestion.source.unit,
     price: fmtPrice(suggestion.source.referencePrice)
   }), " \xB7 ", /*#__PURE__*/React.createElement("span", {
@@ -777,7 +790,10 @@ function AddDrinkSheet({
     label: t('noteOptionnelle')
   }, /*#__PURE__*/React.createElement(RatingField, {
     value: rating,
-    onChange: setRating
+    onChange: v => {
+      setRating(v);
+      setRatingTouched(true);
+    }
   })), /*#__PURE__*/React.createElement(FieldGroup, {
     label: t('avec2')
   }, /*#__PURE__*/React.createElement(CompanionPicker, {
@@ -804,11 +820,11 @@ function AddDrinkSheet({
     }
   }, /*#__PURE__*/React.createElement(ImpactStat, {
     big: t('cl', {
-      volCl: volCl
+      volCl: fmtDecimal(volCl, 2)
     }),
     unit: t('volume2')
   }), /*#__PURE__*/React.createElement(ImpactStat, {
-    big: alcoholError(alc) ? '—' : g + 'g',
+    big: alcoholError(alc) ? '—' : fmtDecimal(ethanolGrams(volCl, alcNum)) + 'g',
     unit: t('alcoolPur2'),
     accent: true
   })), err && /*#__PURE__*/React.createElement("div", {
@@ -1158,7 +1174,7 @@ function ScannerSheet({
       color: T.ink,
       margin: '8px 0'
     }
-  }, mode === 'lookup' ? t('rechercheEnCours') : found ? product.name : t('codeLu')), found && /*#__PURE__*/React.createElement(React.Fragment, null, product.source === 'local' && /*#__PURE__*/React.createElement("div", null, t('dansTonHistorique')), product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) && /*#__PURE__*/React.createElement("div", null, product.brand), /*#__PURE__*/React.createElement("div", null, product.alcoholContent == null ? t('degreARenseigner') : product.alcoholContent + ' %', ' · ', product.servingQuantity, " ", product.servingUnit, ' ', t('proposes')), /*#__PURE__*/React.createElement("div", null, t('verifieLeDegreEtLa'))), mode === 'result' && !found && (product.unavailable ? navigator.onLine === false ? t('horsLigneLeCatalogueDe') : t('rechercheIndisponibleTuPeuxCompleter') : t('produitInconnuRenseigneLaBoisson'))), /*#__PURE__*/React.createElement("button", {
+  }, mode === 'lookup' ? t('rechercheEnCours') : found ? product.name : t('codeLu')), found && /*#__PURE__*/React.createElement(React.Fragment, null, product.source === 'local' && /*#__PURE__*/React.createElement("div", null, t('dansTonHistorique')), product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) && /*#__PURE__*/React.createElement("div", null, product.brand), /*#__PURE__*/React.createElement("div", null, product.alcoholContent == null ? t('degreARenseigner') : fmtDecimal(product.alcoholContent, 2) + ' %', ' · ', fmtDecimal(product.servingQuantity, 3), " ", product.servingUnit, ' ', t('proposes')), /*#__PURE__*/React.createElement("div", null, t('verifieLeDegreEtLa'))), mode === 'result' && !found && (product.unavailable ? navigator.onLine === false ? t('horsLigneLeCatalogueDe') : t('rechercheIndisponibleTuPeuxCompleter') : t('produitInconnuRenseigneLaBoisson'))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     style: primary,
     onClick: () => {
@@ -1492,13 +1508,13 @@ function DrinkDetailSheet({
     }
   }, /*#__PURE__*/React.createElement(FactCell, {
     label: t('quantite'),
-    value: `${f.quantity} ${f.unit}`
+    value: `${fmtDecimal(f.quantity, 3)} ${f.unit}`
   }), /*#__PURE__*/React.createElement(FactCell, {
     label: t('alcool'),
-    value: `${f.alcohol}°`
+    value: `${fmtDecimal(f.alcohol, 2)}°`
   }), String(f.unit || '').toLowerCase() !== 'cl' && /*#__PURE__*/React.createElement(FactCell, {
     label: "cL",
-    value: toCl(f.quantity, f.unit).toFixed(0)
+    value: fmtDecimal(toCl(f.quantity, f.unit))
   }), f.referencePrice != null && /*#__PURE__*/React.createElement(FactCell, {
     label: t('prix'),
     value: fmtPrice(f.referencePrice)
@@ -2288,7 +2304,10 @@ function EditEntrySheet({
   const [rating, setRating] = React.useState(initialRating);
   // Lieu de CETTE entrée (par entrée, pas par famille). Rend la position
   // éditable depuis l'Historique : définir / re-localiser / retirer.
+  // Écrite seulement si l'utilisateur y a touché : le GPS ou l'adresse peuvent
+  // arriver pendant que la feuille est ouverte.
   const [loc, setLoc] = React.useState(raw.location || null);
+  const [locTouched, setLocTouched] = React.useState(false);
   // Prix de CETTE entrée uniquement (ne touche jamais la référence de famille
   // ni les autres entrées).
   const [price, setPrice] = React.useState(raw.price != null ? String(raw.price) : '');
@@ -2301,6 +2320,16 @@ function EditEntrySheet({
   const removingRef = React.useRef(false);
   // Fermeture animée (sortie de sheet).
   const [closing, close] = useSheetClose(onClose);
+  // Entrée touchée pendant sa suppression : la liste ne s'était pas encore
+  // relue, il n'y a plus rien à modifier.
+  const {
+    all,
+    loading
+  } = useDrinks();
+  const gone = !loading && !all.some(d => d.id === raw.id);
+  React.useEffect(() => {
+    if (gone) close();
+  }, [gone, close]);
   const save = async () => {
     if (savingRef.current || removingRef.current) return;
     setErr('');
@@ -2347,7 +2376,9 @@ function EditEntrySheet({
         ...(endTime ? {
           endedAt: endEdit != null ? drinkEndedAtFor(date || raw.date, time || raw.time, endTime) : shifted
         } : null),
-        location: loc,
+        ...(locTouched ? {
+          location: loc
+        } : null),
         price: hasPrice ? priceNum : null,
         // Saisir un AUTRE prix sur UNE entrée la rend personnalisée (protégée
         // des cascades de prix de référence) ; prix inchangé → statut inchangé.
@@ -2571,7 +2602,10 @@ function EditEntrySheet({
     label: t('lieu')
   }, /*#__PURE__*/React.createElement(LocationField, {
     value: loc,
-    onChange: setLoc
+    onChange: v => {
+      setLoc(v);
+      setLocTouched(true);
+    }
   })), err && /*#__PURE__*/React.createElement("div", {
     style: {
       color: T.accent2,
@@ -2833,6 +2867,8 @@ function EditFamilySheet({
   const liveNewVal = Number.isFinite(liveRefNum) ? liveRefNum : null;
   const liveOldVal = family.referencePrice != null ? family.referencePrice : null;
   const refDirty = liveNewVal !== liveOldVal;
+  // Prix repris si la référence est vidée sans toucher aux boissons.
+  const fallback = lastPricedEntry(family.entries);
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
@@ -2980,7 +3016,16 @@ function EditFamilySheet({
     style: {
       fontFamily: fontNum
     }
-  }, "\u2192 ", liveNewVal != null ? fmtPrice(liveNewVal) : t('sansPrix')))) : /*#__PURE__*/React.createElement("div", {
+  }, "\u2192 ", liveNewVal != null ? fmtPrice(liveNewVal) : t('sansPrix'))), liveNewVal == null && !applyToExisting && fallback && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 6,
+      color: T.muted,
+      fontSize: 11,
+      lineHeight: 1.4
+    }
+  }, t('prixVideRepris', {
+    price: fmtPrice(fallback.raw.price)
+  }))) : /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 6,
       color: T.muted,
@@ -3367,7 +3412,13 @@ function SettingsDrawer({
   // SW is registered (browser preview, file://).
   const swVersion = useSWVersion();
   // Fermeture animée (le tiroir repart vers la gauche) — ré-armée à l'ouverture.
-  const [closing, close] = useSheetClose(onClose, open);
+  const [closing, startClose] = useSheetClose(onClose, open);
+  // Retour système, Échap ou glisser : le champ disparaîtrait sans perdre le
+  // focus, donc sans enregistrer (`ProfileRow`).
+  const close = () => {
+    document.activeElement?.blur();
+    startClose();
+  };
   if (!open) return null;
   const defaults = [];
   if (!Number(settings.userWeight)) defaults.push(`${DEFAULT_WEIGHT_KG} kg`);
@@ -3684,6 +3735,21 @@ function ProfileRow({
 }) {
   const [v, setV] = React.useState(value);
   React.useEffect(() => setV(value), [value]);
+  // Hors bornes (taille « 1,80 ») : refusé, l'ancienne valeur revient. Un toast,
+  // visible aussi quand c'est la fermeture du tiroir qui valide le champ.
+  const commit = () => {
+    const n = parseDecimal(v);
+    if (numeric && v && !(n >= min && n <= max)) {
+      setV(value);
+      Toast.show(t('valeurHorsLimites', {
+        label,
+        min,
+        max
+      }));
+      return;
+    }
+    onSave(v);
+  };
   return /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
@@ -3706,7 +3772,7 @@ function ProfileRow({
   React.createElement(NumberField, {
     value: v,
     onChange: setV,
-    onBlur: () => onSave(v),
+    onBlur: commit,
     ariaLabel: label,
     step: step,
     min: min,
@@ -3722,7 +3788,7 @@ function ProfileRow({
   }) : /*#__PURE__*/React.createElement("input", _extends({
     value: v,
     onChange: e => setV(e.target.value),
-    onBlur: () => onSave(v),
+    onBlur: commit,
     "aria-label": label
   }, inputProps, {
     style: {

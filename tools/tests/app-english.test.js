@@ -62,7 +62,7 @@ test('aucun mot français sur les quatre onglets', async () => {
   }
 });
 
-test('Stats : jours de la semaine et écarts en anglais', { todo: 'stats-I5' }, async () => {
+test('Stats : jours de la semaine et écarts en anglais', async () => {
   const open = (name) => ctx.act(async () => {
     ctx.click(ctx.qa('[role="tab"], [role="radio"]').filter((b) => b.textContent.trim() === name).pop());
     await ctx.sleep(300);
@@ -128,12 +128,13 @@ test('ce que l\u2019utilisateur a saisi n\u2019est jamais traduit (catégories, 
   assert.ok(drinks.some((d) => d.name === 'Historique' && d.category === 'Bière'), 'base inchangée');
 });
 
-test('Comparer : la phrase de résumé est entièrement en anglais', { todo: 'partage-C2' }, async () => {
+test('Comparer : la phrase de résumé est entièrement en anglais', async () => {
   const { compareVerdict, setLang } = ctx.window;
   await ctx.act(async () => { await setLang('en'); await ctx.sleep(200); });
   const tom = { name: 'Tom', isMe: false }, me = { name: 'You', isMe: true };
   assert.equal(compareVerdict({ grams: 15, count: 1 }, { grams: 10, count: 1 }, me, tom), 'You drank 50% more pure alcohol than Tom.');
   assert.equal(compareVerdict({ grams: 10, count: 1 }, { grams: 15, count: 1 }, me, tom), 'Tom drank 50% more pure alcohol than you.');
+  assert.equal(ctx.window.STRINGS.en.envoi, 'Sending…');
 });
 
 test('journal existant sans réglage de langue (avant 3.56) : reste en français', async () => {
@@ -146,7 +147,7 @@ test('journal existant sans réglage de langue (avant 3.56) : reste en français
   assert.equal(await ctx.window.dbManager.getSetting('lang'), 'fr');
 });
 
-test('« Automatique » en anglais, journal réinitialisé puis repris : pas de français au lancement suivant', { todo: 'db-I1' }, async () => {
+test('« Automatique » en anglais, journal réinitialisé puis repris : pas de français au lancement suivant', async () => {
   const W = ctx.window;
   await ctx.act(async () => {
     W.setLang('auto');
@@ -162,4 +163,23 @@ test('« Automatique » en anglais, journal réinitialisé puis repris : pas de 
   });
   assert.notEqual(await W.dbManager.getSetting('lang'), 'fr');
   assert.equal(W.I18N.lang, 'en');
+});
+
+test('langue choisie : réinitialiser le journal ne la change pas, ni tout de suite ni au lancement suivant', async () => {
+  const W = ctx.window;
+  for (const lang of ['fr', 'en']) {
+    await ctx.act(async () => {
+      W.setLang(lang);
+      await W.saveSetting('lang', lang);
+      await W.clearAllData();
+      await ctx.sleep(350);
+    });
+    assert.equal(W.I18N.lang, lang, `${lang} : juste après`);
+    await ctx.act(async () => {
+      await W.addDrink({ name: 'Stout', category: 'Beer', quantity: 33, unit: 'cL', alcoholContent: 5, date: isoToday(), time: '19:00' });
+      await W.initLangSetting();
+      await ctx.sleep(350);
+    });
+    assert.equal(await W.dbManager.getSetting('lang'), lang, `${lang} : lancement suivant`);
+  }
 });

@@ -142,6 +142,23 @@ test('code refusé par le serveur (faux code, banni) : je reste dans mon groupe,
   assert.equal((await db().getAllSharedDrinks()).length, before.pool, 'boissons des amis gardées');
 });
 
+test('changer de groupe sans pouvoir quitter l’ancien : échec dit, rien ne bouge', async () => {
+  const tr = transport();
+  const realJoin = tr.joinGroup, realLeave = tr.leaveGroup;
+  const before = { gid: engine().state.groupId, code: engine().state.inviteCode, pool: (await db().getAllSharedDrinks()).length };
+  tr.joinGroup = async () => ({ groupId: 'grp-autre', inviteCode: 'WXYZ-2345' });
+  tr.leaveGroup = async () => { throw new TypeError('Failed to fetch'); };
+  try {
+    await ctx.act(async () => {
+      await assert.rejects(() => engine().joinGroup('wxyz 2345'), (e) => /Réseau/.test(ctx.window.shareErrorMessage(e)));
+    });
+  } finally { tr.joinGroup = realJoin; tr.leaveGroup = realLeave; }
+  assert.equal(engine().state.groupId, before.gid);
+  assert.equal(await db().getSetting('share.groupId'), before.gid);
+  assert.equal(engine().state.inviteCode, before.code);
+  assert.equal((await db().getAllSharedDrinks()).length, before.pool);
+});
+
 test('changer de groupe : ancien groupe quitté, pool et créateur remis à zéro', async () => {
   const tr = transport();
   const oldGroupId = engine().state.groupId;

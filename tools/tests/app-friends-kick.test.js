@@ -242,7 +242,7 @@ test('UI : expulser un profil depuis le panneau admin (Confirm + purge)', async 
     { label: 'panneau retiré quand la liste est vide' });
 });
 
-test('quitter sans réseau : jamais annoncé « quitté » en restant dans le groupe', { todo: 'partage-I3' }, async () => {
+test('quitter sans réseau : jamais annoncé « quitté » en restant dans le groupe', async () => {
   const tr = ctx.window.getTransport();
   const real = tr.leaveGroup;
   const server = () => JSON.parse(ctx.window.localStorage.getItem('alconote.mock.server'));

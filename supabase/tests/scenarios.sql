@@ -85,7 +85,11 @@ update public.shared_profiles set bac_weight = 72, bac_height = 99999, bac_birth
  where user_id = auth.uid();
 select pg_temp.ok(bac_weight = 72 and bac_height = 1000 and bac_birth_date = '1998-05-04' and bac_beta = 0, 'profil complet borné')
   from public.shared_profiles where user_id = auth.uid();
-update public.shared_profiles set display_name = 'Bob' where user_id = auth.uid();
+select pg_temp.ok(share_history and share_ratings, 'historique et notes partagés par défaut')
+  from public.shared_profiles where user_id = auth.uid();
+update public.shared_profiles set share_ratings = false, display_name = 'Bob' where user_id = auth.uid();
+select pg_temp.ok(share_history and not share_ratings, 'notes retirées seules : retenu')
+  from public.shared_profiles where user_id = auth.uid();
 
 -- ── RLS ─────────────────────────────────────────────────────────────────
 select pg_temp.fails($$update public.shared_drinks set group_id = current_setting('t.gidC')::uuid where uid = 'd-null'$$,

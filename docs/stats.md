@@ -29,6 +29,7 @@ width)` garantit que la dernière colonne touche le bord droit et expose
 case active (infobulle collante + lien « Voir … ») ; 2e tap sur la même
 case (ou le lien) = `onPickPeriod` → ouvre ce jour (ou ce mois). Jamais
 de pick sur une case future ; un geste annulé (défilement) ne choisit rien.
+La grille s'affiche dès qu'une boisson existe, même à 0 % (jours sobres visibles).
 
 **Le spec `CHART`** (stats-charts.jsx, `Object.freeze`) est la SOURCE
 UNIQUE de toute géométrie/typo/trait de la famille : tailles de police
@@ -192,7 +193,8 @@ fois ; `useBacOpts()` passe `beta` au moteur, `bacModelLine` l'affiche
 (« Élimination retenue : 128 mg/L/h · 4 soirées, 15 mesures »). Mesures en
 points sur la courbe de session (plein = retenue), carte « Éthylotest »
 de la section Sessions (`breathStats` : record mesuré, écart moyen app −
-mesure). Vue ami : `CALIB_EMPTY`.
+mesure ; mesures des jours de la période et de ses sessions, même après minuit ;
+toutes sur « Tout »). Vue ami : `CALIB_EMPTY`.
 
 **Prévision de session** (`computeBacForecast(currentBac, allSessions,
 weight, gender, nowMs, opts)`) : re-simule les boissons de la session en
@@ -389,7 +391,13 @@ signifie ici qu’aucune consommation alcoolisée n’a été enregistrée.
 Un jour va de **minuit à minuit**, à la date saisie (décision utilisateur :
 pas de coupure au petit matin). `StatsTab` déduit le jour en cours (`dayMs`) de
 son tick minute : page ouverte à minuit, la période en cours ET la période
-comparée gagnent un jour ensemble.
+comparée gagnent un jour ensemble. Calendrier et Tendances reçoivent ce `dayMs`
+(prop de `sp`) au lieu de lire la date eux-mêmes. « Tout » finit toujours à ce jour ;
+« Jour », « Semaine »… restent sur la période choisie, avec « Revenir à
+aujourd'hui ».
+
+**Degré moyen** d'une catégorie (`categoryTotals`) : pondéré par le volume,
+boissons à 0 % comprises, comme dans Comparer (25 cL à 5 % + 25 cL à 0 % = 2,5 %).
 
 **Calories** : `ethanolKcal(drinks)` (shared.jsx) = Σ grammes d’éthanol ×
 `ETHANOL_KCAL_PER_G` (7, gelé), sans arrondi intermédiaire ; seul

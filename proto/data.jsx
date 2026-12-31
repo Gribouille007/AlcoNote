@@ -247,6 +247,12 @@ function familyKey(name, quantity, unit, alcohol) {
   return `${(name || '').trim().toLowerCase()}::${quantity}::${(unit || '').toLowerCase()}::${alcohol || 0}`;
 }
 
+// Prix de référence à défaut : la dernière entrée NON personnalisée qui porte un
+// prix (un prix perso ne doit pas devenir la référence implicite de la famille).
+function lastPricedEntry(entries) {
+  return entries.find(e => e.raw && e.raw.price != null && !e.raw.priceIsCustom);
+}
+
 function buildFamilies(drinks, ratings = {}, priceRefs = {}) {
   const map = new Map();
   for (const d of drinks) {
@@ -278,9 +284,7 @@ function buildFamilies(drinks, ratings = {}, priceRefs = {}) {
   for (const f of map.values()) {
     f.entries.sort((a, b) => b.ts.localeCompare(a.ts));
     if (f.referencePrice == null) {
-      // Fallback : la dernière entrée NON personnalisée qui porte un prix
-      // (un prix perso ne doit pas devenir la référence implicite de la famille).
-      const priced = f.entries.find(e => e.raw && e.raw.price != null && !e.raw.priceIsCustom);
+      const priced = lastPricedEntry(f.entries);
       if (priced) f.referencePrice = priced.raw.price;
     }
   }
@@ -358,7 +362,7 @@ function siblingFamilies(families, family, newName = family.name) {
 // « 25 cL », ou « 33 cL · 8° » quand le même nom existe à plusieurs degrés
 // (deux boutons « 33 cL » seraient indiscernables).
 function variantLabel(f, withDegree) {
-  const size = `${fmtDecimal(f.quantity, 2)} ${f.unit}`;
+  const size = `${fmtDecimal(f.quantity, 3)} ${f.unit}`;
   return withDegree ? `${size} · ${fmtDecimal(f.alcohol || 0)}°` : size;
 }
 
@@ -1106,10 +1110,16 @@ async function addPerson(payload) {
   return r;
 }
 
-// La personne liée à un ami du partage, créée au premier choix.
-async function ensurePersonForFriend(member, people) {
-  const hit = (people || []).find(p => p.friendAuthorId && p.friendAuthorId === member.userId);
-  return hit || addPerson({ name: member.displayName || t('ami'), friendAuthorId: member.userId });
+// La personne liée à un ami du partage, créée au premier choix. Cherchée puis
+// créée dans une seule transaction : un double tap ne crée qu'une personne.
+async function ensurePersonForFriend(member) {
+  const db = await waitForDb();
+  if (!db) throw new Error(t('dbIndisponible'));
+  const person = await db.db.transaction('rw', db.db.people, async () =>
+    (await db.getAllPeople()).find(p => p.friendAuthorId && p.friendAuthorId === member.userId)
+    || db.addPerson({ name: member.displayName || t('ami'), friendAuthorId: member.userId }));
+  dataBus.bump('people');
+  return person;
 }
 
 // Supprime la personne et la retire de toutes les boissons.
@@ -1659,8 +1669,10 @@ async function geoPermissionState() {
 // reste gérée par l'invite native du navigateur, à l'acquisition.
 // `_geoConsentPromise` déduplique deux ajouts rapprochés pour éviter
 // d'empiler deux dialogues.
+// `again` : « Localiser » touché, geste volontaire → repose la question après un
+// « Non merci ». Jamais pour l'ajout automatique.
 let _geoConsentPromise = null;
-async function ensureGeoConsent() {
+async function ensureGeoConsent({ again = false } = {}) {
   if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return false;
   // Permission navigateur déjà tranchée ? On s'aligne sans rien afficher :
   // refus navigateur = refus app (inutile de demander, l'acquisition
@@ -1671,7 +1683,7 @@ async function ensureGeoConsent() {
   if (perm === 'granted' && getGeoConsent() !== 'denied') { setGeoConsent('granted'); return true; }
   const stored = getGeoConsent();
   if (stored === 'granted') return true;
-  if (stored === 'denied') return false;
+  if (stored === 'denied' && !again) return false;
   if (_geoConsentPromise) return _geoConsentPromise;
   _geoConsentPromise = (async () => {
     const ok = await Confirm.ask({
@@ -1680,8 +1692,8 @@ async function ensureGeoConsent() {
       confirmText: t('autoriser'),
       cancelText: t('nonMerci'),
     });
-    if (!ok) { setGeoConsent('denied'); return false; }
-    return true;
+    setGeoConsent(ok ? 'granted' : 'denied');
+    return ok;
   })();
   try { return await _geoConsentPromise; }
   finally { _geoConsentPromise = null; }
@@ -1777,11 +1789,11 @@ function _saveLastPosition(pos) {
 const LAST_POS_MAX_AGE_MS = 15 * 60000;
 
 // Acquiert la position courante pour l'attacher à une boisson. Retourne
-// { latitude, longitude, accuracy, address } ou null (refus, indispo,
-// timeout sans position de repli).
-async function captureLocationForDrink() {
+// { latitude, longitude, accuracy, address: null, capturedAt } ou null (refus,
+// indispo, timeout sans position de repli).
+async function capturePosition(again) {
   try {
-    if (!(await ensureGeoConsent())) return null;
+    if (!(await ensureGeoConsent({ again }))) return null;
     let pos;
     try {
       pos = await getPosition();
@@ -1794,17 +1806,24 @@ async function captureLocationForDrink() {
       if (last && (Date.now() - last.at) < LAST_POS_MAX_AGE_MS) pos = last.pos;
       else return null;
     }
-    setGeoConsent('granted');
     const { latitude, longitude, accuracy } = pos.coords;
-    // Hors-ligne : on garde TOUJOURS les coordonnées (le GPS marche sans
-    // réseau) ; l'adresse est rattrapée plus tard par le backfill.
-    const address = (typeof navigator !== 'undefined' && navigator.onLine === false)
-      ? null
-      : await reverseGeocodeReliable(latitude, longitude);
-    return { latitude, longitude, accuracy: accuracy ?? null, address, capturedAt: Date.now() };
+    return { latitude, longitude, accuracy: accuracy ?? null, address: null, capturedAt: Date.now() };
   } catch {
     return null;
   }
+}
+
+// Complète l'adresse. Hors-ligne ou sans réponse, la position revient telle
+// quelle : le backfill rattrape l'adresse plus tard.
+async function withAddress(loc) {
+  if (!loc || (typeof navigator !== 'undefined' && navigator.onLine === false)) return loc;
+  const address = await reverseGeocodeReliable(loc.latitude, loc.longitude);
+  return address ? { ...loc, address } : loc;
+}
+
+// Champ « Lieu », bouton « Localiser » (`LocationField`).
+async function captureLocationForDrink() {
+  return withAddress(await capturePosition(true));
 }
 
 // Capture la position et l'attache à un drink DÉJÀ créé. Module-scope : la
@@ -1814,14 +1833,20 @@ async function captureLocationForDrink() {
 async function attachLocationToDrink(drinkId, uid) {
   if (drinkId == null) return;
   try {
-    const loc = await captureLocationForDrink();
-    if (!loc) return;
     const db = await waitForDb();
     const drink = await db.getDrinkById(drinkId);
-    if (uid == null) uid = drink?.uid;
-    // Proximité entre amis (option) : seulement pour une boisson bue maintenant.
-    if (drink && Date.now() - new Date(`${drink.date}T${drink.time}`) < 3600_000) shareEngine.reportPosition(loc);
-    if (uid && await db.updateLocationIfUnchanged(drinkId, uid, null, loc)) dataBus.bump('drinks');
+    // Notée après coup : je ne suis sans doute plus où je l'ai bue. Vaut aussi
+    // pour la proximité entre amis.
+    if (!drink || !(Date.now() - new Date(`${drink.date}T${drink.time}`) < 3600_000)) return;
+    const loc = await capturePosition();
+    if (!loc) return;
+    if (uid == null) uid = drink.uid;
+    shareEngine.reportPosition(loc);
+    // Coordonnées d'abord : l'adresse peut prendre 19 s, l'app être fermée avant.
+    if (!uid || !(await db.updateLocationIfUnchanged(drinkId, uid, null, loc))) return;
+    dataBus.bump('drinks');
+    const full = await withAddress(loc);
+    if (full.address && await db.updateLocationIfUnchanged(drinkId, uid, loc, full)) dataBus.bump('drinks');
   } catch {}
 }
 
@@ -1893,7 +1918,7 @@ Object.assign(window, {
   CalibrationContext, CalibrationProvider, useCalibration, CALIB_EMPTY, fmtBreath,
   EVENT_TYPES, addEvent, updateEvent, deleteEvent, finishDrink,
   CategoryIconsProvider,
-  buildFamilies, sameFamily, computeCategoryStats, groupFamilies, siblingFamilies, variantLabel, flattenEntries,
+  buildFamilies, lastPricedEntry, sameFamily, computeCategoryStats, groupFamilies, siblingFamilies, variantLabel, flattenEntries,
   familyKey, familyPriceKey, priceRefsFromSettings, setReferencePrice,
   applyReferenceToFamily, suggestPriceForVolume,
   FAVORITES_KEY, parseFavorites, isFavoriteFamily, resolveFavorites,
