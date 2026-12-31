@@ -357,7 +357,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
                 {nameSuggestions.map((f, i) => (
                   <button key={f.id} type="button" role="option" aria-selected={false}
                     onClick={() => applySuggestion(f)}
-                    aria-label={t('utiliser', { name: f.name, quantity: fmtDecimal(f.quantity, 2), unit: f.unit, alcohol: fmtDecimal(f.alcohol, 2) })}
+                    aria-label={t('utiliser', { name: f.name, quantity: fmtDecimal(f.quantity, 3), unit: f.unit, alcohol: fmtDecimal(f.alcohol, 2) })}
                     style={{
                       ...ghostButton, width: '100%', display: 'flex', alignItems: 'center', gap: 10,
                       padding: '10px 12px', textAlign: 'left',
@@ -373,7 +373,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
                         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                       }}>{f.name}</div>
                       <div style={{ fontSize: 11, color: T.muted, marginTop: 2, fontFamily: fontNum }}>
-                        {fmtDecimal(f.quantity, 2)} {f.unit} · {fmtDecimal(f.alcohol, 2)}°{f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : ''}
+                        {fmtDecimal(f.quantity, 3)} {f.unit} · {fmtDecimal(f.alcohol, 2)}°{f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : ''}
                       </div>
                     </div>
                     <span style={{ fontSize: 10, color: T.muted, fontFamily: fontNum, flexShrink: 0 }}>
@@ -435,7 +435,7 @@ function AddDrinkSheet({ open, prefill, startScan = false, lockedCategory = null
                 <SvgIcon icon={Ic.check} size={11} color={T.accent} />
                 {suggestion.exact
                   ? t('prixHabituelDeCetteBoisson')
-                  : <>{t('suggereDApres', { quantity: fmtDecimal(suggestion.source.quantity, 2), unit: suggestion.source.unit, price: fmtPrice(suggestion.source.referencePrice) })} · <span style={{ fontFamily: fontNum }}>{fmtPrice(suggestion.perLiter)}/L</span></>}
+                  : <>{t('suggereDApres', { quantity: fmtDecimal(suggestion.source.quantity, 3), unit: suggestion.source.unit, price: fmtPrice(suggestion.source.referencePrice) })} · <span style={{ fontFamily: fontNum }}>{fmtPrice(suggestion.perLiter)}/L</span></>}
               </div>
             )}
             {/* Après une saisie manuelle, la suggestion reste à un tap : ce
@@ -726,7 +726,7 @@ function ScannerSheet({ onClose, onScanned }) {
               {product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) &&
                 <div>{product.brand}</div>}
               <div>{product.alcoholContent == null ? t('degreARenseigner') : fmtDecimal(product.alcoholContent, 2) + ' %'}
-                {' · '}{fmtDecimal(product.servingQuantity, 2)} {product.servingUnit}{' '}{t('proposes')}</div>
+                {' · '}{fmtDecimal(product.servingQuantity, 3)} {product.servingUnit}{' '}{t('proposes')}</div>
               <div>{t('verifieLeDegreEtLa')}</div>
             </>}
             {mode === 'result' && !found && (product.unavailable
@@ -937,7 +937,7 @@ function DrinkDetailSheet({ family, onClose, onAddAgain, onAddNow, onEdit }) {
           )}
 
           <div className="alco-facts" style={{ display: 'flex', marginTop: 18 }}>
-            <FactCell label={t('quantite')} value={`${fmtDecimal(f.quantity, 2)} ${f.unit}`} />
+            <FactCell label={t('quantite')} value={`${fmtDecimal(f.quantity, 3)} ${f.unit}`} />
             <FactCell label={t('alcool')} value={`${fmtDecimal(f.alcohol, 2)}°`} />
             {/* Conversion en cL seulement quand l'unité n'est pas déjà le cL
                 (sinon « 25 cL » puis « 25 » : doublon sans information). */}
@@ -1751,8 +1751,8 @@ function EditFamilySheet({ family, onClose }) {
   const liveNewVal = Number.isFinite(liveRefNum) ? liveRefNum : null;
   const liveOldVal = family.referencePrice != null ? family.referencePrice : null;
   const refDirty = liveNewVal !== liveOldVal;
-  // Prix que `buildFamilies` reprendra si la référence est vidée sans toucher aux boissons.
-  const fallback = family.entries.find(e => e.raw && e.raw.price != null && !e.raw.priceIsCustom);
+  // Prix repris si la référence est vidée sans toucher aux boissons.
+  const fallback = lastPricedEntry(family.entries);
 
   return (
     <SheetOverlay onClose={close} closing={closing} label={t('modifierLaBoisson')}>

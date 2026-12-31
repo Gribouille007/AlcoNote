@@ -247,6 +247,12 @@ function familyKey(name, quantity, unit, alcohol) {
   return `${(name || '').trim().toLowerCase()}::${quantity}::${(unit || '').toLowerCase()}::${alcohol || 0}`;
 }
 
+// Prix de référence à défaut : la dernière entrée NON personnalisée qui porte un
+// prix (un prix perso ne doit pas devenir la référence implicite de la famille).
+function lastPricedEntry(entries) {
+  return entries.find(e => e.raw && e.raw.price != null && !e.raw.priceIsCustom);
+}
+
 function buildFamilies(drinks, ratings = {}, priceRefs = {}) {
   const map = new Map();
   for (const d of drinks) {
@@ -278,9 +284,7 @@ function buildFamilies(drinks, ratings = {}, priceRefs = {}) {
   for (const f of map.values()) {
     f.entries.sort((a, b) => b.ts.localeCompare(a.ts));
     if (f.referencePrice == null) {
-      // Fallback : la dernière entrée NON personnalisée qui porte un prix
-      // (un prix perso ne doit pas devenir la référence implicite de la famille).
-      const priced = f.entries.find(e => e.raw && e.raw.price != null && !e.raw.priceIsCustom);
+      const priced = lastPricedEntry(f.entries);
       if (priced) f.referencePrice = priced.raw.price;
     }
   }
@@ -358,7 +362,7 @@ function siblingFamilies(families, family, newName = family.name) {
 // « 25 cL », ou « 33 cL · 8° » quand le même nom existe à plusieurs degrés
 // (deux boutons « 33 cL » seraient indiscernables).
 function variantLabel(f, withDegree) {
-  const size = `${fmtDecimal(f.quantity, 2)} ${f.unit}`;
+  const size = `${fmtDecimal(f.quantity, 3)} ${f.unit}`;
   return withDegree ? `${size} · ${fmtDecimal(f.alcohol || 0)}°` : size;
 }
 
@@ -1796,7 +1800,6 @@ async function capturePosition(again) {
       if (last && (Date.now() - last.at) < LAST_POS_MAX_AGE_MS) pos = last.pos;
       else return null;
     }
-    setGeoConsent('granted');
     const { latitude, longitude, accuracy } = pos.coords;
     return { latitude, longitude, accuracy: accuracy ?? null, address: null, capturedAt: Date.now() };
   } catch {
@@ -1909,7 +1912,7 @@ Object.assign(window, {
   CalibrationContext, CalibrationProvider, useCalibration, CALIB_EMPTY, fmtBreath,
   EVENT_TYPES, addEvent, updateEvent, deleteEvent, finishDrink,
   CategoryIconsProvider,
-  buildFamilies, sameFamily, computeCategoryStats, groupFamilies, siblingFamilies, variantLabel, flattenEntries,
+  buildFamilies, lastPricedEntry, sameFamily, computeCategoryStats, groupFamilies, siblingFamilies, variantLabel, flattenEntries,
   familyKey, familyPriceKey, priceRefsFromSettings, setReferencePrice,
   applyReferenceToFamily, suggestPriceForVolume,
   FAVORITES_KEY, parseFavorites, isFavoriteFamily, resolveFavorites,

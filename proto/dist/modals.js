@@ -535,7 +535,7 @@ function AddDrinkSheet({
     onClick: () => applySuggestion(f),
     "aria-label": t('utiliser', {
       name: f.name,
-      quantity: fmtDecimal(f.quantity, 2),
+      quantity: fmtDecimal(f.quantity, 3),
       unit: f.unit,
       alcohol: fmtDecimal(f.alcohol, 2)
     }),
@@ -585,7 +585,7 @@ function AddDrinkSheet({
       marginTop: 2,
       fontFamily: fontNum
     }
-  }, fmtDecimal(f.quantity, 2), " ", f.unit, " \xB7 ", fmtDecimal(f.alcohol, 2), "\xB0", f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : '')), /*#__PURE__*/React.createElement("span", {
+  }, fmtDecimal(f.quantity, 3), " ", f.unit, " \xB7 ", fmtDecimal(f.alcohol, 2), "\xB0", f.referencePrice != null ? ` · ${fmtPrice(f.referencePrice)}` : '')), /*#__PURE__*/React.createElement("span", {
     style: {
       fontSize: 10,
       color: T.muted,
@@ -690,7 +690,7 @@ function AddDrinkSheet({
     size: 11,
     color: T.accent
   }), suggestion.exact ? t('prixHabituelDeCetteBoisson') : /*#__PURE__*/React.createElement(React.Fragment, null, t('suggereDApres', {
-    quantity: fmtDecimal(suggestion.source.quantity, 2),
+    quantity: fmtDecimal(suggestion.source.quantity, 3),
     unit: suggestion.source.unit,
     price: fmtPrice(suggestion.source.referencePrice)
   }), " \xB7 ", /*#__PURE__*/React.createElement("span", {
@@ -1174,7 +1174,7 @@ function ScannerSheet({
       color: T.ink,
       margin: '8px 0'
     }
-  }, mode === 'lookup' ? t('rechercheEnCours') : found ? product.name : t('codeLu')), found && /*#__PURE__*/React.createElement(React.Fragment, null, product.source === 'local' && /*#__PURE__*/React.createElement("div", null, t('dansTonHistorique')), product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) && /*#__PURE__*/React.createElement("div", null, product.brand), /*#__PURE__*/React.createElement("div", null, product.alcoholContent == null ? t('degreARenseigner') : fmtDecimal(product.alcoholContent, 2) + ' %', ' · ', fmtDecimal(product.servingQuantity, 2), " ", product.servingUnit, ' ', t('proposes')), /*#__PURE__*/React.createElement("div", null, t('verifieLeDegreEtLa'))), mode === 'result' && !found && (product.unavailable ? navigator.onLine === false ? t('horsLigneLeCatalogueDe') : t('rechercheIndisponibleTuPeuxCompleter') : t('produitInconnuRenseigneLaBoisson'))), /*#__PURE__*/React.createElement("button", {
+  }, mode === 'lookup' ? t('rechercheEnCours') : found ? product.name : t('codeLu')), found && /*#__PURE__*/React.createElement(React.Fragment, null, product.source === 'local' && /*#__PURE__*/React.createElement("div", null, t('dansTonHistorique')), product.brand && !product.name.toLowerCase().includes(product.brand.toLowerCase()) && /*#__PURE__*/React.createElement("div", null, product.brand), /*#__PURE__*/React.createElement("div", null, product.alcoholContent == null ? t('degreARenseigner') : fmtDecimal(product.alcoholContent, 2) + ' %', ' · ', fmtDecimal(product.servingQuantity, 3), " ", product.servingUnit, ' ', t('proposes')), /*#__PURE__*/React.createElement("div", null, t('verifieLeDegreEtLa'))), mode === 'result' && !found && (product.unavailable ? navigator.onLine === false ? t('horsLigneLeCatalogueDe') : t('rechercheIndisponibleTuPeuxCompleter') : t('produitInconnuRenseigneLaBoisson'))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     style: primary,
     onClick: () => {
@@ -1508,7 +1508,7 @@ function DrinkDetailSheet({
     }
   }, /*#__PURE__*/React.createElement(FactCell, {
     label: t('quantite'),
-    value: `${fmtDecimal(f.quantity, 2)} ${f.unit}`
+    value: `${fmtDecimal(f.quantity, 3)} ${f.unit}`
   }), /*#__PURE__*/React.createElement(FactCell, {
     label: t('alcool'),
     value: `${fmtDecimal(f.alcohol, 2)}°`
@@ -2867,8 +2867,8 @@ function EditFamilySheet({
   const liveNewVal = Number.isFinite(liveRefNum) ? liveRefNum : null;
   const liveOldVal = family.referencePrice != null ? family.referencePrice : null;
   const refDirty = liveNewVal !== liveOldVal;
-  // Prix que `buildFamilies` reprendra si la référence est vidée sans toucher aux boissons.
-  const fallback = family.entries.find(e => e.raw && e.raw.price != null && !e.raw.priceIsCustom);
+  // Prix repris si la référence est vidée sans toucher aux boissons.
+  const fallback = lastPricedEntry(family.entries);
   return /*#__PURE__*/React.createElement(SheetOverlay, {
     onClose: close,
     closing: closing,
